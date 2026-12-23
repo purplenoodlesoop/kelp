@@ -1,5 +1,7 @@
 // Sends packets through a real kernel and says which ones pass the tables between two counters.
 
+import Lib.InterfaceName (InterfaceName)
+import Names
 import Std.Array
 import Std.Bits (Bits)
 import Std.Bytes (Bytes)
@@ -15,11 +17,13 @@ import go "slices" as Slices
 /// Whether a packet comes in through the interface or goes out through it.
 type Direction = Inbound | Outbound
 
-/// An interface whose other end is this program, a socket for whole IPv4 packets, and the counters.
-type Probe(Go.Ptr<Os.File> wire, Int socket, Go.Ptr<Nftables.Table> counters)
+/// An interface whose other end is this program, and what each kind of IP needs.
+type Probe(Go.Ptr<Os.File> wire, Side four, Side six)
 
-/// The interface's name.
-String interface = "probe"
+/// A socket for whole packets, and the counters.
+type Side(Int socket, Go.Ptr<Nftables.Table> counters)
+
+InterfaceName interface = Names.of("probe")
 
 /// Runs the action with a probe.
 a use[Go, r](a fn[Go, r](Probe) action) {
@@ -44,6 +48,20 @@ Bytes packet(Int headerLength, Byte protocol, Int fragment, Bytes body) {
   Bytes.fromArray(before ++ _twoBytes((65535 - folded) % 65535) ++ after) ++ body
 }
 
+/// An IPv6 packet to an address behind the probe, from the number of the header that follows on.
+Bytes packetV6(Byte next, Bytes rest) {
+  address = (Byte network) -> [0xFD, network] ++ Array.repeat(0, 13) ++ [2]
+  Bytes.fromArray(
+    [0x60, 0] ++
+      _twoBytes(_identification) ++
+      _twoBytes(Bytes.length(rest)) ++
+      [next, 64] ++
+      address(0x98) ++
+      address(0x99)
+  ) ++
+    rest
+}
+
 /// Whether the packet gets to the second counter. It crashes when it does not get to the first.
 Bool passes[Go](Probe probe, Direction direction, Bytes packet) {
   match send(probe, direction, packet) {
@@ -54,15 +72,17 @@ Bool passes[Go](Probe probe, Direction direction, Bytes packet) {
 
 /// Sends the packet and says how many the first and the second counter then saw.
 (Int, Int) send[Go](Probe probe, Direction direction, Bytes packet) {
+  isV6 = Foldable.any(Bytes.get(packet, 0), (first) -> first / 16 == 6)
+  side = if isV6 { probe.six } else { probe.four }
   counted = () -> match direction {
-    Inbound -> (_count(probe, "in-before"), _count(probe, "in-after")),
-    Outbound -> (_count(probe, "out-before"), _count(probe, "out-after"))
+    Inbound -> (_count(side, "in-before"), _count(side, "in-after")),
+    Outbound -> (_count(side, "out-before"), _count(side, "out-after"))
   }
   sure(() -> {
     (arrivedBefore, passedBefore) = counted()
     match direction {
       Inbound -> { _ = probe.wire.Write(Go.fromBytes(packet)) },
-      Outbound -> _send(probe, packet)
+      Outbound -> if isV6 { _sendV6(side, packet) } else { _send(side, packet) }
     }
     (arrived, passed) = counted()
     (arrived - arrivedBefore, passed - passedBefore)
@@ -77,21 +97,27 @@ a sure[r](a fn[Fail<Go.Error>, r]() action) {
   }
 }
 
-// So that the counters see no other packet.
+// So that the counters see no other packet. In IPv6 it is the label of the flow.
 Int _identification = 0x0102
 
 Array<Byte> _twoBytes(Int value) {
   [Num.fromInt(value / 256), Num.fromInt(value % 256)]
 }
 
-_send[Go](Probe probe, Bytes packet) {
+_send[Go](Side side, Bytes packet) {
   target = Unix.SockaddrInet4(Addr = Go.arrayToFixed([10, 99, 0, 2]))
   // A packet that a table drops is an error here, and the counters say so too.
-  _ = try(() -> Unix.Sendto(probe.socket, Go.fromBytes(packet), 0, Go.ptr(target)))
+  _ = try(() -> Unix.Sendto(side.socket, Go.fromBytes(packet), 0, Go.ptr(target)))
+}
+
+_sendV6[Go](Side side, Bytes packet) {
+  address = Bytes.toArray(Bytes.slice(packet, 24, 40))
+  target = Unix.SockaddrInet6(Addr = Go.arrayToFixed(address))
+  _ = try(() -> Unix.Sendto(side.socket, Go.fromBytes(packet), 0, Go.ptr(target)))
 }
 
 Probe _open[Go, Fail<Go.Error>]() {
-  attributes = Netlink.LinkAttrs(...Netlink.NewLinkAttrs(), Name = interface)
+  attributes = Netlink.LinkAttrs(...Netlink.NewLinkAttrs(), Name = "${interface}")
   link = Go.ptr(Netlink.Tuntap(
     LinkAttrs = attributes,
     Mode = Netlink.TUNTAP_MODE_TUN,
@@ -101,31 +127,43 @@ Probe _open[Go, Fail<Go.Error>]() {
   ))
   Netlink.LinkAdd(link)
   Netlink.AddrAdd(link, Netlink.ParseAddr("10.99.0.1/24"))
+  // Used at once: nobody else on this link could have the address.
+  six = Netlink.ParseAddr("fd99::1/64")
+  Go.update(six, (Flags = Unix.IFA_F_NODAD))
+  Netlink.AddrAdd(link, six)
   Netlink.LinkSetUp(link)
   wire = match Go.sliceGet(link.Fds, 0) {
     Some(file) -> file,
     None -> unreachable("the interface was made with one queue")
   }
-  socket = Unix.Socket(Unix.AF_INET, Unix.SOCK_RAW, Unix.IPPROTO_RAW)
-  Probe(wire, socket, counters = _addCounters())
+  Probe(
+    wire,
+    four = Side(
+      socket = Unix.Socket(Unix.AF_INET, Unix.SOCK_RAW, Unix.IPPROTO_RAW),
+      counters = _addCounters(Nftables.TableFamilyIPv4, 4)
+    ),
+    six = Side(
+      socket = Unix.Socket(Unix.AF_INET6, Unix.SOCK_RAW, Unix.IPPROTO_RAW),
+      counters = _addCounters(Nftables.TableFamilyIPv6, 2)
+    )
+  )
 }
 
 _close[Go, Fail<Go.Error>](Probe probe) {
   connection = Nftables.New()
-  connection.DelTable(probe.counters)
-  _ = connection.AddTable(Go.ptr(Nftables.Table(Name = "rules", Family = Nftables.TableFamilyIPv4)))
-  connection.DelTable(Go.ptr(Nftables.Table(Name = "rules", Family = Nftables.TableFamilyIPv4)))
+  Foldable.forEach([probe.four, probe.six], (side) -> connection.DelTable(side.counters))
   connection.Flush()
-  Unix.Close(probe.socket)
+  Foldable.forEach([probe.four, probe.six], (side) -> Unix.Close(side.socket))
   probe.wire.Close()
 }
 
 // The tables between are at -450 for what comes in and at 0 for what goes out.
-Go.Ptr<Nftables.Table> _addCounters[Go, Fail<Go.Error>]() {
+Go.Ptr<Nftables.Table> _addCounters[Go, Fail<Go.Error>](
+  Nftables.TableFamily family,
+  Int identificationAt
+) {
   connection = Nftables.New()
-  table = connection.AddTable(
-    Go.ptr(Nftables.Table(Name = "counters", Family = Nftables.TableFamilyIPv4))
-  )
+  table = connection.AddTable(Go.ptr(Nftables.Table(Name = "counters", Family = family)))
   add = (String name, Go.Ptr<Nftables.ChainHook> hook, Nftables.ChainPriority priority) -> {
     chain = connection.AddChain(Go.ptr(Nftables.Chain(
       Name = name,
@@ -134,7 +172,9 @@ Go.Ptr<Nftables.Table> _addCounters[Go, Fail<Go.Error>]() {
       Hooknum = hook,
       Priority = Nftables.ChainPriorityRef(priority)
     )))
-    _ = connection.AddRule(Go.ptr(Nftables.Rule(Table = table, Chain = chain, Exprs = _counting())))
+    _ = connection.AddRule(
+      Go.ptr(Nftables.Rule(Table = table, Chain = chain, Exprs = _counting(identificationAt)))
+    )
   }
   add("in-before", Nftables.ChainHookPrerouting, -451)
   add("in-after", Nftables.ChainHookPrerouting, -449)
@@ -146,14 +186,17 @@ Go.Ptr<Nftables.Table> _addCounters[Go, Fail<Go.Error>]() {
 
 // Counts the packets of `packet`. To look at the state of a connection, which it does afterwards,
 // the kernel begins to track them.
-Go.Slice<Expr.Any> _counting[Go]() {
+Go.Slice<Expr.Any> _counting[Go](Int identificationAt) {
   Go.Slice<Expr.Any> none = Go.arrayToSlice([])
   Slices.Insert(
     none,
     0,
-    Go.ptr(
-      Expr.Payload(DestRegister = 1, Base = Expr.PayloadBaseNetworkHeader, Offset = 4, Len = 2)
-    ),
+    Go.ptr(Expr.Payload(
+      DestRegister = 1,
+      Base = Expr.PayloadBaseNetworkHeader,
+      Offset = Num.fromInt(identificationAt),
+      Len = 2
+    )),
     Go.ptr(Expr.Cmp(
       Op = Expr.CmpOpEq,
       Register = 1,
@@ -164,8 +207,8 @@ Go.Slice<Expr.Any> _counting[Go]() {
   )
 }
 
-Int _count[Go, Fail<Go.Error>](Probe probe, String chain) {
-  rules = Nftables.New().GetRules(probe.counters, Go.ptr(Nftables.Chain(Name = chain)))
+Int _count[Go, Fail<Go.Error>](Side side, String chain) {
+  rules = Nftables.New().GetRules(side.counters, Go.ptr(Nftables.Chain(Name = chain)))
   expressions =
     Foldable.fold(Go.sliceToArray(rules), [], (all, rule) -> all ++ Go.sliceToArray(rule.Exprs))
   Foldable.fold(expressions, 0, (total, expression) -> match expression {

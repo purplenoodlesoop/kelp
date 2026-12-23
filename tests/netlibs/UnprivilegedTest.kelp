@@ -2,9 +2,10 @@
 
 import Lib.Firewall (Firewall, FirewallError)
 import Lib.Network (Network, NetworkError)
+import Names
 
 everyChangeIsDenied[Test, Go, Async]() {
-  Test.assertEqual(Err(NetworkDenied), Network.run(() -> Network.addWireGuard("net0")))
-  Test.assertEqual(Err(NetworkDenied), Network.run(() -> Network.bringUp("lo")))
+  Test.assertEqual(Err(NetworkDenied), Network.run(() -> Network.addWireGuard(Names.of("net0"))))
+  Test.assertEqual(Err(NetworkDenied), Network.run(() -> Network.bringUp(Names.of("lo"))))
   Test.assertEqual(Err(FirewallDenied), Firewall.run(() -> Firewall.remove("probe")))
 }
