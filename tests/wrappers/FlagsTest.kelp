@@ -364,3 +364,25 @@ aTypeWithOptionsIsNoOption[Test, Async]() {
     Ok(_) -> Test.assert(False)
   }
 }
+
+type Interval(String)
+
+instance Textual<Interval> {
+  parse(text) { Some(Interval(text)) },
+  format(interval) {
+    Interval(text) = interval
+    text
+  }
+}
+
+type Every(Interval pause, Int32 times)
+
+// `Interval` begins as `Int` does, and is no number.
+helpCallsAValueByItsType[Test]() {
+  every = Flags.command("every", "Again.", (Every every) -> every)
+  match try(() -> Flags.parse(every, ["--help"])) {
+    Err(HelpAsked(text)) ->
+      Test.assert(String.contains(text, "every --pause INTERVAL --times NUMBER")),
+    else -> Test.assert(False)
+  }
+}

@@ -345,12 +345,11 @@ _Option _onlyOption(Form<a> form, String around) {
 
 // `PublicKey` is `PUBLIC-KEY`.
 String _placeholderFor(String type_) {
-  if type_ == "String" {
-    "TEXT"
-  } else if Foldable.any(["Int", "UInt", "Float"], (kind) -> String.startsWith(type_, kind)) {
-    "NUMBER"
-  } else {
-    String.toUpper(Names.kebabOf(type_))
+  match type_ {
+    "String" -> "TEXT",
+    "Int" | "Int8" | "Int16" | "Int32" | "UInt8" | "UInt16" | "UInt32" | "UInt64" -> "NUMBER",
+    "Float" -> "NUMBER",
+    else -> String.toUpper(Names.kebabOf(type_))
   }
 }
 
