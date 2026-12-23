@@ -227,10 +227,11 @@ let
     compiler = [
       "test-base"
       "test-check"
-      "test-emit"
       "test-goimport"
       "test-rt"
     ];
+    # As long by itself as each of the others.
+    emitter = [ "test-emit" ];
     programs = [
       "case-sources"
       "e2e"
