@@ -1,0 +1,6 @@
+Main.kelp:6:19: error[E0400]: the effect Fail<Bad> is not handled: checked does not require it
+6 |   if number < 0 { fail(Bad(number)) } else { number }
+  |                   ^~~~~~~~~~~~~~~~~
+Main.kelp:5:5: note: checked may perform nothing: it is pure
+Main.kelp:10:24: note: the method show calls checked, and has to handle it
+    note: all of this together: add Fail<Bad> to the requirements of checked; then handle it in the method show, at Main.kelp:10:24: try(() -> checked(code.number)) gives Ok(value) or Err(error); or match checked(code.number) { Fail.raise(error) -> abort ..., else value -> ... }

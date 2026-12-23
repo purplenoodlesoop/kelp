@@ -1,0 +1,33 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0308",
+        "file": "Main.kelp",
+        "line": 8,
+        "col": 8,
+        "message": "the type Option\u003cRoom\u003e has no field beds"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "files": "steps/1",
+      "checked": null,
+      "want": {
+        "exit": 0,
+        "tests": [
+          {
+            "module": "Main",
+            "test": "noRoomHasNoBeds",
+            "pure": true,
+            "status": "pass"
+          }
+        ],
+        "diagnostics": []
+      }
+    }
+  ]
+}

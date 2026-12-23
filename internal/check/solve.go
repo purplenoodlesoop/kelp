@@ -348,11 +348,10 @@ func (s *solver) noInstanceBecause(k types.Constraint, t types.Type, top types.C
 		d.Message = fmt.Sprintf("%s literal stands where the type %s is wanted", what, shown[0])
 		d = d.WithNote("%s", literalNote(missing.Class))
 	} else if op := operatorOf(missing.Class); op != "" && because.path == "" {
-		d = d.WithNote("the operator %s needs an instance of %s", op, c.qualify(missing.Class))
-		if h, _ := types.Spine(types.Zonk(missing.Type)); h != nil {
-			if con, ok := h.(*types.Con); ok && con.Name.Module == types.PreludeModule && (con.Name.Name == "Option" || con.Name.Name == "Result") {
-				d = d.WithNote("the value inside is reached by a function: Functor.map(x, (n) -> n + 1), with two of them Monad.flatMap(x, (a) -> Functor.map(y, (b) -> a + b)); a match and getOr(x, 0) take it out")
-			}
+		if h, ok := c.operandInside(d, s.span, missing.Type); ok {
+			d = h
+		} else {
+			d = d.WithNote("the operator %s needs an instance of %s", op, c.qualify(missing.Class))
 		}
 	}
 	if because.why != "" {

@@ -1,0 +1,9 @@
+import Std.Time (Clock, Date)
+
+main[Go]() {
+  _ = greeting("Ann")
+}
+
+String greeting(String name) {
+  "${name}, it is ${Time.today(Time.utc)}"
+}

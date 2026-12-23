@@ -1,0 +1,61 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0315",
+        "file": "Main.kelp",
+        "line": 8,
+        "col": 12,
+        "message": "the fields of Flight are named, and a pattern that needs none of them says Flight(...)"
+      },
+      {
+        "code": "E0315",
+        "file": "Main.kelp",
+        "line": 9,
+        "col": 11,
+        "message": "the fields of Train are named, and a pattern that needs none of them says Train(...)"
+      },
+      {
+        "code": "E0315",
+        "file": "Main.kelp",
+        "line": 15,
+        "col": 11,
+        "message": "the fields of Train are named, so each is given by name when matching"
+      },
+      {
+        "code": "E0315",
+        "file": "Main.kelp",
+        "line": 21,
+        "col": 28,
+        "message": "the fields of Flight are named, so each is given by name when building"
+      },
+      {
+        "code": "E0315",
+        "file": "Main.kelp",
+        "line": 22,
+        "col": 38,
+        "message": "the fields of Train are named, so each is given by name when building"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "files": "steps/1",
+      "checked": null,
+      "want": {
+        "exit": 0,
+        "tests": [
+          {
+            "module": "Main",
+            "test": "trips",
+            "pure": true,
+            "status": "pass"
+          }
+        ],
+        "diagnostics": []
+      }
+    }
+  ]
+}

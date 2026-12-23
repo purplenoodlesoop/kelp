@@ -1,6 +1,8 @@
 package check
 
 import (
+	"strings"
+
 	"slices"
 
 	"kelp/internal/core"
@@ -505,11 +507,19 @@ func (c *checker) variantPattern(x *ctx, p *syntax.VariantPat, t types.Type, bin
 		switch {
 		case name == "":
 			if !byPosition {
-				c.positionalField(at, ct, "matching") // one error for all of them
+				c.matchedByPosition(at, p, ct) // one error for all of them
 			}
 			byPosition = true
 		case i < 0:
-			c.add(c.unknownCtorField(at, ct, name, a.Name == nil))
+			var names []string
+			for _, o := range p.Args {
+				if o.Name != nil {
+					names = append(names, o.Name.Text)
+				} else {
+					names = append(names, o.BareName())
+				}
+			}
+			c.add(c.unknownCtorField(at, ct, name, a.Name == nil, names))
 		case c.duplicateField(given, &syntax.Name{Loc: syntax.Loc{Range: at}, Text: name}):
 		default:
 			out.Args[i] = c.pattern(x, a.Pattern, fields[i], binds)
@@ -538,6 +548,38 @@ func (c *checker) variantPattern(x *ctx, p *syntax.VariantPat, t types.Type, bin
 		out.Type = types.ErrorType
 	}
 	return out
+}
+
+// matchedByPosition reports a pattern without the names of the fields. The fix names
+// them, or leaves them out where nothing is bound: Circle(_) is Circle(...).
+func (c *checker) matchedByPosition(at diag.Span, p *syntax.VariantPat, ct *types.CtorInfo) {
+	var texts []string
+	var edits []diag.TextEdit
+	wild := p.Rest == nil
+	for i, a := range p.Args {
+		if a.Name != nil || p.Rest != nil {
+			texts = nil
+			break
+		}
+		texts = append(texts, c.mod.Text(a.Span()))
+		if _, ok := a.Pattern.(*syntax.WildcardPat); !ok {
+			wild = false
+		}
+		if i < len(ct.FieldNames) && a.BareName() != ct.FieldNames[i] {
+			edits = append(edits, c.insert(a.Span().Start, ct.FieldNames[i]+" = "))
+		}
+	}
+	if wild && len(texts) > 0 {
+		c.add(diag.Errorf(CodeFieldNaming, at, "the fields of %s are named, and a pattern that needs none of them says %s(...)", ct.Name, p.Variant.String()).
+			WithNote("its fields: %s", strings.Join(ct.FieldNames, ", ")).
+			WithFix("write "+p.Variant.String()+"(...)", c.replace(p.Args[0].Span().Start, p.Args[len(p.Args)-1].Span().End, "...")))
+		return
+	}
+	c.positionalField(at, ct, p.Variant.String(), "matching", texts)
+	if len(texts) == len(ct.FieldNames) {
+		last := len(c.diags) - 1
+		c.diags[last] = c.diags[last].WithFix("name the fields", edits...)
+	}
 }
 
 // positionalPattern checks the pattern of a variant with one unnamed

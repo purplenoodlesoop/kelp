@@ -1,0 +1,13 @@
+import Send
+
+main[Go]() {
+  _ = run([1, 2])
+}
+
+Int run[Go](Array<Int> parcels) {
+  Send.sendAll(parcels)
+}
+
+sending[Test]() {
+  Test.assertEqual(3, Send.sendAll([1, 2]))
+}

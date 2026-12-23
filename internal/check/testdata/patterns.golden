@@ -175,7 +175,7 @@
 Bad.kelp:19:16: error[E0400]: a guard must be pure, but this performs Log
 19 |     Some(x) if check(x) -> x,
    |                ^~~~~~~~
-    note: bind the value before the match, or test it in the body of the arm
+    note: bind it before the match, value = check(x), and test the value here; or test it in the body of the arm
 Bad.kelp:26:16: error[E0300]: type mismatch: expected Bool, found Int
 26 |     Some(x) if x -> x,
    |                ^

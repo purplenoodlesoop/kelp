@@ -1,0 +1,19 @@
+import Std.Task
+import Std.Time
+
+type Refused(Int code)
+
+Int ask(Int code) {
+  Task.sleep(Time.seconds(1))
+  if code > 3 { fail(Refused(code)) }
+  Task.sleep(Time.seconds(1))
+  code
+}
+
+Int askTwice[Fail<Refused>](Int code) {
+  ask(code) + ask(code)
+}
+
+main[Go, Async]() {
+  _ = try(() -> askTwice(1))
+}

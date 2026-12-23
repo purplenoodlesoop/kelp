@@ -1,0 +1,13 @@
+type Closed(Int hour)
+
+Int open(Int hour) {
+  if hour > 20 { fail(Closed(hour)) } else { hour }
+}
+
+opens[Test]() {
+  Test.assertEqual(9, open(9))
+}
+
+main[Go]() {
+  ()
+}

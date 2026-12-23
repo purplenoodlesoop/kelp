@@ -1,0 +1,28 @@
+Send.kelp:5:3: error[E0400]: the effect Async is not handled: send does not require it
+5 |   Task.sleep(Time.seconds(1))
+  |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+Send.kelp:4:5: note: send may perform nothing: it is pure
+Send.kelp:9:5: note: sendAll calls send
+Main.kelp:11:1: note: Main.sending calls Send.sendAll
+Main.kelp:7:5: note: Main.run calls Send.sendAll
+Main.kelp:3:1: note: main calls run
+    fix: add Async to the requirements of send, sendAll and main, in Main of sending and run
+
+== Main.kelp mended
+line 3:
+  want: main[Go]() {
+  got:  main[Go, Async]() {
+line 7:
+  want: Int run[Go](Array<Int> parcels) {
+  got:  Int run[Go, Async](Array<Int> parcels) {
+line 11:
+  want: sending[Test]() {
+  got:  sending[Test, Async]() {
+
+== Send.kelp mended
+line 4:
+  want: Int send(Int parcel) {
+  got:  Int send[Async](Int parcel) {
+line 9:
+  want: Int sendAll(Array<Int> parcels) {
+  got:  Int sendAll[Async](Array<Int> parcels) {

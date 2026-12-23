@@ -1,0 +1,11 @@
+import Std.Task
+import Std.Time
+
+Int send(Int parcel) {
+  Task.sleep(Time.seconds(1))
+  parcel
+}
+
+Int sendAll(Array<Int> parcels) {
+  Foldable.fold(parcels, 0, (sum, parcel) -> sum + send(parcel))
+}

@@ -1,0 +1,7 @@
+import Std.Task
+import Std.Time
+
+Int grind(Int sacks) {
+  Task.sleep(Time.milliseconds(sacks))
+  sacks
+}

@@ -1,0 +1,6 @@
+Main.kelp:4:18: error[E0400]: the effect Fail<Closed> is not handled: open does not require it
+4 |   if hour > 20 { fail(Closed(hour)) } else { hour }
+  |                  ^~~~~~~~~~~~~~~~~~
+Main.kelp:3:5: note: open may perform nothing: it is pure
+Main.kelp:8:23: note: opens calls open, and has to handle it
+    note: all of this together: add Fail<Closed> to the requirements of open; then handle it in opens, at Main.kelp:8:23: try(() -> open(9)) gives Ok(value) or Err(error)

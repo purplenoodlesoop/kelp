@@ -58,8 +58,9 @@ type checker struct {
 	nextHandle int
 
 	// Literals whose final form depends on their solved type.
-	litCalls map[*core.Call]litInfo
-	litPats  map[*core.Lit]litInfo
+	litCalls  map[*core.Call]litInfo
+	litPats   map[*core.Lit]litInfo
+	operators []*syntax.Binary // for messages
 
 	// replaced maps placeholders of deferred selections to their
 	// resolution.
@@ -590,9 +591,10 @@ func (c *checker) resolveImports() {
 			qs = im.PathSpan
 		}
 		if prev, dup := seenQual[info.qual]; dup {
-			c.add(diag.Errorf(CodeDuplicateDefinition, qs, "the qualifier %s is used by two imports", info.qual).
+			d := diag.Errorf(CodeDuplicateDefinition, qs, "the qualifier %s is used by two imports", info.qual).
 				WithRelated(prev, "first used here").
-				WithNote("%s", sameQualifierNote(c.quals[info.qual], info)))
+				WithNote("%s", sameQualifierNote(c.quals[info.qual], info))
+			c.add(c.oneImport(d, c.quals[info.qual], info))
 		} else {
 			seenQual[info.qual] = qs
 			c.quals[info.qual] = info
@@ -621,7 +623,62 @@ func (c *checker) listName(info *importInfo, n *syntax.Name) {
 			WithFix("list the type", diag.TextEdit{Span: n.Span(), NewText: v.data.Name.Name}))
 	default:
 		d := c.notVisible(n.Span(), info.path, "name", n.Text)
+		if h, ok := c.listedElsewhere(d, info, n); ok {
+			c.add(h)
+			return
+		}
 		c.add(c.suggest(d, n.Span(), n.Text, info.scope.typeNames()))
+	}
+}
+
+// listedElsewhere explains a name in the list of the wrong import: a module uses
+// the types of others and does not hand them on.
+func (c *checker) listedElsewhere(d diag.Diagnostic, info *importInfo, n *syntax.Name) (diag.Diagnostic, bool) {
+	for i := range c.mod.Imports {
+		im := &c.mod.Imports[i]
+		if im.Kind == syntax.ImportJS || im.Kind == syntax.ImportGo || im.Path == info.path || c.deps.Module(im.Path) == nil {
+			continue
+		}
+		s := c.scopeOf(im.Path)
+		if s == nil || s.typ(n.Text) == nil {
+			continue
+		}
+		d = d.WithNote("%s is declared in %s, which is imported, too: list it there", n.Text, im.Path)
+		names := info.imp.Names
+		at := slices.Index(names, n)
+		cut := diag.TextEdit{Span: diag.Span{File: n.Span().File}}
+		switch {
+		case at < 0:
+			return d, true
+		case at > 0:
+			cut.Span.Start, cut.Span.End = names[at-1].Span().End, n.Span().End
+		case len(names) > 1:
+			cut.Span.Start, cut.Span.End = n.Span().Start, names[1].Span().Start
+		default:
+			cut.Span.Start, cut.Span.End = info.imp.PathSpan.End, info.imp.Span().End
+			if info.imp.AliasSpan.IsValid() {
+				cut.Span.Start = info.imp.AliasSpan.End
+			}
+		}
+		edits := []diag.TextEdit{cut}
+		if !slices.ContainsFunc(im.Names, func(o *syntax.Name) bool { return o.Text == n.Text }) {
+			edits = append(edits, listEdit(im, n.Text))
+		}
+		return d.WithFix("list "+n.Text+" in the import of "+im.Path, edits...), true
+	}
+	return d, false
+}
+
+// listEdit adds a name to the list of an import.
+func listEdit(im *syntax.Import, name string) diag.TextEdit {
+	switch {
+	case len(im.Names) > 0:
+		at := im.Names[len(im.Names)-1].Span()
+		return insertAt(at.File, at.End, ", "+name)
+	case im.AliasSpan.IsValid():
+		return insertAt(im.AliasSpan.File, im.AliasSpan.End, " ("+name+")")
+	default:
+		return insertAt(im.PathSpan.File, im.PathSpan.End, " ("+name+")")
 	}
 }
 
@@ -792,6 +849,35 @@ func (c *checker) unknownQualifier(q *syntax.QualName) diag.Diagnostic {
 }
 
 // sameQualifierNote says what to do about two imports with one qualifier.
+// oneImport adds the fix that makes one line of two imports of a module.
+func (c *checker) oneImport(d diag.Diagnostic, first, second *importInfo) diag.Diagnostic {
+	if first == nil || first.path != second.path {
+		return d
+	}
+	a, b := first.imp, second.imp
+	one := c.mod.Text(a.Span())
+	switch {
+	case len(a.Names) == 0:
+		one = c.mod.Text(b.Span())
+	case len(b.Names) > 0:
+		has := map[string]bool{}
+		for _, n := range a.Names {
+			has[n.Text] = true
+		}
+		for _, n := range b.Names {
+			if !has[n.Text] {
+				one = strings.TrimSuffix(one, ")") + ", " + n.Text + ")"
+			}
+		}
+	}
+	end := b.Span().End
+	line := diag.Pos{Offset: end.Offset + 1, Line: end.Line + 1, Col: 1}
+	if line.Offset > c.mod.Span().End.Offset || c.mod.Text(diag.Span{Start: end, End: line}) != "\n" {
+		return d // a comment, or another statement of its line
+	}
+	return d.WithFix("write "+one+" once", c.replace(a.Span().Start, a.Span().End, one), c.replace(b.Span().Start, line, ""))
+}
+
 func sameQualifierNote(first, second *importInfo) string {
 	if first != nil && first.path == second.path {
 		return fmt.Sprintf("one line does both: `import %s (Name)` brings the listed names and the qualifier %s", second.path, second.qual)
@@ -818,6 +904,18 @@ func (c *checker) qualifierNote(d diag.Diagnostic, q *syntax.QualName) (diag.Dia
 			}
 		}
 		return d.WithNote("%s is a type, not a module: write %s", q.Qualifier, how), true
+	}
+	// A type written as if it were the module that it is from.
+	for _, info := range c.imports {
+		if o := info.scope.typ(q.Qualifier); o != nil && o.data != nil && info.scope.value(q.Name) != nil {
+			return d.WithNote("%s is a type; its module is %s", q.Qualifier, info.path).
+				WithFix("write "+info.qual+"."+q.Name, diag.TextEdit{Span: q.QualSpan, NewText: info.qual}), true
+		}
+	}
+	if t != nil && t.data != nil {
+		if t.data.Name.Module == c.name && c.local.value(q.Name) != nil {
+			return d.WithNote("%s is a type of this module, whose own functions are called by their name alone: %s", q.Qualifier, q.Name), true
+		}
 	}
 	// A name of an imported module that the import does not list.
 	return c.unlisted(d, q.Qualifier)
@@ -912,18 +1010,7 @@ func (c *checker) unlisted(d diag.Diagnostic, name string) (diag.Diagnostic, boo
 	}
 	// With two modules to choose from there is no one fix.
 	if len(found) == 1 {
-		im := found[0].imp
-		var edit diag.TextEdit
-		switch {
-		case len(im.Names) > 0:
-			at := im.Names[len(im.Names)-1].Span()
-			edit = insertAt(at.File, at.End, ", "+name)
-		case im.AliasSpan.IsValid():
-			edit = insertAt(im.AliasSpan.File, im.AliasSpan.End, " ("+name+")")
-		default:
-			edit = insertAt(im.PathSpan.File, im.PathSpan.End, " ("+name+")")
-		}
-		d = d.WithFix(fmt.Sprintf("add %s to the import of %s", name, found[0].path), edit)
+		d = d.WithFix(fmt.Sprintf("add %s to the import of %s", name, found[0].path), listEdit(found[0].imp, name))
 	}
 	return d, len(found) > 0
 }
@@ -1123,7 +1210,8 @@ func (c *checker) lookupMember(q *syntax.QualName) (*valueEnt, bool) {
 			continue
 		}
 		c.add(d.WithNote("%s is a member of the %s %s: write %s.%s.%s, or list %s in the import and write %s.%s",
-			q.Name, scope.typ(n).what(), n, q.Qualifier, n, q.Name, n, n, q.Name))
+			q.Name, scope.typ(n).what(), n, q.Qualifier, n, q.Name, n, n, q.Name).
+			WithFix("write "+q.Qualifier+"."+n+"."+q.Name, diag.TextEdit{Span: q.QualSpan, NewText: q.Qualifier + "." + n}))
 		return nil, false
 	}
 	if h, ok := c.foreignMember(d, q); ok {

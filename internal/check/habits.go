@@ -71,6 +71,14 @@ func ModuleHint(path string) string {
 	if to, ok := syntax.ForeignType(name); ok {
 		name = to
 	}
+	if module, member, ok := strings.Cut(name, "."); ok {
+		switch m := stdIndex()[module]; {
+		case m.types[member]:
+			return fmt.Sprintf("%s is a type of Std.%s: import Std.%s (%s)", member, module, module, member)
+		case m.values != nil:
+			return "a module is imported whole: import Std." + module
+		}
+	}
 	switch {
 	case stdIndex()[name].values != nil:
 		return "it is called Std." + name
@@ -693,6 +701,12 @@ func (c *checker) foreignMismatch(d diag.Diagnostic, e syntax.Expr, expected, fo
 		}
 	case prelude(fn, "Option") && len(fargs) == 1 && !prelude(en, "Option") && same(fargs[0], exp):
 		d = d.WithNote("it may be missing: getOr(option, default) gives another value then, orFail(option, error) fails, and match handles Some(value) and None")
+	case fn.Module == taskModule && fn.Name == "Task" && len(fargs) == 1 && en != fn && en.Name != "" && types.Compatible(fargs[0], exp):
+		d = d.WithNote("this is a task, not its value: %s(task) waits for it and gives the value", c.await())
+		d.Detail = &guess{of: c.show(fnd)[0]}
+		if text := c.textOfOne(e); text != "" {
+			d.Detail = &guess{of: c.show(fnd)[0], tries: []diag.Fix{{Message: "write " + c.await() + "(" + text + ")", Edits: wrap(c.await()+"(", ")")}}}
+		}
 	case prelude(fn, "Result") && len(fargs) == 2 && !prelude(en, "Result") && same(fargs[1], exp):
 		d = d.WithNote("it may be a failure: match it with the arms Ok(value) and Err(error)")
 	case prelude(fn, "Result") && prelude(en, "Result") && len(fargs) == 2 && len(eargs) == 2 && same(fargs[0], eargs[1]) && same(fargs[1], eargs[0]):
@@ -754,7 +768,8 @@ func (c *checker) notANumber(op syntax.BinaryOp, t types.Type) bool {
 	switch op {
 	case syntax.OpAdd, syntax.OpSub, syntax.OpMul, syntax.OpDiv, syntax.OpMod:
 		_, isCon := types.Resolve(t).(*types.Con)
-		return isCon && !c.numericType(t, types.NumClass)
+		outer, _ := outerOf(t)
+		return (isCon || outer != "") && !c.numericType(t, types.NumClass)
 	}
 	return false
 }

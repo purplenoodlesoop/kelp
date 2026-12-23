@@ -1,0 +1,3 @@
+import Paint (Colour)
+
+type Car(Colour colour)

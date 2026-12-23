@@ -14,8 +14,7 @@ Main.kelp:13:9: error[E0400]: the effect Fail<Go.Error> is not handled: main doe
 13 |     _ = w.Write(Go.stringToBytes(req.Method))
    |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Main.kelp:8:5: note: main may perform only [Async, Go]
-    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of main decide and add it to its requirements
-    fix: add Fail<Go.Error> to the requirements of main
+    note: try(() -> w.Write(Go.stringToBytes(req.Method))) gives Ok(value) or Err(error); or match w.Write(Go.stringToBytes(req.Method)) { Fail.raise(error) -> abort ..., else value -> ... }
 Main.kelp:19:13: error[E0503]: Go type *os.File has no field or method Name
 19 |       _ = f.Name()
    |             ^~~~
@@ -33,7 +32,6 @@ Main.kelp:38:36: error[E0308]: Http.Request has no field Methd
 38 |   _ = Http.Request(Method = "GET", Methd = "GET")
    |                                    ^~~~~
     note: did you mean Method?
-    fix: replace with Method
 Main.kelp:49:17: error[E0505]: a value of type (Int a, Int b) cannot be passed to a Go parameter of type any
 49 |     Fmt.Println(x)
    |                 ^
@@ -42,5 +40,4 @@ Main.kelp:57:24: error[E0400]: the effect Fail<Go.Error> is not handled: passes 
 57 |   Http.HandleFunc("/", fails)
    |                        ^~~~~
 Main.kelp:56:7: note: passes may perform only [Async, Go]
-    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of passes decide and add it to its requirements
     fix: add Fail<Go.Error> to the requirements of passes

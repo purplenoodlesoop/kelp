@@ -33,6 +33,9 @@
 //	exhaust.go   exhaustiveness and redundancy of matches
 //	finish.go    zonking and final rewriting of core
 //	errors.go    diagnostics helpers
+//	lack.go      what is known about an effect that a function lacks
+//	inside.go    messages about an Option, a Result or a task in place of its value
+//	way.go       messages that need several modules, and fixes that are tried
 package check
 
 import (

@@ -242,3 +242,59 @@ func TestSkillsNameTheLibrary(t *testing.T) {
 		}
 	}
 }
+
+// What an agent reads of the skills it pays for in every later turn, and a page
+// longer than the output of a shell is read twice. So what every task needs is in a
+// short SKILL.md, and each other page answers a question that a SKILL.md names it by.
+func TestSkillsAreShort(t *testing.T) {
+	const most, mostReference = 8 * 1024, 10*1024 + 512
+	for _, name := range skills {
+		dir := filepath.Join(skillsDir, name)
+		main, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(main) > most {
+			t.Errorf("%s/SKILL.md has %d bytes, more than %d", name, len(main), most)
+		}
+		pages, _ := filepath.Glob(filepath.Join(dir, "references", "*"))
+		for _, page := range pages {
+			text, err := os.ReadFile(page)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(text) > mostReference {
+				t.Errorf("%s has %d bytes, more than %d", page, len(text), mostReference)
+			}
+			if base := filepath.Base(page); !strings.Contains(string(main), "`"+base+"`") && !strings.Contains(string(main), "`references/"+base+"`") {
+				t.Errorf("%s/SKILL.md does not name references/%s", name, base)
+			}
+		}
+	}
+}
+
+var pageName = regexp.MustCompile("`(?:references/)?([a-z-]+\\.md)`")
+
+// Every page that a skill names exists, in that skill or in the kelp skill.
+func TestSkillsNamePagesThatExist(t *testing.T) {
+	for _, name := range skills {
+		pages, _ := filepath.Glob(filepath.Join(skillsDir, name, "*.md"))
+		more, _ := filepath.Glob(filepath.Join(skillsDir, name, "references", "*.md"))
+		for _, page := range append(pages, more...) {
+			text, err := os.ReadFile(page)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range pageName.FindAllStringSubmatch(string(text), -1) {
+				found := false
+				for _, in := range []string{name, "kelp", "kelp-wrappers"} {
+					_, err := os.Stat(filepath.Join(skillsDir, in, "references", m[1]))
+					found = found || err == nil
+				}
+				if !found {
+					t.Errorf("%s names %s, which does not exist", page, m[1])
+				}
+			}
+		}
+	}
+}

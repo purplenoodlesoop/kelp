@@ -2725,3 +2725,169 @@ f() {
 }
 
 print(String _) { () }
+
+== type variables in brackets
+Result<e, a> twice[State<Int>, e, a, r](Int left, Result<e, a> fn[r]() ask) {
+  State.update((n) -> n + left)
+  ask()
+}
+
+== a type variable in brackets
+Array<a> pair[a](a x) {
+  [x, x]
+}
+
+== a step in a lambda
+Int f[State<Int>]() {
+  State.get()
+}
+
+g[State<Int>]() {
+  work = () -> _ = f()
+  work()
+}
+
+== an assignment in an arm
+Int f(Int n) {
+  total = 0
+  match n {
+    0 -> total = 1,
+    else -> total
+  }
+}
+
+== a function called export
+Int export(Int n) {
+  n
+}
+
+== a parameter called type
+String f(String type) {
+  type
+}
+
+== a field left out by position
+type Parcel = Refused(String reason) | Sent(Int day, String to)
+
+Bool sent(Parcel parcel) {
+  match parcel {
+    Sent(_, _) -> True,
+    else -> False
+  }
+}
+
+== fields matched by position
+type Parcel = Refused(String reason) | Sent(Int day, String to)
+
+String about(Parcel parcel) {
+  match parcel {
+    Sent(on, to) -> "${on}: ${to}",
+    else -> ""
+  }
+}
+
+== a module imported on two lines
+import Shop (Item)
+import Shop (Token, Item)
+
+String f(Item item, Token _) {
+  item.name
+}
+
+== a field of an Option
+type Item(Int cents)
+
+Int f(Option<Item> item) {
+  item.cents
+}
+
+== a field of a Result
+type Item(Int cents)
+
+Int f(Result<String, Item> item) {
+  item.cents
+}
+
+== a field of an Array
+type Item(Int cents)
+
+Int f(Array<Item> items) {
+  items.cents
+}
+
+== a sum of Options
+Int f(Array<Int> prices) {
+  found = Functor.map(prices, (price) -> if price > 0 { Some(price) } else { None })
+  Foldable.fold(found, 0, (sum, price) -> sum + price)
+}
+
+== a product of tasks that nobody awaits
+import Std.Task
+
+Int f[Async](Array<Int> sizes) {
+  Task.scope(() -> {
+    halves = Functor.map(sizes, (size) -> Task.spawn(() -> size / 2))
+    Foldable.fold(halves, 1, (product, half) -> product * half)
+  })
+}
+
+== a task in place of its value
+import Std.Task (Task)
+
+Int f(Task<Int> task) {
+  task
+}
+
+== a field of a task
+import Std.Task (Task)
+
+type Page(Int size)
+
+Int f[Async](Task<Page> page) {
+  page.size
+}
+
+== a sum of all tasks
+import Std.Task (Task)
+
+Int f[Async](Array<Task<Int>> tasks) {
+  Foldable.sum(tasks)
+}
+
+== a guard that reads the state
+Int f[State<Int>](Option<Int> x) {
+  match x {
+    Some(n) if State.get() > n -> n,
+    else -> 0
+  }
+}
+
+== a failure that has to pass three functions
+type Broken(Int part)
+
+Int inner(Int n) {
+  if n > 2 { fail(Broken(part = n)) } else { n }
+}
+
+Int middle(Int n) {
+  inner(n) + inner(n + 1)
+}
+
+Int outer[State<Int>](Int n) {
+  middle(n) + State.get()
+}
+
+== a type listed in the import of the wrong module
+import Shop (Token)
+import Other (Item, Token)
+
+Int f(Item item, Token _, Token _) {
+  item.number
+}
+
+== a type of a module, used twice and not listed
+import Shop
+
+Array<Item> f(Item item) {
+  [item]
+}

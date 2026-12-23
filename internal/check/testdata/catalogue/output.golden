@@ -686,7 +686,7 @@ Main.kelp:2:7: error[E0123]: braces hold code; a record is written in parenthese
 Main.kelp:4:8: error[E0315]: the fields of User are named, so each is given by name when building
 4 |   User("1", 2)
   |        ^~~
-    note: write `id = ...`; the fields are id, age
+    note: write User(id = "1", age = 2)
     fix: name the fields
 == new
 Main.kelp:4:3: error[E0123]: Kelp has no new: a value is built by its type's name, User(id = "1")
@@ -786,7 +786,6 @@ Main.kelp:2:3: error[E0400]: the effect Fail<String> is not handled: f does not 
 2 |   Fail.raise("x")
   |   ^~~~~~~~~~~~~~~
 Main.kelp:1:1: note: f may perform nothing: it is pure
-    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of f decide and add it to its requirements
     fix: add Fail<String> to the requirements of f
 == io type
 Main.kelp:1:1: error[E0200]: unknown type IO
@@ -1245,7 +1244,7 @@ Main.kelp:2:5: error[E0304]: no instance Num<String>
 Main.kelp:4:12: error[E0315]: the fields of User are named, so each is given by name when building
 4 |   User(id, 2)
   |            ^
-    note: write `id = ...`; the fields are id, age
+    note: write User(id, age = 2)
     fix: name the fields
 == type not a value
 Main.kelp:2:3: error[E0200]: Array is a type, not a value
@@ -1531,7 +1530,6 @@ Main.kelp:6:3: error[E0400]: the effect Users is not handled: f does not require
 6 |   Users.find(1)
   |   ^~~~~~~~~~~~~
 Main.kelp:5:16: note: f may perform nothing: it is pure
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of f
     fix: add Users to the requirements of f
 == operation without its arm
 Main.kelp:8:5: error[E0401]: this match handles Users but has no arm for save
@@ -1641,7 +1639,6 @@ Main.kelp:4:3: error[E0400]: the effect Go is not handled: f does not require it
 4 |   Strings.ToUpper(s)
   |   ^~~~~~~~~~~~~~~~~~
 Main.kelp:3:8: note: f may perform nothing: it is pure
-    note: nothing handles Go but the program's start: add it to the requirements of f and of its callers up to main, or make the call where Go is there already
     fix: add Go to the requirements of f
 == go function that is not there
 Main.kelp:4:11: error[E0501]: Go package "strings" has no exported member Uppercase
@@ -1682,8 +1679,7 @@ Main.kelp:1:11: error[E0500]: cannot find Go package "github.com/nobody/nothing"
 Main.kelp:6:5: error[E0304]: no instance Num<Option<Int>>
 6 |   x + y
   |     ^
-    note: the operator + - * / needs an instance of Num
-    note: the value inside is reached by a function: Functor.map(x, (n) -> n + 1), with two of them Monad.flatMap(x, (a) -> Functor.map(y, (b) -> a + b)); a match and getOr(x, 0) take it out
+    note: the value may be missing: getOr(x, 0) takes another one then, a match says what else happens, and Functor.map(x, (n) -> n + 1) computes inside of it
 == state set
 Main.kelp:2:9: error[E0200]: the effect State has no operation set
 2 |   State.set(1)
@@ -1712,10 +1708,11 @@ Main.kelp:2:19: error[E0123]: the branches of an if are blocks: if condition { a
   |                   ^
     fix: use braces
 == steps without braces
-Main.kelp:3:7: error[E0100]: expected "," or ")", found "="
+Main.kelp:3:5: error[E0100]: `y =` is a step of a block, and a lambda has an expression after its ->
 3 |     y = x + 1
-  |       ^
-    note: several steps are a block in braces, also after the -> of a lambda: (x) -> { y = x + 1 ... }
+  |     ^~~~
+    note: several steps go into braces, { y = f() ... }, and the last one is the value; a value alone needs no name
+    note: a name is bound once and never changed: nothing outside sees this y
 == constant in capitals
 Main.kelp:1:5: error[E0100]: the name of a function or constant begins with a lower-case letter: max
 1 | Int MAX = 10
@@ -1798,6 +1795,7 @@ Main.kelp:21:5: error[E0400]: the effect Log is not handled: this function is ex
    |     ^~~~~~~~~~~~~~
 Main.kelp:20:19: note: the function
     note: Route<[Sites]> allows exactly the effects it names; write Route<[Sites, r]> in the type of routes, and it fits where there are more
+    note: match Log.write("x") with an arm for each operation: Log.write(_) -> ...
 == list of effects that is closed, given where more are named
 Main.kelp:19:18: error[E0300]: type mismatch: expected Array<Route<[Log, Sites]>>, found Array<Route<[Sites]>>
 19 | Int all = length(routes())
@@ -2014,6 +2012,7 @@ Main.kelp:15:16: error[E0400]: the effect Log is not handled: this function is e
    |                ^~~~~~
 Main.kelp:15:10: note: the function
     note: handle requires Log itself, and its parameter does not name it: String fn[Log, Memory, r]() would do
+    note: match note() with an arm for each operation: Log.log(_) -> ...
     fix: name Log in the parameter of handle
 == a handler in a record whose type has the effect, too
 Main.kelp:17:3: error[E0400]: handler.handle requires Log twice: the field names it, and so does the type Handler<[Log]>
@@ -2043,7 +2042,7 @@ Main.kelp:32:3: error[E0400]: the effect Log is not handled: f does not require 
    |   ^~~~~~~~~~~~~~~~~~
 Main.kelp:31:9: note: f may perform only [Async]
 Main.kelp:34:5: note: this performs Log
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of f
+    note: or handle it here: `with quietly()` handles it for the rest of a block
     fix: add Log to the requirements of f
 == which of two states is read
 Main.kelp:6:14: error[E0409]: it is not known which State this reaches: State<Int> or State<String>
@@ -2106,11 +2105,6 @@ Main.kelp:2:3: error[E0200]: Kelp has no using: the rest of a block is given to 
   |   ^~~~~
     note: with file = using(() -> open(), (file) -> close(file)) closes at the end of the block
     fix: write with
-Main.kelp:2:13: error[E0303]: lent takes 2 arguments, but 1 is given
-2 |   using y = lent(x)
-  |             ^~~~~~~
-    note: a call gives all arguments at once; to leave some open, write a lambda: (x) -> lent(a, x)
-    note: its type is Int fn(Int, Int fn(Int))
 == with a block
 Main.kelp:2:16: error[E0143]: "with" has no braces: it gets what follows, up to the end of the block that it stands in
 2 |   with lent(x) {
@@ -2134,3 +2128,125 @@ Main.kelp:2:27: error[E0143]: "with" is a step of a block, on a line of its own,
 Main.kelp:2:3: error[E0123]: Kelp has no defer: with file = using(() -> open(), (file) -> close(file)) closes at the end of the block, whatever happens
 2 |   defer print("done")
   |   ^~~~~
+== type variables in brackets
+Main.kelp:1:19: error[E0123]: type variables are not declared: every lower-case name in a type is one
+1 | Result<e, a> twice[State<Int>, e, a, r](Int left, Result<e, a> fn[r]() ask) {
+  |                   ^~~~~~~~~~~~~~~~~~~~~
+    note: the brackets list effects, classes and at most one row variable, for what an action needs; e or a here means the type of a value
+    fix: leave e and a out
+== a type variable in brackets
+Main.kelp:1:14: error[E0123]: type variables are not declared: every lower-case name in a type is one
+1 | Array<a> pair[a](a x) {
+  |              ^~~
+    note: the brackets list effects, classes and at most one row variable, for what an action needs; a here means the type of a value
+    fix: leave a out
+== a step in a lambda
+Main.kelp:6:16: error[E0100]: `_ =` is a step of a block, and a lambda has an expression after its ->
+6 |   work = () -> _ = f()
+  |                ^~~~
+    note: a block in braces is an expression, and this one gives nothing: { _ = f() }
+    fix: write the braces
+== an assignment in an arm
+Main.kelp:4:10: error[E0100]: `total =` is a step of a block, and an arm has an expression after its ->
+4 |     0 -> total = 1,
+  |          ^~~~~~~~
+    note: several steps go into braces, { total = f() ... }, and the last one is the value; a value alone needs no name
+    note: a name is bound once and never changed: nothing outside sees this total
+== a function called export
+Main.kelp:1:5: error[E0100]: "export" is a keyword and cannot be a name
+1 | Int export(Int n) {
+  |     ^~~~~~
+    note: choose another name for the function, exportAll or doExport for example
+== a parameter called type
+Main.kelp:1:17: error[E0100]: "type" is a keyword and cannot be a name
+1 | String f(String type) {
+  |                 ^~~~
+    note: choose another name, typeValue for example; only the field of a type can keep the word for others, as in String typeValue as "type"
+== a field left out by position
+Main.kelp:5:10: error[E0315]: the fields of Sent are named, and a pattern that needs none of them says Sent(...)
+5 |     Sent(_, _) -> True,
+  |          ^
+    note: its fields: day, to
+    fix: write Sent(...)
+== fields matched by position
+Main.kelp:5:10: error[E0308]: Sent has no field on
+5 |     Sent(on, to) -> "${on}: ${to}",
+  |          ^~
+    note: a bare name stands for the field of that name; the fields of Sent are day, to
+    fix: write day = on
+== a module imported on two lines
+Main.kelp:2:8: error[E0202]: the qualifier Shop is used by two imports
+2 | import Shop (Token, Item)
+  |        ^~~~
+Main.kelp:1:8: note: first used here
+    note: one line does both: `import Shop (Name)` brings the listed names and the qualifier Shop
+    fix: write import Shop (Item, Token) once
+== a field of an Option
+Main.kelp:4:8: error[E0308]: the type Option<Item> has no field cents
+4 |   item.cents
+  |        ^~~~~
+    note: it may be missing: match item { Some(found) -> found.cents, None -> ... } says what happens then, and getOr(item, other).cents takes another value
+== a field of a Result
+Main.kelp:4:8: error[E0308]: the type Result<String, Item> has no field cents
+4 |   item.cents
+  |        ^~~~~
+    note: it may be a failure: match item { Ok(value) -> value.cents, Err(error) -> ... }, or orRaise(item).cents, which fails with the error
+== a field of an Array
+Main.kelp:4:9: error[E0308]: the type Array<Item> has no field cents
+4 |   items.cents
+  |         ^~~~~
+    note: it holds several values: Functor.map(items, (x) -> x.cents) reads the field of each
+== a sum of Options
+Main.kelp:3:47: error[E0304]: no instance Num<Option<Int>>
+3 |   Foldable.fold(found, 0, (sum, price) -> sum + price)
+  |                                               ^
+    note: the value may be missing: getOr(x, 0) takes another one then, a match says what else happens, and Functor.map(x, (n) -> n + 1) computes inside of it
+== a product of tasks that nobody awaits
+Main.kelp:6:57: error[E0304]: no instance Num<Task.Task<Int>>: this is the task, not its value
+6 |     Foldable.fold(halves, 1, (product, half) -> product * half)
+  |                                                         ^
+    note: Task.await(task) waits for a task and gives its Int
+    fix: write product * Task.await(half)
+== a task in place of its value
+Main.kelp:4:3: error[E0300]: type mismatch: expected Int, found Task<Int>
+4 |   task
+  |   ^~~~
+    note: this is a task, not its value: Task.await(task) waits for it and gives the value
+    fix: write Task.await(task), and add Async to the requirements of f
+== a field of a task
+Main.kelp:6:8: error[E0308]: the type Task<Page> has no field size
+6 |   page.size
+  |        ^~~~
+    note: a task gives its value when it is waited for: Task.await(page).size
+    fix: write Task.await(page).size
+== a sum of all tasks
+Main.kelp:4:3: error[E0304]: no instance Num<Task<Int>>: this is the task, not its value
+4 |   Foldable.sum(tasks)
+  |   ^~~~~~~~~~~~
+    note: Task.await(task) waits for a task and gives its Int
+    note: for all of a collection: Functor.map(tasks, Task.await)
+== a guard that reads the state
+Main.kelp:3:16: error[E0400]: a guard must be pure, but this performs State<?a>
+3 |     Some(n) if State.get() > n -> n,
+  |                ^~~~~~~~~~~
+    note: bind it before the match, value = State.get(), and test the value here; or test it in the body of the arm
+== a failure that has to pass three functions
+Main.kelp:4:14: error[E0400]: the effect Fail<Broken> is not handled: inner does not require it
+4 |   if n > 2 { fail(Broken(part = n)) } else { n }
+  |              ^~~~~~~~~~~~~~~~~~~~~~
+Main.kelp:3:5: note: inner may perform nothing: it is pure
+Main.kelp:7:5: note: middle calls inner
+Main.kelp:11:5: note: outer calls middle
+    fix: add Fail<Broken> to the requirements of inner, middle and outer
+== a type listed in the import of the wrong module
+Main.kelp:2:21: error[E0203]: module Other does not declare Token
+2 | import Other (Item, Token)
+  |                     ^~~~~
+    note: Token is declared in Shop, which is imported, too: list it there
+    fix: list Token in the import of Shop
+== a type of a module, used twice and not listed
+Main.kelp:3:7: error[E0200]: unknown type Item
+3 | Array<Item> f(Item item) {
+  |       ^~~~
+    note: the module Shop has Item: add it to the import's list, `import Shop (Item)`
+    fix: add Item to the import of Shop

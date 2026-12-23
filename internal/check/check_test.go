@@ -245,6 +245,7 @@ type archiveFile struct {
 	src       []byte
 	showIface bool // the archive's comment contains "[interface]"
 	entry     bool // Main.kelp of an archive whose comment contains "[entry]"
+	each      bool // show every error, also what follows from another
 }
 
 func parseArchive(data []byte) []archiveFile {
@@ -267,6 +268,11 @@ func parseArchive(data []byte) []archiveFile {
 	if strings.Contains(comment, "[entry]") {
 		for i := range files {
 			files[i].entry = files[i].name == "Main.kelp"
+		}
+	}
+	if strings.Contains(comment, "[each]") {
+		for i := range files {
+			files[i].each = true
 		}
 	}
 	if strings.Contains(comment, "[interface]") {
@@ -297,7 +303,10 @@ func runArchiveWith(t *testing.T, files []archiveFile, importer *goimport.Fake) 
 	for k, v := range stdSrc {
 		srcs[k] = v
 	}
-	var out strings.Builder
+	type section struct{ iface, core string }
+	var sections []section
+	var all []diag.Diagnostic
+	var checked []*Module
 	for _, f := range files {
 		srcs[f.name] = f.src
 		mod := moduleOf(f.name)
@@ -322,21 +331,39 @@ func runArchiveWith(t *testing.T, files []archiveFile, importer *goimport.Fake) 
 		if !bytes.Equal(a, b) {
 			t.Errorf("%s: Interface and Check disagree on the interface", f.name)
 		}
+		checked = append(checked, wayModule(mod, f.name, f.src, deps, func(r *iface.Reader) *Config {
+			return &Config{Module: mod, Deps: r, Go: importer, Entry: f.entry}
+		}))
+		all = append(all, ds...)
 		deps[mod] = res.Interface
-		fmt.Fprintf(&out, "== %s\n", f.name)
+		var s section
 		if f.showIface {
-			out.WriteString(compactIface(res.Interface))
-		}
-		if len(ds) > 0 {
-			out.WriteString(renderDiags(ds, srcs))
+			s.iface = compactIface(res.Interface)
 		}
 		if res.Core != nil {
 			assertNoMetas(t, mod, res.Core, res.Interface)
 			assertCoreComplete(t, res.Core, deps)
 			var cb bytes.Buffer
 			_ = core.Dump(&cb, res.Core, core.DumpOptions{Width: 100})
-			out.WriteString(cb.String())
+			s.core = cb.String()
 		}
+		sections = append(sections, s)
+	}
+	told := Way(all, checked)
+	if len(files) > 0 && files[0].each {
+		// Also those that Way leaves out, because the fix of another mends them.
+		for i, d := range all {
+			if j := slices.IndexFunc(told, func(o diag.Diagnostic) bool { return o.Span == d.Span && o.Code == d.Code }); j >= 0 {
+				all[i] = told[j]
+			}
+		}
+		told = all
+	}
+	all = told
+	var out strings.Builder
+	for i, f := range files {
+		ds := slices.DeleteFunc(slices.Clone(all), func(d diag.Diagnostic) bool { return d.Span.File != f.name })
+		fmt.Fprintf(&out, "== %s\n%s%s%s", f.name, sections[i].iface, renderDiags(ds, srcs), sections[i].core)
 	}
 	return out.String()
 }

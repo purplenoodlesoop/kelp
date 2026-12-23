@@ -40,15 +40,15 @@ Main.kelp:59:3: error[E0400]: the effect Fail<String> is not handled: none does 
 59 |   checked(True, "closed", () -> 1)
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Main.kelp:58:5: note: none may perform nothing: it is pure
-    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of none decide and add it to its requirements
+    note: or handle it here: try(() -> checked(True, "closed", () -> 1)) gives Ok(value) or Err(error); or match checked(True, "closed", () -> 1) { Fail.raise(error) -> abort ..., else value -> ... }
     fix: add Fail<String> to the requirements of none
 Main.kelp:63:3: error[E0400]: the effect Fail<String> is not handled: noneTwice does not require it
 63 |   checked(True, "closed", () -> parse("x"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Main.kelp:62:5: note: noneTwice may perform nothing: it is pure
 Main.kelp:63:33: note: this performs Fail<String>
-    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of noneTwice decide and add it to its requirements
-    fix: add Fail<String> to the requirements of noneTwice
+Main.kelp:63:3: note: with it among the requirements, this does not fit: the Fail<String> of the function given to checked is a second one, beside the Fail<String> that checked requires itself
+    note: so noneTwice cannot require it: try(() -> checked(...)) gives Ok(value) or Err(error); or match checked(...) { Fail.raise(error) -> abort ..., else value -> ... }
 Main.kelp:71:12: error[E0300]: type mismatch: expected Int fn[Fail<String>](), found Int fn[Fail<String>, Fail<Int>]()
 71 |   applyTwo(action)
    |            ^~~~~~
@@ -140,5 +140,5 @@ Steps.kelp:122:3: error[E0400]: the effect Db is not handled: unhandled does not
     |   ^~~~~~~~~~~~~
 Steps.kelp:121:5: note: unhandled may perform nothing: it is pure
 Steps.kelp:123:3: note: this performs Db
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of unhandled
+    note: or handle it here: `with real()` handles it for the rest of a block
     fix: add Db to the requirements of unhandled

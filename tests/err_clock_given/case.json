@@ -1,0 +1,33 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0400",
+        "file": "Rent.kelp",
+        "line": 16,
+        "col": 27,
+        "message": "the effect Time.Clock is not handled: nights does not require it"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "files": "steps/1",
+      "checked": null,
+      "want": {
+        "exit": 0,
+        "tests": [
+          {
+            "module": "Main",
+            "test": "fiveNights",
+            "pure": true,
+            "status": "pass"
+          }
+        ],
+        "diagnostics": []
+      }
+    }
+  ]
+}

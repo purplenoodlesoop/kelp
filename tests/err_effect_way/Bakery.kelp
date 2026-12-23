@@ -1,0 +1,9 @@
+import Mill
+
+Int day(Int sacks) {
+  bread(sacks) + bread(0)
+}
+
+Int bread(Int sacks) {
+  Mill.grind(sacks) * 2
+}

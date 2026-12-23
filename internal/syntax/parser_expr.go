@@ -767,6 +767,10 @@ func (p *parser) parsePrimary() Expr {
 		v := p.parseExpr()
 		return &Abort{Loc: Loc{p.spanFrom(t.Span.Start)}, Value: v}
 	}
+	if p.taken[t.Kind] {
+		p.advance()
+		return &BadExpr{Loc{t.Span}}
+	}
 	return &BadExpr{Loc{p.badHere("an expression")}}
 }
 
@@ -984,8 +988,7 @@ func (p *parser) parseLambda() Expr {
 	p.expectClose(RParen, open)
 	for _, q := range l.Params {
 		if (q.Type == nil) != (l.Params[0].Type == nil) {
-			p.report(diag.Errorf(CodeMixedFields, q.Range, "the parameters of a lambda are all typed or all untyped").
-				WithRelated(l.Params[0].Range, "the first parameter"))
+			p.mixedParams(l.Params, q)
 			break
 		}
 	}
@@ -994,10 +997,28 @@ func (p *parser) parseLambda() Expr {
 	if p.kind() == LBrace {
 		p.bodyEnd = p.closeOf[p.pos]
 	}
-	l.Body = p.parseExpr()
+	l.Body = p.bodyExpr("a lambda")
 	p.bodyEnd = old
 	l.Range = p.spanFrom(open.Span.Start)
 	return l
+}
+
+// mixedParams reports a lambda some of whose parameters have a type.
+func (p *parser) mixedParams(ps []*LambdaParam, at *LambdaParam) {
+	d := diag.Errorf(CodeMixedFields, at.Range, "the parameters of a lambda are all typed or all untyped")
+	var bare, typed []string
+	for _, q := range ps {
+		text := p.textOf(q.Range)
+		if q.Type == nil {
+			bare = append(bare, text)
+			typed = append(typed, "Type "+text)
+			continue
+		}
+		typed = append(typed, text)
+		bare = append(bare, strings.TrimSpace(strings.TrimPrefix(text, p.textOf(q.Type.Span()))))
+	}
+	p.report(d.WithNote("write the types of all, (%s) -> ..., or of none, (%s) -> ...", strings.Join(typed, ", "), strings.Join(bare, ", ")).
+		WithNote("they are needed where the lambda gets a name first, and not where it is given to a function whose type tells them"))
 }
 
 func canStartParam(k Kind) bool { return canStartPattern(k) || k == KwFn }
@@ -1488,9 +1509,37 @@ func (p *parser) parseMatch() Expr {
 // armBody parses "-> body".
 func (p *parser) armBody() Expr {
 	if _, ok := p.expect(Arrow); ok {
-		return p.parseExpr()
+		return p.bodyExpr("an arm")
 	}
 	return &BadExpr{Loc{p.emptyPrev()}}
+}
+
+// bodyExpr parses what stands after the "->" of a lambda or an arm, which is an
+// expression, and answers a step there: () -> _ = f().
+func (p *parser) bodyExpr(of string) Expr {
+	t := p.cur()
+	if t.Kind != LowerIdent && t.Kind != Underscore || p.peek(1).Kind != Assign {
+		return p.parseExpr()
+	}
+	p.advance()
+	p.advance()
+	value := p.cur().Span.Start
+	nd := len(p.diags)
+	x := p.parseExpr()
+	if len(p.diags) > nd {
+		return x
+	}
+	step := p.spanFrom(t.Span.Start)
+	d := diag.Errorf(CodeUnexpectedToken, p.textRange(t.Span.Start, value), "`%s =` is a step of a block, and %s has an expression after its ->", t.Text, of)
+	if t.Kind == Underscore {
+		d = d.WithNote("a block in braces is an expression, and this one gives nothing: { _ = f() }").
+			WithFix("write the braces", p.insert(step.Start, "{ "), p.insert(step.End, " }"))
+	} else {
+		d = d.WithNote("several steps go into braces, { %s = f() ... }, and the last one is the value; a value alone needs no name", t.Text).
+			WithNote("a name is bound once and never changed: nothing outside sees this %s", t.Text)
+	}
+	p.report(d)
+	return x
 }
 
 // noGuard reports and skips a guard on an arm that cannot have one.

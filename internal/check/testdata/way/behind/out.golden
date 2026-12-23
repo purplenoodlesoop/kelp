@@ -1,0 +1,13 @@
+Main.kelp:23:24: error[E0400]: the Db of the function given to inDatabase is a second one, beside the Db that inDatabase requires itself
+23 |   total = memory(() -> inDatabase(work))
+   |                        ^~~~~~~~~~~~~~~~
+Main.kelp:23:35: note: the second one: this performs Db
+Main.kelp:15:3: note: inDatabase requires Db itself
+    note: each needs a handler: memory handles the Db of inDatabase itself, and nothing handles the other
+    note: to make them one, name Db in the type of the parameter of inDatabase, too: a fn[Db, Orders, r]()
+    fix: name Db in the parameter of inDatabase
+
+== Main.kelp mended
+line 15:
+  want: a inDatabase[Db, r](a fn[Orders, r]() action) {
+  got:  a inDatabase[Db, r](a fn[Db, Orders, r]() action) {

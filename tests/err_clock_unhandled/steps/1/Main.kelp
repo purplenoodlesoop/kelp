@@ -1,0 +1,12 @@
+// Nobody was given the time, so main has to run the clock: the fix begins it with the
+// handler, which needs Async in turn.
+import Std.Process
+import Std.Time
+
+main[Go]() {
+  Process.print(stamp("started"))
+}
+
+String stamp(String text) {
+  "${Time.Clock.now()} ${text}"
+}

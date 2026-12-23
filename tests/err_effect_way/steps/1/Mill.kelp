@@ -1,0 +1,7 @@
+import Std.Task
+import Std.Time
+
+Int grind[Async](Int sacks) {
+  Task.sleep(Time.milliseconds(sacks))
+  sacks
+}

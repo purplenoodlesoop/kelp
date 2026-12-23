@@ -1,0 +1,7 @@
+type NoOven(String room)
+
+type Unknown(String name)
+
+Int minutes(String name) {
+  if name == "bread" { 40 } else { fail(Unknown(name)) }
+}

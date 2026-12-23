@@ -6,32 +6,25 @@
       {
         "code": "E0400",
         "file": "Main.kelp",
-        "line": 29,
-        "col": 5,
-        "message": "the Db of the function given to inDatabase is a second one"
-      },
-      {
-        "code": "E0400",
-        "file": "Main.kelp",
         "line": 36,
         "col": 34,
-        "message": "the Db of the function given to inDatabase is a second one"
+        "message": "the Db of the function given to inDatabase is a second one, beside the Db that inDatabase requires itself"
       },
       {
         "code": "E0400",
         "file": "Main.kelp",
         "line": 46,
         "col": 5,
-        "message": "the Db of the function given to inDatabase is a second one"
+        "message": "the Db of the function given to inDatabase is a second one, beside the Db that inDatabase requires itself"
       }
     ]
   },
   "steps": [
     {
       "files": "steps/1",
+      "checked": null,
       "want": {
         "exit": 0,
-        "diagnostics": [],
         "tests": [
           {
             "module": "Main",
@@ -51,7 +44,8 @@
             "pure": true,
             "status": "pass"
           }
-        ]
+        ],
+        "diagnostics": []
       }
     }
   ]

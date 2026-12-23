@@ -23,9 +23,14 @@ ask, and translating it gives code that is long and strange.
    file.
 4. Write the pure rules with their tests first, then the logic over effects with
    fakes, then the handlers and `main`.
-5. `kelp check`, `kelp test`, `kelp fmt` after every module.
+5. `kelp check` and `kelp test` after every module.
 
 Keep behaviour, and name in your report everything that behaves differently.
+
+Pages to open when you have their question:
+
+- What is this function, type or idiom called in Kelp? `references/dictionary.md`
+- `TVar`, `STM`, `retry`, a pool, a lock: `references/shared-state.md`
 
 ## What not to translate
 
@@ -36,93 +41,11 @@ Keep behaviour, and name in your report everything that behaves differently.
 | `TVar`s changed together in `atomically` | to change several cells at once | one `State` of one record, changed by a pure rule through `State.modify` |
 | `retry`, `check`, `orElse`, a `changed` flag | to wait for a condition | receive from a channel; for a program that reacts, one owner task (`references/programs.md` of the `kelp` skill) |
 | `TChan` with `dupTChan` | to tell every listener | a channel per listener, which joins by sending it to the owner; the owner sends to each, and drops one whose `Chan.offer` is `False` |
-| `MVar ()` as a lock around `IO` | to keep steps together | a channel with one permit, taken with `using`: the pool below with one thing in it. In a program with an owner task, that task |
+| `MVar ()` as a lock around `IO` | to keep steps together | a channel with one permit, taken with `using`: the pool of `references/shared-state.md` with one thing in it. In a program with an owner task, that task |
 | lenses, `&`, `.~`, `%~` | nested records | `...` and a named step per level |
 | `Foo.Types`, `Foo.Internal`, re-exports, an export list | compile times, cycles, hiding | one module per idea; `opaque type` and `_names` hide |
 | `throwIO`, `SomeException`, `try @IOException` | failure in `IO` | `Fail<YourError>`; a crash is a bug, and `Task.attempt` contains it |
 | `Text` for keys, ids and addresses | a `newtype` is one more thing to derive | a type for each, `type UserId(String)`: it derives by itself |
-
-### Shared state and waiting
-
-A pool of connections, with `retry` until one is free:
-
-```haskell
-withConnection pool use = bracket take give use
- where
-  take = atomically $ readTVar pool >>= \case
-    [] -> retry
-    free : rest -> free <$ writeTVar pool rest
-  give c = atomically $ modifyTVar' pool (c :)
-```
-
-Waiting for a value is what a channel does, so the channel is the pool:
-
-```kelp
-import Std.Array
-import Std.Chan (Chan)
-import Std.Task
-
-type Connection(Int number)
-
-Chan<Connection> pool[Async](Array<Connection> connections) {
-  free = Chan.make(Array.length(connections))
-  Foldable.forEach(connections, (connection) -> give(free, connection))
-  free
-}
-
-a withConnection[Async, r](Chan<Connection> free, a fn[r](Connection) use) {
-  using(() -> take(free), (connection) -> give(free, connection), use)
-}
-
-Connection take[Async](Chan<Connection> free) {
-  match Chan.receive(free) {
-    Some(connection) -> connection,
-    None -> unreachable("the pool is never closed")
-  }
-}
-
-give[Async](Chan<Connection> free, Connection connection) {
-  Chan.send(free, connection)
-}
-
-moreWorkThanConnections[Test, Async]() {
-  free = pool([Connection(number = 1), Connection(number = 2)])
-  done = Task.all([1, 2, 3, 4], 4, (n) -> withConnection(free, (_) -> n * 10))
-  Test.assertEqual([10, 20, 30, 40], done)
-}
-```
-
-Several `TVar`s that `atomically` keeps in step are one value. The transaction
-is a pure function that needs no tasks to be tested:
-
-```kelp
-import Std.Map (Map)
-
-type Seats(Int free, Map<String, Int> byGuest)
-
-/// The seat number, `None` when all are taken. A guest who has a seat keeps it.
-(Option<Int>, Seats) take(Seats seats, String guest) {
-  match Map.get(seats.byGuest, guest) {
-    Some(seat) -> (Some(seat), seats),
-    None if seats.free == 0 -> (None, seats),
-    None -> {
-      seat = seats.free
-      (Some(seat), Seats(free = seat - 1, byGuest = Map.insert(seats.byGuest, guest, seat)))
-    }
-  }
-}
-
-// In a program with tasks: atomic, without `atomically`.
-Option<Int> reserve[State<Seats>](String guest) {
-  State.modify((seats) -> take(seats, guest))
-}
-
-aGuestKeepsTheSeat[Test]() {
-  one = Seats(free = 1, byGuest = Empty.empty())
-  ((first, again, other), _) = runState(one, () -> (reserve("Ann"), reserve("Ann"), reserve("Bo")))
-  Test.assertEqual((Some(1), Some(1), None), (first, again, other))
-}
-```
 
 ### Nested updates
 
@@ -139,47 +62,6 @@ Order moved(Order order, String city) {
   Order(...order, address)
 }
 ```
-
-## Dictionary
-
-| Haskell | Kelp |
-|---|---|
-| `data T = A Int \| B` | `type T = A(Int) \| B` |
-| `data R = R { f :: Int, g :: Text }` | `type R(Int f, String g)` |
-| `newtype Id = Id Text` | `type Id(String)`; `opaque type` to hide it (then derive with `instance Eq<Id>`) |
-| `type S = Text` | `type S = String` |
-| `Maybe`, `Just`, `Nothing` | `Option`, `Some`, `None` |
-| `Either e a`, `ExceptT e` | `Fail<e>` for control flow, `Result<e, a>` as a value |
-| `mtl` classes, `MonadDb m =>` | an `effect` in the brackets |
-| `StateT s`, `IORef` | the effect `State<s>` with `runState` |
-| `IO` | `Go` (calls into Go), and effects of your own |
-| `do`, `x <- m`, `let y = e` | a block, `x = m`, `y = e` |
-| `>>=` on `Maybe` or `Either` | `Monad.flatMap` |
-| `mapM`, `traverse` in `IO` or `ExceptT` | `Functor.map`: its function may have effects |
-| `traverse` in `Maybe` | `Traversable.traverse` |
-| `forM_` | `Foldable.forEach` |
-| `foldl'` | `Foldable.fold` |
-| `mapAccumL`, a loop with several accumulators | `Foldable.fold` with a tuple |
-| `fmap`, `<$>` | `Functor.map` |
-| `concatMap`, `mapMaybe`, `[f x \| x <- xs, p x]` | `Monad.flatMap`, `Array.filterMap`, `Array.filter` then `Functor.map` |
-| `maybe d f m`, `either f g e` | a `match`; `fromMaybe d m` is `getOr(m, d)` |
-| `<>`, `mempty` | `++`, `Empty.empty()` |
-| `f . g`, partial application, sections | a lambda: `(x) -> f(g(x))` |
-| `x & f y` | `x \|> f(y)` |
-| `[a]` | `Array<a>`; no cons, so build with `++` or `fold` |
-| `Text`, `String`; `ByteString` | `String`; `Bytes` |
-| `UTCTime`, `NominalDiffTime`, `Day` | `Instant`, `Duration`, `Date` (`Std.Time`) |
-| `Data.Map`, `Data.Set` | `SortedMap`, `SortedSet`; `Map`, `Set` keep insertion order |
-| `where` | bindings above the use, or private `_helper` functions |
-| `case` with guards | `match` with `if` guards, `else` for the rest |
-| `error`, `undefined` | `unreachable("why")`, only for bugs |
-| `bracket`, `finally` | `using` |
-| `withAsync`, `mapConcurrently n`, `race` | `Task.scope` with `Task.spawn`, `Task.all(items, n, work)`, `Task.race` |
-| `writeFile` to `x.new`, then `renameFile` | `File.replace` |
-| `aeson` | `Std.Json`, derived by itself |
-| `deriving (Eq, Ord, Show, Hashable)` | nothing: derived by itself |
-| QuickCheck `property` | `Test.forAll`, `instance Arbitrary` |
-| `import qualified A.B as C` | `import A.B as C` |
 
 ## Typed errors and capabilities
 

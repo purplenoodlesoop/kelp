@@ -1,0 +1,2 @@
+/// What `work` may do is said here on purpose: a tool only computes.
+type Tool(String name, String fn(String) work)

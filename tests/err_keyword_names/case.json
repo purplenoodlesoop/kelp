@@ -1,0 +1,40 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0100",
+        "file": "Main.kelp",
+        "line": 4,
+        "col": 8,
+        "message": "\"export\" is a keyword and cannot be a name"
+      },
+      {
+        "code": "E0100",
+        "file": "Main.kelp",
+        "line": 4,
+        "col": 22,
+        "message": "\"type\" is a keyword and cannot be a name"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "files": "steps/1",
+      "checked": null,
+      "want": {
+        "exit": 0,
+        "tests": [
+          {
+            "module": "Main",
+            "test": "exports",
+            "pure": true,
+            "status": "pass"
+          }
+        ],
+        "diagnostics": []
+      }
+    }
+  ]
+}

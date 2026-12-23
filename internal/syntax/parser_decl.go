@@ -257,6 +257,11 @@ func (p *parser) parseTyped(start diag.Pos, doc string, old *Requirements) Decl 
 			return p.parseFunc(start, doc, typ, old, ctxTop)
 		}
 	}
+	if k := p.peek(1).Kind; t.Kind >= KwImport && t.Kind <= KwAbort && (k == LParen || k == LBracket) && t.Span.Start.Line == p.prevEnd.Line {
+		p.report(diag.Errorf(CodeUnexpectedToken, t.Span, "%q is a keyword and cannot be a name", t.Text).
+			WithNote("choose another name for the function, %sAll or do%s for example", t.Text, strings.ToUpper(t.Text[:1])+t.Text[1:]))
+		return p.parseFunc(start, doc, typ, old, ctxTop)
+	}
 	d := &ConstDecl{Doc: doc, Type: typ}
 	if t.Kind != LowerIdent {
 		p.nameExpected("the name of the function or constant after its type")
@@ -299,13 +304,23 @@ func (p *parser) parseResult() Type {
 	return p.parseType()
 }
 
+// keywordNote says what to write in place of a keyword. A parameter and a field are
+// parsed alike, so the note speaks of both.
+func keywordNote(word string) string {
+	return "choose another name, " + word + "Value for example; only the field of a type can keep the word for others, as in String " + word + "Value as \"" + word + "\""
+}
+
 // nameExpected reports a missing lower-case name, with advice when a
 // keyword or "_" stands in its place.
 func (p *parser) nameExpected(what string) {
 	switch t := p.cur(); {
 	case t.Kind >= KwImport && t.Kind <= KwAbort && t.Span.Start.Line == p.prevEnd.Line:
 		p.report(diag.Errorf(CodeUnexpectedToken, t.Span, "%q is a keyword and cannot be a name", t.Text).
-			WithNote("a field may state an external name instead: String kind as \"type\""))
+			WithNote("%s", keywordNote(t.Text)))
+		if p.taken == nil {
+			p.taken = map[Kind]bool{}
+		}
+		p.taken[t.Kind] = true
 		p.advance()
 	case t.Kind == Underscore:
 		p.errorf(CodeBadName, t.Span, "\"_\" is not a name")
@@ -923,6 +938,7 @@ func (p *parser) parseFunc(start diag.Pos, doc string, result Type, old *Require
 			d.Body = nil
 		}
 	}
+	p.listedTypeVars(d)
 	if d.Body != nil {
 		for _, pr := range d.Params {
 			if pr.Name == nil {
@@ -944,6 +960,70 @@ func (p *parser) parseFunc(start diag.Pos, doc string, result Type, old *Require
 	}
 	d.Range = p.spanFrom(start)
 	return d
+}
+
+// listedTypeVars reports type variables among the requirements of a function, as other
+// languages declare them: name[Clock, a, r](a value, fn[r]() action). A bare name
+// there is the row variable, so one that is the type of a value is surely meant as
+// this habit has it.
+func (p *parser) listedTypeVars(d *FuncDecl) {
+	if d.Reqs == nil {
+		return
+	}
+	ofValues := map[string]bool{}
+	var value func(Type)
+	value = func(t Type) {
+		switch t := t.(type) {
+		case *TypeVar:
+			if len(t.Args) == 0 {
+				ofValues[t.Name] = true
+			}
+		case *ParenType:
+			value(t.Inner)
+		case *TypeName:
+			if n := t.Name.String(); n == "Array" || n == "Option" || n == "Result" {
+				for _, a := range t.Args {
+					value(a)
+				}
+			}
+		case *TupleType:
+			for _, e := range t.Elems {
+				value(e)
+			}
+		case *RecordType:
+			for _, f := range t.Fields {
+				value(f.Type)
+			}
+		case *FuncType:
+			value(t.Result)
+			for _, q := range t.Params {
+				value(q)
+			}
+		}
+	}
+	value(d.Result)
+	for _, q := range d.Params {
+		value(q.Type)
+	}
+	var names, keep []string
+	for _, i := range d.Reqs.Items {
+		if v, ok := i.(*TypeVar); ok && len(v.Args) == 0 && ofValues[v.Name] {
+			names = append(names, v.Name)
+		} else {
+			keep = append(keep, p.textOf(i.Span()))
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	text := ""
+	if len(keep) > 0 {
+		text = "[" + strings.Join(keep, ", ") + "]"
+	}
+	s := d.Reqs.Range
+	p.lesson(foreign(s, "type variables are not declared: every lower-case name in a type is one").
+		WithNote("the brackets list effects, classes and at most one row variable, for what an action needs; %s here means the type of a value", strings.Join(names, " or ")).
+		WithFix("leave "+strings.Join(names, " and ")+" out", diag.TextEdit{Span: s, NewText: text}), s.Start, s.End)
 }
 
 // functionBody parses a block that is the whole body of a function.

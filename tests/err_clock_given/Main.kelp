@@ -1,0 +1,12 @@
+// A function asks the clock for a day that its callers were given. The fix passes that
+// day on, through the function between them, and nothing needs Clock.
+import Rent
+
+main[Go]() {
+  ()
+}
+
+fiveNights[Test]() {
+  since = Rent.day("2026-12-01")
+  Test.assertEqual(500, Rent.owed(since, Rent.day("2026-12-06"), 100))
+}

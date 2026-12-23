@@ -1,0 +1,5 @@
+type Room(Int beds)
+
+Room withCot(Room room) {
+  Room(beds = room.beds + 1)
+}

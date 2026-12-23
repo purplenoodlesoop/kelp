@@ -1,4 +1,4 @@
-# Tasks and channels
+# Tasks, channels and waiting
 
 A program that keeps state while events arrive has a shape of its own: read
 `programs.md`.
@@ -107,3 +107,37 @@ tasks[Test, Async]() {
   Test.assertEqual(100, hits)
 }
 ```
+
+## Waiting and trying again
+
+What waits says `Clock.sleep(duration)`. Under `Time.runClockFrom(start, action)` nobody
+waits: each sleep moves the clock on and returns at once.
+
+```kelp
+import Std.Time (Clock, Duration)
+
+/// Asks until there is an answer, after 1 s, 2 s, 4 s and so on.
+a answer[Clock, r](Duration pause, Option<a> fn[r]() ask) {
+  match ask() {
+    Some(found) -> found,
+    None -> {
+      Clock.sleep(pause)
+      answer(Time.milliseconds(Time.toMilliseconds(pause) * 2), ask)
+    }
+  }
+}
+
+theThirdAnswerComesAfterThreeSeconds[Test]() {
+  after = Time.runClockFrom(Time.fromUnix(0), () -> {
+    ask = () ->
+      State.modify((Int asked) -> (if asked == 2 { Some("yes") } else { None }, asked + 1))
+    _ = runState(0, () -> answer(Time.seconds(1), ask))
+    Clock.now()
+  })
+  Test.assertEqual(Time.fromUnix(3), after)
+}
+```
+
+Tasks share that clock, so each sleep moves it on for all of them, and a loop that sleeps
+for ever must be raced against what the test waits for. `Task.sleep`, `Task.timeout` and
+`Chan.onTimeout` go by the real time in a test too.

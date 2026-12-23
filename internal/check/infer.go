@@ -411,7 +411,7 @@ func (c *checker) inferPipe(x *ctx, p *syntax.Pipe) (core.Expr, types.Type) {
 			c.inferArgs(x, call.Args)
 			return errExpr(p.Span()), types.ErrorType
 		} else if ent.kind == valCtor && ent.ctor.Named() {
-			c.positionalField(p.Left.Span(), ent.ctor, "building")
+			c.positionalField(p.Left.Span(), ent.ctor, c.mod.Text(call.Fn.Span()), "building", []string{c.mod.Text(p.Left.Span())})
 			c.inferArgs(x, call.Args)
 			_, res, _ := c.instCtor(ent.data, ent.ctor)
 			return errExpr(p.Span()), res
@@ -886,7 +886,7 @@ func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Typ
 		}
 	}
 	if !reads() && !c.makesSlice(fnCore, e) {
-		c.effectsOf(x, &effectCall{span: e.Span(), whole: syntax.Whole(e), fn: fnCore, args: args, given: e.Args}, f.Effects)
+		c.effectsOf(x, &effectCall{span: e.Span(), whole: syntax.Whole(e), fn: fnCore, args: args, given: e.Args, gives: f.Result}, f.Effects)
 	}
 	fit()
 	return &core.Call{Info: core.Info{Span: e.Span(), Type: f.Result}, Fn: fnCore, Args: args}, f.Result
@@ -932,7 +932,7 @@ func (c *checker) perform(x *ctx, e *syntax.Call, ef *types.EffectInfo, op *type
 	for i, a := range e.Args {
 		args[i] = c.check(x, a.Value, ps[i])
 	}
-	c.effects(x, e.Span(), &types.EffectRow{Labels: []types.Type{label}})
+	c.effectsOf(x, &effectCall{span: e.Span(), whole: e.Span(), gives: res}, &types.EffectRow{Labels: []types.Type{label}})
 	return &core.Perform{Info: core.Info{Span: e.Span(), Type: res}, Effect: ef.Name, Op: op.Name, Index: op.Index, Args: args, TypeArgs: targs}, res
 }
 
@@ -1380,7 +1380,15 @@ func (c *checker) fieldSelect(x *ctx, e *syntax.Select, recv core.Expr, rt types
 			c.add(d.WithNote("%s", note))
 			return bad()
 		}
+		if h, ok := c.fieldInside(d, e, rt); ok && call == nil && c.innerHas(rt, e.Name) {
+			c.add(h)
+			return bad()
+		}
 		if h, ok := c.methodOnValue(d, e, call, rt); ok {
+			c.add(h)
+			return bad()
+		}
+		if h, ok := c.fieldInside(d, e, rt); ok {
 			c.add(h)
 			return bad()
 		}
@@ -1389,7 +1397,7 @@ func (c *checker) fieldSelect(x *ctx, e *syntax.Select, recv core.Expr, rt types
 		}
 		if dt, _ := c.declaredType(rt); dt != nil && !c.isOpaque(dt) {
 			if len(dt.Ctors) > 1 {
-				d = d.WithNote("fields can be read only of a type with one variant; use a match")
+				d = d.WithNote("fields can be read only of a type with one variant, and this is one of %s: use a match", joinNames(ctorNames(dt)))
 			} else if len(dt.Ctors[0].Fields) == 1 {
 				d = d.WithNote("its field has no name; match it, as in %s(value) = ...", dt.Ctors[0].Name)
 			}
@@ -1438,6 +1446,7 @@ func (c *checker) inferBinary(x *ctx, e *syntax.Binary) (core.Expr, types.Type) 
 		c.infer(x, e.Right)
 		return errExpr(e.Span()), types.ErrorType
 	}
+	c.operators = append(c.operators, e)
 	at := len(x.b.wanted)
 	fn, ft := c.methodValue(x, e.OpPos, cl, m)
 	f := types.Resolve(ft).(*types.Func)

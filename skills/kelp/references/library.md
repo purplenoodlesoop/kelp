@@ -1,7 +1,7 @@
 # The standard library
 
-`kelp doc Std.<Module>` prints every signature with its documentation. Read it
-before using a module for the first time; these lists are only an index.
+To find the module that has what you need. `kelp doc Std.<Module>` then prints its
+signatures with their documentation; these lists are only an index.
 
 Import a module to call it (`import Std.Array`, then `Array.length`). `Int` and
 `String` the types need no import, their modules do. A module's own types are

@@ -42,13 +42,15 @@ func (c *checker) unknownField(span diag.Span, owner, name string, fields []stri
 }
 
 // unknownCtorField reports a name that is not a field of a constructor.
-// bare is set when it was written as a lone variable.
-func (c *checker) unknownCtorField(span diag.Span, ct *types.CtorInfo, name string, bare bool) diag.Diagnostic {
+// bare is set when it was written as a lone variable. given are the names of the
+// others.
+func (c *checker) unknownCtorField(span diag.Span, ct *types.CtorInfo, name string, bare bool, given []string) diag.Diagnostic {
 	d := diag.Errorf(CodeUnknownField, span, "%s has no field %s", ct.Name, name)
 	if bare {
 		d = d.WithNote("a bare name stands for the field of that name; the fields of %s are %s", ct.Name, strings.Join(ct.FieldNames, ", "))
-		if len(ct.FieldNames) == 1 {
-			fixed := ct.FieldNames[0] + " = " + name
+		left := slices.DeleteFunc(slices.Clone(ct.FieldNames), func(f string) bool { return slices.Contains(given, f) })
+		if len(left) == 1 && len(given) == len(ct.FieldNames) { // name is among the given
+			fixed := left[0] + " = " + name
 			return d.WithFix("write "+fixed, diag.TextEdit{Span: span, NewText: fixed})
 		}
 		return d
@@ -56,10 +58,36 @@ func (c *checker) unknownCtorField(span diag.Span, ct *types.CtorInfo, name stri
 	return c.suggest(d, span, name, ct.FieldNames)
 }
 
-// positionalField reports a field given by position where fields are named.
-func (c *checker) positionalField(span diag.Span, ct *types.CtorInfo, doing string) {
-	c.add(diag.Errorf(CodeFieldNaming, span, "the fields of %s are named, so each is given by name when %s", ct.Name, doing).
-		WithNote("write `%s = ...`; the fields are %s", ct.FieldNames[0], strings.Join(ct.FieldNames, ", ")))
+func argNames(args []*syntax.Arg) []string {
+	var out []string
+	for _, a := range args {
+		if a.Name != nil {
+			out = append(out, a.Name.Text)
+		} else {
+			out = append(out, a.BareName())
+		}
+	}
+	return out
+}
+
+// positionalField reports a field given by position where fields are named. args
+// are all that is written between the parentheses, as far as it has no name, and
+// name is that of the variant as written.
+func (c *checker) positionalField(span diag.Span, ct *types.CtorInfo, name, doing string, args []string) {
+	d := diag.Errorf(CodeFieldNaming, span, "the fields of %s are named, so each is given by name when %s", ct.Name, doing)
+	if len(args) == len(ct.FieldNames) {
+		named := make([]string, len(args))
+		for i, a := range args {
+			if named[i] = ct.FieldNames[i] + " = " + a; a == ct.FieldNames[i] {
+				named[i] = a
+			}
+		}
+		if text := name + "(" + strings.Join(named, ", ") + ")"; len(text) <= 80 && !strings.Contains(text, "\n") {
+			c.add(d.WithNote("write %s", text))
+			return
+		}
+	}
+	c.add(d.WithNote("write `%s = ...`; the fields are %s", ct.FieldNames[0], strings.Join(ct.FieldNames, ", ")))
 }
 
 // givenByPosition reports a product built with values where its fields have
@@ -75,7 +103,13 @@ func (c *checker) givenByPosition(e *syntax.Call, ct *types.CtorInfo) bool {
 	if first < 0 {
 		return false
 	}
-	c.positionalField(e.Args[first].Span(), ct, "building")
+	var texts []string
+	for _, a := range e.Args {
+		if a.Name == nil && e.Spread == nil {
+			texts = append(texts, c.mod.Text(a.Span()))
+		}
+	}
+	c.positionalField(e.Args[first].Span(), ct, c.mod.Text(e.Fn.Span()), "building", texts)
 	if named || len(e.Args) != len(ct.FieldNames) {
 		return true
 	}
@@ -233,7 +267,7 @@ func (c *checker) construct(x *ctx, e *syntax.Call, d *types.DataInfo, ct *types
 		i := ct.FieldIndex(name)
 		switch {
 		case i < 0:
-			c.add(c.unknownCtorField(at, ct, name, a.Name == nil))
+			c.add(c.unknownCtorField(at, ct, name, a.Name == nil, argNames(e.Args)))
 		case c.duplicateField(given, &syntax.Name{Loc: syntax.Loc{Range: at}, Text: name}):
 		default:
 			values = append(values, core.Field{Label: name, Value: c.check(x, a.Value, fields[i])})

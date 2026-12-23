@@ -295,35 +295,33 @@ Bad.kelp:18:3: error[E0400]: the effect Go is not handled: pure does not require
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~
 Bad.kelp:17:1: note: pure may perform nothing: it is pure
 Bad.kelp:18:21: note: this performs Go
-    note: nothing handles Go but the program's start: add it to the requirements of pure and of its callers up to main, or make the call where Go is there already
     fix: add Go to the requirements of pure
 Bad.kelp:22:3: error[E0400]: the effect Go is not handled: pureAction does not require it
 22 |   withLogging(() -> ())
    |   ^~~~~~~~~~~~~~~~~~~~~
 Bad.kelp:21:1: note: pureAction may perform nothing: it is pure
-    note: nothing handles Go but the program's start: add it to the requirements of pureAction and of its callers up to main, or make the call where Go is there already
     fix: add Go to the requirements of pureAction
 Bad.kelp:27:3: error[E0400]: the effect Go is not handled: rigid does not require it
 27 |   withLogging(action)
    |   ^~~~~~~~~~~~~~~~~~~
 Bad.kelp:26:6: note: rigid may perform only r
-    note: nothing handles Go but the program's start: add it to the requirements of rigid and of its callers up to main, or make the call where Go is there already
     fix: add Go to the requirements of rigid
 Bad.kelp:35:3: error[E0400]: the effect Go is not handled: notInRow does not require it
 35 |   takesRow(action, () -> say("x"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Bad.kelp:34:9: note: notInRow may perform only r
 Bad.kelp:35:26: note: this performs Go
-    note: nothing handles Go but the program's start: add it to the requirements of notInRow and of its callers up to main, or make the call where Go is there already
     fix: add Go to the requirements of notInRow
 Bad.kelp:43:19: error[E0400]: the effect Go is not handled: this function is expected to perform nothing: it is pure
 43 |   needsPure(() -> say("x"))
    |                   ^~~~~~~~
 Bad.kelp:43:13: note: the function
+    note: nothing but the program's start gives Go: do this outside, or let the type of this function name it
 Bad.kelp:44:19: error[E0400]: the effect Go is not handled: this function is expected to perform nothing: it is pure
 44 |   needsPure(() -> withLogging(() -> ()))
    |                   ^~~~~~~~~~~~~~~~~~~~~
 Bad.kelp:44:13: note: the function
+    note: nothing but the program's start gives Go: do this outside, or let the type of this function name it
 Bad.kelp:54:3: error[E0400]: the Log of the function given to twice is a second one, beside the Log that twice requires itself
 54 |   twice(() -> Log.log("inside"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -336,5 +334,5 @@ Bad.kelp:63:3: error[E0400]: the effect Log is not handled: notEqual does not re
 63 |   all(actions)
    |   ^~~~~~~~~~~~
 Bad.kelp:62:9: note: notEqual may perform only [Go]
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of notEqual
+    note: or handle it here: match all(actions) with an arm for each operation: Log.log(_) -> ...
     fix: add Log to the requirements of notEqual

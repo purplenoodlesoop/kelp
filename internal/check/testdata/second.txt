@@ -1,5 +1,5 @@
 An effect that a function requires and its action has too is two effects,
-unless the type of the action names it (SPEC.md section 5).
+unless the type of the action names it (SPEC.md section 5). [each]
 -- Lib.kelp --
 a guarded[Fail<String>, r](Bool ok, a fn[r]() action) {
   if ok { action() } else { fail("closed") }

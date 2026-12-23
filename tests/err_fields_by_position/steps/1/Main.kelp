@@ -1,0 +1,23 @@
+// Named fields given by position, in patterns and where a value is built. Each fix is
+// right by itself: "..." where nothing is bound, and the names where something is.
+
+type Trip = Flight(String number) | Train(String from, String to) | Walk
+
+Bool byAir(Trip trip) {
+  match trip {
+    Flight(...) -> True,
+    Train(...) | Walk -> False
+  }
+}
+
+String end(Trip trip) {
+  match trip {
+    Train(from = _, to) -> to,
+    else -> ""
+  }
+}
+
+trips[Test]() {
+  Test.assert(byAir(Flight(number = "KP 1")))
+  Test.assertEqual("Oslo", end(Train(from = "Bergen", to = "Oslo")))
+}
