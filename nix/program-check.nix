@@ -112,8 +112,36 @@ let
     # A generic function is compiled into the modules that use it.
     assert differs "Lists.kelp" "a first" "a other";
     true;
+
+  # Tests with effects get the project's files, but a module is none of them:
+  # with one they would all run again after every edit.
+  unmoved =
+    let
+      filesOf =
+        filter:
+        let
+          src = builtins.path {
+            name = "project";
+            path = ../tests/nix_modules;
+            inherit filter;
+          };
+        in
+        "${
+          (build {
+            inherit src;
+            name = "files";
+            mains = { };
+          }).testProject
+        }";
+      without = name: filesOf (path: _: baseNameOf path != name);
+    in
+    assert without "" == without "Drafts.kelp";
+    assert without "" == without "Area.kelp";
+    assert without "" != without "stdout";
+    true;
 in
 assert edits;
+assert unmoved;
 pkgs.runCommand "per-module"
   {
     nativeBuildInputs = [

@@ -524,6 +524,9 @@ func (b *moduleBuild) runTestsStep() error {
 		if !ok {
 			continue
 		}
+		if r.Status != "pass" && b.project != "" && missesSource(r.Message) {
+			r.Message += "\nnote: under Nix the sources of the project's modules are not among the files of a test, so that a change of one runs no test that does not use it. A test that reads one gets it through testFiles of kelp.lib.project, from the directory that KELP_TEST_FILES names"
+		}
 		results = append(results, r)
 		failed = failed || r.Status != "pass"
 		line, err := json.Marshal(r)
@@ -540,6 +543,12 @@ func (b *moduleBuild) runTestsStep() error {
 		return &moduleFailed{diags: ds, source: func(string) []byte { return nil }}
 	}
 	return nil
+}
+
+// missesSource reports whether a test says that a Kelp file was not there.
+func missesSource(message string) bool {
+	return strings.Contains(message, ".kelp") &&
+		(strings.Contains(message, "FileNotFound") || strings.Contains(message, "not found") || strings.Contains(message, "no such file"))
 }
 
 // linkProgram compiles package main and links it with every implementation.

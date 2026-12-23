@@ -2151,7 +2151,10 @@ own tools need it, and Nix fetches what it names.
   Kelp file is added with `git add` first.
 - `testFiles = { "vectors.json" = ...; }` gives tests files from outside the
   project, in the directory that the variable `KELP_TEST_FILES` names, in the
-  shell and in the checks alike.
+  shell and in the checks alike. The checks run tests that have effects in a
+  copy of the project without the sources of its modules, so that a change of a
+  module runs only the tests that use it. A test that reads such a source names
+  it in `testFiles` too.
 - `cgoInputs`, and `testFiles` too, may be functions of nixpkgs, `pkgs: [
   pkgs.zlib ]`.
 

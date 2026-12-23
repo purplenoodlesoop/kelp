@@ -161,3 +161,17 @@ func TestModulesCompileAsInABuild(t *testing.T) {
 		})
 	}
 }
+
+func TestMissesSource(t *testing.T) {
+	for message, want := range map[string]bool{
+		"expected: Ok(\"x\")\nactual: Err(FileNotFound(path = \"Main.kelp\"))": true,
+		"Main.kelp: not found":                             true,
+		"open Shapes/Area.kelp: no such file or directory": true,
+		"FileNotFound(path = \"words.txt\")":               false,
+		"a crash at Main.kelp:3:1":                         false,
+	} {
+		if missesSource(message) != want {
+			t.Errorf("missesSource(%q) is not %v", message, want)
+		}
+	}
+}

@@ -530,6 +530,25 @@ let
 
   testFilesDir = pkgs.linkFarm "kelp-test-files" testFiles;
 
+  # The copy of the project that tests work in, without the project's modules:
+  # they are in the binary, and with them here a change of any one would run
+  # every test with effects again. A test that reads one names it in testFiles.
+  testProject =
+    let
+      own = lib.mapAttrs' (name: _: lib.nameValuePair (fileOf name) null) (projectModules src);
+    in
+    builtins.path {
+      name = "kelp-project";
+      path = src;
+      # Where src is reached through a symbolic link, the paths begin otherwise,
+      # and the modules stay.
+      filter =
+        path: _:
+        baseNameOf path != "_kelp"
+        && baseNameOf path != ".git"
+        && !hasAttr (lib.removePrefix "${toString src}/" path) own;
+    };
+
   # A check for each pure test, and one for the other tests of a module, which
   # run in a copy of the project, as kelp test runs them in the project.
   testsOf =
@@ -561,7 +580,7 @@ let
           "--tests"
           "${binary}"
           "--project"
-          "${cleaned "kelp-project" src}"
+          "${testProject}"
           "--except"
         ]
         ++ timeout
@@ -644,6 +663,8 @@ else
     inherit checks;
     # The project's Go modules, as a vendor directory.
     inherit goModules;
+    # The files that tests with effects find.
+    inherit testProject;
     # The binary that runs a module's tests.
     testBinaries = lib.genAttrs testModules testBinary;
     # Every module of the project, also those no program uses.
