@@ -9,7 +9,9 @@ import Lib.Http (Http, HttpError, Request)
 import Lib.Ip (Endpoint)
 import Lib.LocalSocket (Connection, SocketError)
 import Lib.Protobuf (ProtobufError)
-import Lib.Rpc (Address, Calling, Listen, Options, RpcError, Security, SourcePort, Streaming, Target)
+import Lib.Rpc (Address, Calling, RpcError, Streaming)
+import Lib.Rpc.Client (Options, Security, SourcePort, Target)
+import Lib.Rpc.Server (Listen)
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Chan
@@ -59,8 +61,8 @@ askingAWebServerEnds[Test, Go, Async]() {
 aCallWithoutADeadlineEnds[Test, Go, Async]() {
   besideTcpSilence((address) -> {
     message = saying("a")
-    asked = briefly(() -> try(() -> Rpc.connect(plaintext(address), (connection) ->
-      Rpc.call(connection, Everything.talkEcho, message, Rpc.usual)
+    asked = briefly(() -> try(() -> Client.connect(plaintext(address), (connection) ->
+      Client.call(connection, Everything.talkEcho, message, Client.usual)
     )))
     Test.assertEqual(None, asked)
   })
@@ -70,13 +72,14 @@ aCallWithoutADeadlineEnds[Test, Go, Async]() {
 sendingToACallerEnds[Test, Go, Async]() {
   told = Chan.make(1)
   Streaming<Everything, Everything> flood = Streaming(path = "/test.Flood/All")
-  route =
-    Rpc.streaming(flood, (_, _, send) -> Chan.send(told, briefly(() -> sendForEver(send)) == None))
-  served = try(() -> Rpc.serve(Plain(here), Rpc.defaults, [route], (address) -> {
+  route = Server.streaming(flood, (_, _, send) ->
+    Chan.send(told, briefly(() -> sendForEver(send)) == None)
+  )
+  served = try(() -> Server.serve(Plain(here), Server.defaults, [route], (address) -> {
     target = Target(address, security = Plaintext, source = AnyPort)
     Task.race(
-      () -> Rpc.connect(target, (connection) ->
-        Rpc.receive(connection, flood, saying(""), Rpc.usual, (_) -> Task.forever())
+      () -> Client.connect(target, (connection) ->
+        Client.receive(connection, flood, saying(""), Client.usual, (_) -> Task.forever())
       ),
       () -> Test.assertEqual(Some(True), Chan.receive(told))
     )
