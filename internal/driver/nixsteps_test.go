@@ -351,6 +351,8 @@ instance Named<Unit.Unit> {
 String mark = "marked "
 `
 	files["Relay.kelp"] = "import Marks\n\nString relayed() {\n  Marks.mark\n}\n"
+	// Only a body mentions the Go package.
+	files["Touches.kelp"] = "import go \"example.org/p/other\" as Other\n\nInt touched[Go]() {\n  Other.Touch()\n}\n"
 	files["UsesForeign.kelp"] = `import Relay
 import Traits (Named)
 import Units
@@ -375,9 +377,9 @@ a picked(a one, a two, Int n) {
 }
 `
 	files["Main.kelp"] = strings.NewReplacer(
-		"import UsesArea\n", "import One\nimport Picks\nimport Two\nimport UsesArea\n",
+		"import UsesArea\n", "import One\nimport Picks\nimport Touches\nimport Two\nimport UsesArea\n",
 		"import UsesGeneric\n", "import UsesForeign\nimport UsesGeneric\n",
-		"main[Go]() {\n", "main[Go]() {\n  Process.print(\"${One.report()} ${Two.report()} ${Two.below()} ${UsesForeign.unit()} ${Picks.picked(1, 2, 3)}\")\n",
+		"main[Go]() {\n", "main[Go]() {\n  Process.print(\"${One.report()} ${Two.report()} ${Two.below()} ${UsesForeign.unit()} ${Picks.picked(1, 2, 3)} ${Touches.touched()}\")\n",
 	).Replace(files["Main.kelp"])
 	return files
 }
