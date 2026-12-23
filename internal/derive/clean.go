@@ -161,6 +161,9 @@ func isTest(x core.Expr) bool {
 
 // same reports whether every arm gives back v, the value matched.
 func same(x *core.Match, v *core.Var) bool {
+	if len(x.Arms) == 0 {
+		return false // a value of Never, which has the type of the match only here
+	}
 	for _, a := range x.Arms {
 		if l, ok := a.Body.(*core.Local); ok && l.Var == v {
 			continue

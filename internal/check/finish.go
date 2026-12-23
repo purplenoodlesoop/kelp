@@ -264,6 +264,10 @@ func (c *checker) finishDict(d core.Dict) {
 		d.Label = c.finishExpr(d.Label)
 	case *core.DictSuper:
 		c.finishDict(d.Of)
+	case nil:
+		if c.unreported == nil {
+			c.unreported = c.body // a constraint that was neither solved nor reported
+		}
 	case *core.DictRef:
 		if d.Var != nil {
 			d.Var.Constraint.Type = c.finalType(d.Var.Constraint.Type)

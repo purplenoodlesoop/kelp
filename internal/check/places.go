@@ -302,6 +302,17 @@ func (c *checker) fitLabels(b *body, p *pendingRow) {
 	}
 }
 
+// neverPerformed gives the type arguments of an effect that nothing performs and
+// nothing else decides the type without values: try(() -> 1) is a
+// Result<Never, Int>.
+func neverPerformed(label types.Type) {
+	for _, a := range typeArgs(label) {
+		if m, ok := types.Resolve(a).(*types.Meta); ok && types.ResolveKind(m.Kind) == types.Kind(types.KStar) {
+			m.Ref = types.Never
+		}
+	}
+}
+
 func typeArgs(t types.Type) []types.Type {
 	_, args := types.Spine(t)
 	return args
