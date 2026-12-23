@@ -28,7 +28,9 @@ type Crash(String message, String location)
 a scope[Async, r](a fn[r]() action)
 
 /// Starts a task in the innermost scope, which waits for it. When the task fails or crashes, the
-/// others in the scope are cancelled. `spawn` is for a task whose result is awaited.
+/// others in the scope are cancelled. One that is cancelled before its first step does nothing, so
+/// cleanup that must happen belongs around the scope, not inside the task. `spawn` is for a task
+/// whose result is awaited.
 start[Async, r](fn[r]() action) {
   _ = spawn(action)
 }

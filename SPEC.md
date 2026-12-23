@@ -1839,6 +1839,8 @@ what that means for a handler, and describes an `abort` reached from inside a
 task. `Task.start(() -> ...)` starts a task whose result nobody needs, and returns
 nothing. `Task.spawn` gives a `Task<a>` for `Task.await`, which re-raises the task's
 failure. In both cases a failure or crash cancels the others in the scope.
+A task that is cancelled before its first step does nothing, not even its cleanup, which
+it has not reached: cleanup that must happen belongs around the scope.
 
 ### Cancellation
 
