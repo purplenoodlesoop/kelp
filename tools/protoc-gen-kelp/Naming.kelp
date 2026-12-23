@@ -38,10 +38,7 @@ String packageOf(File file) {
 }
 
 Bool isMapEntry(Message message) {
-  match message.options {
-    Some(options) -> options.isMapEntry,
-    None -> False
-  }
+  Foldable.any(message.options, (options) -> options.isMapEntry)
 }
 
 /// The name of something that has one.

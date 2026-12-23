@@ -29,10 +29,7 @@ Option<PublicKey> parse(Bytes bytes) {
     _ = Mlkem.NewEncapsulationKey768(Go.fromBytes(bytes))
     ()
   }))
-  match valid {
-    Ok(_) -> Some(PublicKey(bytes)),
-    Err(_) -> None
-  }
+  Functor.map(toOption(valid), (_) -> PublicKey(bytes))
 }
 
 Bytes toBytes(PublicKey key) {
@@ -41,23 +38,17 @@ Bytes toBytes(PublicKey key) {
 
 /// A new secret for the owner of the key.
 Encapsulated encapsulate[Go](PublicKey key) {
-  made = try(() -> Mlkem.NewEncapsulationKey768(Go.fromBytes(key.bytes)).Encapsulate())
-  match made {
-    Ok((shared, ciphertext)) ->
-      Encapsulated(secret = _secret(Go.toBytes(shared)), ciphertext = Go.toBytes(ciphertext)),
-    Err(error) -> unreachable("the key was checked when parsed: ${Go.errorMessage(error)}")
-  }
+  (shared, ciphertext) = Go.sure("the key was checked when parsed", () ->
+    Mlkem.NewEncapsulationKey768(Go.fromBytes(key.bytes)).Encapsulate()
+  )
+  Encapsulated(secret = _secret(Go.toBytes(shared)), ciphertext = Go.toBytes(ciphertext))
 }
 
 /// A new key for one exchange, and its public half.
 (OneTimeKey, PublicKey) oneTime[Go]() {
-  match try(() -> Mlkem.GenerateKey768()) {
-    Ok(key) -> {
-      public = PublicKey(bytes = Go.toBytes(key.EncapsulationKey().Bytes()))
-      (OneTimeKey(seed = secret(Go.toBytes(key.Bytes()))), public)
-    },
-    Err(error) -> unreachable("the system always has random bytes: ${Go.errorMessage(error)}")
-  }
+  key = Go.sure("the system always has random bytes", () -> Mlkem.GenerateKey768())
+  public = PublicKey(bytes = Go.toBytes(key.EncapsulationKey().Bytes()))
+  (OneTimeKey(seed = secret(Go.toBytes(key.Bytes()))), public)
 }
 
 /// The secret in an answer, `None` when it does not have the length of one. An answer to another
@@ -72,22 +63,17 @@ Option<Key> open(OneTimeKey key, Bytes ciphertext) {
 
 /// A new key to keep.
 StoredKey stored[Go]() {
-  match try(() -> {
+  bytes = Go.sure("the system always has random bytes", () -> {
     (_, key) = Mlkem768.Scheme().GenerateKeyPair()
     Go.toBytes(key.MarshalBinary())
-  }) {
-    Ok(bytes) -> StoredKey(bytes = secret(bytes)),
-    Err(error) -> unreachable("the system always has random bytes: ${Go.errorMessage(error)}")
-  }
+  })
+  StoredKey(bytes = secret(bytes))
 }
 
 /// The key in a file, `None` unless it is one.
 Option<StoredKey> parseStored(Secret<Bytes> bytes) {
   key = StoredKey(bytes)
-  match try(() -> _publicOf(key)) {
-    Ok(_) -> Some(key),
-    Err(_) -> None
-  }
+  Functor.map(toOption(try(() -> _publicOf(key))), (_) -> key)
 }
 
 /// The key as its file holds it.
@@ -96,10 +82,7 @@ Secret<Bytes> storedToBytes(StoredKey key) {
 }
 
 PublicKey publicOf(StoredKey key) {
-  match try(() -> _publicOf(key)) {
-    Ok(public) -> public,
-    Err(error) -> unreachable("the key was checked when parsed: ${Go.errorMessage(error)}")
-  }
+  Go.sure("the key was checked when parsed", () -> _publicOf(key))
 }
 
 /// `open` with a key that was kept.
@@ -121,10 +104,7 @@ Kem.PrivateKey _private[Go, Fail<Go.Error>](StoredKey key) {
 }
 
 Option<Key> _opened(Result<Go.Error, Bytes> shared) {
-  match shared {
-    Ok(bytes) -> Some(_secret(bytes)),
-    Err(_) -> None
-  }
+  Functor.map(toOption(shared), _secret)
 }
 
 Key _secret(Bytes shared) {

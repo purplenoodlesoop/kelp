@@ -45,13 +45,10 @@ Bytes toBytes(PublicKey key) {
 }
 
 PublicKey publicOf(PrivateKey key) {
-  computed = try(() ->
+  bytes = Go.sure("any 32 bytes are a private key", () ->
     Go.pure("computed from a copy of the key", () -> Go.toBytes(_private(key).PublicKey().Bytes()))
   )
-  match computed {
-    Ok(bytes) -> PublicKey(bytes),
-    Err(error) -> unreachable("any 32 bytes are a private key: ${Go.errorMessage(error)}")
-  }
+  PublicKey(bytes)
 }
 
 /// The secret both ends arrive at. `None` when the other key is one that gives everybody the same
@@ -61,10 +58,7 @@ Option<Key> agree(PrivateKey own, PublicKey other) {
     theirs = Ecdh.X25519().NewPublicKey(Go.fromBytes(other.bytes))
     Go.toBytes(_private(own).ECDH(theirs))
   }))
-  match agreed {
-    Ok(bytes) -> Key.fromBytes(secret(bytes)),
-    Err(_) -> None
-  }
+  Monad.flatMap(toOption(agreed), (bytes) -> Key.fromBytes(secret(bytes)))
 }
 
 Go.Ptr<Ecdh.PrivateKey> _private[Go, Fail<Go.Error>](PrivateKey key) {
