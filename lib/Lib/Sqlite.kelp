@@ -9,9 +9,22 @@
 ///     Sqlite.get(devices, digest)
 ///     Sqlite.all(devices |> Sqlite.where((device) -> device.name.is("phone")))
 ///
-/// A file is opened with its tables, `Sqlite.open(path, Sqlite.schema(devices), action)`, which makes
-/// those that are missing and checks the others. A field `isLost` is the column `is_lost`, unless it
-/// states an external name.
+/// A field `isLost` is the column `is_lost`, unless it states an external name. A file is opened with
+/// its tables, `Sqlite.open(path, Sqlite.schema(devices), action)`, which makes those that are
+/// missing and checks the others.
+///
+/// A table can give the numbers of its rows, and a row can hold a value of any type as a document:
+///
+///     type Row(Int number, Phase phase, Document<Job> job)
+///
+///     Numbered<Int, Row, Each<Column, Row>> rows = Sqlite.numbered("jobs", (row) -> row.number)
+///       |> Sqlite.index((row) -> row.phase)
+///
+///     View<Int, Job, Each<Column, Row>> jobs = rows |> Sqlite.pick((row) -> Sqlite.content(row.job))
+///
+///     Sqlite.add(rows, (number) -> Row(number, phase = Waiting, job = Document(job)))
+///     Sqlite.all(jobs |> Sqlite.where((row) -> row.phase.is(Waiting)) |> Sqlite.take(20))
+///     Sqlite.change(rows |> Sqlite.at(number), (row) -> [row.phase.set(Done)])
 
 import Lib.Internal.Sql (Cell, Kind, Query, Slot, Sql)
 import Lib.Internal.SqliteFile (File, FileError)
@@ -19,7 +32,9 @@ import Std.Array
 import Std.Bytes (Bytes)
 import Std.Float
 import Std.Int
+import Std.Int16
 import Std.Int32
+import Std.Int8
 import Std.Json (FromJson, JsonError, ToJson)
 import Std.Map (Map)
 import Std.Set (Set)
@@ -27,6 +42,7 @@ import Std.String
 import Std.Time (Date, Instant)
 import Std.UInt16
 import Std.UInt32
+import Std.UInt8
 
 // Tables
 
@@ -813,11 +829,23 @@ opaque type Answer(Array<Array<Cell>> rows)
 /// an instance of `Textual`, a type with one field that is one of these, a type whose variants have
 /// no fields (by their names), and `Option` of these. Any other type is held by a `Document`.
 class Storable<a> {
-  Storage<a> storage()
+  Value toValue(a value),
+  /// `None` when it is none of this type.
+  Option<a> fromValue(Value value),
+  Nature<a> nature()
 }
 
-/// How a value is kept in a column.
-opaque type Storage<a>(Kind kind, Bool isOptional, Cell fn(a) write, Option<a> fn(Cell) read)
+/// What stands in one column of a row.
+opaque type Value(Cell)
+
+/// How a column holds an `a`.
+opaque type Nature<a>(Kind kind, Bool isOptional)
+
+/// The same, for a type that is held by way of another:
+/// `nature() { Sqlite.alike(Storable.nature(), (String text) -> Name(text)) }`.
+Nature<b> alike(Nature<a> nature, b fn(a) _) {
+  Nature(kind = nature.kind, isOptional = nature.isOptional)
+}
 
 /// Any value, in JSON. A field that its type gets later is an `Option`, so that the rows of before
 /// still read.
@@ -831,16 +859,18 @@ class Ordered<a> {
   }
 }
 
-/// Types with an instance of `Textual` whose order is that of their texts, which has to be said:
-/// `instance OrderedAsText<Version> {}`. That of addresses, for one, is not.
-class OrderedAsText<a> {
+/// Types that are kept as a text and can be searched: `String`, types with one field that is one, and
+/// `Option` of these.
+class Worded<a> {
   Belongs<a> belongs() {
     Belongs
   }
 }
 
-/// Types that are kept as a text.
-class Worded<a> {
+/// Types with an instance of `Textual` whose order is that of their texts and which can be searched
+/// as a text. That has to be said, `instance LikeItsText<Version> {}`, since of most it is not true:
+/// the address 10.0.0.9 is before 10.0.0.10.
+class LikeItsText<a> {
   Belongs<a> belongs() {
     Belongs
   }
@@ -853,155 +883,233 @@ class Number<a> {
 }
 
 instance Storable<Int> {
-  storage() {
-    Storage(
-      kind = Integer,
-      isOptional = False,
-      write = IntCell,
-      read = (cell) -> match cell {
-        IntCell(number) -> Some(number),
-        else -> None
-      }
-    )
-  }
+  toValue(value) { Value(IntCell(value)) },
+  fromValue(value) {
+    match value {
+      Value(IntCell(content)) -> Some(content),
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Integer, isOptional = False) }
+}
+
+instance Storable<Int8> {
+  toValue(value) { Value(IntCell(Int.fromInt8(value))) },
+  fromValue(value) {
+    match value {
+      Value(IntCell(content)) -> Int8.fromInt(content),
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Integer, isOptional = False) }
+}
+
+instance Storable<Int16> {
+  toValue(value) { Value(IntCell(Int.fromInt16(value))) },
+  fromValue(value) {
+    match value {
+      Value(IntCell(content)) -> Int16.fromInt(content),
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Integer, isOptional = False) }
+}
+
+instance Storable<UInt8> {
+  toValue(value) { Value(IntCell(Int.fromUInt8(value))) },
+  fromValue(value) {
+    match value {
+      Value(IntCell(content)) -> UInt8.fromInt(content),
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Integer, isOptional = False) }
 }
 
 instance Storable<Int32> {
-  storage() { _storedAs(Int.fromInt32, Int32.fromInt) }
+  toValue(value) { Value(IntCell(Int.fromInt32(value))) },
+  fromValue(value) {
+    match value {
+      Value(IntCell(content)) -> Int32.fromInt(content),
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Integer, isOptional = False) }
 }
 
 instance Storable<UInt32> {
-  storage() { _storedAs(Int.fromUInt32, UInt32.fromInt) }
+  toValue(value) { Value(IntCell(Int.fromUInt32(value))) },
+  fromValue(value) {
+    match value {
+      Value(IntCell(content)) -> UInt32.fromInt(content),
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Integer, isOptional = False) }
 }
 
 instance Storable<UInt16> {
-  storage() { _storedAs(Int.fromUInt16, UInt16.fromInt) }
+  toValue(value) { Value(IntCell(Int.fromUInt16(value))) },
+  fromValue(value) {
+    match value {
+      Value(IntCell(content)) -> UInt16.fromInt(content),
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Integer, isOptional = False) }
 }
 
 // SQLite gives a whole number in a column without a type as an integer.
 instance Storable<Float> {
-  storage() {
-    Storage(
-      kind = Fraction,
-      isOptional = False,
-      write = FloatCell,
-      read = (cell) -> match cell {
-        FloatCell(number) -> Some(number),
-        IntCell(number) -> Some(Float.fromInt(number)),
-        else -> None
-      }
-    )
-  }
+  toValue(value) { Value(FloatCell(value)) },
+  fromValue(value) {
+    match value {
+      Value(FloatCell(content)) -> Some(content),
+      Value(IntCell(content)) -> Some(Float.fromInt(content)),
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Fraction, isOptional = False) }
 }
 
 instance Storable<Bool> {
-  storage() {
-    Storage(
-      kind = Flag,
-      isOptional = False,
-      write = (value) -> IntCell(if value { 1 } else { 0 }),
-      read = (cell) -> match cell {
-        IntCell(number) -> Some(number != 0),
-        else -> None
-      }
-    )
-  }
+  toValue(value) { Value(IntCell(if value { 1 } else { 0 })) },
+  fromValue(value) {
+    match value {
+      Value(IntCell(content)) -> Some(content != 0),
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Flag, isOptional = False) }
 }
 
 instance Storable<String> {
-  storage() {
-    Storage(
-      kind = Characters,
-      isOptional = False,
-      write = TextCell,
-      read = (cell) -> match cell {
-        TextCell(text) -> Some(text),
-        else -> None
-      }
-    )
-  }
+  toValue(value) { Value(TextCell(value)) },
+  fromValue(value) {
+    match value {
+      Value(TextCell(content)) -> Some(content),
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Characters, isOptional = False) }
 }
 
 instance Storable<Bytes> {
-  storage() {
-    Storage(
-      kind = Binary,
-      isOptional = False,
-      write = BytesCell,
-      read = (cell) -> match cell {
-        BytesCell(bytes) -> Some(bytes),
-        else -> None
-      }
-    )
-  }
+  toValue(value) { Value(BytesCell(value)) },
+  fromValue(value) {
+    match value {
+      Value(BytesCell(content)) -> Some(content),
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Binary, isOptional = False) }
 }
 
 instance Storable<Instant> {
-  storage() { _storedAs(Time.toUnix, (seconds) -> Some(Time.fromUnix(seconds))) }
+  toValue(value) { Value(IntCell(Time.toUnix(value))) },
+  fromValue(value) {
+    match value {
+      Value(IntCell(content)) -> Some(Time.fromUnix(content)),
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Integer, isOptional = False) }
 }
 
 instance Storable<Option<a>>[Storable<a>] {
-  storage() {
-    Storage<a> inner = Storable.storage()
-    Storage(
-      kind = inner.kind,
-      isOptional = True,
-      write = (value) -> getOr(Functor.map(value, inner.write), NullCell),
-      read = (cell) -> match cell {
-        NullCell -> Some(None),
-        else -> Functor.map(inner.read(cell), Some)
-      }
-    )
+  toValue(value) {
+    match value {
+      Some(content) -> Storable.toValue(content),
+      None -> Value(NullCell)
+    }
+  },
+  fromValue(value) {
+    match value {
+      Value(NullCell) -> Some(None),
+      else -> Functor.map(Storable.fromValue(value), Some)
+    }
+  },
+  nature() {
+    Nature<a> inner = Storable.nature()
+    Nature(kind = inner.kind, isOptional = True)
   }
 }
 
 instance Storable<Document<a>>[ToJson<a>, FromJson<a>] {
-  storage() {
-    _storedAs(
-      (Document(value)) -> Json.encode(value),
-      (text) -> {
+  toValue(document) {
+    Document(value) = document
+    Value(TextCell(Json.encode(value)))
+  },
+  fromValue(value) {
+    match value {
+      Value(TextCell(text)) -> {
         Result<JsonError, a> read = try(() -> Json.decode(text))
         Functor.map(toOption(read), Document)
-      }
-    )
-  }
+      },
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Characters, isOptional = False) }
 }
 
 instance Storable<AsText<label, a>>[Textual<a>] {
-  storage() {
-    _storedAs(
-      (value) -> Textual.format(value.value),
-      (text) -> Functor.map(Textual.parse(text), (read) -> AsText(value = read))
-    )
-  }
+  toValue(value) { Value(TextCell(Textual.format(value.value))) },
+  fromValue(value) {
+    match value {
+      Value(TextCell(text)) -> Functor.map(Textual.parse(text), (read) -> AsText(value = read)),
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Characters, isOptional = False) }
 }
 
 instance Storable<Record<label, fields>>[OneField<fields>] {
-  storage() { _through1(OneField.storage(), (record) -> record.fields, (fields) -> Record(fields)) }
+  toValue(value) { OneField.toValue(value.fields) },
+  fromValue(value) {
+    match OneField.fromValue(value) {
+      Some(fields) -> Some(Record(fields)),
+      None -> None
+    }
+  },
+  nature() {
+    Nature<fields> inner = OneField.nature()
+    Nature(kind = inner.kind, isOptional = inner.isOptional)
+  }
 }
 
 instance Storable<Variants<label, cases>>[NamesOnly<cases>] {
-  storage() {
-    _storedAs(
-      (value) -> NamesOnly.nameOf(value.cases),
-      (text) -> Functor.map(NamesOnly.named(text), (cases) -> Variants(cases))
-    )
-  }
+  toValue(value) { Value(TextCell(NamesOnly.nameOf(value.cases))) },
+  fromValue(value) {
+    match value {
+      Value(TextCell(text)) -> match NamesOnly.named(text) {
+        Some(cases) -> Some(Variants(cases)),
+        None -> None
+      },
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Characters, isOptional = False) }
 }
 
 /// The fields of a type that a column can hold: one that is `Storable`. A type with more is held by
 /// a `Document`.
 class OneField<fields> {
-  Storage<fields> storage()
+  Value toValue(fields value),
+  Option<fields> fromValue(Value value),
+  Nature<fields> nature()
 }
 
 instance OneField<Field<label, t, rest>>[Storable<t>, WithoutFields<rest>] {
-  storage() {
-    _through1(
-      Storable.storage(),
-      (field) -> field.value,
-      (value) -> Field(value, rest = WithoutFields.nothing())
-    )
+  toValue(field) { Storable.toValue(field.value) },
+  fromValue(value) {
+    match Storable.fromValue(value) {
+      Some(content) -> Some(Field(value = content, rest = WithoutFields.nothing())),
+      None -> None
+    }
+  },
+  nature() {
+    Nature<t> inner = Storable.nature()
+    Nature(kind = inner.kind, isOptional = inner.isOptional)
   }
 }
 
@@ -1034,7 +1142,10 @@ instance NamesOnly<Case<label, fields, rest>>[
     if name == label.name {
       Some(IsCase(WithoutFields.nothing()))
     } else {
-      Functor.map(NamesOnly.named(name), OtherCase)
+      match NamesOnly.named(name) {
+        Some(rest) -> Some(OtherCase(rest)),
+        None -> None
+      }
     }
   }
 }
@@ -1049,26 +1160,13 @@ instance WithoutFields<NoFields> {
   nothing() { NoFields }
 }
 
-Storage<b> _storedAs[Storable<a>](a fn(b) to, Option<b> fn(a) from) {
-  Storage<a> inner = Storable.storage()
-  Storage(
-    kind = inner.kind,
-    isOptional = inner.isOptional,
-    write = (value) -> inner.write(to(value)),
-    read = (cell) -> Monad.flatMap(inner.read(cell), from)
-  )
-}
-
-Storage<b> _through1(Storage<a> inner, a fn(b) to, b fn(a) from) {
-  Storage(
-    kind = inner.kind,
-    isOptional = inner.isOptional,
-    write = (value) -> inner.write(to(value)),
-    read = (cell) -> Functor.map(inner.read(cell), from)
-  )
-}
-
 instance Ordered<Int> {}
+
+instance Ordered<Int8> {}
+
+instance Ordered<Int16> {}
+
+instance Ordered<UInt8> {}
 
 instance Ordered<Int32> {}
 
@@ -1090,7 +1188,7 @@ instance Ordered<Date> {}
 
 instance Ordered<Option<a>>[Ordered<a>] {}
 
-instance Ordered<AsText<label, a>>[OrderedAsText<a>] {}
+instance Ordered<AsText<label, a>>[LikeItsText<a>] {}
 
 instance Ordered<Record<label, fields>>[Ordered<fields>] {}
 
@@ -1102,7 +1200,7 @@ instance Worded<String> {}
 
 instance Worded<Option<a>>[Worded<a>] {}
 
-instance Worded<AsText<label, a>>[Textual<a>] {}
+instance Worded<AsText<label, a>>[LikeItsText<a>] {}
 
 instance Worded<Record<label, fields>>[Worded<fields>] {}
 
@@ -1127,50 +1225,72 @@ instance Number<Field<label, t, rest>>[Number<t>, WithoutFields<rest>] {
 
 /// Types that are the rows of a table: those with named fields that a column can hold.
 class Row<a> {
-  Place<a> place(Scope scope)
+  Array<Value> toValues(a row),
+  a fromValues[Fail<Misread>](Array<Value> values),
+  Shape<a> shape(String table)
 }
+
+/// A value of a row, by its place, that is none of its column's type.
+opaque type Misread(Int place)
+
+/// The columns of a table.
+opaque type Shape<a>(Array<Slot> slots)
 
 /// Whose columns are meant.
 opaque type Scope(String table, String prefix)
 
 instance Row<Record<label, fields>>[Row<fields>] {
-  place(scope) {
-    Place<fields> fields = Row.place(scope)
-    Place(
-      place = _through(fields.place, (record) -> record.fields, (read) -> Record(fields = read))
-    )
+  toValues(row) { Row.toValues(row.fields) },
+  fromValues(values) { Record(fields = Row.fromValues(values)) },
+  shape(table) {
+    Shape<fields> fields = Row.shape(table)
+    Shape(slots = fields.slots)
   }
 }
 
 instance Row<NoFields> {
-  place(_) { Place(place = _Place(slots = [], write = (_) -> [], read = (_) -> NoFields)) }
+  toValues(_) { [] },
+  fromValues(_) { NoFields },
+  shape(_) { Shape(slots = []) }
 }
 
 instance Row<Field<label, t, rest>>[Known<label>, Storable<t>, Row<rest>] {
-  place(scope) {
+  toValues(field) { [Storable.toValue(field.value)] ++ Row.toValues(field.rest) },
+  fromValues(values) {
+    read = match values {
+      [first, ...] -> Storable.fromValue(first),
+      else -> None
+    }
+    match read {
+      Some(value) ->
+        Field(value, rest = Row.fromValues(Array.slice(values, 1, Array.length(values)))),
+      None -> fail(Misread(place = Array.length(values)))
+    }
+  },
+  shape(table) {
     Label<label> label = Known.label()
-    Storage<t> storage = Storable.storage()
-    Place<rest> others = Row.place(scope)
-    Place(place = _through(
-      _beside(_kept(scope, label, storage), others.place),
-      (field) -> (field.value, field.rest),
-      ((value, rest)) -> Field(value, rest)
-    ))
+    Nature<t> nature = Storable.nature()
+    Shape<rest> others = Row.shape(table)
+    scope = Scope(table, prefix = "")
+    Shape(
+      slots =
+        [_slot(scope, label.external, label.name, nature.kind, nature.isOptional)] ++ others.slots
+    )
   }
 }
 
 /// `Each<Column, row>`.
 class Columns<a> {
   a columns(Scope scope),
-  Shape shape(a columns)
+  Shape<a> shape(a columns)
 }
-
-/// The columns of a table without their types.
-opaque type Shape(Array<Slot> slots)
 
 instance Columns<Record<label, fields>>[Columns<fields>] {
   columns(scope) { Record(fields = Columns.columns(scope)) },
-  shape(columns) { Columns.shape(columns.fields) }
+  shape(columns) {
+    fields = Columns.shape(columns.fields)
+    Shape(slots = fields.slots)
+  }
 }
 
 instance Columns<NoFields> {
@@ -1181,7 +1301,10 @@ instance Columns<NoFields> {
 instance Columns<Field<label, t, rest>>[Known<label>, IsColumn<t>, Columns<rest>] {
   columns(scope) {
     Label<label> label = Known.label()
-    Field(value = IsColumn.column(scope, label), rest = Columns.columns(scope))
+    Field(
+      value = IsColumn.column(scope, (external = label.external, field = label.name)),
+      rest = Columns.columns(scope)
+    )
   },
   shape(field) {
     first = IsColumn.shape(field.value)
@@ -1191,12 +1314,13 @@ instance Columns<Field<label, t, rest>>[Known<label>, IsColumn<t>, Columns<rest>
 
 /// `Column` of a type that is `Storable`.
 class IsColumn<a> {
-  a column(Scope scope, Label<label> label),
-  Shape shape(a column)
+  /// `external` is the name that the field states for it.
+  a column(Scope scope, (Option<String> external, String field) name),
+  Shape<a> shape(a column)
 }
 
 instance IsColumn<Column<a>>[Storable<a>] {
-  column(scope, label) { _column(_kept(scope, label, Storable.storage())) },
+  column(scope, name) { _column(_kept(scope, name)) },
   shape(column) { Shape(slots = _placeOf(column).slots) }
 }
 
@@ -1296,11 +1420,11 @@ Rows<key, row, columns, extent> _table[Row<row>, Columns<columns>](
 ) {
   scope = Scope(table = name, prefix = "")
   columns = Columns.columns(scope)
-  Place<row> row = Row.place(scope)
+  row = _rowPlace(name)
   its = key(columns)
-  names = _names(row.place)
+  names = _names(row)
   // A record has its fields in the order of their names, and a type as they are declared.
-  isOther = Set.fromArray(Columns.shape(columns).slots) != Set.fromArray(row.place.slots)
+  isOther = Set.fromArray(Columns.shape(columns).slots) != Set.fromArray(row.slots)
   flaw = if isOther {
     Some(OtherRows)
   } else if Foldable.any(its.slots, (slot) -> slot.isOptional) {
@@ -1309,20 +1433,13 @@ Rows<key, row, columns, extent> _table[Row<row>, Columns<columns>](
     None
   }
   Rows(
-    table = _Table(
-      name,
-      slots = row.place.slots,
-      key = _names(its),
-      keying,
-      rules = [],
-      steps = [],
-      flaw
-    ),
+    table =
+      _Table(name, slots = row.slots, key = _names(its), keying, rules = [], steps = [], flaw),
     query =
       Sql.table(name, names, if Array.length(its.slots) > 1 { _names(its) } else { ["_rowid_"] }),
     columns = (within) -> Columns.columns(Scope(...within, table = name)),
     key = its,
-    read = row.place
+    read = row
   )
 }
 
@@ -1388,20 +1505,38 @@ Sql _sql(Condition condition) {
   }
 }
 
-_Place<a> _kept(Scope scope, Label<label> label, Storage<a> storage) {
-  column = getOr(label.external, Json.snakeCase(label.name))
-  slot = Slot(
-    name = "${scope.prefix}${column}",
-    table = scope.table,
-    column,
-    kind = storage.kind,
-    isOptional = storage.isOptional
-  )
+Slot _slot(Scope scope, Option<String> external, String field, Kind kind, Bool isOptional) {
+  column = getOr(external, Json.snakeCase(field))
+  Slot(name = "${scope.prefix}${column}", table = scope.table, column, kind, isOptional)
+}
+
+_Place<a> _kept[Storable<a>](Scope scope, (Option<String> external, String field) name) {
+  Nature<a> nature = Storable.nature()
+  slot = _slot(scope, name.external, name.field, nature.kind, nature.isOptional)
   _Place(
     slots = [slot],
-    write = (value) -> [storage.write(value)],
-    read = (cells) ->
-      orFail(Monad.flatMap(Array.get(cells, 0), storage.read), _Unread(slot = Some(slot)))
+    write = (value) -> {
+      Value(cell) = Storable.toValue(value)
+      [cell]
+    },
+    read = (cells) -> match cells {
+      [cell] -> orFail(Storable.fromValue(Value(cell)), _Unread(slot = Some(slot))),
+      else -> fail(_Unread(slot = Some(slot)))
+    }
+  )
+}
+
+// How a whole row is written and read.
+_Place<row> _rowPlace[Row<row>](String table) {
+  Shape<row> shape = Row.shape(table)
+  slots = shape.slots
+  _Place(
+    slots,
+    write = (row) -> Functor.map(Row.toValues(row), (Value(cell)) -> cell),
+    read = (cells) -> mapError(
+      (Misread misread) -> _Unread(slot = Array.get(slots, Array.length(slots) - misread.place)),
+      () -> Row.fromValues(Functor.map(cells, Value))
+    )
   )
 }
 

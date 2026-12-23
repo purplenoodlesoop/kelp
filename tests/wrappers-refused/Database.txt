@@ -1,0 +1,75 @@
+Database.kelp:24:61: error[E0300]: type mismatch: expected Phase, found String
+24 |   _ = Sqlite.all(jobs |> Sqlite.where((job) -> job.phase.is("Waiting")))
+   |                                                             ^~~~~~~~~
+Database.kelp:28:61: error[E0308]: the type (Column<Ip> address, Column<String> digest, Column<Bool> isLost, Column<String> name) has no field isLots
+28 |   _ = Sqlite.all(devices |> Sqlite.where((device) -> device.isLots.is(True)))
+   |                                                             ^~~~~~
+    note: did you mean isLost?
+    fix: replace with isLost
+Database.kelp:32:39: error[E0300]: type mismatch: expected Sqlite.Condition fn((Column<String> device, Column<Int> number, Column<Phase> phase)), found String
+32 |   _ = Sqlite.all(jobs |> Sqlite.where("phase = 'Waiting'"))
+   |                                       ^~~~~~~~~~~~~~~~~~~
+Database.kelp:36:3: error[E0304]: no instance Sqlite.Insertable<Sqlite.KeyFromTable>
+36 |   Sqlite.insert(jobs, Job(number = 7, device = "a", phase = Waiting))
+   |   ^~~~~~~~~~~~~
+Database.kelp:40:24: error[E0300]: type mismatch: expected Int, found String
+40 |   _ = Sqlite.get(jobs, "7")
+   |                        ^~~
+Database.kelp:44:14: error[E0300]: type mismatch: expected Sqlite.Rows<Never, Visit, (Column<String> path), Sqlite.KeyFromRow>, found Sqlite.Rows<Never, Visit, (Column<String> path), Sqlite.NoKey>
+44 |   Sqlite.put(visits, visit)
+   |              ^~~~~~
+    note: Sqlite.KeyFromRow does not match Sqlite.NoKey
+Database.kelp:48:26: error[E0300]: type mismatch: expected Device, found Job
+48 |   Sqlite.insert(devices, job)
+   |                          ^~~
+Database.kelp:52:3: error[E0304]: no instance Sqlite.Insertable<Sqlite.SomeRows>
+52 |   Sqlite.insert(devices |> Sqlite.where((one) -> one.isLost.is(True)), device)
+   |   ^~~~~~~~~~~~~
+Database.kelp:56:54: error[E0304]: no instance Sqlite.LikeItsText<Ip>, which Ip needs
+56 |   _ = Sqlite.all(devices |> Sqlite.where((device) -> Sqlite.isBelow(device.address, address)))
+   |                                                      ^~~~~~~~~~~~~~
+    note: Sqlite.Ordered<Ip> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(Ip)`, and write `instance Sqlite.LikeItsText<Name>`
+Database.kelp:60:52: error[E0304]: no instance Sqlite.Ordered<Phase>
+60 |   _ = Sqlite.all(jobs |> Sqlite.sortedBy((job) -> [Sqlite.ascending(job.phase)]))
+   |                                                    ^~~~~~~~~~~~~~~~
+    note: Sqlite.Ordered is derived for types with one variant only
+Database.kelp:64:48: error[E0304]: no instance Sqlite.LikeItsText<Int>, which Int needs
+64 |   _ = Sqlite.all(jobs |> Sqlite.where((job) -> Sqlite.contains(job.number, "7")))
+   |                                                ^~~~~~~~~~~~~~~
+    note: Sqlite.Worded<Int> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(Int)`, and write `instance Sqlite.LikeItsText<Name>`
+Database.kelp:69:7: error[E0304]: no instance Sqlite.IsColumn<(Column<String> device, Column<Int> number, Column<Phase> phase)>, which item 1 of the tuple needs
+69 |   _ = Sqlite.delete(pairs)
+   |       ^~~~~~~~~~~~~
+    note: Sqlite.OneTable<((Column<String> device, Column<Int> number, Column<Phase> phase), (Column<Ip> address, Column<String> digest, Column<Bool> isLost, Column<String> name))> is derived from the parts of the type, and each needs an instance
+Database.kelp:73:7: error[E0304]: no instance Sqlite.OneRowEach<String>
+73 |   _ = Sqlite.delete(Sqlite.groupBy(jobs, (job) -> job.device, (_) -> Sqlite.size))
+   |       ^~~~~~~~~~~~~
+    note: required by Sqlite.OneTable<Sqlite.Group<String, Int>>
+Database.kelp:79:58: error[E0220]: Sqlite.Perhaps is opaque: its values cannot be taken apart outside the module Lib.Sqlite
+79 |   _ = Sqlite.all(pairs |> Sqlite.where(((_, job)) -> job.phase.is(Waiting)))
+   |                                                          ^~~~~
+    note: use the functions of Lib.Sqlite
+Database.kelp:85:3: error[E0304]: no instance Sqlite.WithoutFields<Field<"to", String, NoFields>>, which the variant Send of Plan needs
+85 |   Sqlite.numbered("plans", (planned) -> planned.number)
+   |   ^~~~~~~~~~~~~~~
+    note: Sqlite.Columns<(Column<Int> number, Column<Plan> plan)> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(Field<"to", String, NoFields>)`, and write `instance Sqlite.WithoutFields<Name>`
+Database.kelp:90:3: error[E0304]: no instance Sqlite.WithoutFields<Field<"y", b, NoFields>>, which the record needs
+90 |   Sqlite.numbered("places", (placed) -> placed.number)
+   |   ^~~~~~~~~~~~~~~
+    note: Sqlite.Columns<(Column<Int> number, Column<(Int x, Int y)> place)> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(Field<"y", b, NoFields>)`, and write `instance Sqlite.WithoutFields<Name>`
+Database.kelp:92:87: error[E0300]: type mismatch: expected Column<Int>, found Column<String>
+92 | Table<Int, Device, Each<Column, Device>> byName = Sqlite.table("devices", (device) -> device.name)
+   |                                                                                       ^~~~~~~~~~~
+    note: Int does not match String
+Database.kelp:95:33: error[E0300]: type mismatch: expected Column<String>, found Column<Phase>
+95 |   |> Sqlite.references((job) -> job.phase, devices, Sqlite.Followed)
+   |                                 ^~~~~~~~~
+    note: String does not match Phase
+Database.kelp:97:15: error[E0304]: no instance Sqlite.Whole<Sqlite.SomeRows>
+97 | Schema some = Sqlite.schema(devices |> Sqlite.take(3))
+   |               ^~~~~~~~~~~~~
+    note: required by Sqlite.Tables<Sqlite.Rows<String, Device, (Column<Ip> address, Column<String> digest, Column<Bool> isLost, Column<String> name), Sqlite.SomeRows>>

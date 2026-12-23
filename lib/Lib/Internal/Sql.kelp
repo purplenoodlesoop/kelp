@@ -244,7 +244,29 @@ Query firsts(Query query, Array<String> by) {
     join(Functor.map(by, name), ", ") ++
     _ordered(open) ++
     words(")")
-  Query(..._nested(open, [_as(place, "#place")]), conditions = [name("#place") ++ words(" = 1")])
+  isFirst = name("#place") ++ words(" = 1")
+  if open.identity == [] {
+    Query(..._nested(open, [_as(place, "#place")]), conditions = [isFirst])
+  } else {
+    // Only what tells them apart is sorted, and not the whole rows.
+    own = Functor.map(open.identity, name)
+    places = _select(
+      open,
+      Functor.map(open.identity, (its) -> _as(name(its), its)) ++ [_as(place, "#place")],
+      False
+    )
+    chosen =
+      words("SELECT ") ++
+      join(own, ", ") ++
+      words(" FROM (") ++
+      places ++
+      words(") WHERE ") ++
+      isFirst
+    Query(
+      ...open,
+      conditions = open.conditions ++ [listed(own) ++ words(" IN (") ++ chosen ++ words(")")]
+    )
+  }
 }
 
 // Statements
