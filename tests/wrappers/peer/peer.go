@@ -641,6 +641,80 @@ func Hold(address string, count, allowed int) (int, error) {
 	return answered, nil
 }
 
+// Old is a connect-go server that speaks HTTP/1.1 only.
+type Old struct {
+	Port   uint16
+	server *http.Server
+	left   chan string
+}
+
+// ServeOld starts one on a free port, or on a Unix socket when there is a path.
+func ServeOld(socket string) (*Old, error) {
+	network, address := "tcp", "127.0.0.1:0"
+	if socket != "" {
+		network, address = "unix", socket
+	}
+	listener, err := net.Listen(network, address)
+	if err != nil {
+		return nil, err
+	}
+	old := &Old{left: make(chan string, 1000)}
+	if tcp, ok := listener.Addr().(*net.TCPAddr); ok {
+		old.Port = uint16(tcp.Port)
+	}
+	mux := http.NewServeMux()
+	for method, handler := range map[string]http.Handler{
+		"Echo": connect.NewUnaryHandlerSimple("/everything.v1.Talk/Echo", func(ctx context.Context, m *wire.Everything) (*wire.Everything, error) {
+			info, _ := connect.CallInfoForHandlerContext(ctx)
+			if info.RequestHeader().Get("x-ask") != "" {
+				until, ok := ctx.Deadline()
+				left := time.Until(until)
+				return &wire.Everything{String_: fmt.Sprint(info.Peer().Protocol, " ", ok && left > 25*time.Second && left < 31*time.Second)}, nil
+			}
+			return m, nil
+		}),
+		"Fail": connect.NewUnaryHandlerSimple("/everything.v1.Talk/Fail", func(ctx context.Context, m *wire.Inner) (*wire.Inner, error) {
+			if m.Value == 100 {
+				<-ctx.Done()
+				old.left <- ctx.Err().Error()
+				return nil, ctx.Err()
+			}
+			return nil, connect.NewError(connect.Code(m.Value), errors.New("as asked"))
+		}),
+		// Goes away without a word after an 8.
+		"Count": connect.NewServerStreamHandlerSimple("/everything.v1.Talk/Count", func(ctx context.Context, m *wire.Inner, stream *connect.ServerStream[wire.Inner]) error {
+			for i := range m.Value {
+				if err := stream.Send(&wire.Inner{Value: i + 1}); err != nil {
+					return err
+				}
+			}
+			switch m.Value {
+			case 7:
+				<-ctx.Done()
+				old.left <- ctx.Err().Error()
+			case 8:
+				panic(http.ErrAbortHandler)
+			case 9:
+				return connect.NewError(connect.CodeAborted, errors.New("after nine"))
+			}
+			return nil
+		}),
+	} {
+		mux.Handle("/everything.v1.Talk/"+method, handler)
+	}
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	old.server = &http.Server{Handler: mux, Protocols: protocols}
+	go old.server.Serve(listener)
+	return old, nil
+}
+
+// Stop ends the server and its calls.
+func (o *Old) Stop() { o.server.Close() }
+
+// Left waits for a call to be cancelled and says how.
+func (o *Old) Left() string { return whoLeft(o.left) }
+
 type talk struct {
 	wire.UnimplementedTalkServer
 	left chan string
@@ -678,9 +752,11 @@ func Serve(folder string) (*Server, error) {
 func (s *Server) Stop() { s.server.Stop() }
 
 // Left waits for a call to be cancelled and says how.
-func (s *Server) Left() string {
+func (s *Server) Left() string { return whoLeft(s.left) }
+
+func whoLeft(left chan string) string {
 	select {
-	case how := <-s.left:
+	case how := <-left:
 		return how
 	case <-time.After(10 * time.Second):
 		return "nobody left"

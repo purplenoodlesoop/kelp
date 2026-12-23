@@ -1,7 +1,7 @@
 /// Remote calls with Protocol Buffers, over `connectrpc.com/connect`: the methods, as
 /// `protoc-gen-kelp` writes them from a `.proto` file, and how calls fail. `Lib.Rpc.Server` answers
 /// methods, in gRPC, gRPC-Web and Connect on one port and in binary or JSON. `Lib.Rpc.Client` calls
-/// them, in gRPC over HTTP/2.
+/// them, in gRPC over HTTP/2 or in Connect over HTTP/1.1.
 
 /// A method that takes one message and gives one. `protoc-gen-kelp` writes these, with the path
 /// `/island.v1.Island/Invite`.

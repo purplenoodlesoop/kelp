@@ -148,6 +148,7 @@ ccfc63c6880a246e lib/Lib/Certificate.kelp
 3784942364d9cfcf lib/Lib/Http/Server.kelp
 6359905377631ec9 lib/Lib/InterfaceName.kelp
 5f73e57f7b5634bc lib/Lib/Internal/Connections.kelp
+a122a9a485c75e66 lib/Lib/Internal/JsonForm.kelp
 ad0e1e4478c3e175 lib/Lib/Internal/Messages.kelp
 d162101186a11363 lib/Lib/Internal/Names.kelp
 8918852b59a3c430 lib/Lib/Internal/PacketConditions.kelp
@@ -165,12 +166,12 @@ f5fb7539162a1a95 lib/Lib/Internal/SqliteFile.kelp
 8abd6bbabd898982 lib/Lib/MlKem.kelp
 dda3ca081d53f059 lib/Lib/Network.kelp
 bad22f04f3219bed lib/Lib/PacketRules.kelp
-d149998c546c588d lib/Lib/Protobuf.kelp
+7b1229df86606ffe lib/Lib/Protobuf.kelp
 d2d0038b947faee8 lib/Lib/Qr.kelp
 a4da4c34d585fe53 lib/Lib/Query.kelp
-b08c5731da8e8270 lib/Lib/Rpc.kelp
-680d5015bfcf5b05 lib/Lib/Rpc/Client.kelp
-8546a24adcc1937b lib/Lib/Rpc/Server.kelp
+c0fc81e03ea34236 lib/Lib/Rpc.kelp
+ff38dc8e300a9e26 lib/Lib/Rpc/Client.kelp
+f5a0eb3ee06f3492 lib/Lib/Rpc/Server.kelp
 6a900f09c7d90ae8 lib/Lib/Sealing.kelp
 ff41d87642ddd33b lib/Lib/Sqlite.kelp
 c06d419d5f16e65a lib/Lib/Ssh.kelp
@@ -416,6 +417,7 @@ ff19e8a6f9f9ed51 tests/test_filter/Sums.kelp
 c5c1b131a59f7874 tests/test_timeout/Waits.kelp
 fb6c124ebdacbffc tests/with_step/Main.kelp
 751c461986d89537 tests/with_step/Scope.kelp
+ea1db4d8409af081 tests/wrappers-refused/Calls.kelp
 7b3772d0c3345d54 tests/wrappers-refused/CommandLine.kelp
 8e59a61224b2fc6a tests/wrappers-refused/Database.kelp
 01160a7e8d5db97b tests/wrappers-refused/Web.kelp
@@ -435,7 +437,7 @@ eda20194a12c4bfb tests/wrappers/Known.kelp
 aab15dddad7088e1 tests/wrappers/Other/Shared.kelp
 27d83bebb1f864ea tests/wrappers/ProtobufTest.kelp
 72975d3e03ac96c2 tests/wrappers/QrTest.kelp
-61b2bfaf9761f571 tests/wrappers/RpcTest.kelp
+36a19ee84528230c tests/wrappers/RpcTest.kelp
 5a6113223387ec3a tests/wrappers/Shared.kelp
 b8a7be4c30fa6893 tests/wrappers/SqliteFilesTest.kelp
 19440afdb61e4c90 tests/wrappers/SqliteTest.kelp
@@ -446,7 +448,7 @@ f3357775edcdc735 tests/wrappers/TextualTest.kelp
 8260ebf627d75705 tests/wrappers/UnixTest.kelp
 98bbc6c0ba29a007 tests/wrappers/UploadTest.kelp
 ee054f8c0347f7c2 tests/wrappers/UrlTest.kelp
-6d4be229ffb8b500 tests/wrappers/WaitingTest.kelp
+677ce66103ba305b tests/wrappers/WaitingTest.kelp
 40fcbbf8fa1b3e48 tools/protoc-gen-kelp/Descriptor.kelp
 6d2bc59c6b136f27 tools/protoc-gen-kelp/Main.kelp
 306e3614a93f2768 tools/protoc-gen-kelp/Module.kelp

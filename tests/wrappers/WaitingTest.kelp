@@ -81,7 +81,7 @@ sendingToACallerEnds[Test, Go, Async]() {
   route = Server.streaming(flood, (_, _, send) ->
     Chan.send(told, briefly(() -> sendForEver(send)) == None)
   )
-  served = try(() -> Server.serve(Plain(here), Server.defaults, [route], (address) -> {
+  served = try(() -> Server.serve(Plain(here), Server.usual, [route], (address) -> {
     target = Target(address, security = Plaintext, source = AnyPort)
     Task.race(
       () -> Client.connect(target, (connection) ->

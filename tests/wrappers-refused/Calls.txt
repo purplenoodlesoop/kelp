@@ -1,0 +1,10 @@
+Calls.kelp:14:17: error[E0300]: type mismatch: expected Client.ConnectionOver<Client.Http2>, found Client.ConnectionOver<Client.Http1>
+14 |   Client.upload(connection, sum, Client.usual, (send) -> send(Number(value = 1)))
+   |                 ^~~~~~~~~~
+    note: Client.Http2 does not match Client.Http1
+    note: Client.connectOverHttp1 requires Go itself, and its parameter does not name it: b fn[Go, Fail<Rpc.RpcError>, r](Client.ConnectionOver<Client.Http1>) would do
+Calls.kelp:19:19: error[E0300]: type mismatch: expected Client.ConnectionOver<Client.Http2>, found Client.ConnectionOver<Client.Http1>
+19 |   Client.exchange(connection, double, Client.usual, (send) -> send(Number(value = 1)), (_) -> ())
+   |                   ^~~~~~~~~~
+    note: Client.Http2 does not match Client.Http1
+    note: Client.connectOverHttp1 requires Go itself, and its parameter does not name it: b fn[Go, Fail<Rpc.RpcError>, r](Client.ConnectionOver<Client.Http1>) would do

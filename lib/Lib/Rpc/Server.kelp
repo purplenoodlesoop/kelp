@@ -1,9 +1,12 @@
 /// A server of Protocol Buffers' services. It answers gRPC, gRPC-Web and Connect on one port, with
 /// messages in binary or JSON.
 
+import Lib.Http as Web
+import Lib.Internal.JsonForm (JsonForm)
+import Lib.Internal.Messages (Headers)
 import Lib.Internal.Rpc as Shared
 import Lib.Ip (Endpoint)
-import Lib.Protobuf (Described, JsonForm, Message, ProtobufError, Schema)
+import Lib.Protobuf (Described, Message, ProtobufError, Schema)
 import Lib.Rpc (Address, BidiStreaming, Calling, ClientStreaming, RpcError, Status, Streaming, Unary)
 import Std.Bytes (Bytes)
 import Std.Chan (Chan)
@@ -24,9 +27,13 @@ import go "time" as GoTime
 
 export import Lib.Internal.Server (Listen)
 
-/// Who calls, and with which headers. Their names are in lower case, and the values of one that
-/// was sent several times are joined with `, `.
-type Call(Caller caller, Map<String, String> headers)
+/// Who calls, and with which headers: `Http.valueOf(call, header)` reads one.
+type Call(Caller caller, Headers headers)
+
+instance Web.Message<Call> {
+  headers(call) { call.headers },
+  changed(call, headers) { Call(...call, headers) }
+}
 
 type Caller =
   /// Over the network: the address and port the connection comes from.
@@ -153,7 +160,7 @@ Route<r> bidiStreaming[Message<q>, Described<q>, Message<a>, Described<a>](
 Route<r> _route(String path, Schema<q> asked, Schema<a> given, _Answer<r> answer) {
   Route(
     path,
-    forms = () -> _Forms(request = Protobuf.jsonForm(asked), response = Protobuf.jsonForm(given)),
+    forms = () -> _Forms(request = JsonForm.of(asked), response = JsonForm.of(given)),
     refusal = (error) -> RpcError(status = InvalidArgument, message = Protobuf.errorMessage(error)),
     answer
   )
@@ -178,7 +185,7 @@ forEach[Calling, Message<a>, r](Incoming<a> incoming, fn[Fail<RpcError>, r](a) a
   }
 }
 
-/// What a server accepts at most. `defaults` has the values named here.
+/// What a server accepts at most. `usual` has the values named here.
 type Limits(
   /// Bytes in one message, after decompression: 256 KiB.
   Int message,
@@ -194,7 +201,7 @@ type Limits(
   Duration grace
 )
 
-Limits defaults = Limits(
+Limits usual = Limits(
   message = 256 * 1024,
   headers = 16 * 1024,
   connections = 256,
@@ -510,14 +517,11 @@ a _refuse[Go, Fail<Go.Error>](RpcError error) {
 
 Call _call[Go, Async]() {
   (info, _) = Connect.CallInfoForHandlerContext()
-  headers = Functor.map(Go.mapToArray(Go.underlying(info.RequestHeader())), ((name, values)) ->
-    (String.toLower(name), String.join(Go.sliceToArray(values), ", "))
-  )
   caller = match Server.endpointOf(info.Peer().Addr) {
     Some(endpoint) -> Remote(endpoint),
     None -> Local
   }
-  Call(caller, headers = Map.fromArray(headers))
+  Call(caller, headers = Messages.received(info.RequestHeader()))
 }
 
 // The messages are bytes in the binary form on both sides of connect.
@@ -538,9 +542,7 @@ Go.Bytes _marked[Go](Byte mark, Go.Bytes content) {
 Bytes _unmarked[Go, Fail<RpcError>](_Forms fn[Go]() forms, _Refusal refusal, Bytes marked) {
   content = Bytes.slice(marked, 1, Bytes.length(marked))
   if Bytes.get(marked, 0) == Some(_jsonMark) {
-    mapError(refusal, () ->
-      Protobuf.ofJson(forms().request, Go.bytesToString(Go.fromBytes(content)))
-    )
+    mapError(refusal, () -> JsonForm.read(forms().request, Go.bytesToString(Go.fromBytes(content))))
   } else {
     content
   }
@@ -550,7 +552,7 @@ Connect.Codec _json[Go](String name, _Forms fn[Go]() forms) {
   Shared.codec(
     name,
     (bytes) ->
-      _orError(() -> Go.stringToBytes(Protobuf.jsonOf(forms().response, Go.toBytes(bytes)))),
+      _orError(() -> Go.stringToBytes(JsonForm.write(forms().response, Go.toBytes(bytes)))),
     // Read by the answer, so that the route decides what a wrong one gets.
     (text) -> _marked(_jsonMark, text)
   )
