@@ -3,7 +3,6 @@
 import Std.Json (Json, ToJson)
 import Std.Map
 import Std.Process
-import Std.Time (Clock)
 
 /// How important an entry is, from the least to the most.
 type LogLevel = LogDebug | LogInfo | LogWarning | LogError
@@ -19,10 +18,8 @@ effect Log {
 /// with the time, the level, the message and the values. A failed write is ignored.
 a run[Go, r](LogLevel minimum, a fn[Log, r]() action) {
   match action() {
-    Log.write(level, message, values) -> if level >= minimum {
-      now = Time.runClock(() -> Clock.now())
-      Process.printError(_line(Time.format(now), level, message, values))
-    }
+    Log.write(level, message, values) ->
+      if level >= minimum { Process.printError(_line(_now(), level, message, values)) }
   }
 }
 
@@ -65,3 +62,6 @@ String _nameOf(LogLevel level) {
     LogError -> "error"
   }
 }
+
+// Native, in rt/time.go: the time as RFC 3339 has it.
+String _now[Go]()

@@ -36,7 +36,7 @@ Order another[Orders, Fail<String>](String id) {
 | `Fail<String>`                        | give up, with a text that says why                    |
 | `State<Int>`                          | read and change one number that it was given for this |
 | `Async`                               | wait, and do several things at once                   |
-| `Log`, `Clock`, `Random`              | write to the log, ask for the time, roll dice         |
+| `Log`, `Clock`, `Random`              | write to the log, ask for the time or wait, roll dice |
 | a name of the program’s own, `Orders` | what that effect lists                                |
 | `Go`                                  | anything: files, network, the lot                     |
 

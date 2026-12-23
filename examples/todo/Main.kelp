@@ -12,7 +12,7 @@ import Todo (TaskError)
 
 // Each layer fails with its own error, and each has its arm: the compiler tells the arms apart by
 // the function the error is given to.
-main[Go]() {
+main[Go, Async]() {
   match run(Process.arguments()) {
     Fail.raise(error) ->
       abort stop(2, "${Command.errorMessage(error)}\nrun `todo help` for the commands"),
@@ -27,7 +27,9 @@ stop[Go](Int status, String message) {
   Process.exit(status)
 }
 
-String run[Go, Fail<UsageError>, Fail<TaskError>, Fail<StoreError>](Array<String> arguments) {
+String run[Go, Async, Fail<UsageError>, Fail<TaskError>, Fail<StoreError>](
+  Array<String> arguments
+) {
   match Command.parse(arguments) {
     // Help needs no file.
     Command.Help -> Command.usage,

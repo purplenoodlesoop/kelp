@@ -10,7 +10,7 @@ the same way (SKILL.md, "Effects and handlers").
 
 ```kelp
 import Std.Random (Random)
-import Std.Time (Clock, Instant)
+import Std.Time (Clock)
 
 Int roll[Random]() {
   Random.between(1, 7)
@@ -20,23 +20,45 @@ String stamp[Clock]() {
   Time.format(Clock.now())
 }
 
-String at[r](Instant now, String fn[Clock, r]() action) {
-  match action() {
-    Clock.now() -> now
-  }
-}
-
 controlled[Test]() {
   // The same seed gives the same numbers.
   rolled = Random.runSeeded(1, () -> roll())
   Test.assert(rolled >= 1 && rolled <= 6)
-  Test.assertEqual("1970-01-01T12:00:00Z", at(Time.fromUnix(43200), () -> stamp()))
+  Test.assertEqual("1970-01-01T12:00:00Z", Time.runClockFrom(Time.fromUnix(43200), stamp))
 }
 ```
 
-Only what an effect does can be decided by a test. `Task.sleep` really sleeps, so
-keep rules about time in pure functions that take the time as an argument
-(`programs.md`), and leave the sleeping to the task around them.
+What waits says `Clock.sleep(duration)`. Under `Time.runClockFrom(start, action)` nobody
+waits: each sleep moves the clock on and returns at once.
+
+```kelp
+import Std.Time (Clock, Duration)
+
+/// Asks until there is an answer, after 1 s, 2 s, 4 s and so on.
+a answer[Clock, r](Duration pause, Option<a> fn[r]() ask) {
+  match ask() {
+    Some(found) -> found,
+    None -> {
+      Clock.sleep(pause)
+      answer(Time.milliseconds(Time.toMilliseconds(pause) * 2), ask)
+    }
+  }
+}
+
+theThirdAnswerComesAfterThreeSeconds[Test]() {
+  after = Time.runClockFrom(Time.fromUnix(0), () -> {
+    ask = () -> State.modify((Int asked) -> (if asked == 2 { Some("yes") } else { None }, asked + 1))
+    _ = runState(0, () -> answer(Time.seconds(1), ask))
+    Clock.now()
+  })
+  Test.assertEqual(Time.fromUnix(3), after)
+}
+```
+
+Tasks share that clock, so each sleep moves it on for all of them, and a loop that sleeps
+for ever must be raced against what the test waits for. `Task.sleep`, `Task.timeout` and
+`Chan.onTimeout` go by the real time in a test too. Rules about deadlines are best kept
+in pure functions that take the time as an argument (`programs.md`).
 
 ## Properties
 

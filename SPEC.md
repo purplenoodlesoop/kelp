@@ -2005,7 +2005,9 @@ underneath where the Go function is pure.
   class dictionaries. There are no map or set literals;
   `Map.fromArray([("a", 1)])`.
 - `Time` has durations, instants, RFC 3339 text, calendar days (`Date`) with
-  zones of the IANA database, and an effect `Clock`; `Random` is an effect
+  zones of the IANA database, and an effect `Clock` that tells the time and
+  waits. One handler is the system's clock; the other is for tests, where a
+  sleep moves the time on and nobody waits. `Random` is an effect
   with a handler from the system and one from a seed; `Log` is an effect with
   levels and named values, usually handled by writing JSON lines to standard
   error; `File` reads, writes, lists and removes files and fails with a
