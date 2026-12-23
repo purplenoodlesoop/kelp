@@ -5,22 +5,29 @@ import Lib.Ip (Ip)
 
 type Serve(UInt16 port, Option<Ip> address)
 
+type Copy(UInt16 port, Bool force)
+
 Serve fn(Serve) same = (serve) -> serve
 
-Command<Serve> misspelled = Flags.command("serve", "Serve.", same)
-  |> Flags.describing((Each<Detail, Serve> serve) ->
-    (...serve, adress = Flags.about("On this address alone"))
-  )
+Command<Serve> misspelled = Flags.commandWith("serve", "Serve.", same, (serve) ->
+  (...serve, adress = Flags.about("On this address alone"))
+)
 
-Command<Serve> text = Flags.command("serve", "Serve.", same)
-  |> Flags.describing((Each<Detail, Serve> serve) ->
-    (...serve, port = Flags.about("Where to listen") |> Flags.or("eighty"))
-  )
+Command<Serve> text = Flags.commandWith("serve", "Serve.", same, (serve) ->
+  (...serve, port = Flags.about("Where to listen") |> Flags.or("eighty"))
+)
 
-Command<Serve> optional = Flags.command("serve", "Serve.", same)
-  |> Flags.describing((Each<Detail, Serve> serve) ->
-    (...serve, address = Flags.about("On this address alone") |> Flags.or(None))
-  )
+Command<Serve> optional = Flags.commandWith("serve", "Serve.", same, (serve) ->
+  (...serve, address = Flags.about("On this address alone") |> Flags.or(None))
+)
+
+// The help of another type, in a command and in the type's own instance.
+Command<Serve> another =
+  Flags.commandWith("serve", "Serve.", same, (Each<Detail, Copy> copy) -> copy)
+
+instance FromFlag<Serve> {
+  form(_) { Flags.described((Each<Detail, Copy> copy) -> copy) }
+}
 
 type Odd(Int fn(Int) change)
 

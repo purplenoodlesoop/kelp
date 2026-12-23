@@ -17,7 +17,7 @@ type Serve(
 
 instance FromFlag<Serve> {
   form(_) {
-    Flags.described((Each<Detail, Serve> serve) -> (
+    Flags.described((serve) -> (
       ...serve,
       listenPort = Flags.about("Where to listen") |> Flags.or(80),
       address = Flags.of("PLACE", "Listen on this `address` alone"),
@@ -33,11 +33,7 @@ type Login(Secret<UInt16> code, Option<Argument<Secret<Int>>> pin)
 type Shared(String trust, Bool dry)
 
 instance FromFlag<Shared> {
-  form(_) {
-    Flags.described((Each<Detail, Shared> shared) ->
-      (...shared, trust = Flags.of("FILE", "Whom to trust"))
-    )
-  }
+  form(_) { Flags.described((shared) -> (...shared, trust = Flags.of("FILE", "Whom to trust"))) }
 }
 
 type Asked =
@@ -136,10 +132,17 @@ type Limits(Int most, Bool strict)
 type Fetch(Option<Place> from, Limits limits, String name)
 
 optionsThatSeveralCommandsShareAreOneType[Test]() {
-  fetch = Flags.command("fetch", "Fetch.", (Fetch fetch) -> fetch)
-    |> Flags.describing((Each<Detail, Limits> limits) ->
-      (...limits, most = Flags.about("At most so many") |> Flags.or(3))
+  fetch = Flags.commandWith(
+    "fetch",
+    "Fetch.",
+    (Fetch fetch) -> fetch,
+    (fetch) -> (
+      ...fetch,
+      from = Flags.within((from) -> (...from, host = Flags.about("Where from"))) |> Flags.ifGiven,
+      limits =
+        Flags.within((limits) -> (...limits, most = Flags.about("At most so many") |> Flags.or(3)))
     )
+  )
   read = (String line) -> try(() -> Flags.parse(fetch, String.words(line)))
   usual = Fetch(from = None, limits = Limits(most = 3, strict = False), name = "x")
   Test.assertEqual(Ok(usual), read("--name x"))
@@ -151,6 +154,13 @@ optionsThatSeveralCommandsShareAreOneType[Test]() {
     )),
     read("--port 1 --strict --name x --host a --most 5")
   )
+  match read("--help") {
+    Err(HelpAsked(text)) -> {
+      Test.assert(String.contains(text, "--host TEXT     Where from"))
+      Test.assert(String.contains(text, "At most so many (default 3)"))
+    },
+    else -> Test.assert(False)
+  }
   // Options that go together are given together or not at all.
   match read("--name x --host a") {
     Err(Misused(text)) -> Test.assert(String.startsWith(text, "fetch: --port is needed")),
@@ -275,7 +285,7 @@ type Merge(Argument<String> into, Array<String> parts as "part", Bool isQuiet)
 
 instance FromFlag<Merge> {
   form(_) {
-    Flags.described((Each<Detail, Merge> merge) -> (
+    Flags.described((merge) -> (
       ...merge,
       into = Flags.of("FILE", "Where to") |> Flags.or(Argument("all")),
       parts = Flags.of("PART", "What to") |> Flags.or(["a", "b"]),
@@ -301,10 +311,13 @@ everyKindOfOptionHasAUsualValue[Test]() {
 
 // What a command says comes before what the type says, and the rest stays.
 aCommandHasHelpOfItsOwn[Test]() {
-  again = Flags.command("again", "Serve again.", (Serve serve) -> serve)
-    |> Flags.describing((Each<Detail, Serve> serve) ->
+  again = Flags.commandWith(
+    "again",
+    "Serve again.",
+    (Serve serve) -> serve,
+    (serve) ->
       (...serve, address = Flags.about("Once more"), listenPort = Flags.blank() |> Flags.or(81))
-    )
+  )
   Test.assertEqual(Ok(Serve(...usual, listenPort = 81)), try(() -> Flags.parse(again, [])))
   match try(() -> Flags.parse(again, ["--help"])) {
     Err(HelpAsked(text)) -> {
@@ -316,22 +329,38 @@ aCommandHasHelpOfItsOwn[Test]() {
   }
 }
 
-// The compiler does not see these two mistakes, and the first who asks for the command does.
-aDetailForAnotherTypeCrashes[Test, Async]() {
-  said = (Command<()> fn() made) -> match Task.attempt(() -> try(() -> Flags.parse(made(), []))) {
-    Err(crash) -> crash.message,
-    Ok(_) -> "none"
+// The options that a choice of commands shares have help of their own in the same way.
+sharedOptionsHaveHelpOfTheirOwn[Test]() {
+  change = Flags.sharingWith(
+    "change",
+    "Change it.",
+    [Flags.command("show", "Show it.", (_Nothing _) -> "show")],
+    (Shared _, String change) -> change,
+    (shared) -> (...shared, dry = Flags.about("Change nothing"))
+  )
+  match try(() -> Flags.parse(change, ["--help"])) {
+    Err(HelpAsked(text)) -> {
+      Test.assert(String.contains(text, "--dry          Change nothing"))
+      Test.assert(String.contains(text, "--trust FILE   Whom to trust"))
+    },
+    else -> Test.assert(False)
   }
-  named = () -> Flags.command("name", "Name.", (Named _) -> ())
-  Test.assertEqual(
-    "a detail is for address, which the command name does not have",
-    said(() -> Flags.describing(named(), (Each<Detail, Serve> serve) -> serve))
-  )
-  fetch = () -> Flags.command("fetch", "Fetch.", (Fetch _) -> ())
-  Test.assertEqual(
-    "limits has options of its own, and its type describes them",
-    said(() -> Flags.describing(fetch(), (Each<Detail, Fetch> fetch_) ->
-      (...fetch_, limits = Flags.about("How much"))
-    ))
-  )
+}
+
+// The one mistake here that the compiler does not see: a field with options of its own is no option.
+aTypeWithOptionsIsNoOption[Test, Async]() {
+  made = Task.attempt(() -> {
+    Command<Fetch> fetch = Flags.commandWith(
+      "fetch",
+      "Fetch.",
+      (Fetch fetch) -> fetch,
+      (fetch) -> (...fetch, limits = Flags.about("How much"))
+    )
+    try(() -> Flags.parse(fetch, []))
+  })
+  match made {
+    Err(crash) ->
+      Test.assertEqual("limits has options of its own: Flags.within describes them", crash.message),
+    Ok(_) -> Test.assert(False)
+  }
 }

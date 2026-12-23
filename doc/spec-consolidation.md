@@ -1129,8 +1129,8 @@ routes, `Lib.Url` addresses and `Lib.Query` a type as a query or a form.
 5. Bodies in parts are read from a channel, so what reads or sends them needs no
    `Go`. An upload says when it has ended, and one that does not is cut off.
 6. The help and the usual values of options stand in `FromFlag` of their type, and a
-   command can say more with `Flags.describing`. That a detail is for another type
-   shows when the command is built, until issue #21 is decided.
+   command can say more, `Flags.commandWith`. Both take `Each<Detail, o>` of the very
+   type of the options (issue #21), so a detail of another type does not compile.
 
 ## Command lines and QR codes, 2026-12-22
 
