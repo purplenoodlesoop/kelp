@@ -1,0 +1,33 @@
+/// Go calls that wait and take no context, such as a read from a connection.
+
+import Std.Go
+import Std.Task
+import go "context" as Context
+
+/// Runs the call, and `end` as soon as the task is cancelled meanwhile, which has to make the call
+/// return: a deadline that is over, or closing what it waits for. A call that fails after that does
+/// so because of `end`, and the task ends as cancelled. One that has succeeded gives its result all
+/// the same, so that what it opened can be closed.
+///
+/// `end` may run just after the call has returned, so it must do no harm to a cancelled task.
+a endedBy[Go, Async, Fail<Go.Error>, r](
+  fn[Go, Fail<Go.Error>]() end,
+  a fn[Fail<Go.Error>, r]() call
+) {
+  // Not a second task that waits for the cancellation: one that is cancelled before its first step
+  // does nothing.
+  using(
+    () -> Context.AfterFunc(() -> {
+      _ = try(end)
+      ()
+    }),
+    (stop) -> {
+      _ = stop()
+      ()
+    },
+    (stop) -> match try(call) {
+      Ok(result) -> result,
+      Err(error) -> if stop() { fail(error) } else { Task.forever() }
+    }
+  )
+}

@@ -1828,7 +1828,9 @@ Helpers: `Task.all`, which always states how many tasks run at once,
 `Task.all(urls, 8, (url) -> fetch(url))`, `Task.race`, `Task.timeout`. A task inherits the
 handlers in scope where it was spawned; section 7 ("Handlers and tasks") says
 what that means for a handler, and describes an `abort` reached from inside a
-task. `Task.await` re-raises a task's failure. `Task.spawn` gives a `Task<a>`.
+task. `Task.await` re-raises a task's failure. `Task.spawn` gives a `Task<a>`. A task that is
+cancelled before its first step does nothing, not even its cleanup, which it has not
+reached: cleanup that must happen belongs around the scope.
 
 ### Cancellation
 

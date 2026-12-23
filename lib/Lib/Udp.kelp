@@ -1,10 +1,9 @@
 /// A question and its answer over UDP, over Go's `net`.
 
+import Lib.Internal.Waiting
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Go
-import Std.Task
-import Std.Time
 import Std.UInt16
 import go "net" as Net
 import go "net/netip" as Netip
@@ -35,8 +34,8 @@ Bytes ask[Go, Async, Fail<UdpError>](Address server, Bytes question) {
     () -> using(
       () -> Net.Dial("udp", text),
       _close,
-      (connection) ->
-        Task.race(() -> _asked(connection, question), () -> _closeWhenCancelled(connection))
+      // The connection is for this question alone, so closing it late does no harm.
+      (connection) -> Waiting.endedBy(() -> connection.Close(), () -> _asked(connection, question))
     )
   )
 }
@@ -50,17 +49,6 @@ Bytes _asked[Go, Fail<Go.Error>](Net.Conn connection, Bytes question) {
 
 // No datagram is longer.
 Int _longest = 65535
-
-// Go's `Read` cannot be interrupted, and ends when the connection is closed.
-a _closeWhenCancelled[Go, Async](Net.Conn connection) {
-  using(() -> (), (_) -> _close(connection), (_) -> _forever())
-}
-
-// Runs until its task is cancelled.
-a _forever[Async]() {
-  Task.sleep(Time.hours(24))
-  _forever()
-}
 
 _close[Go](Net.Conn connection) {
   // One that is closed already says so.

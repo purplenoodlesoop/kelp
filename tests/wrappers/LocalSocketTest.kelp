@@ -108,6 +108,23 @@ theSocketGoesAwayWithItsServer[Test, Go, Async]() {
   })
 }
 
+// Also when it is cancelled before all of its tasks have begun.
+aServerEndsHoweverSoonItIsCancelled[Test, Go, Async]() {
+  inFolder((folder) -> Foldable.forEach(Array.range(0, 200), (round) -> {
+    path = "${folder}/${round}.sock"
+    ended = Task.race(() -> serve(path, None, echo), () -> Ok(waitFor(path)))
+    Test.assertEqual(Ok(()), ended)
+  }))
+}
+
+aServerThatIsCancelledHasNotFailed[Test, Go, Async]() {
+  inFolder((folder) -> {
+    listen = Listen(path = "${folder}/a.sock", mode = 0o600, group = None)
+    ended = try(() -> Task.timeout(Time.milliseconds(20), () -> LocalSocket.serve(listen, 8, echo)))
+    Test.assertEqual(Ok(None), ended)
+  })
+}
+
 aPathThatIsTakenIsLeftAlone[Test, Go, Async]() {
   inFolder((folder) -> {
     path = "${folder}/file"
