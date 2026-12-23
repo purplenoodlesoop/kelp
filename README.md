@@ -1,7 +1,7 @@
 # Kelp
 
 A pure, strict, statically typed functional language that compiles to Go,
-designed to be written mainly by AI agents.
+designed for AI agents to write and to read.
 
 ![A Kelp program: two types, an effect, a function that lists what it needs, a handler written with match, and a test](doc/kelp-example.png)
 
@@ -34,8 +34,9 @@ hunting bugs and speed, and Kelp is not ready for real projects yet.
 | **In use** | [`examples/todo`](examples/todo), a small tool; [`kelp-island`](https://github.com/island-protocol/kelp-island), the backend of a mesh network being rewritten | In progress |
 
 After that: a JavaScript backend, and a compiler written
-in Kelp. Every change is checked on Linux (x86-64 and ARM) and macOS.
-[`doc/status.md`](doc/status.md) has the details and what comes next.
+in Kelp. Everything planned or under discussion is in the
+[issues](https://github.com/purplenoodlesoop/kelp/issues). Every change is checked on Linux (x86-64 and ARM) and macOS.
+[`doc/status.md`](doc/status.md) has the details.
 
 ## What it is
 
@@ -65,7 +66,22 @@ Haskell is expressive and checkable but slow and heavy to build. Go builds
 fast and has the libraries, but says little in its types. Rust is fast and
 verbose. Kelp aims at the gap: dense, verifiable code with a feedback loop in
 milliseconds and a real ecosystem, for a world where agents write most of the
-code and people read and check it.
+code, and also read most of it.
+
+An agent starts every task by reading code it does not remember. What helps it:
+
+- **The signature is enough.** It lists everything a function can touch, and the
+  compiler checks the list. An agent that changes one function need not open the
+  ten it calls to know what they do to the world.
+- **Mistakes come back at once.** A missed case, a dropped result or an effect
+  nobody asked for is a compile error with a place and often the fix, in
+  machine-readable form.
+- **Less to hold in mind.** Nothing changes behind its back, there is one way to
+  write a thing, and code is short.
+
+People gain from the same: whoever says yes to a change can look at the
+signatures first. How much agents gain in mistakes, time and tokens
+[is not measured yet](https://github.com/purplenoodlesoop/kelp/issues/5).
 
 ## Try it
 
@@ -94,7 +110,7 @@ nix flake check             # everything CI checks
 
 | | |
 |---|---|
-| [`SPEC.md`](SPEC.md) | The language and the compiler, every design decision, the plan (section 12) and the approved limitations (section 14). The source of truth. |
+| [`SPEC.md`](SPEC.md) | The language and the compiler, every design decision, the stages (section 12) and the approved limitations (section 14). The source of truth. |
 | [`doc/status.md`](doc/status.md) | Where work stands and how to pick it up |
 | [`doc/architecture.md`](doc/architecture.md) | The compiler's pipeline, package boundaries and conventions |
 | [`doc/decisions.md`](doc/decisions.md), `doc/decisions-*.md` | Implementation decisions, one file per part of the compiler |
@@ -111,8 +127,9 @@ nix flake check             # everything CI checks
 Start with [`doc/status.md`](doc/status.md), then the part of `SPEC.md` your
 piece implements and [`doc/architecture.md`](doc/architecture.md).
 
-Changes to the language start as an issue that makes the case for them; the owner
-decides. Two rules for the implementation:
+Everything planned or under discussion is an [issue](https://github.com/purplenoodlesoop/kelp/issues), and nothing is kept in
+another list. Changes to the language start as an issue that makes the case for
+them; the owner decides. Two rules for the implementation:
 
 - **The spec is the contract.** Build what it says. Where it is silent or
   contradicts itself, do not guess and do not decide: open an issue with the
