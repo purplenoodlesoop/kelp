@@ -603,6 +603,16 @@ func (s *session) checkPhase() {
 	parallel(len(todo), s.par, func(i int) { s.checkOne(todo[i]) })
 }
 
+// brokenBelow reports whether a module that name imports, directly or not, has
+// errors in what it declares. Such a module gives types that are not known, so
+// no code is made from name, and the errors are reported there only.
+func (s *session) brokenBelow(name string) bool {
+	return slices.ContainsFunc(s.g.closure[name], func(dep string) bool {
+		u := s.units[dep]
+		return u != nil && (diag.HasErrors(u.ifaceDiags) || diag.HasErrors(u.parseDiags))
+	})
+}
+
 func (s *session) checkOne(u *unit) {
 	name := u.module.module
 	s.parse(u)
@@ -618,6 +628,7 @@ func (s *session) checkOne(u *unit) {
 		u.failed = true
 		return
 	}
+	cfg.Broken = s.brokenBelow(name)
 	if d := guard("check", name, u.file, func() { u.result, u.checkDiags = s.fe.Check(cfg, u.ast) }); d != nil {
 		s.bug(*d)
 		u.failed = true
@@ -627,7 +638,7 @@ func (s *session) checkOne(u *unit) {
 	if u.lib && !diag.HasErrors(u.checkDiags) {
 		u.checkDiags = append(u.checkDiags, wrapperDiags(u, cfg.Deps)...)
 	}
-	if diag.HasErrors(u.checkDiags) {
+	if cfg.Broken || diag.HasErrors(u.checkDiags) {
 		u.failed = true
 	}
 	if u.result == nil {

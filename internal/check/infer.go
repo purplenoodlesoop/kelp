@@ -347,6 +347,13 @@ func (c *checker) infer(x *ctx, e syntax.Expr) (core.Expr, types.Type) {
 		elem := types.Type(c.meta())
 		elems := make([]core.Expr, len(e.Elems))
 		for i, el := range e.Elems {
+			if i == 0 && len(e.Elems) > 1 {
+				var first types.Type
+				elems[i], first = c.infer(x, el)
+				elems[i], first = c.widened(x, el, elems[i], first)
+				c.unify(el.Span(), elem, first)
+				continue
+			}
 			elems[i] = c.check(x, el, elem)
 		}
 		t := types.Apply(types.Array, elem)
@@ -1050,6 +1057,19 @@ func (c *checker) inferLambda(x *ctx, e *syntax.Lambda, want *types.Func, origin
 	return &core.Lambda{Info: core.Info{Span: e.Span(), Type: t}, Params: params, Body: withLets(e.Body.Span(), res, lets, bodyCore)}, t
 }
 
+// widened gives the first of several values that must have one type, the elements
+// of an array or the branches of an if or a match, a type that the others can
+// add requirements to when it is a function: [quiet, () -> Log.log("a")].
+func (c *checker) widened(x *ctx, e syntax.Expr, ce core.Expr, t types.Type) (core.Expr, types.Type) {
+	f, ok := types.Resolve(t).(*types.Func)
+	if !ok || f.Effects != nil && types.ZonkRow(f.Effects).Tail != nil && isMetaType(types.ZonkRow(f.Effects).Tail) {
+		return ce, t
+	}
+	wide := *f
+	wide.Effects = c.rowMeta()
+	return c.fits(x, e, ce, &wide, t), &wide
+}
+
 func (c *checker) inferBlock(x *ctx, e *syntax.Block, want types.Type) core.Expr {
 	inner := *x
 	var stmts []core.Stmt
@@ -1191,7 +1211,7 @@ func (c *checker) inferIf(x *ctx, e *syntax.If, want types.Type) (core.Expr, typ
 	var then core.Expr
 	if t == nil {
 		then = c.inferBlock(x, e.Then, nil)
-		t = core.TypeOf(then)
+		then, t = c.widened(x, nil, then, core.TypeOf(then))
 	} else {
 		then = c.inferBlock(x, e.Then, t)
 	}
@@ -1221,6 +1241,9 @@ func (c *checker) resultArms(x *ctx, as []syntax.Arm, st types.Type, want types.
 	body := func(inner *ctx, b syntax.Expr) core.Expr {
 		if t == nil {
 			ce, bt := c.infer(inner, b)
+			if len(as) > 1 {
+				ce, bt = c.widened(inner, b, ce, bt)
+			}
 			t = bt
 			return ce
 		}

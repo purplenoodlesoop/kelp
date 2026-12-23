@@ -44,6 +44,9 @@ import (
 
 // Config is the context of one module check.
 type Config struct {
+	// Broken says that a module among Deps has errors in what it declares, so
+	// that types without an explanation here have one there.
+	Broken bool
 	// Module is the module path of the file being checked ("Main",
 	// "Std.Prelude"), derived by the driver from the file's path.
 	Module string
@@ -112,7 +115,7 @@ func Check(cfg *Config, m *syntax.Module) (*Result, []diag.Diagnostic) {
 	c := newChecker(cfg, m)
 	c.declare()
 	mod := c.checkBodies()
-	if b := c.unreported; b != nil && !diag.HasErrors(c.diags) {
+	if b := c.unreported; b != nil && !cfg.Broken && !diag.HasErrors(c.diags) {
 		span := diag.Span{File: c.file}
 		if b.owner != nil {
 			span = b.owner.span
