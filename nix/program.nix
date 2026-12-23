@@ -432,12 +432,16 @@ let
       linked = checked (std.modules // sources) roots;
       names = own linked;
       usesGo = lib.any (m: sources.${m}.go != [ ]) names;
-      goSide = [
-        "--go-packages"
-        "${goPackages}"
-        "--project"
-        "${goProject}"
-      ];
+      goSide =
+        if goPaths == [ ] then
+          [ "--no-go-packages" ]
+        else
+          [
+            "--go-packages"
+            "${goPackages}"
+            "--project"
+            "${goProject}"
+          ];
       apis =
         std.apis
         // lib.genAttrs names (

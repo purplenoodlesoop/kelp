@@ -232,7 +232,9 @@ func buildPlanned(t *testing.T, p *planned, files map[string]string, goDir strin
 		for _, d := range deps {
 			inputs, args = append(inputs, d.key), append(args, "--dep", d.dir)
 		}
-		if seesGo {
+		if seesGo && len(p.Go) == 0 {
+			inputs, args = append(inputs, "no go"), append(args, "--no-go-packages")
+		} else if seesGo {
 			g := goSide()
 			if g.code != 0 {
 				t.Fatalf("go-packages: %s", g.text)
@@ -353,6 +355,22 @@ String mark = "marked "
 	files["Relay.kelp"] = "import Marks\n\nString relayed() {\n  Marks.mark\n}\n"
 	// Only a body mentions the Go package.
 	files["Touches.kelp"] = "import go \"example.org/p/other\" as Other\n\nInt touched[Go]() {\n  Other.Touch()\n}\n"
+	// No Go package is imported, and yet Go is asked.
+	files["Reads.kelp"] = `import Std.Go
+
+type Source = Go.Interface<(Go.Int fn[Go, Fail<Go.Error>](Go.Bytes) Read)>
+
+Source ones() {
+  (Read = (buffer) -> Go.bytesLength(buffer))
+}
+
+Int read[Go]() {
+  match ones().Read(Go.stringToBytes("abc")) {
+    Fail.raise(_) -> abort 0,
+    else count -> count
+  }
+}
+`
 	files["UsesForeign.kelp"] = `import Relay
 import Traits (Named)
 import Units
@@ -377,9 +395,9 @@ a picked(a one, a two, Int n) {
 }
 `
 	files["Main.kelp"] = strings.NewReplacer(
-		"import UsesArea\n", "import One\nimport Picks\nimport Touches\nimport Two\nimport UsesArea\n",
+		"import UsesArea\n", "import One\nimport Picks\nimport Reads\nimport Touches\nimport Two\nimport UsesArea\n",
 		"import UsesGeneric\n", "import UsesForeign\nimport UsesGeneric\n",
-		"main[Go]() {\n", "main[Go]() {\n  Process.print(\"${One.report()} ${Two.report()} ${Two.below()} ${UsesForeign.unit()} ${Picks.picked(1, 2, 3)} ${Touches.touched()}\")\n",
+		"main[Go]() {\n", "main[Go]() {\n  Process.print(\"${One.report()} ${Two.report()} ${Two.below()} ${UsesForeign.unit()} ${Picks.picked(1, 2, 3)} ${Touches.touched()} ${Reads.read()}\")\n",
 	).Replace(files["Main.kelp"])
 	return files
 }

@@ -46,8 +46,8 @@ import (
 const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   go-packages --std dir --project dir [--package-mod go.mod]... <Go package>...
   runtime     --std dir
-  api         --archive dir --runtime dir --module name [--package name] [--foreign] [--dep dir]... [--go-packages dir] [--project dir]
-  impl        --api dir [--dep dir]... [--go-packages dir] [--project dir] [--entry]
+  api         --archive dir --runtime dir --module name [--package name] [--foreign] [--dep dir]... [--go-packages dir --project dir | --no-go-packages]
+  impl        --api dir [--dep dir]... [--go-packages dir --project dir | --no-go-packages] [--entry]
   link        --name name --main module --runtime dir --go-mod file [--go-packages dir]
   link-tests  --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]...
   run-tests   --tests dir [--project dir] [--except] [--timeout d] [--seed n] <test>...
@@ -71,6 +71,7 @@ type moduleStep struct {
 	module, source, api        string
 	deps                       []string
 	entry, foreign             bool
+	noGoPackages               bool // the program has none
 	name, main, goMod, modules string
 	expect                     []string
 	pkg                        string
@@ -106,6 +107,7 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.StringVar(&st.api, "api", "", "")
 	fs.Var((*listFlag)(&st.deps), "dep", "")
 	fs.BoolVar(&st.entry, "entry", false, "")
+	fs.BoolVar(&st.noGoPackages, "no-go-packages", false, "")
 	fs.BoolVar(&st.foreign, "foreign", false, "")
 	fs.StringVar(&st.name, "name", "", "")
 	fs.StringVar(&st.main, "main", "", "")
@@ -439,7 +441,7 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 	s.checkPhase()
 	s.emitPhase()
 	// What was missing decides, also over errors, which it may have caused.
-	if err := c.lacking(goPkgs != ""); err != nil {
+	if err := c.lacking(goPkgs != "" || b.noGoPackages); err != nil {
 		return c, err
 	}
 	c.ds = s.finish()

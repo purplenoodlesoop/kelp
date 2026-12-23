@@ -129,8 +129,10 @@ in
         _: m: lib.unique (concatMap (d: if isStd d then [ d ] ++ standard.${d} else standard.${d}) m.deps)
       ) known;
 
-      # As seesGo of internal/driver/graph.go: the step may meet a Go value.
-      sees = side: side.go != [ ] || lib.any (d: !isStd d && interface.${d}.seesGo) side.deps;
+      # Whether a step may meet a Go value. Std.Go has types of Go's own, the
+      # methods of which are Go code like any other.
+      sees =
+        side: side.go != [ ] || lib.any (d: d == "Std.Go" || !isStd d && interface.${d}.seesGo) side.deps;
       step =
         name: side:
         let

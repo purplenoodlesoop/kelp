@@ -1,4 +1,4 @@
-# The program that nix/measure-modules.sh builds: kelp.lib.project with a
+# The project that nix/measure-modules.sh builds: kelp.lib.project with a
 # compiler that says how long each step took, so that what Nix needs to start
 # thousands of steps can be told from the steps themselves.
 {
@@ -25,4 +25,4 @@ let
 in
 (project {
   inherit src main;
-}).packages.${system}.default
+})
