@@ -4,7 +4,7 @@
 import Std.Array
 import Std.Json
 import Std.Test
-import Std.Time (Clock, Date, Instant, Zone)
+import Std.Time (Date, Instant, Zone)
 
 Date day(String text) {
   match Time.parseDate(text) {
@@ -80,9 +80,7 @@ aRepeatedTimeIsTheFirst[Test]() {
 }
 
 todayComesFromTheClock[Test]() {
-  today = match Time.today(kyiv()) {
-    Clock.now() -> Time.fromUnix(1_798_761_600 - 3600)
-  }
+  today = Time.runClockFrom(Time.fromUnix(1_798_761_600 - 3600), () -> Time.today(kyiv()))
   Test.assertEqual(day("2027-01-01"), today)
 }
 

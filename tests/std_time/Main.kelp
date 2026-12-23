@@ -1,6 +1,7 @@
 // Durations, instants, RFC 3339 text and the Clock effect.
 
 import Std.Array
+import Std.Task
 import Std.Time (Clock, Duration, Instant)
 
 Int longest = Bounded.maximum()
@@ -175,13 +176,65 @@ String greeting[Clock]() {
 }
 
 aTestSaysWhatTimeItIs[Test]() {
-  said = match greeting() {
-    Clock.now() -> at("2026-12-22T09:00:00Z")
-  }
-  Test.assertEqual("morning", said)
+  Test.assertEqual("morning", Time.runClockFrom(at("2026-12-22T09:00:00Z"), greeting))
+  Test.assertEqual("afternoon", Time.runClockFrom(at("2026-12-22T12:00:00Z"), greeting))
 }
 
-theSystemsClock[Test, Go]() {
+// Says after how many seconds the work was done, trying again after a pause that doubles.
+Int patiently[Clock](Int tries) {
+  start = Clock.now()
+  go = (Int left, Duration pause) -> if left > 0 {
+    Clock.sleep(pause)
+    go(left - 1, Time.milliseconds(Time.toMilliseconds(pause) * 2))
+  }
+  go(tries, Time.hours(1))
+  Time.toMilliseconds(Time.elapsed(start, Clock.now())) / 1000
+}
+
+aTestDoesNotWaitWhereTheProgramDoes[Test]() {
+  Test.assertEqual(7 * 3600, Time.runClockFrom(Time.fromUnix(0), () -> patiently(3)))
+}
+
+theClockOfATestGoesOnlyForward[Test]() {
+  now = Time.runClockFrom(Time.fromUnix(5), () -> {
+    Clock.sleep(Time.seconds(-3))
+    Clock.sleep(Time.seconds(0))
+    Clock.now()
+  })
+  Test.assertEqual(Time.fromUnix(5), now)
+}
+
+theTasksOfATestShareItsClock[Test, Async]() {
+  now = Time.runClockFrom(Time.fromUnix(0), () -> {
+    _ = Task.all([1, 2, 3], 3, (seconds) -> Clock.sleep(Time.seconds(seconds)))
+    Clock.now()
+  })
+  Test.assertEqual(Time.fromUnix(6), now)
+}
+
+aLimitGoesByTheRealTime[Test, Async]() {
+  ended = Task.timeout(Time.minutes(1), () ->
+    Time.runClockFrom(Time.fromUnix(0), () -> Clock.sleep(Time.hours(1)))
+  )
+  Test.assertEqual(Some(()), ended)
+}
+
+theSystemsClockWaits[Test, Go, Async]() {
+  took = Time.runClock(() -> {
+    start = Clock.now()
+    Clock.sleep(Time.milliseconds(30))
+    Clock.sleep(Time.seconds(-1))
+    Time.elapsed(start, Clock.now())
+  })
+  Test.assert(took >= Time.milliseconds(25))
+}
+
+whoSleepsByTheSystemsClockIsCancelled[Test, Go, Async]() {
+  ended = Task.timeout(Time.milliseconds(20), () -> Time.runClock(() -> Clock.sleep(Time.hours(1))))
+  Test.assertEqual(None, ended)
+}
+
+theSystemsClock[Test, Go, Async]() {
   Time.runClock(() -> {
     start = Clock.now()
     end = Clock.now()

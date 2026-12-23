@@ -83,6 +83,42 @@
       },
       {
         "module": "Main",
+        "test": "aTestDoesNotWaitWhereTheProgramDoes",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "theClockOfATestGoesOnlyForward",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "theTasksOfATestShareItsClock",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aLimitGoesByTheRealTime",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "theSystemsClockWaits",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "whoSleepsByTheSystemsClockIsCancelled",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "theSystemsClock",
         "pure": false,
         "status": "pass"

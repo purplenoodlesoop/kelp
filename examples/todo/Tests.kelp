@@ -35,10 +35,7 @@ Instant noon = noonOn("2026-12-22")
   Array<Task> tasks,
   Array<String> arguments
 ) {
-  Store.runMemory(tasks, () -> match try(() -> perform(arguments)) {
-    Clock.now() -> now,
-    else result -> result
-  })
+  Store.runMemory(tasks, () -> Time.runClockFrom(now, () -> try(() -> perform(arguments))))
 }
 
 String perform[TaskStore, Clock, Fail<TaskError>](Array<String> arguments) {

@@ -132,9 +132,8 @@ main[Go, Async]() {
   Task.scope(() -> {
     Task.start(() -> readBeats(events))
     // The clock never ends by itself: the race stops it when the owner is done.
-    Task.race(
-      () -> Time.runClock(() -> printing(() -> own(events, Empty.empty()))),
-      () -> tick(events)
+    Time.runClock(() ->
+      Task.race(() -> printing(() -> own(events, Empty.empty())), () -> tick(events))
     )
   })
 }
@@ -169,8 +168,8 @@ readBeats[Go, Async](Chan<Event> events) {
   }
 }
 
-tick[Async](Chan<Event> events) {
-  Task.sleep(Time.seconds(1))
+tick[Async, Clock](Chan<Event> events) {
+  Clock.sleep(Time.seconds(1))
   Chan.send(events, Tick)
   tick(events)
 }
@@ -185,8 +184,8 @@ theOwnerPerformsTheActions[Test, Async]() {
   events = Chan.make(2)
   Chan.send(events, Beat(Device("phone")))
   Chan.close(events)
-  (_, lines) = runState([], () -> match own(events, Empty.empty()) {
-    Clock.now() -> Time.fromUnix(0),
+  owner = () -> own(events, Empty.empty())
+  (_, lines) = runState([], () -> match Time.runClockFrom(Time.fromUnix(0), owner) {
     Announcer.announce(line) -> State.update((all) -> all ++ [line])
   })
   Test.assertEqual(["phone is alive"], lines)

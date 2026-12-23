@@ -1,5 +1,5 @@
 /// Durations, instants, calendar days and the current time: `import Std.Time (Clock)`, then
-/// `Clock.now()`.
+/// `Clock.now()` and `Clock.sleep(Time.seconds(5))`.
 
 /// A length of time, to the nanosecond. It may be negative, and prints like `1m30s`.
 opaque type Duration(Int nanoseconds)
@@ -14,22 +14,52 @@ opaque type Date(Int days)
 /// Where a day begins and ends.
 opaque type Zone(String name)
 
-/// Reading the time. `runClock` gives the real time; a test handles it with an arm,
-/// `Clock.now() -> noon`.
+/// Reading the time, and waiting for it to pass. `runClock` gives the real time, and `runClockFrom`
+/// gives a test one in which nobody waits.
 effect Clock {
-  Instant now()
+  Instant now(),
+  /// Waits. A duration of zero or less does not wait.
+  sleep(Duration duration)
 }
 
 /// Runs the action with the system's clock. The clock may be set back while a program runs, so two
-/// readings can be in the wrong order.
-a runClock[Go, r](a fn[Clock, r]() action) {
+/// readings can be in the wrong order. A task that sleeps ends when it is cancelled, as in
+/// `Task.sleep`.
+a runClock[Go, Async, r](a fn[Clock, r]() action) {
   match action() {
     Clock.now() -> {
       (seconds, nanoseconds) = _now()
       Instant(seconds, nanoseconds)
-    }
+    },
+    Clock.sleep(duration) -> _sleep(duration)
   }
 }
+
+/// Runs the action with a clock that stands at `start` and moves only when somebody sleeps: `sleep`
+/// moves it on by the duration and returns at once, so a test of what happens after an hour takes no
+/// time.
+///
+/// All tasks of the action share this one clock, and each that sleeps moves it on for the others too.
+/// A loop that sleeps for ever goes round without a rest; race it against what the test waits for.
+/// `Task.sleep`, `Task.timeout` and `Chan.onTimeout` go by the real time whatever the clock says, so
+/// a limit on an action that sleeps here never runs out because of the sleep.
+a runClockFrom[r](Instant start, a fn[Clock, r]() action) {
+  (result, _) = runState(_Standing(start), () -> match action() {
+    Clock.now() -> State.modify((clock) -> {
+      _Standing(now) = clock
+      (now, clock)
+    }),
+    Clock.sleep(duration) -> State.update((clock) -> {
+      _Standing(now) = clock
+      if duration.nanoseconds > 0 { _Standing(add(now, duration)) } else { clock }
+    })
+  })
+  result
+}
+
+// The time of `runClockFrom`, a type of its own so that the action's `State` effects are never taken
+// for it.
+opaque type _Standing(Instant)
 
 /// This many milliseconds. Like the other three, a count too large for a duration, about 292 years,
 /// gives the longest one.
@@ -260,6 +290,7 @@ String _showDuration(Int nanoseconds)
 // Natives, in rt/time.go. An instant goes as its seconds since 1970 and the
 // nanoseconds after them.
 (Int, Int) _now[Go]()
+_sleep[Async](d duration)
 Int _between((Int, Int) start, (Int, Int) end)
 (Bool, Int, Int) _parse(String text)
 String _format(Int seconds, Int nanoseconds)

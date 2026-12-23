@@ -53,12 +53,13 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 - A conversion is in the module of the type it makes: `Int.fromChar`, `String.fromBytes`.
 - A function that takes a function names a row variable, unless it must be pure.
 - A function that can wait for something requires `Async`, so that it can be cancelled:
-  `Process.readLine`, `Chan.receive`, `Task.sleep`. Reading a file ends by itself and does not.
+  `Process.readLine`, `Chan.receive`, `Task.sleep`, `Time.runClock`. Reading a file ends by itself and does not.
 - A row counts `Go` and `Async` once, so a function that requires one of them and also runs the
-  caller's function names it once: `a runClock[Go, r](a fn[Clock, r]() action)`. `Fail` counts every
+  caller's function names it once: `a runClock[Go, Async, r](a fn[Clock, r]() action)`. `Fail` counts every
   time, so `mapError` and `File.temporary` name it in both places.
 - The handler that runs an effect for real is `run` in its module, `Random.run`, `Log.run`, and
-  `Time.runClock` for `Clock`. A test handles the effect with a `match`, or with `runSeeded`.
+  `Time.runClock` for `Clock`. A test handles the effect with a `match`, or with
+  `Random.runSeeded` and `Time.runClockFrom`.
 - Instance methods cannot be written without bodies, so instances are listed in a comment at the end
   of a file. Derived ones are not listed.
 
@@ -115,8 +116,12 @@ a small runtime function where neither Kelp nor a wrapper can do it.
     `File.temporary`. Code that should not know about files defines its own effect, as
     `UsersRepository` does.
 26. `Clock`, `Random` and `Log` are effects because a test cannot otherwise control or see them.
-27. `Clock` is the wall clock, and only `now`. Waiting is `Task.sleep`, and `Task.timeout` is not
-    affected when the clock is set.
+27. `Clock` is the wall clock, `now` and `sleep`. A program that waits with `Clock.sleep` can be tested
+    without waiting: under `Time.runClockFrom` a sleep moves `now` on and returns. `Task.sleep` stays
+    for code that is about real time. `Task.timeout` goes by the real time under any handler and is
+    not affected when the clock is set: it limits work that is under way, and how long that takes no
+    clock of a test can say. `Clock.sleep` is an operation, so its caller needs no `Async`;
+    `runClock` does, since it waits.
 28. `Time` has calendar days, `Date`, and zones to place them in; it has no months or years to add
     and no time of day of its own. `format` writes UTC and `formatIn` the time in a zone; for other
     forms, import Go's `time`.

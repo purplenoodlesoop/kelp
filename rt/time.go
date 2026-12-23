@@ -23,6 +23,13 @@ func N_Std_Time__now() struct {
 	}{now.Unix(), int64(now.Nanosecond())}
 }
 
+func N_Std_Time__sleep[D any](a *H_Async, duration D) struct{} { return N_Std_Task__sleep(a, duration) }
+
+func N_Std_Log__now() string {
+	now := time.Now()
+	return N_Std_Time__format(now.Unix(), int64(now.Nanosecond()))
+}
+
 // N_Std_Time__between is the nanoseconds from start to end, cut to the longest
 // duration. It counts exactly: instants may be further apart than Go's
 // Time.Sub can subtract.

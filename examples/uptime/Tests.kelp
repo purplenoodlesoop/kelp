@@ -211,15 +211,15 @@ requestsAndTheirAnswers[Test, Go, Async]() {
 aSiteThatAnswersTooLateIsDown[Test, Go, Async]() {
   settings = Settings(listen = anyPort(), file = "", checks = 1, timeout = Time.milliseconds(20))
   announced = Chan.make(1)
-  (_, saved) = Store.runMemory(Store.nothing, () -> match Service.run(settings, () -> {
+  story = () -> Service.run(settings, () -> {
     _ = Sites.ask(Watch(example))
     Test.assertEqual(Some("no answer within 20ms"), Chan.receive(announced))
-  }) {
+  })
+  (_, saved) = Store.runMemory(Store.nothing, () -> match Time.runClockFrom(noon, story) {
     Http.send(_, patience) -> match patience {
       Within(duration) -> Err(TooSlow(patience = duration)),
       AsLongAsItTakes -> unreachable("a check has a time limit")
     },
-    Clock.now() -> noon,
     Log.write(_, _, values) ->
       Chan.send(announced, getOr(Map.get(Map.fromArray(values), "reason"), "up"))
   })

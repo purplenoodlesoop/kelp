@@ -341,7 +341,8 @@ renaming[Test]() {
 - `State.get()`, `State.update(change)`, `State.modify((s) -> (result, new))`
   are all there is. There is no `State.set`.
 - Built in: `Go` (impure calls into Go) and `Async` (tasks), which have no
-  handler; `Fail<e>`, `State<s>`, `Test`, `Bench`. From the library: `Clock` (`Time.runClock`), `Random`
+  handler; `Fail<e>`, `State<s>`, `Test`, `Bench`. From the library: `Clock` (`Time.runClock`,
+  `Time.runClockFrom` in a test), `Random`
   (`Random.run`, `Random.runSeeded`).
 - `type Storage = [Users, Fail<Missing>]` names a set of effects for brackets.
   A type can take such a set as an argument: `Route<[Users, Go]>`, `Route<[]>`.
