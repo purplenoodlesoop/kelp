@@ -1,0 +1,92 @@
+import Std.Array
+import Std.File (FileError)
+import Std.Process
+import Std.String
+import Std.Task
+import Std.Test
+import go "strings" as Strings
+
+Int double(Int number) {
+  number * 2
+}
+
+String shout(String text) {
+  "${text}!"
+}
+
+type Size = Small | Medium | Large
+
+type Order(String id, Size size, Int cups)
+
+type Payment = Cash | Card(String number)
+
+Int price(Order order) {
+  each = match order.size {
+    Small -> 3,
+    Medium -> 4,
+    Large -> 5
+  }
+  each * order.cups
+}
+
+Order addCup(Order order) {
+  Order(...order, cups = order.cups + 1)
+}
+
+String receipt(Option<String> name) {
+  match name {
+    Some(person) -> "Thank you, ${person}!",
+    None -> "Thank you!"
+  }
+}
+
+effect Orders {
+  Option<Order> find(String id),
+  save(Order order)
+}
+
+Order another[Orders, Fail<String>](String id) {
+  order = Orders.find(id) |> orFail("no order ${id}")
+  bigger = addCup(order)
+  Orders.save(bigger)
+  bigger
+}
+
+Result<String, Order> withOneOrder(Order only, String id) {
+  match another(id) {
+    Orders.find(wanted) -> if wanted == only.id { Some(only) } else { None },
+    Orders.save(_) -> (),
+    Fail.raise(message) -> abort Err(message),
+    else order -> Ok(order)
+  }
+}
+
+aCupIsAdded[Test]() {
+  latte = Order(id = "7", size = Medium, cups = 1)
+  Test.assertEqual(Ok(Order(...latte, cups = 2)), withOneOrder(latte, "7"))
+  Test.assertEqual(Err("no order 8"), withOneOrder(latte, "8"))
+}
+
+Array<Int> prices(Array<Order> orders) {
+  orders |> Array.filter((order) -> order.cups > 0) |> Functor.map(price)
+}
+
+String loud(String text) {
+  Strings.ToUpper(text)
+}
+
+String firstLine[Go, Fail<FileError>](String path) {
+  text = File.read(path)
+  getOr(Array.get(String.split(text, "\n"), 0), "")
+}
+
+main[Go]() {
+  match firstLine("menu.txt") {
+    Fail.raise(error) -> abort Process.printError(File.errorMessage(error)),
+    else line -> Process.print(line)
+  }
+}
+
+Array<String> both[Go, Async](String first, String second) {
+  Task.all([first, second], 2, (name) -> loud(name))
+}
