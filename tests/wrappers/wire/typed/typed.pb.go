@@ -34,7 +34,7 @@ type Peer struct {
 	Port      uint32   `protobuf:"varint,5,opt,name=port,proto3" json:"port,omitempty"`
 	OtherPort uint32   `protobuf:"fixed32,6,opt,name=other_port,json=otherPort,proto3" json:"other_port,omitempty"`
 	Joined    int64    `protobuf:"varint,7,opt,name=joined,proto3" json:"joined,omitempty"`
-	Left      uint64   `protobuf:"varint,8,opt,name=left,proto3" json:"left,omitempty"`
+	Left      int64    `protobuf:"varint,8,opt,name=left,proto3" json:"left,omitempty"`
 	Routes    []string `protobuf:"bytes,9,rep,name=routes,proto3" json:"routes,omitempty"`
 	Keys      [][]byte `protobuf:"bytes,10,rep,name=keys,proto3" json:"keys,omitempty"`
 	Born      *string  `protobuf:"bytes,11,opt,name=born,proto3,oneof" json:"born,omitempty"`
@@ -139,7 +139,7 @@ func (x *Peer) GetJoined() int64 {
 	return 0
 }
 
-func (x *Peer) GetLeft() uint64 {
+func (x *Peer) GetLeft() int64 {
 	if x != nil {
 		return x.Left
 	}
@@ -582,7 +582,7 @@ const file_typed_proto_rawDesc = "" +
 	"\n" +
 	"other_port\x18\x06 \x01(\aR\totherPort\x12\x16\n" +
 	"\x06joined\x18\a \x01(\x03R\x06joined\x12\x12\n" +
-	"\x04left\x18\b \x01(\x04R\x04left\x12\x16\n" +
+	"\x04left\x18\b \x01(\x03R\x04left\x12\x16\n" +
 	"\x06routes\x18\t \x03(\tR\x06routes\x12\x12\n" +
 	"\x04keys\x18\n" +
 	" \x03(\fR\x04keys\x12\x17\n" +

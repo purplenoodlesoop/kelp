@@ -2140,11 +2140,12 @@ island.v1.Peer.seen = Option<Std.Time.Instant>
 ```
 
 - A `string` has any type with an instance of `Textual`, `bytes` any with one of
-  `Binary` (`Std.Bytes`); `uint32` can be `UInt16` or `UInt8`, and `int64` or `uint64`
-  seconds since 1970, `Std.Time.Instant`. A `google.protobuf.Timestamp` can be a
-  `Std.Time.Instant` too, and a `google.protobuf.Duration` a `Std.Time.Duration`, both
-  to the nanosecond. The type of a repeated field is that of its
-  items, and a map has two, `Network.peers.key` and `Network.peers.value`.
+  `Binary` (`Std.Bytes`); `uint32` can be `UInt16` or `UInt8`, and `int64`
+  seconds since 1970, `Std.Time.Instant`, but not `uint64`, which has no time before
+  1970. A `google.protobuf.Timestamp` can be a `Std.Time.Instant` too, and a
+  `google.protobuf.Duration` a `Std.Time.Duration`, both to the nanosecond. The type of
+  a repeated field is that of its items, and a map has two, `Network.peers.key` and
+  `Network.peers.value`.
 - Protocol Buffers do not tell a missing field from one with its default, so the file
   says which it is: a field with a bare type must be there, and one in `Option` is
   `None` for the default. So 0 counts as a missing number, unless the field is marked

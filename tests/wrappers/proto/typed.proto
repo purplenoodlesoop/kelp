@@ -17,7 +17,7 @@ message Peer {
   uint32 port = 5;
   fixed32 other_port = 6;
   int64 joined = 7;
-  uint64 left = 8;
+  int64 left = 8;
   repeated string routes = 9;
   repeated bytes keys = 10;
   optional string born = 11;

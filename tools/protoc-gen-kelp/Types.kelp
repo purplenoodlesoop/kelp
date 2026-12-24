@@ -6,9 +6,9 @@
 ///     island.v1.Peer.port = UInt16
 ///     island.v1.Peer.joined = Std.Time.Instant
 ///
-/// A text or bytes have any type that is read from them, and a number a smaller one or, in seconds
-/// since 1970, `Std.Time.Instant`. A `google.protobuf.Timestamp` is a `Std.Time.Instant` too, and a
-/// `google.protobuf.Duration` a `Std.Time.Duration`.
+/// A text or bytes have any type that is read from them, and a `uint32` a smaller number. An `int64`
+/// of seconds since 1970 can be a `Std.Time.Instant`, and so can a `google.protobuf.Timestamp`. A
+/// `google.protobuf.Duration` can be a `Std.Time.Duration`.
 ///
 /// A field with a bare type must be there, and one in `Option` may be missing. The type of a
 /// repeated field is that of its items, and a map has two, `Network.peers.key` and

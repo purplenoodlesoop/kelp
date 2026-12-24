@@ -611,8 +611,9 @@ _Item _item[Fail<String>](Context context, Member field, FieldType fieldType, St
       _Item(write = (value) -> "Protobuf.ofUInt8(${value})", read = call("Protobuf.uint8Of")),
     3 | 16 | 18 if whole == "Std.Time.Instant" ->
       _Item(write = (value) -> "${value}.toUnix()", read = (value) -> "Time.fromUnix(${value})"),
-    4 | 6 if whole == "Std.Time.Instant" ->
-      _Item(write = (value) -> "Protobuf.secondsOf(${value})", read = call("Protobuf.instantOf")),
+    4 | 6 if whole == "Std.Time.Instant" -> fail(
+      "${field.name} is a uint64, which has no time before 1970: make it a google.protobuf.Timestamp, or an int64, to have a Std.Time.Instant"
+    ),
     11 if field.typeName == ".google.protobuf.Timestamp" && whole == "Std.Time.Instant" ->
       _Item(write = (value) -> "${times}.ofInstant(${value})", read = call("${times}.toInstant")),
     11 if field.typeName == ".google.protobuf.Duration" && whole == "Std.Time.Duration" ->
@@ -620,7 +621,7 @@ _Item _item[Fail<String>](Context context, Member field, FieldType fieldType, St
     else -> fail(if isMap {
       "${field.name} is a map: its keys and values have types of their own, ${field.name}.key and ${field.name}.value"
     } else {
-      "${field.name} cannot be a ${fieldType.name}: a string or bytes has any type with an instance of Textual or Binary, uint32 can be UInt16 or UInt8, int64, uint64 or google.protobuf.Timestamp Std.Time.Instant, and google.protobuf.Duration Std.Time.Duration"
+      "${field.name} cannot be a ${fieldType.name}: a string or bytes has any type with an instance of Textual or Binary, uint32 can be UInt16 or UInt8, int64 or google.protobuf.Timestamp Std.Time.Instant, and google.protobuf.Duration Std.Time.Duration"
     })
   }
 }

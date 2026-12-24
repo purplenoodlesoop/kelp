@@ -152,7 +152,6 @@ whatDoesNotFitIsRefusedByName[Test, Go]() {
       ("old_key", "33"),
       ("port", "65536"),
       ("other_port", "70000"),
-      ("left", "18446744073709551615"),
       ("routes", "10.0.0.0/33"),
       ("keys", "1"),
       ("born", "2026-02-30"),

@@ -1174,7 +1174,8 @@ while building it:
    private one as it is on the wire, with what turns one into the other. So a type can be
    a text in one message and bytes in the next.
 3. A number that is 0 counts as missing too, a port or a time for instance.
-4. A time before 1970 is written as 0 in a `uint64`; an `Instant` loses its part of a second.
+4. An `Instant` in an `int64` loses its part of a second. A `uint64` cannot be one: a time
+   before 1970 was written as 0 there, unseen. (The owner's ruling of 2026-12-24.)
 5. The entries of a map have types too, each part on a line of its own.
 6. `Rpc.refusing(route, refusal)` decides what a caller gets whose message cannot be read,
    in binary or JSON. A message that is too large, or in a form that is neither, is refused

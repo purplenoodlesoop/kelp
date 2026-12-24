@@ -33,7 +33,6 @@ import Std.Int
 import Std.Int32
 import Std.Map (Map)
 import Std.String
-import Std.Time (Instant)
 import Std.UInt16
 import Std.UInt32
 import Std.UInt64
@@ -221,16 +220,6 @@ UInt32 ofUInt16(UInt16 number) {
 
 UInt32 ofUInt8(UInt8 number) {
   UInt32.fromUInt8(number)
-}
-
-/// The time so many seconds after the start of 1970.
-Instant instantOf[Fail<ProtobufError>](String field, UInt64 seconds) {
-  _orInvalid(field, Int.fromUInt64(seconds).map(Time.fromUnix))
-}
-
-/// A time before 1970 has no such number and gives 0.
-UInt64 secondsOf(Instant instant) {
-  UInt64.fromInt(instant.toUnix()).getOr(0)
 }
 
 a _orInvalid[Fail<ProtobufError>](String field, Option<a> read) {

@@ -118,7 +118,7 @@ func peer(r *rand.Rand) *typed.Peer {
 	m := &typed.Peer{Address: address(r).String(), Key: key(r), Port: port(), Joined: 1 + r.Int64N(4e9), Born: &day}
 	if r.IntN(2) == 0 {
 		m.Endpoint = netip.AddrPortFrom(address(r), uint16(port())).String()
-		m.OldKey, m.OtherPort, m.Left, m.Note = key(r), port(), uint64(1+r.Int64N(4e9)), "n"
+		m.OldKey, m.OtherPort, m.Left, m.Note = key(r), port(), 1+r.Int64N(4e9), "n"
 		level := r.Uint32N(256)
 		m.Level = &level
 		m.Only = &typed.Peer_Prefix{Prefix: netip.PrefixFrom(address(r), 8).String()}
@@ -160,8 +160,6 @@ func PeerWith(field, content string) ([]byte, error) {
 		v = protoreflect.ValueOfBytes(make([]byte, n))
 	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
 		v = protoreflect.ValueOfUint32(uint32(n))
-	case protoreflect.Uint64Kind:
-		v = protoreflect.ValueOfUint64(n)
 	case protoreflect.Int64Kind:
 		v = protoreflect.ValueOfInt64(int64(n))
 	}

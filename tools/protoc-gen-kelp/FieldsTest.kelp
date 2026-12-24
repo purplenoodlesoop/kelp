@@ -1,0 +1,48 @@
+// Fields that cannot have the type of the file of types.
+
+import Descriptor (File, Label, Member, Message, Request)
+import Main
+import Types
+
+// What the generator says of `at`, a field of that kind, as a time.
+String refusal(Int32 kind) {
+  field = Member(
+    name = "at",
+    number = 1,
+    label = Optional,
+    kind,
+    typeName = "",
+    oneof = None,
+    jsonName = "at",
+    isOptional = False
+  )
+  message = Message(
+    name = "Visit",
+    fields = [field],
+    messages = [],
+    enums = [],
+    options = None,
+    oneofs = []
+  )
+  file = File(
+    name = "a.proto",
+    package = "a",
+    imports = [],
+    messages = [message],
+    enums = [],
+    services = [],
+    source = None,
+    syntax = "proto3"
+  )
+  request = Request(wanted = ["a.proto"], parameter = "", files = [file])
+  match try(() -> Main.generate(request, Types.parse("a.Visit.at = Std.Time.Instant"))) {
+    Ok(_) -> "nothing",
+    Err(why) -> why
+  }
+}
+
+aTimeNeedsNumbersBefore1970[Test]() {
+  Test.assertEqual("nothing", refusal(3))
+  said = "at is a uint64, which has no time before 1970: make it a google.protobuf.Timestamp, or an int64, to have a Std.Time.Instant"
+  Test.assertEqual((said, said), (refusal(4), refusal(6)))
+}

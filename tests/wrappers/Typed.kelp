@@ -59,7 +59,7 @@ type _WirePeer(
   UInt32 port as "5",
   UInt32 otherPort as "6 fixed",
   Int joined as "7",
-  UInt64 left as "8",
+  Int left as "8",
   Array<String> routes as "9",
   Array<Bytes> keys as "10",
   Option<String> born as "11",
@@ -79,7 +79,7 @@ _WirePeer _toWirePeer(Peer message) {
     port = Protobuf.ofUInt16(message.port),
     otherPort = Protobuf.orMissing(message.otherPort.map((value) -> Protobuf.ofUInt16(value))),
     joined = message.joined.toUnix(),
-    left = Protobuf.orMissing(message.left.map((value) -> Protobuf.secondsOf(value))),
+    left = Protobuf.orMissing(message.left.map((value) -> value.toUnix())),
     routes = message.routes.map((value) -> value.toText()),
     keys = message.keys.map((value) -> Binary.toBytes(value)),
     born = Some(message.born.toText()),
@@ -108,7 +108,7 @@ Peer _ofWirePeer[Fail<ProtobufError>](_WirePeer wire) {
     otherPort =
       Protobuf.present(wire.otherPort).map((value) -> Protobuf.uint16Of("Peer.other_port", value)),
     joined = Time.fromUnix(Protobuf.required("Peer.joined", wire.joined)),
-    left = Protobuf.present(wire.left).map((value) -> Protobuf.instantOf("Peer.left", value)),
+    left = Protobuf.present(wire.left).map((value) -> Time.fromUnix(value)),
     routes = wire.routes.map((value) -> Protobuf.textOf("Peer.routes", value)),
     keys = wire.keys.map((value) -> Protobuf.binaryOf("Peer.keys", value)),
     born = Protobuf.textOf("Peer.born", Protobuf.there("Peer.born", wire.born)),
@@ -309,7 +309,7 @@ ProtoFile protoFile = ProtoFile(
     L3RpbWVzdGFtcC5wcm90byKCBAoEUGVlchIYCgdhZGRyZXNzGAEgASgJUgdhZGRyZXNzEhoKCGVuZHBvaW50GAIgASgJ
     UghlbmRwb2ludBIQCgNrZXkYAyABKAxSA2tleRIXCgdvbGRfa2V5GAQgASgMUgZvbGRLZXkSEgoEcG9ydBgFIAEoDVIE
     cG9ydBIdCgpvdGhlcl9wb3J0GAYgASgHUglvdGhlclBvcnQSFgoGam9pbmVkGAcgASgDUgZqb2luZWQSEgoEbGVmdBgI
-    IAEoBFIEbGVmdBIWCgZyb3V0ZXMYCSADKAlSBnJvdXRlcxISCgRrZXlzGAogAygMUgRrZXlzEhcKBGJvcm4YCyABKAlI
+    IAEoA1IEbGVmdBIWCgZyb3V0ZXMYCSADKAlSBnJvdXRlcxISCgRrZXlzGAogAygMUgRrZXlzEhcKBGJvcm4YCyABKAlI
     A1IEYm9ybogBARIZCgVsZXZlbBgMIAEoDUgEUgVsZXZlbIgBARISCgRub3RlGA0gASgJUgRub3RlEhYKBXJlYWNoGA4g
     ASgJSABSBXJlYWNoEhgKBm51bWJlchgPIAEoBUgAUgZudW1iZXISHQoJc2lnbmVkX2J5GBAgASgMSABSCHNpZ25lZEJ5
     EhQKBHdvcmQYESABKAlIAVIEd29yZBIWCgVjb3VudBgSIAEoBUgBUgVjb3VudBIYCgZwcmVmaXgYEyABKAlIAlIGcHJl
