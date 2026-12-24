@@ -61,8 +61,13 @@ a runClockFrom[r](Instant start, a fn[Clock, r]() action) {
 // taken for it.
 opaque type _Standing(Instant)
 
-/// This many milliseconds. Like the other three, a count too large for a duration, about 292 years,
-/// gives the longest one.
+/// This many nanoseconds, which always fits.
+Duration nanoseconds(Int count) {
+  Duration(nanoseconds = count)
+}
+
+/// This many milliseconds. Here and in the longer units, a count too large for a duration, about
+/// 292 years, gives the longest one.
 Duration milliseconds(Int count) {
   Duration(nanoseconds = _scale(count, 1_000_000))
 }
@@ -77,6 +82,11 @@ Duration minutes(Int count) {
 
 Duration hours(Int count) {
   Duration(nanoseconds = _scale(count, 3_600_000_000_000))
+}
+
+/// All of a duration, in nanoseconds.
+Int toNanoseconds(Duration duration) {
+  duration.nanoseconds
 }
 
 /// The whole milliseconds in a duration, cut toward zero.

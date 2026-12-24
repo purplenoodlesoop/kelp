@@ -9,7 +9,6 @@ import Lib.Protobuf.Duration as WireDuration
 import Lib.Protobuf.Timestamp (Timestamp)
 import Std.Int
 import Std.Int32
-import Std.String
 import Std.Time (Duration, Instant)
 
 /// The instant of a message. Fails for one that is no time of the years 1 to 9999, which are all
@@ -19,13 +18,14 @@ Instant toInstant[Fail<ProtobufError>](String field, Timestamp timestamp) {
   if seconds < -62_135_596_800 || seconds > 253_402_300_799 || nanos < 0 || nanos > 999_999_999 {
     fail(_invalid(field))
   }
-  Time.fromUnix(seconds).add(_fraction(nanos))
+  Time.fromUnix(seconds).add(Time.nanoseconds(Int.fromInt32(nanos)))
 }
 
 /// The message of an instant. One outside the years 1 to 9999 is written as it is, and whoever reads
 /// it refuses it.
 Timestamp ofInstant(Instant instant) {
-  Timestamp(seconds = instant.toUnix(), nanos = _nanosOf(instant))
+  seconds = instant.toUnix()
+  Timestamp(seconds, nanos = _part(Time.fromUnix(seconds).elapsed(instant).toNanoseconds()))
 }
 
 /// The duration of a message. Fails for one that is not whole, with a sign in one part and the other
@@ -36,12 +36,7 @@ Duration toDuration[Fail<ProtobufError>](String field, WireDuration.Duration dur
   // What fits into the seconds of a message, before it is known to fit into a Duration.
   isInRange = Num.abs(seconds) <= 315_576_000_000 && nanos > -1_000_000_000 && nanos < 1_000_000_000
   if !isOneSign || !isInRange { fail(_invalid(field)) }
-  end = if nanos < 0 {
-    // The fraction counts back from the second.
-    Time.fromUnix(seconds - 1).add(_fraction(1_000_000_000 + nanos))
-  } else {
-    Time.fromUnix(seconds).add(_fraction(nanos))
-  }
+  end = Time.fromUnix(seconds).add(Time.nanoseconds(Int.fromInt32(nanos)))
   whole = _start.elapsed(end)
   // A length that does not fit is cut to the longest one.
   if _start.add(whole) != end { fail(_invalid(field)) }
@@ -50,13 +45,8 @@ Duration toDuration[Fail<ProtobufError>](String field, WireDuration.Duration dur
 
 /// The message of a duration.
 WireDuration.Duration ofDuration(Duration duration) {
-  end = _start.add(duration)
-  (seconds, nanos) = (end.toUnix(), _nanosOf(end))
-  if seconds < 0 && nanos > 0 {
-    WireDuration.Duration(seconds = seconds + 1, nanos = nanos - 1_000_000_000)
-  } else {
-    WireDuration.Duration(seconds, nanos)
-  }
+  count = duration.toNanoseconds()
+  WireDuration.Duration(seconds = count / 1_000_000_000, nanos = _part(count % 1_000_000_000))
 }
 
 ProtobufError _invalid(String field) {
@@ -65,18 +55,7 @@ ProtobufError _invalid(String field) {
 
 Instant _start = Time.fromUnix(0)
 
-// The part of a second. Std.Time takes and gives nanoseconds only in its texts.
-
-Int32 _nanosOf(Instant instant) {
-  part = _start.add(Time.fromUnix(instant.toUnix()).elapsed(instant)).format()
-  digits = part.stripPrefix("1970-01-01T00:00:00.").flatMap((rest) -> rest.stripSuffix("Z"))
-  Int.parse(digits.getOr("").padEnd(9, '0')).flatMap(Int32.fromInt).getOr(0)
-}
-
-Duration _fraction(Int32 nanos) {
-  text = "1970-01-01T00:00:00.${"${nanos}".padStart(9, '0')}Z"
-  match Time.parse(text) {
-    Some(end) -> _start.elapsed(end),
-    None -> unreachable("${nanos} is a part of a second")
-  }
+// Less than a second, in nanoseconds.
+Int32 _part(Int nanoseconds) {
+  Int32.fromInt(nanoseconds).getOr(0)
 }

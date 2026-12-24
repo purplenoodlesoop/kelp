@@ -24,7 +24,7 @@ f91c65658b0d4501 doc/std-api/SortedSet.kelp
 b11285956ce3aad3 doc/std-api/String.kelp
 4532b0f514734e51 doc/std-api/Task.kelp
 2eeaf5409475f0e0 doc/std-api/Test.kelp
-a680bd9c0610d67d doc/std-api/Time.kelp
+9f854b826e0dc115 doc/std-api/Time.kelp
 4a899a177b40a203 doc/std-api/UInt16.kelp
 1367b88771b82e4a doc/std-api/UInt32.kelp
 ab17dd219e793674 doc/std-api/UInt64.kelp
@@ -189,7 +189,7 @@ c2114bb430659b9a lib/Lib/Protobuf/Duration.kelp
 25d0d5e40c9c9f39 lib/Lib/Protobuf/FieldMask.kelp
 023282b1be9f7c82 lib/Lib/Protobuf/SourceContext.kelp
 1cde6e081c7a7325 lib/Lib/Protobuf/Struct.kelp
-23841efd113d67f0 lib/Lib/Protobuf/Times.kelp
+9ef13a4d019b0ab4 lib/Lib/Protobuf/Times.kelp
 802b1f19a2c4f6c4 lib/Lib/Protobuf/Timestamp.kelp
 d63f60b043bd909c lib/Lib/Protobuf/Type.kelp
 aff703b8d0313f1e lib/Lib/Protobuf/Wrappers.kelp
@@ -232,8 +232,8 @@ b62b8e3767d80d5f std/Std/Prelude.kelp
 c671589c2f2570be std/Std/SortedSet.kelp
 ff294b14f064bc56 std/Std/String.kelp
 3357879f6b3926c9 std/Std/Task.kelp
-188bb71767df6b9d std/Std/Test.kelp
-81f89655b3c8f1a0 std/Std/Time.kelp
+4bb55b972c4becd0 std/Std/Test.kelp
+54c2c95b6d95121d std/Std/Time.kelp
 3d73d2caab7650eb std/Std/UInt16.kelp
 27252f635e6bd1d7 std/Std/UInt32.kelp
 efd6074900b752a0 std/Std/UInt64.kelp
@@ -485,7 +485,7 @@ fa1daaafc54330e9 tests/std_process_empty/Main.kelp
 bcacbb60431d8da2 tests/std_random/Main.kelp
 abfe52f9ab0897cb tests/std_string/Main.kelp
 8440c65c0a44e02e tests/std_test/Main.kelp
-cbb0f6e4db6fa766 tests/std_time/Main.kelp
+f0c53f6cebb7545b tests/std_time/Main.kelp
 7887bf1c29e105ca tests/std_uint16/Main.kelp
 ca0fe1d1e565f32a tests/std_uint32/Main.kelp
 7427f729042242ed tests/std_uint64/Main.kelp

@@ -101,7 +101,7 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
 - `Std.Time`, after `import Std.Time (Clock)`: `Clock.now()` and
   `Clock.sleep(duration)`, handled by `Time.runClock`, and in a test by
   `start.runClockFrom(action)`, where a sleep moves the clock and takes no time; `Time.milliseconds`, `Time.seconds`, `Time.minutes`,
-  `Time.hours`, `Time.toMilliseconds`, `Time.elapsed`, `Time.add`,
+  `Time.hours`, `Time.toMilliseconds`, `Time.nanoseconds`, `Time.toNanoseconds`, `Time.elapsed`, `Time.add`,
   `Time.parse`, `Time.format`, `Time.fromUnix`, `Time.toUnix`. An `Instant` is a
   moment; a calendar day is a `Date`: `Time.parseDate` (`2026-12-22`),
   `Time.formatDate`, `Time.year`, `Time.month`, `Time.day`, `Time.addDays`, `Time.daysBetween`, `zone.today()`,

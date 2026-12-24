@@ -338,21 +338,17 @@ Date _epoch() {
 
 Duration _duration(Int seed, Int size) {
   whole = Time.milliseconds(_between(_mix(seed, 0), -size * size, size * size + 1))
-  Time.fromUnix(0).elapsed(Time.fromUnix(0).add(whole).add(_fraction(_mix(seed, 1))))
+  Time.nanoseconds(whole.toNanoseconds() + _fraction(_mix(seed, 1)).toNanoseconds())
 }
 
 // Nothing, or one of the fractions of a second that are easy to get wrong.
 Duration _fraction(Int seed) {
-  text = match _between(seed, 0, 12) {
-    0 -> "000000001",
-    1 -> "999999999",
-    2 -> "5",
-    else -> "0"
-  }
-  match Time.parse("1970-01-01T00:00:00.${text}Z") {
-    Some(instant) -> Time.fromUnix(0).elapsed(instant),
-    None -> unreachable("the fraction is well formed")
-  }
+  Time.nanoseconds(match _between(seed, 0, 12) {
+    0 -> 1,
+    1 -> 999_999_999,
+    2 -> 500_000_000,
+    else -> 0
+  })
 }
 
 // Instances for maps and sets. A map is made of entries, so it may hold fewer than were made.
