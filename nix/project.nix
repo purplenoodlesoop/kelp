@@ -181,6 +181,9 @@ let
           doc
           bench
           ;
+        cross = lib.genAttrs systems (
+          other: if other == system then project.release else project.cross other
+        );
       };
       devShells.default = pkgs.mkShell (
         {
@@ -228,7 +231,8 @@ in
   packages = lib.mapAttrs (_: s: s.packages) each;
   checks = lib.mapAttrs (_: s: s.checks) each;
   # nix build .#check, .#test.<Module>, .#test.<Module>.<test> and .#doc, with
-  # .results beside the first three, and nix run .#bench.<Module>.
+  # .results beside the first three, nix run .#bench.<Module>, and
+  # .#cross.<system>.<program>, a release for another system.
   legacyPackages = lib.mapAttrs (_: s: s.legacyPackages) each;
   devShells = lib.mapAttrs (_: s: s.devShells) each;
   formatter = lib.mapAttrs (_: s: s.formatter) each;

@@ -72,6 +72,45 @@ let
     packages = [ (input.lib.project { src = ../tests/nix_deps/package; }) ];
   };
 
+  # Releases for the other systems, and the refusal of one that needs C.
+  crossed =
+    let
+      systems = [
+        "aarch64-darwin"
+        "aarch64-linux"
+        "x86_64-linux"
+      ];
+      crossOf =
+        settings:
+        removeAttrs (project (settings // { inherit systems; })).legacyPackages.${system}.cross [ system ];
+      web = crossOf {
+        src = ../examples/http;
+        main = "Main";
+      };
+      withC = crossOf {
+        src = ../tests/nix_cgo;
+        main = "Main";
+        cgoInputs = pkgs: [ pkgs.zlib ];
+      };
+    in
+    pkgs.runCommandLocal "crossed" { nativeBuildInputs = [ pkgs.go ]; } (
+      lib.concatStrings (
+        lib.mapAttrsToList (
+          other: programs:
+          let
+            inherit ((lib.systems.elaborate other).go) GOOS GOARCH;
+          in
+          ''
+            go version -m ${programs.http}/bin/http >built
+            grep -q "GOOS=${GOOS}$" built && grep -q "GOARCH=${GOARCH}$" built
+            grep -F "this program can only be built on a machine of ${GOOS}/${GOARCH}, because its Go package example.org/nix_cgo/zlib needs C" \
+              ${pkgs.testers.testBuildFailure withC.${other}.nix_cgo}/testBuildFailure.log
+          ''
+        ) web
+      )
+      + "touch \"$out\"\n"
+    );
+
   # The shell of a project has what it needs, whatever its packages are.
   shell = greeter.devShells.${system}.default;
 
@@ -93,7 +132,7 @@ pkgs.runCommand "projects"
       kelp
       pkgs.nix
     ];
-    inherit filter shell;
+    inherit filter crossed shell;
     checks = lib.concatMap (p: lib.attrValues p.checks.${system}) [
       todo
       greeting

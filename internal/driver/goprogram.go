@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -96,11 +97,11 @@ func (s *session) goProgram() {
 	}
 	rec := s.cache.Cgo
 	if s.noCache || s.goKey == "" || rec == nil || rec.Key != s.goKey {
-		needs, ok := s.needsCgo()
+		needs, ok := s.usingC()
 		if !ok {
 			return // the importer reports what is wrong
 		}
-		rec = &cgoRecord{Key: s.goKey, Needs: needs}
+		rec = &cgoRecord{Key: s.goKey, Needs: len(needs) > 0}
 		s.cache.Cgo, s.goLearned = rec, true
 	}
 	if rec.Needs {
@@ -109,18 +110,34 @@ func (s *session) goProgram() {
 	}
 }
 
-// needsCgo asks the go command whether a package outside the standard library
+// usingC asks the go command which packages outside the standard library
 // that the program imports, directly or not, has files that use C.
-func (s *session) needsCgo() (needs, ok bool) {
+func (s *session) usingC() (packages []string, ok bool) {
 	args := append([]string{"list", "-e", "-deps", "-f", "{{if and .CgoFiles (not .Standard)}}{{.ImportPath}}{{end}}", "--"}, s.goPaths...)
 	cmd := s.stoppable("go", args...)
 	cmd.Dir = s.proj.root
 	cmd.Env = append(withCgo(s.goEnv, nil), "GOPROXY=off")
 	out, err := cmd.Output()
 	if err != nil {
-		return false, false
+		return nil, false
 	}
-	return len(bytes.TrimSpace(out)) > 0, true
+	return strings.Fields(string(out)), true
+}
+
+// needsItsSystem reports a program that is built for another platform than this one
+// though a Go package of it needs C: only a machine of that platform has the
+// compiler and the libraries.
+func (s *session) needsItsSystem() bool {
+	goos, goarch := target(os.Environ())
+	if !s.program() || goos == runtime.GOOS && goarch == runtime.GOARCH || mayUseC(os.Environ()) || len(s.goPaths) == 0 {
+		return false
+	}
+	packages, _ := s.usingC()
+	if len(packages) == 0 {
+		return false
+	}
+	s.diags.Add(diag.Errorf(CodeNeedsSystem, diag.Span{}, "this program can only be built on a machine of %s/%s, because its Go package %s needs C", goos, goarch, packages[0]))
+	return true
 }
 
 // checkFacts reports what is wrong in the project's kelp.facts. A file that

@@ -321,7 +321,7 @@ func (s *session) compile(paths []string) error {
 		s.units[name] = u
 	}
 	s.tm.stop()
-	if err := s.ctx.Err(); err != nil {
+	if err := s.ctx.Err(); err != nil || s.needsItsSystem() {
 		return err
 	}
 

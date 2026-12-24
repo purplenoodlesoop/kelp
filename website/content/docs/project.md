@@ -23,6 +23,8 @@ A project is a folder with a `flake.nix`, and everything you do with it goes thr
 | `nix run .#deps`                 | brings `go.mod` up to date after you import a new Go package                                                |
 | `nix flake check`                | runs all the checks                                                                                         |
 
+Nix builds for the kind of machine it runs on. A release can also be made for another, `nix build .#cross.aarch64-darwin.shop` for a Mac with an Apple processor, unless one of its Go packages needs C. Tests and all else need a machine of that kind.
+
 Nix sees only the files that git knows, so run `git add` on a new one.
 
 Where a build says nothing, nothing is wrong. What has not changed since the last time isn’t built or tested again.

@@ -21,6 +21,7 @@ const (
 	CodeReduced        diag.Code = "E0015" // the reduced source given to compile-module is not the module's
 	CodePackage        diag.Code = "E0016" // a Kelp package cannot be used: unreadable, or a module name taken twice
 	CodeLibraryOut     diag.Code = "E0017" // a library that cannot be written where it should go, or has nothing for C
+	CodeNeedsSystem    diag.Code = "E0018" // a program for another platform has a Go package that needs C
 
 	CodeBadInterface diag.Code = "E0600" // an interface file that does not decode
 )

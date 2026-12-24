@@ -28,11 +28,8 @@ let
 
   # As in buildEnv of internal/driver/goprogram.go.
   experiment = lib.optionalAttrs erasing { KELP_GOEXPERIMENT = "runtimesecret"; };
-  canErase =
-    let
-      platform = pkgs.stdenv.hostPlatform;
-    in
-    platform.isLinux && (platform.isx86_64 || platform.isAarch64);
+  erasesOn = platform: platform.isLinux && (platform.isx86_64 || platform.isAarch64);
+  canErase = erasesOn pkgs.stdenv.hostPlatform;
 
   # Not mkDerivation: these are most of a program's derivations, and neither
   # they nor their evaluation should pay for a shell environment.
@@ -778,6 +775,29 @@ let
         name
       ]
     );
+  # The same for another system, with the Go compiler of this one. There is no C
+  # compiler for that system here, so the step refuses a program that needs C.
+  releaseFor =
+    system: name: main:
+    let
+      platform = lib.systems.elaborate system;
+      target = { inherit (platform.go) GOOS GOARCH; };
+    in
+    (release name main).overrideAttrs (
+      target
+      // {
+        CGO_ENABLED = "0";
+        buildInputs = [ ];
+        goCache = import ./go-std-cache.nix {
+          inherit pkgs target;
+          erasing = erases && erasesOn platform;
+        };
+        # The tools of this system know no programs of another, and one for macOS
+        # has a signature over all of it.
+        dontStrip = true;
+        dontPatchELF = true;
+      }
+    );
   # So is the Go package of a library.
   library =
     more: name:
@@ -822,6 +842,7 @@ let
       ];
       buildInputs = cgoInputs;
       KELP_PACKAGES = packagePath;
+      goCache = goStdCache;
       # An installed program does not bring what it was made with.
       disallowedReferences = [
         kelp
@@ -830,7 +851,7 @@ let
       buildPhase = ''
         runHook preBuild
         export HOME=$TMPDIR GOPROXY=off
-        ${goCaches.use [ goStdCache ]}
+        ${goCaches.use [ "$goCache" ]}
         ${lib.optionalString (hash != null) "ln -s ${goModules} vendor"}
         ${command}
         runHook postBuild
@@ -859,6 +880,7 @@ else
   {
     development = programs development;
     release = programs release;
+    cross = system: programs (releaseFor system);
     # The same of the Go packages of the libraries.
     libraries = {
       development = lib.mapAttrs (library [ ]) libraries;

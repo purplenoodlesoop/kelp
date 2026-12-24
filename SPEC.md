@@ -2097,8 +2097,10 @@ underneath where the Go function is pure.
   object per piece. A file that does not parse is coloured too.
   `doc/highlighting.md` lists the kinds; every other highlighter for Kelp is
   held to what this command says.
-- Cross-compilation passes the target through to Go: `GOOS`, `GOARCH` and
-  `CGO_ENABLED` mean what they mean to the `go` command, for `kelp check` too.
+- A release can be built for another system than that of the machine,
+  `nix build .#cross.<system>.<program>`, since Go compiles for any. Not when one of its
+  Go packages needs C (E0018): that takes a machine of the system, as development
+  builds, tests and checks do.
 - Go's tools do not read Kelp. `nix run .#deps` tells them what Kelp code
   imports, without a file in the project.
 
@@ -2262,6 +2264,7 @@ These are for work on the project, beside the programs and checks:
 | `nix build .#test.<Module>` | the tests of one module; `.#test.<Module>.<test>` runs one |
 | `nix build .#check.results`, `.#test.<Module>.results` | the same as JSON lines in `errors.jsonl` and `results.jsonl`, without failing |
 | `nix build .#doc` | the documentation of every module, those of the packages and of Kelp too, `<Module>.txt` and `<Module>.jsonl`, and the uses of `Go.pure` in `trusted.txt` |
+| `nix build .#cross.<system>.<program>` | a release of a program for another of the project's systems |
 | `nix run .#bench.<Module>` | runs the benchmarks of a module, in a release build; takes `--json`, `--filter` and `--benchtime` |
 
 `check` is one derivation, which checks the whole project from nothing each time. It
