@@ -26,6 +26,7 @@ let
 in
 {
   program = outputs.packages.${system}.default;
+  inherit (outputs.legacyPackages.${system}) check;
   checks = pkgs.linkFarm "checks" outputs.checks.${system};
   # What "nix run .#deps" runs in the project, as nix run --expr takes it.
   deps = pkgs.writeShellScriptBin "deps" "exec ${outputs.apps.${system}.deps.program}";

@@ -72,6 +72,9 @@ let
     packages = [ (input.lib.project { src = ../tests/nix_deps/package; }) ];
   };
 
+  # The shell of a project has what it needs, whatever its packages are.
+  shell = greeter.devShells.${system}.default;
+
   # A module name taken twice is an error while evaluating.
   clash = builtins.tryEval (
     (input.lib.project {
@@ -81,15 +84,16 @@ let
     }).packages.${system}.default.drvPath
   );
 
-  shell = greeter.devShells.${system}.default;
 in
 assert !clash.success;
 pkgs.runCommand "projects"
   {
     # deps runs the user's nix.
-    nativeBuildInputs = shell.nativeBuildInputs ++ [ pkgs.nix ];
-    inherit (shell) KELP_PACKAGES KELP_TEST_FILES;
-    inherit filter;
+    nativeBuildInputs = [
+      kelp
+      pkgs.nix
+    ];
+    inherit filter shell;
     checks = lib.concatMap (p: lib.attrValues p.checks.${system}) [
       todo
       greeting
@@ -121,18 +125,16 @@ pkgs.runCommand "projects"
         $'example.org/greetlib v1.1.0\nexample.org/shoutlib v1.2.0'
       grep -q '^sha256-' vendor.hash
       export KELP_PACKAGES=${../tests/nix_deps/package}
-      equal "$(kelp run Main.kelp)" "hello, Ann!"
+      sh ${./sources.sh} . >sources
+      kelp compile-module release --source sources --project . --main Main --name behind --out made
+      equal "$(made/bin/behind)" "hello, Ann!"
+      rm -r made
       cp go.mod before
       ${behind.apps.${system}.deps.program}
       cmp go.mod before
     )
 
-    # The edit loop, as in the project's shell.
-    cp -R ${../examples/greeter} greeter
-    chmod -R u+w greeter
-    cd greeter
-    kelp test .
-    equal "$(kelp run Greet.kelp Bob)" "Hello, Bob."
+    cd ${../examples/greeter}
     ${lib.getExe greeter.formatter.${system}} --check
     touch "$out"
   ''

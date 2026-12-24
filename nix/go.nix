@@ -111,15 +111,16 @@ let
         }
       )
       ''
-        export HOME=$TMPDIR GOPROXY=off CGO_ENABLED=0
-        # Go takes no go.mod from the temporary directory itself.
-        mkdir project
-        cd project
-        cp ${project}/go.{mod,sum} ${wrong}/*.kelp .
-        ln -s ${goModules} vendor
-        for program in *.kelp; do
-          ! kelp check "$program" >said 2>&1
-          diff -u "${wrong}/''${program%.kelp}.txt" said
+        export HOME=$TMPDIR GOPROXY=off CGO_ENABLED=0 KELP_IMPORT_CACHE=$TMPDIR/imports
+        # Each program is a project of its own.
+        for program in ${wrong}/*.kelp; do
+          name=$(basename "$program" .kelp)
+          mkdir "$name"
+          cp ${project}/go.{mod,sum} "$program" "$name"
+          ln -s ${goModules} "$name/vendor"
+          sh ${./sources.sh} "$name" >sources
+          ! kelp compile-module check --source sources --project "$name" --out checked >said 2>&1
+          diff -u "${wrong}/$name.txt" said
         done
         touch "$out"
       '';
@@ -294,7 +295,7 @@ let
         touch "$out"
       '';
   # Another Go on the PATH, and none at all, change nothing: kelp has its own. The
-  # program that it runs still finds what the user has.
+  # benchmarks that it runs still find what the user has.
   own-go = pkgs.runCommandLocal "own-go" { } ''
     export HOME=$TMPDIR GOROOT=/nowhere
     mkdir bin project
@@ -306,14 +307,18 @@ let
     import go "strings" as Strings
     import Std.Process
 
-    main[Go]() {
+    where[Bench, Go]() {
       where = (name) -> Process.variable(name).getOr("")
       Process.print("''${Strings.ToUpper("own")} ''${where("PATH")} ''${where("GOROOT")}")
+      Bench.measure(() -> 1)
     }
     END
+    sh ${./sources.sh} . >sources
     for path in "$TMPDIR/bin:$PATH" "$PATH"; do
-      PATH=$path ${lib.getExe kelp} run Main.kelp >said
+      PATH=$path ${lib.getExe kelp} compile-module bench --source sources --project . --main Main --out made
+      PATH=$path ${lib.getExe kelp} compile-module run-bench --tests made --benchtime 1x 2>said
       echo "OWN $path /nowhere" | diff - said
+      rm -r made
     done
     touch "$out"
   '';

@@ -66,27 +66,24 @@ in
         ${toRoot}
         export PATH=${
           lib.makeBinPath [
-            pkgs.go
             pkgs.protobuf
             pkgs.protoc-gen-go
             pkgs.protoc-gen-go-grpc
           ]
         }:$PATH
-        bin=$(mktemp -d)
-        trap 'rm -rf "$bin"' EXIT
-        go build -o "$bin/kelp" ./cmd/kelp
-        export PATH="$bin:$PATH"
-        (cd tools/protoc-gen-kelp && kelp build -o "$bin/protoc-gen-kelp" Main.kelp)
+        # Built when it is asked for and not before: the dev shell holds every task.
+        for tool in kelp protoc-gen-kelp; do
+          PATH=$(nix build --no-link --print-out-paths ".#$tool")/bin:$PATH
+        done
         sh tests/wrappers/generate.sh
       '';
     };
 
     measure = {
-      description = "Time a cold build and a one-line-edit rebuild of examples/users into doc/measurements.md";
+      description = "Time a first build and a one-line-edit rebuild of examples/users into doc/measurements.md";
       body = ''
         set -euo pipefail
         ${toRoot}
-        ${goPath}
         exec ${pkgs.bash}/bin/bash ${./measure.sh}
       '';
     };
@@ -112,17 +109,12 @@ in
         ${toRoot}
         export PATH=${
           lib.makeBinPath [
-            pkgs.go
             pkgs.coreutils
             pkgs.gawk
           ]
         }:$PATH
-        # Built here and not taken from the flake's package: the dev shell
-        # holds every task, and would build and test the compiler first.
-        bin=$(mktemp -d)
-        trap 'rm -rf "$bin"' EXIT
-        go build -o "$bin/kelp" ./cmd/kelp
-        export PATH="$bin:$PATH"
+        # Built when it is asked for and not before: the dev shell holds every task.
+        PATH=$(nix build --no-link --print-out-paths .#kelp)/bin:$PATH
         ${pkgs.bash}/bin/bash ${./measure-modules.sh} "$@"
       '';
     };

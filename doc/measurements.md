@@ -1,57 +1,19 @@
 # Measurements
 
-Produced by `nix run .#measure` (nix/measure.sh): `kelp build --timings` of
-`examples/users` in a temporary copy. Wall-clock times of one run each;
-"kelp" is the compiler's own time (discover, parse, interface, check, emit,
-write), "go build" is the go command compiling and linking the generated code.
+Produced by `nix run .#measure` (nix/measure.sh): `nix build` of
+`examples/users` in a temporary copy. Wall-clock times of one run each, with
+evaluation. The steps are Kelp and Go's compiler and linker; they run beside each
+other, so all of them together can take longer than the build. What all programs
+share, such as the standard library, is built before.
 
-Machine: Darwin arm64, 10 logical CPUs, go1.27.4.
+Machine: Darwin arm64, 10 logical CPUs, nix (Determinate Nix 3.24.3) 2.35.6.
 
-| Build | Kelp | go build | Total |
+| Build | Time | The steps together | Steps |
 |---|---|---|---|
-| Cold: no _kelp, empty Go cache | 771.1ms | 2785.6ms | 3556.7ms |
-| No _kelp, warm Go cache | 26.9ms | 65.8ms | 92.8ms |
-| Rebuild, nothing changed | 2.8ms | 65.0ms | 67.7ms |
-| Rebuild after a one-line body edit of Users.kelp | 4.3ms | 216.1ms | 220.4ms |
-
-Modules per build (checked = recompiled, cached = taken from the incremental cache):
-
-- cold: 4, checked 4, cached 0
-- no _kelp, warm Go cache: 4, checked 4, cached 0
-- nothing changed: 4, checked 0, cached 4
-- one-line edit: 4, checked 1, cached 3
-
-Phase times of the cold build (its "discover" includes hashing the compiler
-executable once for the cache key; "go import" is go/packages loading the
-type information of the Go packages the example imports):
-
-```
-timings (wall clock):
-  discover       8.6ms
-  parse          0.7ms
-  go import    238.0ms
-  interface      1.3ms
-  check        507.6ms
-  emit          11.7ms
-  write          3.2ms
-  go build    2785.6ms
-  total       3556.7ms  (kelp 771.1ms, go 2785.6ms)
-```
-
-Phase times of the one-line-edit rebuild:
-
-```
-timings (wall clock):
-  discover       1.1ms
-  parse          0.1ms
-  go import      0.6ms
-  interface      0.9ms
-  check          0.1ms
-  emit           0.4ms
-  write          1.1ms
-  go build     216.1ms
-  total        220.4ms  (kelp 4.3ms, go 216.1ms)
-```
+| First build of the program | 1.84 s | 0.69 s | 8 |
+| Nothing changed | 1.02 s | 0.00 s | 0 |
+| The errors of all modules after a one-line edit of a body in Users.kelp | 6.84 s | 0.39 s | 1 |
+| The program after it | 4.39 s | 1.63 s | 2 |
 
 ## Typed code against the boxed code of stage 0
 
@@ -382,10 +344,12 @@ have methods.
 
 ## First check of a program
 
-Produced by `sh nix/firstbuild.sh <kelp> examples/hello examples/users
-examples/http` on the shared Linux build machine (x86-64, under load, so the
-small numbers matter less than the ratios): medians of five `kelp check
---no-cache`, cold with an empty import cache and warm with a filled one.
+Taken with the command `kelp check --no-cache`, on the shared Linux build machine
+(x86-64, under load, so the
+small numbers matter less than the ratios): medians of five runs, cold with an empty
+import cache and warm with a filled one. Under Nix one step looks at the Go packages of a
+project and another checks it; `sh nix/firstbuild.sh examples/hello examples/users
+examples/http` times both.
 "Before" is `main` before Go interop was completed; its cold time was the
 purity analysis of the standard library.
 

@@ -39,6 +39,7 @@ expr=$(project "$work/src" "$main").program
 evaluate() { nix eval --impure --raw --expr "($expr).drvPath"; }
 build() { nix build -L --impure --no-link --max-jobs "$jobs" --expr "$expr"; }
 checks() { nix build -L --impure --no-link --max-jobs "$jobs" --expr "$(project "$work/src" "$main").checks"; }
+errors() { nix build -L --impure --no-link --expr "$(project "$work/src" "$main").check"; }
 built() { grep -c "^building '" "$work/log" || true; }
 
 # The library and the Go standard library are built once for all programs.
@@ -85,7 +86,7 @@ kelp -C "$work/src" fmt . >/dev/null
 stamp=$(date +%s)
 for f in "$work"/src/L*/*.kelp; do printf '\nInt stamp = %s\n' "$stamp" >>"$f"; done
 
-echo "| Step on $count modules | Time | Processor time | Derivations built, or modules checked |"
+echo "| Step on $count modules | Time | Processor time | Derivations built |"
 echo "|---|---|---|---|"
 row "What all programs share, with a program of one module" "$shared" "$(built)"
 row "First evaluation, which writes the derivations" "$(seconds evaluate)" ""
@@ -99,7 +100,8 @@ row "Build, nothing changed" "$(seconds build)" "$(built)"
 row "All checks after it" "$(seconds checks)" "$(built)"
 sed -i.bak 's/sum + part % limit/sum + part % limit + 1/' "$work/src/L0/M0.kelp"
 rm "$work/src/L0/M0.kelp.bak"
-row "One-line edit of a body in a module of the lowest layer" "$(seconds build)" "$(built)"
+row "The errors of all modules after a one-line edit of a body in a module of the lowest layer" "$(seconds errors)" "$(built)"
+row "The program after it" "$(seconds build)" "$(built)"
 row "All checks after it" "$(seconds checks)" "$(built)"
 printf '\nInt more = 1\n' >>"$work/src/L$(((count - 1) / 50))/M$((count - 1)).kelp"
 row "A new constant in a module of the highest layer" "$(seconds build)" "$(built)"
@@ -109,20 +111,5 @@ midfile=$work/src/L$((mid / 50))/M$mid.kelp
 sed -i.bak "s/^Int weight(Item$mid item)/Int weight(Item$mid item, Int extra)/; s/weight(make(n))/weight(make(n), 0)/g" "$midfile"
 rm "$midfile.bak"
 row "A changed signature in a module of the middle layer" "$(seconds build)" "$(built)"
-cd "$work/src"
-kelpBuild() { kelp build --timings -o "$work/bin" Main.kelp; }
-checkedModules() { sed -n 's/^modules: .*checked \([0-9]*\),.*/\1/p' "$work/log"; }
-row "kelp build, cold" "$(seconds kelpBuild)" "$(checkedModules)"
-row "kelp build, nothing changed" "$(seconds kelpBuild)" "$(checkedModules)"
-sed -i.bak 's/sum + part % limit/sum + part % limit + 2/' L0/M0.kelp
-rm L0/M0.kelp.bak
-row "kelp build, a body in a module of the lowest layer" "$(seconds kelpBuild)" "$(checkedModules)"
-cp "$work/log" "$work/bodylog"
-sed -i.bak "s/, Int extra)/, Int extra, Int more)/; s/weight(make(n), 0)/weight(make(n), 0, 0)/g" "$midfile"
-rm "$midfile.bak"
-row "kelp build, a changed signature in a module of the middle layer" "$(seconds kelpBuild)" "$(checkedModules)"
-echo
-echo "Phases of kelp build after the edit of a body:"
-sed -n 's/^  //p' "$work/bodylog"
 echo
 echo "The steps of the cold build themselves: $steps."

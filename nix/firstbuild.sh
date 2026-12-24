@@ -1,18 +1,18 @@
-# Times "kelp check" without Kelp's own cache, five times each: cold, with an
-# empty import cache, and warm. Arguments: the kelp binary, then project
-# directories. Prints the median of the total in milliseconds.
+# Times what finding the errors of a project costs, five times each: the step
+# that looks at its Go packages, which runs when it imports a new one, and the
+# check itself. Arguments: project directories. Prints the medians in
+# milliseconds.
 set -eu
-kelp=$1; shift
-: "${GOCACHE:=$(go env GOCACHE)}"; export GOCACHE
-work=$(mktemp -d)
-run() { # cache directory, project
-  XDG_CACHE_HOME=$1 KELP_IMPORT_CACHE=$1/imports HOME=$1 GOMODCACHE=$mods "$kelp" -C "$2" check --no-cache --timings Main.kelp 2>&1 |
-    sed -n 's/^  total *\([0-9.]*\)ms.*/\1/p'
+repo=$(cd "$(dirname "$0")/.." && pwd -P)
+again() { # what nix calls the derivation
+  for i in 1 2 3 4 5; do
+    nix build -L --no-link --rebuild "$1^*" 2>&1 | sed -n 's/.*> step [a-z-]* //p'
+  done | sort -n | awk 'NR == 3 { printf "%d ms", $1 / 1000 }'
 }
-mods=$(go env GOMODCACHE)
-median() { sort -n | sed -n 3p; }
 for p in "$@"; do
-  cold=$(for i in 1 2 3 4 5; do mkdir "$work/$(basename "$p")$i"; run "$work/$(basename "$p")$i" "$p"; done | median)
-  warm=$(for i in 1 2 3 4 5; do run "$work/$(basename "$p")1" "$p"; done | median)
-  echo "$p: cold $cold ms, warm $warm ms"
+  project="(import $repo/nix/measure-modules.nix { repo = \"$repo\"; src = $(cd "$p" && pwd -P); })"
+  nix build --impure --no-link --expr "$project.check"
+  check=$(nix eval --impure --raw --expr "$project.check.drvPath")
+  packages=$(nix-store --query --references "$check" | grep -- '-kelp-go-packages.drv$' || true)
+  echo "$p: its Go packages $(if [ -n "$packages" ]; then again "$packages"; else echo none; fi), the check $(again "$check")"
 done

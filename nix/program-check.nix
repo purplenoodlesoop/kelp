@@ -1,6 +1,6 @@
 # Builds the end-to-end cases, the examples and tests/nix_modules with
-# program.nix and compares them with what "kelp run" and "kelp test" are
-# expected to print: both builds must agree.
+# program.nix and compares what they print with what the cases expect, which the
+# end-to-end tests hold whole builds to: both builds must agree.
 { pkgs, kelp }:
 let
   inherit (pkgs) lib;
@@ -40,7 +40,7 @@ let
   refused = builtins.filter (c: c.command == "check") wrong;
 
   argsOf = case: case.args or [ "Main.kelp" ];
-  # What "kelp run Main.kelp" passes on, with or without "--" before it.
+  # The arguments of the program, with or without "--" before them.
   programArgs =
     case:
     let

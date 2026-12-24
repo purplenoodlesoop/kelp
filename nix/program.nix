@@ -722,7 +722,9 @@ let
   bench = tree (
     module:
     pkgs.writeShellScriptBin "bench-${module}" ''
-      exec ${lib.getExe kelp} compile-module run-bench --tests ${whole "kelp-bench-${module}" "kelp compile-module bench --source ${kelpSources} --project . --main ${module} --out \"$out\""} "$@"
+      exec ${lib.getExe kelp} compile-module run-bench --tests ${
+        whole "kelp-bench-${module}" (projectStep "bench" module [ ])
+      } "$@"
     ''
   ) (filter (m: modules.${m}.hasBenches) (attrNames modules));
 
@@ -759,7 +761,14 @@ let
 
   # A release build is one derivation: it compiles the program as a whole, and
   # Go's standard library comes compiled, and is read where it is.
-  release = name: main: whole name "kelp build --release -o \"$out/bin/${name}\" ${fileOf main}";
+  release =
+    name: main:
+    whole name (
+      projectStep "release" main [
+        "--name"
+        name
+      ]
+    );
   # So is the Go package of a library.
   library =
     more: name:
@@ -772,17 +781,8 @@ let
       throw "kelp: there is no file ${fileOf module} for the library ${name}"
     else
       whole name (
-        lib.escapeShellArgs (
+        projectStep "library" module (
           [
-            "kelp"
-            "compile-module"
-            "library"
-            "--source"
-            "${kelpSources}"
-            "--project"
-            "."
-            "--main"
-            module
             "--name"
             name
           ]
@@ -796,8 +796,11 @@ let
           ]
           ++ more
         )
-        + " --out \"$out\""
       );
+  # The command of a step that takes the project and one module of it.
+  projectStep =
+    step: module: more:
+    "kelp compile-module ${step} --source ${kelpSources} --project . --main ${module} ${lib.escapeShellArgs more} --out \"$out\"";
   whole =
     name: command:
     pkgs.stdenv.mkDerivation {

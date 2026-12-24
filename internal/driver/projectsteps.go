@@ -233,6 +233,43 @@ func (b *moduleBuild) docStep() error {
 	return write("trusted", func(asJSON bool, to *bytes.Buffer) { writeTrusted(to, uses, asJSON) })
 }
 
+// releaseStep builds a program through the optimizer, which takes all its modules
+// at once.
+func (b *moduleBuild) releaseStep() error {
+	s, err := b.releaseSession(modeBuild)
+	if err != nil {
+		return err
+	}
+	if s.ok() {
+		if _, err := s.goBuild(entryDir, b.name, filepath.Join(b.out, "bin", b.name)); err != nil {
+			return err
+		}
+	}
+	return b.finished(s)
+}
+
+// releaseSession compiles the module --main of the project for a release build.
+func (b *moduleBuild) releaseSession(m mode) (*session, error) {
+	opt, err := b.projectOptions()
+	if err != nil {
+		return nil, err
+	}
+	opt.Release = true
+	s, err := newSession(b.ctx, opt, m)
+	if err != nil {
+		return nil, err
+	}
+	return s, s.compile([]string{core.PackageDir(b.main) + ".kelp"})
+}
+
+// finished ends a session, and is the error of one that found something wrong.
+func (b *moduleBuild) finished(s *session) error {
+	if ds := s.finish(); len(ds) > 0 {
+		return &moduleFailed{diags: ds, internal: s.internal.Load(), source: s.source}
+	}
+	return nil
+}
+
 // libraryStep writes the Go package of a library, whose import path is --go-path,
 // or --name in the project's own module. It is made and compiled in a copy of the
 // project, where the Go packages that it uses are.
@@ -284,16 +321,8 @@ func (b *moduleBuild) libraryStep() error {
 // benchStep builds the benchmarks of a module as a release build, which is what
 // a program is measured as.
 func (b *moduleBuild) benchStep() error {
-	opt, err := b.projectOptions()
+	s, err := b.releaseSession(modeBench)
 	if err != nil {
-		return err
-	}
-	opt.Release = true
-	s, err := newSession(b.ctx, opt, modeBench)
-	if err != nil {
-		return err
-	}
-	if err := s.compile([]string{core.PackageDir(b.main) + ".kelp"}); err != nil {
 		return err
 	}
 	var todo []selected
@@ -305,8 +334,8 @@ func (b *moduleBuild) benchStep() error {
 			return err
 		}
 	}
-	if ds := s.finish(); len(ds) > 0 {
-		return &moduleFailed{diags: ds, internal: s.internal.Load(), source: s.source}
+	if err := b.finished(s); err != nil {
+		return err
 	}
 	list := implFile{Module: b.main}
 	for _, t := range todo {
