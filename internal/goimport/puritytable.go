@@ -548,10 +548,8 @@ func (r *Real) purityGet(fp, path string) *purityTable {
 	if json.Unmarshal(data, &e) != nil || e.Schema != cacheSchema || e.Path != path || e.Table == nil {
 		return nil
 	}
-	for _, v := range e.Validators {
-		if h, err := dirHash(v.Dir); err != nil || h != v.Hash {
-			return nil
-		}
+	if !r.holds(e.Validators) {
+		return nil
 	}
 	return e.Table
 }

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"kelp/internal/core"
+	"kelp/internal/iface"
 )
 
 // kelp build, run and test give the go command each module of the program in two
@@ -113,25 +114,19 @@ func (s *session) cut(module string) error {
 	if err != nil {
 		return err
 	}
-	g, err := parseGo(src)
+	pkg := core.PackagePath(s.emitOpt.GenImportPath, module)
+	names, err := declared(src)
 	if err != nil {
 		return err
 	}
-	pkg := core.PackagePath(s.emitOpt.GenImportPath, module)
-	var names []string
-	for _, d := range g.decls {
-		if d.name != "" {
-			names = append(names, d.name)
-		}
-	}
-	api, err := splitAPI(src, pkg, names, s.hidden(module))
+	api, err := splitAPI(src, pkg, names, nil, hidden(s.units[module].ifc))
 	if err == nil {
 		api, err = steady(api)
 	}
 	if err != nil {
 		return err
 	}
-	impl, err := splitImpl(src, api, pkg, module, names)
+	impl, err := splitImpl(src, api, pkg, module, names, nil)
 	if err != nil {
 		return err
 	}
@@ -195,9 +190,9 @@ func (g *goFile) needed(bodies map[string]bool, hidden func(string) bool) map[*g
 // hidden tells the instances that the compiler wrote for a body of the module,
 // for the comparison of an unnamed record for instance: they are not in its
 // interface, and another module that needs one has its own.
-func (s *session) hidden(module string) func(string) bool {
+func hidden(ifc *iface.Interface) func(string) bool {
 	var shown []string
-	if ifc := s.units[module].ifc; ifc != nil {
+	if ifc != nil {
 		for _, in := range ifc.Instances {
 			shown = append(shown, core.InstanceIdent(in.ID))
 		}

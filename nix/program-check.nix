@@ -15,9 +15,14 @@ let
         mains.main = "Main";
       };
     in
-    project.development.main // { inherit (project) checks; };
+    project.development.main // { inherit (project) checks check doc; };
   # What the importers of a module depend on.
-  interface = text: (import ./reduce.nix { inherit lib; } text).interface (_: [ ]);
+  interface =
+    text:
+    (import ./reduce.nix { inherit lib; } text).interface {
+      variants = _: [ ];
+      simple = _: true;
+    };
 
   tests = ../tests;
   examples = ../examples;
@@ -90,6 +95,7 @@ let
   # An edit of a body must leave what importers depend on as it is.
   edits =
     let
+      without = text: removeAttrs (interface text) [ "generic" ];
       file = path: builtins.readFile (../tests/nix_modules + "/${path}");
       same =
         path: from: to:
@@ -109,8 +115,16 @@ let
     in
     assert same "Shapes/Area.kelp" "width * height" "height * width";
     assert same "Shapes/Area.kelp" "Int unit = 1" "Int unit = 2 - 1";
-    # A generic function is compiled into the modules that use it.
+    # Importers never compile in a method of an instance for a type without
+    # variables.
+    assert same "Shapes/Shape.kelp" "{ _describe(value) }" "{ _describe(value) ++ \"\" }";
+    # A generic function is compiled into the modules that use it, and is no part
+    # of what the others depend on.
     assert differs "Lists.kelp" "a first" "a other";
+    assert differs "Lists.kelp" "[] -> other" "else -> other";
+    assert
+      without (file "Lists.kelp")
+      == without (builtins.replaceStrings [ "[] -> other" ] [ "else -> other" ] (file "Lists.kelp"));
     true;
 
   # Tests with effects get the project's files, but a module is none of them:
@@ -205,6 +219,11 @@ pkgs.runCommand "per-module"
     }
 
     ${lib.concatMapStringsSep "\n" check cases}
+
+    # Nothing is wrong in them, also with the Go packages that http uses.
+    cat ${synthetic.check}/errors.jsonl ${http.check}/errors.jsonl ${http.check.results}/errors.jsonl >errors
+    [ ! -s errors ] || fail check "errors in right projects"
+    grep -q "Int doubled(Int n)" ${synthetic.doc}/Lists.txt || fail doc "no Lists.doubled"
 
     ${lib.getExe synthetic} >stdout
     diff ${../tests/nix_modules/stdout} stdout || fail nix_modules "different output"

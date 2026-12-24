@@ -236,10 +236,20 @@ func (r *Real) Load(paths []string) map[string]error {
 	}
 	if len(todo) > 0 {
 		fp := r.fingerprint()
+		// A program imports dozens of packages, and each entry is read whole.
+		kept := make([]*pkgDesc, len(todo))
+		if fp != "" {
+			var wg sync.WaitGroup
+			for i, p := range todo {
+				wg.Add(1)
+				go func() { defer wg.Done(); kept[i] = r.cacheGet(fp, p) }()
+			}
+			wg.Wait()
+		}
 		var miss []string
-		for _, p := range todo {
+		for i, p := range todo {
 			if fp != "" {
-				if d := r.cacheGet(fp, p); d != nil {
+				if d := kept[i]; d != nil {
 					r.stats.hits.Add(1)
 					r.install(p, d, nil)
 					continue

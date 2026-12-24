@@ -30,6 +30,18 @@ Int twice(Int n) {
 a same(a value) {
   value
 }
+
+instance Show<Thing> {
+  show(unit) {
+    "unit"
+  }
+}
+
+instance Show<Box<a>>[Show<a>] {
+  show(box) {
+    "box"
+  }
+}
 `
 	parse := func(src string) *syntax.Module {
 		m, ds := syntax.Parse("M.kelp", []byte(src))
@@ -40,11 +52,15 @@ a same(a value) {
 	}
 	const absent = `Prelude.unreachable("")`
 	reduce := func(pairs ...string) string { return strings.NewReplacer(pairs...).Replace(full) }
-	good := reduce("/// Documented.\n", "", "= 10", "= "+absent, "{\n  n * 2\n}", "{ "+absent+" }")
-	if !reductionOf(parse(good), parse(full)) {
+	good := reduce("/// Documented.\n", "", "= 10", "= "+absent, "{\n  n * 2\n}", "{ "+absent+" }", "{\n    \"unit\"\n  }", "{ "+absent+" }")
+	if !reductionOf(parse(good), parse(full), nil) {
 		t.Errorf("rejected:\n%s", good)
 	}
-	if without := strings.Replace(good, "import Std.Array\n", "", 1); !reductionOf(parse(without), parse(full)) {
+	apart := strings.Replace(good, "{\n  value\n}", "{ "+absent+" }", 1)
+	if reductionOf(parse(apart), parse(full), nil) || !reductionOf(parse(apart), parse(full), []string{"same"}) {
+		t.Errorf("a generic function may be without its body when it is said to be, and only then:\n%s", apart)
+	}
+	if without := strings.Replace(good, "import Std.Array\n", "", 1); !reductionOf(parse(without), parse(full), nil) {
 		t.Errorf("rejected without an import:\n%s", without)
 	}
 	if got := reducedNames(parse(good)); !slices.Equal(got, []string{"V_limit", "V_twice"}) {
@@ -55,11 +71,13 @@ a same(a value) {
 		"another signature":          reduce("twice(Int n) {\n  n * 2", "twice(Int m) {\n  "+absent),
 		"another import":             reduce("Std.Array", "Std.Int"),
 		"a generic function's body":  reduce("{\n  value\n}", "{ "+absent+" }"),
+		"a generic instance's body":  reduce("{\n    \"box\"\n  }", "{ "+absent+" }"),
+		"another method":             reduce("show(unit)", "show(other)"),
 		"a declaration missing":      reduce("/// Documented.\nInt limit = 10\n", ""),
 		"a declaration of its own":   full + "\nInt other = 1\n",
 		"a constant of another type": reduce("Int limit = 10", "String limit = "+absent),
 	} {
-		if reductionOf(parse(src), parse(full)) {
+		if reductionOf(parse(src), parse(full), nil) {
 			t.Errorf("%s was accepted", what)
 		}
 	}

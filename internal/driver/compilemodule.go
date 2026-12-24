@@ -35,11 +35,17 @@ import (
 //	             checker asks about them
 //	runtime      Kelp's runtime
 //	api          a module's interface and api package, from its reduced source
-//	impl         the bodies of a module, from its whole source
+//	generic      the bodies of a module's generic functions, which importers
+//	             that mention one compile in
+//	impl         the other bodies of a module, from its whole source
 //	link         a program
 //	test         links the tests of one module in memory and runs them all
 //	link-tests   the test binary of one module, to run somewhere else
 //	run-tests    some of its tests
+//	check        the errors of all modules of a project, without building any
+//	doc          what its modules and the shipped ones offer
+//	bench        a binary with the benchmarks of one module
+//	run-bench    runs them
 //
 // Go's standard library, which every step needs, is made by nix/go-std.nix.
 // Modules go through the same phases as in kelp build (session.go).
@@ -47,16 +53,24 @@ import (
 const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   go-packages --std dir --project dir [--package-mod go.mod]... <Go package>...
   runtime     --std dir
-  api         --archive dir --runtime dir --module name [--package name] [--foreign] [--dep dir]... [--go-packages dir --project dir | --no-go-packages]
-  impl        --api dir [--dep dir]... [--go-packages dir --project dir | --no-go-packages] [--entry]
+  api         --archive dir --runtime dir --module name [--package name] [--foreign] [--without function]... [--dep dir]... [--generic dir]... [--go-packages dir --project dir | --no-go-packages]
+  generic     --archive dir --api dir [--dep dir]... [--generic dir]... [--go-packages dir --project dir | --no-go-packages]
+  impl        --api dir [--own-generic dir] [--dep dir]... [--generic dir]... [--go-packages dir --project dir | --no-go-packages] [--entry]
   link        --name name --main module --runtime dir --go-mod file [--go-packages dir]
-  test        --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]... [--project dir] [--path dirs] [--timeout d]
+  test        --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]... [--project dir] [--path dirs] [--timeout d] [--seed n] [--report] [<test>...]
   link-tests  --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]...
   run-tests   --tests dir [--project dir] [--except] [--timeout d] [--seed n] <test>...
+  check       --source dir [--go-packages dir --project dir] [--report]
+  doc         --source dir
+  bench       --source dir --main module [--project dir]
+  run-bench   --tests dir [--json] [--filter name] [--benchtime t]
 
-The api and impl steps read the module from the file that $sourcePath names, and
-the link steps the program's modules from $modulesPath: lines "api <module>
-<archive>" and "impl <module> <dir>".
+With --report, the check and test steps succeed whatever they find, and leave it
+in errors.jsonl and results.jsonl.
+
+The api, generic and impl steps read the module from the file that $sourcePath
+names, and the link steps the program's modules from $modulesPath: lines "api
+<module> <archive>", "generic <module> <archive>" and "impl <module> <dir>".
 `
 
 // moduleGen is the import path of the packages of a per-module build. It is
@@ -71,7 +85,8 @@ type moduleStep struct {
 	out, std, project, runtime string
 	goPackages, archive        string
 	module, source, api        string
-	deps                       []string
+	deps, generics, without    []string
+	ownGeneric                 string
 	entry, foreign             bool
 	noGoPackages               bool // the program has none
 	name, main, goMod, modules string
@@ -83,6 +98,9 @@ type moduleStep struct {
 	except                     bool
 	timeout                    time.Duration
 	seed                       *int64
+	sources                    string
+	report, json               bool
+	filter, benchTime          string
 	args                       []string
 }
 
@@ -109,6 +127,9 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.StringVar(&st.module, "module", "", "")
 	fs.StringVar(&st.api, "api", "", "")
 	fs.Var((*listFlag)(&st.deps), "dep", "")
+	fs.Var((*listFlag)(&st.generics), "generic", "")
+	fs.Var((*listFlag)(&st.without), "without", "")
+	fs.StringVar(&st.ownGeneric, "own-generic", "", "")
 	fs.BoolVar(&st.entry, "entry", false, "")
 	fs.BoolVar(&st.noGoPackages, "no-go-packages", false, "")
 	fs.BoolVar(&st.foreign, "foreign", false, "")
@@ -120,6 +141,11 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.BoolVar(&st.except, "except", false, "")
 	fs.StringVar(&st.path, "path", "", "")
 	fs.DurationVar(&st.timeout, "timeout", 0, "")
+	fs.StringVar(&st.sources, "source", "", "")
+	fs.BoolVar(&st.report, "report", false, "")
+	fs.BoolVar(&st.json, "json", false, "")
+	fs.StringVar(&st.filter, "filter", "", "")
+	fs.StringVar(&st.benchTime, "benchtime", "", "")
 	fs.Func("seed", "", func(v string) error {
 		n, err := strconv.ParseInt(v, 10, 64)
 		st.seed = &n
@@ -133,9 +159,10 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	st.source, st.modules = os.Getenv("sourcePath"), os.Getenv("modulesPath")
 	required := map[string][]string{
 		"go-packages": {"out", "std", "project"}, "runtime": {"out", "std"},
-		"api": {"out", "archive", "runtime", "module"}, "impl": {"out", "api"},
+		"api": {"out", "archive", "runtime", "module"}, "generic": {"out", "archive", "api"}, "impl": {"out", "api"},
 		"link": {"out", "name", "main", "runtime", "go-mod"}, "link-tests": {"out", "name", "main", "runtime", "go-mod"},
-		"run-tests": {"out", "tests"}, "test": {"out", "name", "main", "runtime", "go-mod"},
+		"run-tests": {"out", "tests"}, "run-bench": {"tests"},
+		"check": {"out", "source"}, "doc": {"out", "source"}, "bench": {"out", "source", "main"}, "test": {"out", "name", "main", "runtime", "go-mod"},
 	}[st.step]
 	if required == nil {
 		return nil, &usageError{fmt.Sprintf("compile-module has no step %q", st.step)}
@@ -172,7 +199,9 @@ func (st *moduleStep) run(ctx context.Context, opt *Options) int {
 	}
 	defer os.RemoveAll(tmp)
 	b := &moduleBuild{ctx: ctx, opt: opt, moduleStep: st, tmp: tmp}
-	err = os.MkdirAll(st.out, 0o755)
+	if st.out != "" {
+		err = os.MkdirAll(st.out, 0o755)
+	}
 	if err == nil {
 		switch st.step {
 		case "go-packages":
@@ -181,6 +210,8 @@ func (st *moduleStep) run(ctx context.Context, opt *Options) int {
 			err = b.runtimeStep()
 		case "api":
 			err = b.apiStep()
+		case "generic":
+			err = b.genericStep()
 		case "impl":
 			err = b.implStep()
 		case "link":
@@ -191,6 +222,14 @@ func (st *moduleStep) run(ctx context.Context, opt *Options) int {
 			err = b.runTestsStep()
 		case "test":
 			err = b.testStep()
+		case "check":
+			err = b.checkStep()
+		case "doc":
+			err = b.docStep()
+		case "bench":
+			err = b.benchStep()
+		case "run-bench":
+			err = b.runBenchStep()
 		}
 	}
 	var failed *moduleFailed
@@ -242,10 +281,16 @@ type artifact struct {
 	Runtime    string   `json:"runtime"`
 	GoPackages string   `json:"goPackages,omitempty"`
 	Project    string   `json:"project,omitempty"`
-	imports    []string // the modules of Deps
-	source     []byte   // the reduced source
-	ifc        *iface.Interface
-	fp         string
+	// Without are the generic functions whose bodies the step was not given, and
+	// Generics what the generic package has for them. GenericParts are those of
+	// other modules that this one was made with.
+	Without      []string `json:"without,omitempty"`
+	Generics     []string `json:"generics,omitempty"`
+	GenericParts []string `json:"genericParts,omitempty"`
+	imports      []string // the modules of Deps
+	source       []byte   // the reduced source
+	ifc          *iface.Interface
+	fp           string
 }
 
 const (
@@ -282,6 +327,71 @@ func readArtifact(dir string) (*artifact, error) {
 	// As iface.Fingerprint: the file is what iface.Marshal wrote.
 	a.fp = hashBytes(raw)
 	return a, nil
+}
+
+// genericPart is the output of the generic step, described by its generic.json.
+type genericPart struct {
+	Module       string   `json:"module"`
+	Archive      string   `json:"archive"`
+	Functions    []string `json:"functions"`
+	GenericParts []string `json:"genericParts,omitempty"`
+}
+
+const genericFile = "generic.json"
+
+func readGeneric(dir string) (*genericPart, error) {
+	data, err := os.ReadFile(filepath.Join(dir, genericFile))
+	if err != nil {
+		return nil, err
+	}
+	p := &genericPart{}
+	if err := json.Unmarshal(data, p); err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Join(dir, genericFile), err)
+	}
+	return p, nil
+}
+
+// genericsOf reads the generic parts that a step was given and those that they
+// and deps were made with, by module.
+func (b *moduleBuild) genericsOf(deps []*artifact) (map[string]*genericPart, error) {
+	out, seen := map[string]*genericPart{}, map[string]bool{}
+	todo := slices.Clone(b.generics)
+	for _, d := range deps {
+		todo = append(todo, d.GenericParts...)
+	}
+	for len(todo) > 0 {
+		dir := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		p, err := readGeneric(dir)
+		if err != nil {
+			return nil, err
+		}
+		out[p.Module] = p
+		todo = append(todo, p.GenericParts...)
+	}
+	return out, nil
+}
+
+// useGenerics makes Go code import what its module takes from generic parts.
+func (b *moduleBuild) useGenerics(file string, src []byte, deps []*artifact, parts map[string]*genericPart) ([]byte, error) {
+	without, given := map[string][]string{}, map[string]bool{}
+	for _, d := range deps {
+		if len(d.Generics) > 0 {
+			without[core.PackagePath(moduleGen, d.Module)] = d.Generics
+		}
+	}
+	for m := range parts {
+		given[core.PackagePath(moduleGen, m)] = true
+	}
+	out, missing, err := withGenerics(src, without, func(pkg string) bool { return given[pkg] })
+	if err == nil && missing != "" {
+		err = lacks(file, "the module uses %s, whose body it was not given", missing)
+	}
+	return out, err
 }
 
 // closure reads the artifacts of deps and of everything they import, sorted by
@@ -551,21 +661,79 @@ func (c *compiled) lostImport(red *syntax.Module, reduced []byte) string {
 
 var nameWords = regexp.MustCompile(`[A-Za-z0-9_]+`)
 
-// lostViews returns a function among those reduced to nothing that other
-// modules take the body of (viewsOf), or "".
-func (c *compiled) lostViews(reduced []string) string {
-	if len(reduced) == 0 {
+// lostViews names a body that red lacks though other modules take it
+// (viewsOf), or "".
+func (c *compiled) lostViews(red *syntax.Module) string {
+	reduced, methods := reducedNames(red), c.absentMethods(red)
+	if len(reduced)+len(methods) == 0 {
 		return ""
 	}
 	cfg := c.s.config(c.u, c.s.reader(c.u))
-	if views := c.s.fe.Views(cfg, c.u.ast); views != nil {
-		for _, d := range views.Defs {
-			if slices.Contains(reduced, core.ValueIdent(d.Name.Name)) {
-				return d.Name.Name
+	views := c.s.fe.Views(cfg, c.u.ast)
+	if views == nil {
+		return ""
+	}
+	for _, d := range views.Defs {
+		if slices.Contains(reduced, core.ValueIdent(d.Name.Name)) {
+			return "the function " + d.Name.Name
+		}
+	}
+	for _, in := range views.Instances {
+		for _, m := range methods {
+			if m.id == in.Info.ID {
+				return "the instance " + in.Info.ID.String()
 			}
 		}
 	}
 	return ""
+}
+
+// lostMethod names an instance's method that has no body in red but one in the
+// api package, whose bodiless functions are names, or "". Its class gives it
+// type variables of its own then.
+func (c *compiled) lostMethod(red *syntax.Module, bodiless []string) string {
+	for _, m := range c.absentMethods(red) {
+		if !slices.Contains(bodiless, core.InstanceMethodIdent(m.id, m.name)) {
+			return "the method " + m.name + " of the instance " + m.id.String()
+		}
+	}
+	return ""
+}
+
+type instanceMethod struct {
+	id   types.InstanceID
+	name string
+}
+
+// absentMethods lists the methods of instances that have a body in the module
+// and none in red, a reduction of it.
+func (c *compiled) absentMethods(red *syntax.Module) []instanceMethod {
+	var out []instanceMethod
+	for i, d := range red.Decls {
+		r, ok := d.(*syntax.InstanceDecl)
+		if !ok {
+			continue
+		}
+		at := c.u.ast.Decls[i].Span()
+		for _, in := range c.u.result.Core.Instances {
+			if in.Derived != nil || in.Span != at {
+				continue
+			}
+			for _, m := range r.Methods {
+				if absentBlock(m.Body) {
+					out = append(out, instanceMethod{in.Info.ID, m.Name.Text})
+				}
+			}
+		}
+	}
+	return out
+}
+
+// leftOut is the error of a reduced source that lacks what others need of it.
+func leftOut(file, format string, args ...any) error {
+	return &moduleFailed{internal: true, source: func(string) []byte { return nil }, diags: []diag.Diagnostic{
+		diag.Errorf(CodeReduced, diag.Span{File: file}, format, args...).
+			WithNote("this is a bug in Kelp's Nix library, not in your program")}}
 }
 
 // inOrder lists the modules of arts, each after those it imports.
@@ -629,15 +797,34 @@ func (b *moduleBuild) apiStep() error {
 	if !b.foreign && slices.ContainsFunc(c.u.ifc.Instances, iface.IsForeign) {
 		return lacks(src.file, "%s has an instance for a Go type, and the modules above it are not given it", b.module)
 	}
-	goSrc, err := splitAPI(c.goSrc, core.PackagePath(moduleGen, b.module), reducedNames(c.u.ast), nil)
+	// The compiler's own modules have no implementation step.
+	var names []string
+	if !isShipped(b.module) {
+		if names, err = declared(c.goSrc); err != nil {
+			return err
+		}
+	}
+	parts, err := b.genericsOf(deps)
 	if err != nil {
-		return fmt.Errorf("internal error: the api package of %s: %w", b.module, err)
+		return err
+	}
+	if c.goSrc, err = b.useGenerics(src.file, c.goSrc, deps, parts); err != nil {
+		return err
+	}
+	generics, err := genericIdents(c.goSrc, b.without)
+	if err != nil {
+		return err
+	}
+	goSrc, err := splitAPI(c.goSrc, core.PackagePath(moduleGen, b.module), names, generics, hidden(c.u.ifc))
+	if err != nil {
+		return leftOut(src.file, "the module's interface: %v", err)
 	}
 	ifc, err := iface.Marshal(c.u.ifc)
 	if err != nil {
 		return err
 	}
-	a := &artifact{Archive: filepath.Join(b.archive, archiveName), Module: b.module, File: src.file, Deps: b.deps, Runtime: b.runtime, GoPackages: b.goPackages, Project: b.project}
+	a := &artifact{Archive: filepath.Join(b.archive, archiveName), Module: b.module, File: src.file, Deps: b.deps, Runtime: b.runtime, GoPackages: b.goPackages, Project: b.project,
+		Without: b.without, Generics: generics, GenericParts: b.generics}
 	if a.Deps == nil {
 		a.Deps = []string{}
 	}
@@ -650,7 +837,7 @@ func (b *moduleBuild) apiStep() error {
 			return err
 		}
 	}
-	cfg, err := b.importcfg(append(deps, a))
+	cfg, err := b.importcfg(append(deps, a), parts)
 	if err != nil {
 		return err
 	}
@@ -684,29 +871,41 @@ func (b *moduleBuild) implStep() error {
 		return err
 	}
 	red, _ := syntax.Parse(src.file, reduced)
-	if red == nil || !reductionOf(red, c.u.ast) || c.u.fingerprint != a.fp {
-		return &moduleFailed{source: func(string) []byte { return nil }, diags: []diag.Diagnostic{
-			diag.Errorf(CodeReduced, diag.Span{File: src.file}, "the declarations read from %s at evaluation time are not those of the file", src.file).
-				WithNote("the Nix library finds declarations by the canonical layout; run \"kelp fmt\" on the file")}}
+	if red == nil || !reductionOf(red, c.u.ast, a.Without) || c.u.fingerprint != a.fp {
+		return notOfFile(src.file)
 	}
 	if lost := c.lostImport(red, reduced); lost != "" {
 		return lacks(src.file, "the interface of %s was compiled without its import of %s, which it mentions", a.Module, lost)
 	}
-	names := reducedNames(red)
-	if lost := c.lostViews(names); lost != "" {
-		return &moduleFailed{internal: true, source: func(string) []byte { return nil }, diags: []diag.Diagnostic{
-			diag.Errorf(CodeReduced, diag.Span{File: src.file}, "the instances of other modules are derived with the function %s, whose body was left out", lost).
-				WithNote("this is a bug in Kelp's Nix library, not in your program")}}
+	if lost := c.lostViews(red); lost != "" {
+		return leftOut(src.file, "the instances of other modules are derived with %s, whose body was left out", lost)
 	}
 	apiGo, err := os.ReadFile(filepath.Join(b.api, goFileName))
 	if err != nil {
 		return err
 	}
-	goSrc, err := splitImpl(c.goSrc, apiGo, core.PackagePath(moduleGen, a.Module), a.Module, names)
+	parts, err := b.genericsOf(deps)
+	if err != nil {
+		return err
+	}
+	if c.goSrc, err = b.useGenerics(src.file, c.goSrc, others(deps, a), parts); err != nil {
+		return err
+	}
+	if err := b.checkGeneric(c, a, parts); err != nil {
+		return err
+	}
+	names, err := bodiless(apiGo)
+	if err != nil {
+		return err
+	}
+	if lost := c.lostMethod(red, names); lost != "" {
+		return leftOut(src.file, "the body of %s was left out, and importers compile it in", lost)
+	}
+	goSrc, err := splitImpl(c.goSrc, apiGo, core.PackagePath(moduleGen, a.Module), a.Module, names, a.Generics)
 	if err != nil {
 		return fmt.Errorf("internal error: the implementation of %s: %w", a.Module, err)
 	}
-	cfg, err := b.importcfg(append(deps, a))
+	cfg, err := b.importcfg(append(deps, a), parts)
 	if err != nil {
 		return err
 	}
@@ -727,6 +926,127 @@ const implName = "impl.json"
 type implFile struct {
 	Module string     `json:"module"`
 	Tests  []testInfo `json:"tests"`
+}
+
+// others are deps without the module itself.
+func others(deps []*artifact, a *artifact) []*artifact {
+	return slices.DeleteFunc(slices.Clone(deps), func(d *artifact) bool { return d.Module == a.Module })
+}
+
+// checkGeneric checks that the generic part of the module that c compiled was
+// made from its source, and adds it to parts.
+func (b *moduleBuild) checkGeneric(c *compiled, a *artifact, parts map[string]*genericPart) error {
+	if b.ownGeneric == "" {
+		if len(a.Generics) > 0 {
+			return leftOut(c.u.file, "no step has the bodies of the generic functions %s", strings.Join(a.Without, ", "))
+		}
+		return nil
+	}
+	p, err := readGeneric(b.ownGeneric)
+	if err != nil {
+		return err
+	}
+	if p.Module != a.Module || !slices.Equal(p.Functions, a.Generics) {
+		return fmt.Errorf("the generic functions of %s were given for those of %s", p.Module, a.Module)
+	}
+	src, err := os.ReadFile(filepath.Join(b.ownGeneric, reducedFile))
+	if err != nil {
+		return err
+	}
+	m, _ := syntax.Parse(c.u.file, src)
+	if m == nil || !reductionOf(m, c.u.ast, nil) {
+		return notOfFile(c.u.file)
+	}
+	if lost := c.lostImport(m, src); lost != "" {
+		return lacks(c.u.file, "the generic functions of %s were compiled without its import of %s, which they mention", a.Module, lost)
+	}
+	parts[a.Module] = p
+	return nil
+}
+
+// genericStep compiles the generic functions that the api step left out.
+func (b *moduleBuild) genericStep() error {
+	a, err := readArtifact(b.api)
+	if err != nil {
+		return err
+	}
+	src := &source{module: a.Module, file: a.File}
+	if src.src, err = os.ReadFile(b.source); err != nil {
+		return err
+	}
+	deps, err := closure(append(slices.Clone(b.deps), a.Deps...))
+	if err != nil {
+		return err
+	}
+	c, err := b.front(src, deps, b.project, b.goPackages, false)
+	if err != nil {
+		return err
+	}
+	if c.u.fingerprint != a.fp {
+		return notOfFile(src.file)
+	}
+	parts, err := b.genericsOf(deps)
+	if err != nil {
+		return err
+	}
+	if c.goSrc, err = b.useGenerics(src.file, c.goSrc, deps, parts); err != nil {
+		return err
+	}
+	apiGo, err := os.ReadFile(filepath.Join(b.api, goFileName))
+	if err != nil {
+		return err
+	}
+	pkg := core.PackagePath(moduleGen, a.Module)
+	goSrc, err := splitGeneric(c.goSrc, apiGo, pkg, a.Generics)
+	if err != nil {
+		return fmt.Errorf("internal error: the generic functions of %s: %w", a.Module, err)
+	}
+	cfg, err := b.importcfg(append(deps, a), parts)
+	if err != nil {
+		return err
+	}
+	p := &genericPart{Module: a.Module, Archive: filepath.Join(b.archive, archiveName), Functions: a.Generics, GenericParts: b.generics}
+	meta, err := json.MarshalIndent(p, "", "  ")
+	if err != nil {
+		return err
+	}
+	for name, data := range map[string][]byte{genericFile: meta, reducedFile: src.src} {
+		if err := os.WriteFile(filepath.Join(b.out, name), data, 0o644); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(b.archive, 0o755); err != nil {
+		return err
+	}
+	return b.compileGo(pkg+genericDir, core.PackageDir(a.Module)+"/"+goFileName, goSrc, cfg, p.Archive)
+}
+
+// genericIdents are the Go names of functions, of those that have type
+// parameters in Go too. The others are declared like any function.
+func genericIdents(src []byte, functions []string) ([]string, error) {
+	if len(functions) == 0 {
+		return nil, nil
+	}
+	g, err := parseGo(src)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, f := range functions {
+		v := core.ValueIdent(f)
+		for _, name := range []string{v, core.ErasedIdent(v)} {
+			if d := g.byName[name]; d != nil && d.fn != nil && d.fn.Type.TypeParams != nil {
+				out = append(out, name)
+			}
+		}
+	}
+	return out, nil
+}
+
+func notOfFile(file string) error {
+	return &moduleFailed{source: func(string) []byte { return nil }, diags: []diag.Diagnostic{
+		diag.Errorf(CodeReduced, diag.Span{File: file}, "the declarations read from %s at evaluation time are not those of the file", file).
+			WithNote("the Nix library finds declarations by the canonical layout; run \"kelp fmt\" on the file")}}
 }
 
 func implPath(module string) string { return core.PackagePath(moduleGen, module) + "/impl" }
@@ -767,10 +1087,13 @@ func reducedNames(m *syntax.Module) []string {
 }
 
 // reductionOf reports whether red is full without some of its bodies, all of
-// functions that are not generic, since those are compiled into importers, and
-// without some of its imports. One that red needs all the same is an unknown
+// functions and instances that are not generic, since those are compiled into
+// importers, and without some of its imports. One that red needs all the same is an unknown
 // name there.
-func reductionOf(red, full *syntax.Module) bool {
+//
+// without names generic functions that have no body all the same: they are in a
+// part of their own.
+func reductionOf(red, full *syntax.Module, without []string) bool {
 	if len(red.Decls) != len(full.Decls) {
 		return false
 	}
@@ -792,7 +1115,8 @@ func reductionOf(red, full *syntax.Module) bool {
 		switch r := r.(type) {
 		case *syntax.FuncDecl:
 			f, ok := f.(*syntax.FuncDecl)
-			if !ok || f.Body == nil || !absentBlock(r.Body) || genericDecl(f.Result, f.Reqs, f.Params) {
+			if !ok || f.Body == nil || !absentBlock(r.Body) ||
+				genericDecl(f.Result, f.Reqs, f.Params) && !slices.Contains(without, f.Name.Text) {
 				return false
 			}
 			f2 := *f
@@ -807,6 +1131,24 @@ func reductionOf(red, full *syntax.Module) bool {
 			}
 			f2 := *f
 			f2.Value = r.Value
+			if !sameTree(reflect.ValueOf(r), reflect.ValueOf(&f2)) {
+				return false
+			}
+		case *syntax.InstanceDecl:
+			// Whether the class gives a method variables of its own, lostMethod says.
+			f, ok := f.(*syntax.InstanceDecl)
+			if !ok || len(r.Methods) != len(f.Methods) || genericDecl(f.Type, f.Reqs, nil) {
+				return false
+			}
+			f2 := *f
+			f2.Methods = slices.Clone(f.Methods)
+			for i, m := range r.Methods {
+				if absentBlock(m.Body) {
+					m2 := *f.Methods[i]
+					m2.Body = m.Body
+					f2.Methods[i] = &m2
+				}
+			}
 			if !sameTree(reflect.ValueOf(r), reflect.ValueOf(&f2)) {
 				return false
 			}

@@ -5,12 +5,17 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"go/build"
+	"go/version"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -183,14 +188,30 @@ func (b *moduleBuild) goPackagesStep() error {
 		return err
 	}
 	if cgo {
-		if err := os.WriteFile(filepath.Join(b.out, cgoMark), nil, 0o644); err != nil {
+		// The link needs the same compiler and libraries, and runs without
+		// Nix's environment for C, which takes longer to set up than most links
+		// and few programs need.
+		var c []string
+		own := regexp.MustCompile(`-(rpath |L)` + regexp.QuoteMeta(b.out) + `\S*`)
+		for _, kv := range os.Environ() {
+			if k, _, _ := strings.Cut(kv, "="); k == "PATH" || slices.Contains(cgoEnvPass, k) || strings.HasPrefix(k, "NIX_") {
+				// Nix lets a program look for libraries in its own output, which
+				// here is that of this step and not of the program.
+				c = append(c, own.ReplaceAllString(kv, ""))
+			}
+		}
+		data, err := json.Marshal(c)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(b.out, cgoMark), data, 0o644); err != nil {
 			return err
 		}
 	}
 	if err := os.WriteFile(filepath.Join(b.out, goPathsFile), []byte(strings.Join(b.args, "\n")), 0o644); err != nil {
 		return err
 	}
-	imp := goimport.New(goimport.Config{Dir: b.project, Env: b.importerEnv(cgo), CacheDir: filepath.Join(b.out, goImportDir), CacheCgo: true})
+	imp := goimport.New(goimport.Config{Dir: b.project, Env: b.importerEnv(cgo), CacheDir: filepath.Join(b.out, goImportDir), Fixed: true})
 	errs := imp.Load(b.args)
 	for _, p := range b.args {
 		if errs[p] != nil {
@@ -258,7 +279,7 @@ func (b *moduleBuild) runtimeStep() error {
 // importcfg maps the import paths a module's Go code may use to archives:
 // the standard library, the runtime, the Go packages of the program, and the
 // api packages of arts.
-func (b *moduleBuild) importcfg(arts []*artifact) (map[string]string, error) {
+func (b *moduleBuild) importcfg(arts []*artifact, parts map[string]*genericPart) (map[string]string, error) {
 	cfg := map[string]string{}
 	seen := map[string]bool{}
 	add := func(dir string) error {
@@ -289,6 +310,9 @@ func (b *moduleBuild) importcfg(arts []*artifact) (map[string]string, error) {
 		if a.Module != "" {
 			cfg[core.PackagePath(moduleGen, a.Module)] = a.Archive
 		}
+	}
+	for m, p := range parts {
+		cfg[core.PackagePath(moduleGen, m)+genericDir] = p.Archive
 	}
 	return cfg, nil
 }
@@ -343,7 +367,7 @@ func goBuildSelects(name string) (bool, error) {
 // compileFiles compiles files, laid out as kelp build lays them out, so that
 // a program reports the same positions.
 func (b *moduleBuild) compileFiles(pkg string, files []emit.File, cfg map[string]string, to string) error {
-	args := []string{"tool", "compile", "-p", pkg, "-trimpath", b.tmp + "=>" + buildRoot, "-importcfg", filepath.Join(b.tmp, importcfgName), "-pack", "-o", to}
+	args := []string{"tool", "compile", "-dwarf=false", "-p", pkg, "-trimpath", b.tmp + "=>" + buildRoot, "-importcfg", filepath.Join(b.tmp, importcfgName), "-pack", "-o", to}
 	if pie {
 		args = append(args, "-shared")
 	}
@@ -390,7 +414,7 @@ func (b *moduleBuild) readModules() (*linked, error) {
 	// Later archives replace earlier ones: with cgo, the program's packages
 	// include some of the standard library.
 	l := &linked{}
-	if l.cfg, err = b.importcfg([]*artifact{{Runtime: b.runtime}}); err != nil {
+	if l.cfg, err = b.importcfg([]*artifact{{Runtime: b.runtime}}, nil); err != nil {
 		return nil, err
 	}
 	for _, line := range strings.Split(strings.TrimSpace(string(list)), "\n") {
@@ -401,6 +425,10 @@ func (b *moduleBuild) readModules() (*linked, error) {
 		kind, module, dir := f[0], f[1], f[2]
 		if kind == "api" {
 			l.cfg[core.PackagePath(moduleGen, module)] = filepath.Join(dir, archiveName)
+			continue
+		}
+		if kind == "generic" {
+			l.cfg[core.PackagePath(moduleGen, module)+genericDir] = filepath.Join(dir, archiveName)
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(dir, implName))
@@ -481,7 +509,7 @@ func (b *moduleBuild) testStep() error {
 	if err := b.linkTestsStep(); err != nil {
 		return err
 	}
-	b.tests, b.out, b.args, b.except = b.out, results, nil, true
+	b.tests, b.out, b.except = b.out, results, len(b.args) == 0
 	return b.runTestsStep()
 }
 
@@ -543,6 +571,8 @@ func (b *moduleBuild) runTestsStep() error {
 		if r.Status != "pass" && b.project != "" && missesSource(r.Message) {
 			r.Message += "\nnote: under Nix the sources of the project's modules are not among the files of a test, so that a change of one runs no test that does not use it. A test that reads one gets it through testFiles of kelp.lib.project, from the directory that KELP_TEST_FILES names"
 		}
+		// Nix gives the seed, and the setting of kelp.lib.project changes it.
+		r.Message = strings.Replace(r.Message, "replay with --seed ", "testSeed = ", 1)
 		results = append(results, r)
 		failed = failed || r.Status != "pass"
 		line, err := json.Marshal(r)
@@ -555,7 +585,10 @@ func (b *moduleBuild) runTestsStep() error {
 		return err
 	}
 	writeTestResults(b.opt.Stderr, results)
-	if ds := s.diags.Sorted(); failed || len(ds) > 0 {
+	if len(results) == 0 && len(b.args) > 0 {
+		return fmt.Errorf("module %s has no test %s", list.Module, strings.Join(b.args, ", "))
+	}
+	if ds := s.diags.Sorted(); (failed || len(ds) > 0) && !b.report {
 		return &moduleFailed{diags: ds, source: func(string) []byte { return nil }}
 	}
 	return nil
@@ -581,10 +614,17 @@ func (b *moduleBuild) linkProgram(l *linked, mainFile emit.File, to string) erro
 	if err := b.compileFiles("main", files, l.cfg, mainArchive); err != nil {
 		return err
 	}
-	cgo := false
+	var c []string // the environment for C, when a package needs it
 	if b.goPackages != "" {
-		_, err := os.Stat(filepath.Join(b.goPackages, cgoMark))
-		cgo = err == nil
+		data, err := os.ReadFile(filepath.Join(b.goPackages, cgoMark))
+		if err == nil {
+			err = json.Unmarshal(data, &c)
+		} else if errors.Is(err, fs.ErrNotExist) {
+			err = nil
+		}
+		if err != nil {
+			return err
+		}
 	}
 	godebug, err := b.defaultGodebug()
 	if err != nil {
@@ -606,24 +646,23 @@ func (b *moduleBuild) linkProgram(l *linked, mainFile emit.File, to string) erro
 		return err
 	}
 	args := []string{"-importcfg", filepath.Join(b.tmp, importcfgName), "-buildid", hex.EncodeToString(id.Sum(nil)), "-o", to}
-	if b.step != "link" {
-		args = append(args, withoutSymbols...)
-	}
+	args = append(args, withoutSymbols...)
 	if pie {
 		args = append(args, "-buildmode=pie")
 	}
 	if godebug != "" {
 		args = append(args, "-X=runtime.godebugDefault="+godebug)
 	}
-	if cgo {
-		if cc := os.Getenv("CC"); cc != "" {
-			args = append(args, "-extld", cc)
-		}
+	if cc := envValue(c, "CC"); cc != "" {
+		args = append(args, "-extld", cc)
 	}
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		return err
 	}
-	env := slices.DeleteFunc(b.stepEnv(cgo), func(kv string) bool { return strings.HasPrefix(kv, "GOROOT=") })
+	env := slices.DeleteFunc(b.stepEnv(false), func(kv string) bool { return strings.HasPrefix(kv, "GOROOT=") })
+	if c != nil {
+		env = append(withCgo(env, c), "PATH="+envValue(c, "PATH"))
+	}
 	_, err = b.command(b.tmp, append(env, "GOROOT="), linker, append(args, mainArchive)...)
 	return err
 }
@@ -647,6 +686,13 @@ func (b *moduleBuild) defaultGodebug() (string, error) {
 	full, err := modfile.ParseLax("go.mod", data, nil)
 	if err != nil {
 		return "", err
+	}
+	// Go keeps an old behaviour only for programs of an older Go.
+	settings := slices.ContainsFunc(strings.Split(string(data), "\n"), func(l string) bool {
+		return strings.HasPrefix(strings.TrimSpace(l), "godebug")
+	})
+	if full.Go != nil && !settings && version.Lang("go"+full.Go.Version) == version.Lang(runtime.Version()) {
+		return "", nil
 	}
 	mod := "module kelpprogram\n"
 	if full.Go != nil {

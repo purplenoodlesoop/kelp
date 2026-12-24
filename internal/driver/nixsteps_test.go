@@ -39,10 +39,19 @@ type planned struct {
 		Deps            []string
 		SeesGo, Foreign bool
 		Reduced         *string
+		Without         []string
+		Generics        []string // the modules whose generic part it is given
+	}
+	Generic map[string]struct {
+		Deps     []string
+		SeesGo   bool
+		Reduced  string
+		Generics []string
 	}
 	Implementation map[string]struct {
-		Deps   []string
-		SeesGo bool
+		Deps     []string
+		SeesGo   bool
+		Generics []string
 	}
 }
 
@@ -58,14 +67,15 @@ let
       names = steps.checked known [ "Main" ];
       all = steps.plan { inherit known; whole = steps.shipped; };
       # The rest of a module that is whole is its source, as it was read.
-      only = lib.mapAttrs (_: builtins.intersectAttrs { deps = 0; seesGo = 0; foreign = 0; reduced = 0; });
-      of = lib.getAttrs names;
+      only = lib.mapAttrs (_: builtins.intersectAttrs { deps = 0; seesGo = 0; foreign = 0; reduced = 0; without = 0; generics = 0; });
+      of = builtins.intersectAttrs (lib.genAttrs names (_: 0));
     in
     {
       inherit names;
       go = lib.naturalSort (lib.unique (lib.concatMap (n: known.${n}.go) names));
       usesGo = lib.any (n: known.${n}.go != [ ]) (lib.filter (n: !steps.shipped n) names);
       interface = only (of all.interface);
+      generic = only (of all.generic);
       implementation = only (of all.implementation);
     };
 in
@@ -259,6 +269,47 @@ func buildPlanned(t *testing.T, p *planned, files map[string]string, goDir strin
 		}
 		return out, ok
 	}
+	// parts adds the generic parts of modules.
+	generics := map[string]*stepResult{}
+	var generic func(name string) *stepResult
+	parts := func(inputs, args, modules []string) ([]string, []string, bool) {
+		for _, m := range modules {
+			g := generic(m)
+			if g == nil {
+				return nil, nil, false
+			}
+			inputs, args = append(inputs, "generic", g.key), append(args, "--generic", g.dir)
+		}
+		return inputs, args, true
+	}
+	generic = func(name string) *stepResult {
+		if r, ok := generics[name]; ok {
+			return r
+		}
+		generics[name] = nil
+		given := p.Generic[name]
+		a := api(name)
+		deps, ok := all(given.Deps)
+		if a == nil || !ok {
+			return nil
+		}
+		inputs, args, ok := flags([]string{"generic", a.key}, []string{"--api", a.dir}, deps, given.SeesGo)
+		if ok {
+			inputs, args, ok = parts(inputs, args, given.Generics)
+		}
+		if !ok {
+			return nil
+		}
+		r := runOnce(t, inputs, given.Reduced, "", func(out string) []string {
+			return append([]string{"generic", "--out", out, "--archive", out + ".archive"}, args...)
+		})
+		if r.code != 0 {
+			out.failed[name] = r
+			return nil
+		}
+		generics[name] = r
+		return r
+	}
 	api = func(name string) *stepResult {
 		if r, ok := apis[name]; ok {
 			return r
@@ -276,7 +327,13 @@ func buildPlanned(t *testing.T, p *planned, files map[string]string, goDir strin
 		if given.Foreign {
 			args = append(args, "--foreign")
 		}
-		inputs, args, ok := flags([]string{"api", name, fmt.Sprint(given.Foreign)}, args, deps, given.SeesGo)
+		for _, f := range given.Without {
+			args = append(args, "--without", f)
+		}
+		inputs, args, ok := flags([]string{"api", name, fmt.Sprint(given.Foreign, given.Without)}, args, deps, given.SeesGo)
+		if ok {
+			inputs, args, ok = parts(inputs, args, given.Generics)
+		}
 		if !ok {
 			return nil
 		}
@@ -311,6 +368,17 @@ func buildPlanned(t *testing.T, p *planned, files map[string]string, goDir strin
 			continue
 		}
 		in, args, ok := flags([]string{"impl", a.key}, []string{"--api", a.dir}, deps, given.SeesGo)
+		if ok {
+			in, args, ok = parts(in, args, given.Generics)
+		}
+		if _, own := p.Generic[name]; own && ok {
+			g := generic(name)
+			if ok = g != nil; ok {
+				in, args = append(in, "own", g.key), append(args, "--own-generic", g.dir)
+				inputs = append(inputs, g.key)
+				fmt.Fprintf(&list, "generic %s %s.archive\n", name, g.dir)
+			}
+		}
 		if !ok {
 			complete = false
 			continue
@@ -436,10 +504,57 @@ a picked(a one, a two, Int n) {
   }
 }
 `
+	// Generic functions that call others, in this module and another, and one
+	// that a plain function calls back in tail position; one that a generic
+	// instance needs, and one that a class's default does.
+	files["Shapeless.kelp"] = `import Std.Array
+
+Array<a> twice(Array<a> items) {
+  items ++ items
+}
+
+b _through(a value, b fn(a) f) {
+  f(value)
+}
+
+Int down(Int n) {
+  if n < 1 { 11 } else { _step(n, n) }
+}
+
+Int _step(a ignored, Int n) {
+  down(n - 1)
+}
+
+type Boxed<a>(a inside)
+
+Int _weigh(Array<a> items) {
+  Array.length(items) + 12
+}
+
+class Weighed<a> {
+  Int weight(a value) {
+    _weigh([value]) + 13
+  }
+}
+
+instance Weighed<Boxed<a>> {
+  weight(boxed) {
+    _weigh([boxed.inside, boxed.inside]) + 14
+  }
+}
+
+instance Weighed<Int> {
+  weight(n) {
+    _through(n, (m) -> m + 15)
+  }
+}
+`
+	files["Twice.kelp"] = "export import Shapeless (twice)\n"
+	files["Fourfold.kelp"] = "import Shapeless\nimport Std.Array\nimport Twice\n\nArray<a> four(Array<a> items) {\n  Shapeless.twice(Shapeless.twice(items))\n}\n\nInt count() {\n  Array.length(four([17, 18])) + Array.length(Twice.twice([1]))\n}\n"
 	files["Main.kelp"] = strings.NewReplacer(
-		"import UsesArea\n", "import Lanes\nimport One\nimport Picks\nimport Reads\nimport Touches\nimport Two\nimport UsesArea\n",
+		"import UsesArea\n", "import Fourfold\nimport Lanes\nimport One\nimport Picks\nimport Reads\nimport Shapeless (Boxed, Weighed)\nimport Touches\nimport Two\nimport UsesArea\n",
 		"import UsesGeneric\n", "import UsesForeign\nimport UsesGeneric\n",
-		"main[Go]() {\n", "main[Go, Async]() {\n  Process.print(\"${One.report()} ${Two.report()} ${Two.below()} ${UsesForeign.unit()} ${Picks.picked(1, 2, 3)} ${Touches.touched()} ${Reads.read()} ${Lanes.lanes()}\")\n",
+		"main[Go]() {\n", "main[Go, Async]() {\n  Process.print(\"${One.report()} ${Two.report()} ${Two.below()} ${UsesForeign.unit()} ${Picks.picked(1, 2, 3)} ${Touches.touched()} ${Reads.read()} ${Lanes.lanes()} ${Fourfold.count()} ${Shapeless.down(40)} ${Weighed.weight(Boxed(inside = \"a\"))} ${Weighed.weight(Shapeless.down(16))}\")\n",
 	).Replace(files["Main.kelp"])
 	return files
 }
@@ -647,19 +762,40 @@ func inputsOf(p *planned, files map[string]string) map[string][]string {
 		}
 		return "" // of a shipped module
 	}
+	// A generic part brings those that it was made with, and so does an interface.
+	var parts func(seen map[string]bool, generics, interfaces []string)
+	parts = func(seen map[string]bool, generics, interfaces []string) {
+		for _, m := range interfaces {
+			parts(seen, p.Interface[m].Generics, nil)
+		}
+		for _, m := range generics {
+			if !seen[m] {
+				seen[m] = true
+				parts(seen, p.Generic[m].Generics, all(p.Generic[m].Deps))
+			}
+		}
+	}
 	for _, name := range p.Names {
 		if isShipped(name) {
 			continue
 		}
-		step := func(own string, modules []string) []string {
+		step := func(own string, modules, generics []string) []string {
 			given := []string{own}
 			for _, m := range modules {
 				given = append(given, m+"\n"+source(m))
 			}
+			seen := map[string]bool{}
+			parts(seen, generics, modules)
+			for _, m := range slices.Sorted(maps.Keys(seen)) {
+				given = append(given, "generic "+m+"\n"+p.Generic[m].Reduced)
+			}
 			return given
 		}
-		out["api "+name] = step(source(name), closure(name))
-		out["impl "+name] = step(files[strings.ReplaceAll(name, ".", "/")+".kelp"], all(append([]string{name}, p.Implementation[name].Deps...)))
+		out["api "+name] = step(source(name), closure(name), p.Interface[name].Generics)
+		if g, ok := p.Generic[name]; ok {
+			out["generic "+name] = step(g.Reduced, all(append([]string{name}, g.Deps...)), g.Generics)
+		}
+		out["impl "+name] = step(files[strings.ReplaceAll(name, ".", "/")+".kelp"], all(append([]string{name}, p.Implementation[name].Deps...)), p.Implementation[name].Generics)
 	}
 	return out
 }
@@ -702,7 +838,7 @@ func TestNixStepsStayNarrow(t *testing.T) {
 			changed = append(changed, step)
 		}
 	}
-	want = []string{"api " + module, "impl " + module}
+	want = []string{"api " + module, "generic " + module, "impl " + module}
 	for name, src := range large {
 		if strings.Contains(src, "import "+module+"\n") {
 			want = append(want, "impl "+strings.ReplaceAll(strings.TrimSuffix(name, ".kelp"), "/", "."))
@@ -712,5 +848,52 @@ func TestNixStepsStayNarrow(t *testing.T) {
 	slices.Sort(want)
 	if !slices.Equal(changed, want) {
 		t.Errorf("the edit changes %v, want %v", changed, want)
+	}
+}
+
+// An edit of a body changes the steps that compile it in, and no others.
+func TestNixStepsFollowBodies(t *testing.T) {
+	needNix(t)
+	files := nixProject()
+	files["Bystander.kelp"] = "import Shapeless\n\nInt aside() {\n  Shapeless.down(3)\n}\n"
+	files["Main.kelp"] = strings.Replace(files["Main.kelp"], "import ", "import Bystander\nimport ", 1)
+	formatAll(files)
+	edits := []struct {
+		what, file, from, to string
+		want                 []string
+	}{
+		{"a generic function that another module uses, and one more through it", "Shapeless", "items ++ items", "items ++ items ++ []",
+			[]string{"generic Shapeless", "impl Shapeless", "generic Fourfold", "impl Fourfold"}},
+		{"a method of an instance for a type without variables", "Shapeless", "m + 15", "m + 16", []string{"impl Shapeless"}},
+		{"a plain function", "Bystander", "down(3)", "down(4)", []string{"impl Bystander"}},
+		{"a plain function that a generic one is on a cycle with", "Shapeless", "{ 11 }", "{ 12 }",
+			[]string{"generic Shapeless", "impl Shapeless", "generic Fourfold", "impl Fourfold"}},
+	}
+	versions := []map[string]string{files}
+	for _, e := range edits {
+		v := maps.Clone(files)
+		file := e.file + ".kelp"
+		if v[file] = strings.Replace(v[file], e.from, e.to, 1); v[file] == files[file] {
+			t.Fatalf("no %q in %s", e.from, file)
+		}
+		versions = append(versions, v)
+	}
+	ps := plans(t, versions)
+	if slices.Contains(ps, nil) {
+		t.Fatal("Nix refuses the modules")
+	}
+	before := inputsOf(ps[0], files)
+	for i, e := range edits {
+		var changed []string
+		for step, given := range inputsOf(ps[i+1], versions[i+1]) {
+			if !slices.Equal(given, before[step]) {
+				changed = append(changed, step)
+			}
+		}
+		slices.Sort(changed)
+		slices.Sort(e.want)
+		if !slices.Equal(changed, e.want) {
+			t.Errorf("an edit of %s changes %v, want %v", e.what, changed, e.want)
+		}
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"kelp/internal/core"
 	"kelp/internal/diag"
 )
 
@@ -38,9 +39,14 @@ func (s *session) bench() ([]BenchResult, error) {
 		return nil, err
 	}
 	s.leave()
+	return s.runBenches(bin, todo)
+}
+
+// runBenches runs benchmarks of a binary.
+func (s *session) runBenches(bin string, todo []selected) ([]BenchResult, error) {
 	s.tm.start("run benchmarks")
 	defer s.tm.stop()
-	dir, err := os.MkdirTemp(filepath.Dir(bin), "bench-run-*")
+	dir, err := os.MkdirTemp(s.scratch, "bench-run-*")
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +89,7 @@ func (s *session) bench() ([]BenchResult, error) {
 	}
 	// Status 1 says that a benchmark failed, which its result tells.
 	if ee != nil && ee.ExitCode() != 1 {
-		d := diag.Errorf(CodeTestCrashed, diag.Span{File: s.units[todo[0].module].file}, "the benchmark binary exited with status %d", ee.ExitCode())
+		d := diag.Errorf(CodeTestCrashed, diag.Span{File: core.PackageDir(todo[0].module) + ".kelp"}, "the benchmark binary exited with status %d", ee.ExitCode())
 		if e := strings.TrimSpace(stderr.String()); e != "" {
 			d = d.WithNote("its error output was:\n%s", lastLines(e, 20))
 		}

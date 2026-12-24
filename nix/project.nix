@@ -79,6 +79,10 @@ in
   testFiles ? { },
   # The longest a test may take, "90s"; null for the default of kelp test.
   testTimeout ? null,
+  # The seed of the properties. The tests of a module that did not change are
+  # not run again, and those that are run try the same inputs, until this says
+  # otherwise.
+  testSeed ? 0,
   # The systems to build for.
   systems ? lib.attrNames self.packages,
 }:
@@ -109,6 +113,7 @@ let
           mains
           name
           testTimeout
+          testSeed
           ;
         packages = map (p: p.src) uses;
         cgoInputs = libraries;
@@ -141,7 +146,7 @@ let
       checks =
         project.checks
         // {
-          inherit (project) types;
+          inherit (project) types check;
           format = pkgs.runCommandLocal "${name}-format" { } ''
             cd ${sources}
             ${lib.getExe kelp} fmt --check .
@@ -149,6 +154,14 @@ let
           '';
         }
         // lib.mapAttrs' (n: lib.nameValuePair "program-${n}") project.development;
+      legacyPackages = {
+        inherit (project)
+          check
+          test
+          doc
+          bench
+          ;
+      };
       devShells.default = pkgs.mkShell (
         {
           inherit name;
@@ -167,7 +180,15 @@ let
         // project.shellVariables
       );
       formatter = pkgs.writeShellScriptBin "kelp-fmt" ''
-        exec ${lib.getExe kelp} fmt "''${@:-.}"
+        ${lib.getExe kelp} fmt "''${@:-.}"
+        status=$?
+        # Nix sees only what git knows, and cannot say what it does not see. This
+        # runs in the working tree.
+        unknown=$(git ls-files --others --exclude-standard -- '*.kelp' 2>/dev/null || true)
+        if [ -n "$unknown" ]; then
+          printf 'kelp: git does not know these files, so Nix does not see them; run "git add" on them:\n%s\n' "$unknown" >&2
+        fi
+        exit "$status"
       '';
       apps.deps = {
         type = "app";
@@ -186,6 +207,9 @@ in
 {
   packages = lib.mapAttrs (_: s: s.packages) each;
   checks = lib.mapAttrs (_: s: s.checks) each;
+  # nix build .#check, .#test.<Module>, .#test.<Module>.<test> and .#doc, with
+  # .results beside the first three, and nix run .#bench.<Module>.
+  legacyPackages = lib.mapAttrs (_: s: s.legacyPackages) each;
   devShells = lib.mapAttrs (_: s: s.devShells) each;
   formatter = lib.mapAttrs (_: s: s.formatter) each;
   apps = lib.mapAttrs (_: s: s.apps) each;

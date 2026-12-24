@@ -108,12 +108,18 @@ let
     dir: listToAttrs (walk "" dir);
 
   inherit (import ./steps.nix { inherit lib; })
+    ahead
     fileOf
     shipped
     scan
     checked
     plan
     ;
+
+  # Nix asks every binary cache for each step that it does not have, which takes
+  # longer than most of a project's steps, and after an edit no cache has them.
+  # Those that are the same in every project it still asks for.
+  ownStep.allowSubstitutes = false;
 
   # A module's archive is an output of its own, which refers to nothing else.
   # The link step has every archive as an input, and Nix goes through all that
@@ -220,6 +226,7 @@ in
   packages ? [ ],
   cgoInputs ? [ ],
   testTimeout ? null,
+  testSeed ? 0,
   testFiles ? { },
   goMod ? src + "/go.mod",
 }@project:
@@ -375,7 +382,7 @@ let
   '';
 
   # Only a program with Go packages from outside the standard library may need
-  # a C compiler.
+  # a C compiler. This step finds out, and the links take it from there.
   withC =
     name: args: more:
     pkgs.runCommandCC name
@@ -427,6 +434,77 @@ let
     ++ goPaths
   ) { };
 
+  goSide =
+    if goPaths == [ ] then
+      [ "--no-go-packages" ]
+    else
+      [
+        "--go-packages"
+        "${goPackages}"
+        "--project"
+        "${goProject}"
+      ];
+
+  genericFlags = given: flags "--generic" (map (m: generics.${m}) given.generics or [ ]);
+
+  # The steps of every module, which the programs and tests share.
+  apis =
+    std.apis
+    // lib.mapAttrs (
+      module: m:
+      let
+        given = steps.interface.${module};
+      in
+      api {
+        inherit module given apis;
+        env = ownStep // lib.optionalAttrs (given ? reduced) (withSource given.reduced);
+        more =
+          lib.optionals (m.package != null) [
+            "--package"
+            m.package
+          ]
+          ++ flags "--without" (given.without or [ ])
+          ++ genericFlags given
+          ++ lib.optionals given.seesGo goSide;
+      }
+    ) sources;
+  generics = lib.mapAttrs (
+    module: given:
+    stepWith "kelp-${module}-generic" (
+      [
+        "generic"
+        "--archive"
+        (placeholder "archive")
+        "--api"
+        "${apis.${module}}"
+      ]
+      ++ flags "--dep" (map (d: apis.${d}) given.deps)
+      ++ genericFlags given
+      ++ lib.optionals given.seesGo goSide
+    ) (archive // ownStep // withSource given.reduced)
+  ) steps.generic;
+  impls = lib.mapAttrs (
+    module: m:
+    let
+      given = steps.implementation.${module};
+    in
+    stepWith "kelp-${module}-impl" (
+      [
+        "impl"
+        "--api"
+        "${apis.${module}}"
+      ]
+      ++ lib.optionals (hasAttr module generics) [
+        "--own-generic"
+        "${generics.${module}}"
+      ]
+      ++ flags "--dep" (map (d: apis.${d}) given.deps)
+      ++ genericFlags given
+      ++ lib.optionals given.seesGo goSide
+      ++ lib.optional (elem module (lib.attrValues mains)) "--entry"
+    ) (ownStep // withSource m.text)
+  ) (removeAttrs sources (attrNames wrappers));
+
   # One program or test binary: roots and all they import.
   programOf =
     roots:
@@ -434,87 +512,56 @@ let
       linked = checked (std.modules // sources) roots;
       names = own linked;
       usesGo = lib.any (m: sources.${m}.go != [ ]) names;
-      goSide =
-        if goPaths == [ ] then
-          [ "--no-go-packages" ]
-        else
-          [
-            "--go-packages"
-            "${goPackages}"
-            "--project"
-            "${goProject}"
-          ];
-      apis =
-        std.apis
-        // lib.genAttrs names (
-          module:
-          let
-            m = sources.${module};
-            given = steps.interface.${module};
-          in
-          api {
-            inherit module given apis;
-            env = lib.optionalAttrs (given ? reduced) (withSource given.reduced);
-            more =
-              lib.optionals (m.package != null) [
-                "--package"
-                m.package
-              ]
-              ++ lib.optionals given.seesGo goSide;
-          }
-        );
-      impls = lib.genAttrs (filter (m: !hasAttr m wrappers) names) (
-        module:
-        let
-          given = steps.implementation.${module};
-        in
-        stepWith "kelp-${module}-impl" (
-          [
-            "impl"
-            "--api"
-            "${apis.${module}}"
-          ]
-          ++ flags "--dep" (map (d: apis.${d}) given.deps)
-          ++ lib.optionals given.seesGo goSide
-          ++ lib.optional (elem module (lib.attrValues mains)) "--entry"
-        ) (withSource sources.${module}.text)
-      );
+      # Each module's derivations.
+      modules = lib.genAttrs (filter (m: hasAttr m impls) names) (m: {
+        api = apis.${m};
+        impl = impls.${m};
+      });
     in
-    {
-      inherit names apis impls;
-      link =
-        kind: name: more: env:
-        (if foreign && usesGo then withC else stepWith) name
-          (
-            [
-              kind
-              "--name"
-              name
-              "--runtime"
-              "${runtime}"
-              "--go-mod"
-              goModFile
-            ]
-            ++ lib.optionals usesGo [
-              "--go-packages"
-              "${goPackages}"
-            ]
-            ++ more
-          )
-          (
-            {
-              # Too long for a command line in a large program.
-              modules = concatStringsSep "\n" (
-                map (m: "api ${m} ${apis.${m}.archive}") linked
-                ++ lib.mapAttrsToList (m: impl: "impl ${m} ${impl}") impls
-              );
-              passAsFile = [ "modules" ];
-            }
-            // env
-          );
-    };
+    ahead
+      (map (module: [
+        steps.interface.${module}
+        steps.implementation.${module}
+        (steps.generic.${module} or null)
+      ]) names)
+      {
+        inherit modules;
+        link =
+          kind: name: more: env:
+          stepWith name
+            (
+              [
+                kind
+                "--name"
+                name
+                "--runtime"
+                "${runtime}"
+                "--go-mod"
+                goModFile
+              ]
+              ++ lib.optionals usesGo [
+                "--go-packages"
+                "${goPackages}"
+              ]
+              ++ more
+            )
+            (
+              ownStep
+              // {
+                # Too long for a command line in a large program.
+                modules = concatStringsSep "\n" (
+                  map (m: "api ${m} ${apis.${m}.archive}") linked
+                  ++ map (m: "generic ${m} ${generics.${m}.archive}") (filter (m: hasAttr m generics) names)
+                  ++ lib.mapAttrsToList (m: d: "impl ${m} ${d.impl}") modules
+                );
+                passAsFile = [ "modules" ];
+              }
+              // env
+            );
+      };
 
-  testModules = filter (m: modules.${m}.mayTest || modules.${m}.pureTests != [ ]) (attrNames modules);
+  testsIn = module: modules.${module}.pureTests ++ modules.${module}.otherTests;
+  testModules = filter (m: testsIn m != [ ]) (attrNames modules);
 
   timeout = lib.optionals (testTimeout != null) [
     "--timeout"
@@ -558,9 +605,10 @@ let
   # Tests with effects run in a copy of the project's files, as kelp test runs
   # them in the project.
   testRun =
-    module:
+    module: more:
     let
-      inherit (modules.${module}) pureTests mayTest;
+      inherit (modules.${module}) pureTests otherTests;
+      mayTest = otherTests != [ ];
     in
     (programOf [ module ]).link "test" "kelp-test-${module}" (
       [
@@ -569,6 +617,9 @@ let
         # Of the build's tools a test sees Go alone, whatever the link needs.
         "--path"
         "${pkgs.go}/bin"
+        # A step gives the same whenever it runs.
+        "--seed"
+        (toString testSeed)
       ]
       ++ flags "--expect" pureTests
       ++ lib.optionals mayTest [
@@ -576,20 +627,88 @@ let
         "${testProject}"
       ]
       ++ timeout
+      ++ more
     ) (lib.optionalAttrs (mayTest && testFiles != { }) { KELP_TEST_FILES = "${testFilesDir}"; });
+
+  # What of makes with some flags, with the same that says what it finds and does
+  # not fail in results.
+  withResults = of: more: of more // { results = of ([ "--report" ] ++ more); };
+
+  # By the parts of their modules' names, what of makes of each.
+  tree =
+    of:
+    lib.foldl' (
+      all: module: lib.recursiveUpdate all (lib.setAttrByPath (lib.splitString "." module) (of module))
+    ) { };
+
+  # test.<Module> runs the tests of a module, and test.<Module>.<test> one.
+  test = tree (
+    module:
+    lib.genAttrs (testsIn module) (t: withResults (testRun module) [ t ])
+    // withResults (testRun module) [ ]
+  ) testModules;
+
+  # Everything that is wrong in the project, whichever program uses it.
+  check = withResults (
+    more:
+    stepWith "${name}-check" (
+      [
+        "check"
+        "--source"
+        "${kelpSources}"
+        "--project"
+        "${goProject}"
+      ]
+      ++ lib.optionals (goPaths != [ ]) [
+        "--go-packages"
+        "${goPackages}"
+      ]
+      ++ more
+    ) (ownStep // packageEnv)
+  ) [ ];
+
+  # A go.mod below another one says that its directory is another project.
+  kelpSources = builtins.path {
+    name = "kelp-sources";
+    path = src;
+    filter =
+      path: type:
+      let
+        base = baseNameOf path;
+      in
+      type == "directory" && base != "_kelp" && base != ".git" && base != "vendor"
+      || lib.hasSuffix ".kelp" base
+      || base == "go.mod";
+  };
+  packageEnv = lib.optionalAttrs (used != [ ]) { KELP_PACKAGES = packagePath; };
+
+  doc = stepWith "${name}-doc" [
+    "doc"
+    "--source"
+    "${kelpSources}"
+  ] (ownStep // packageEnv);
+
+  # bench.<Module> is a program that measures: a step that runs once, beside
+  # others, would measure little.
+  bench = tree (
+    module:
+    pkgs.writeShellScriptBin "bench-${module}" ''
+      exec ${lib.getExe kelp} compile-module run-bench --tests ${whole "kelp-bench-${module}" "kelp compile-module bench --source . --project . --main ${module} --out \"$out\""} "$@"
+    ''
+  ) (filter (m: modules.${m}.hasBenches) (attrNames modules));
 
   # A check for each pure test, and one for the other tests of a module, all of
   # them the module's step.
   testsOf =
     module:
     let
-      value = testRun module;
+      value = testRun module [ ];
     in
     map (test: {
       name = "${module}.${test}";
       inherit value;
     }) modules.${module}.pureTests
-    ++ lib.optional modules.${module}.mayTest {
+    ++ lib.optional (modules.${module}.otherTests != [ ]) {
       name = "${module}-other";
       inherit value;
     };
@@ -606,17 +725,14 @@ let
       main
     ] { }
     // {
-      # Each module's derivations.
-      modules = lib.mapAttrs (m: impl: {
-        inherit impl;
-        api = program.apis.${m};
-      }) program.impls;
+      inherit (program) modules;
     };
 
   # A release build is one derivation: it compiles the program as a whole, and
   # Go's standard library comes compiled, and is read where it is.
-  release =
-    name: main:
+  release = name: main: whole name "kelp build --release -o \"$out/bin/${name}\" ${fileOf main}";
+  whole =
+    name: command:
     pkgs.stdenv.mkDerivation {
       inherit name;
       src = cleaned "kelp-project" src;
@@ -637,7 +753,7 @@ let
         export HOME=$TMPDIR GOPROXY=off
         ${goCaches.use [ goStdCache ]}
         ${lib.optionalString (hash != null) "ln -s ${goModules} vendor"}
-        kelp build --release -o "$out/bin/${name}" ${fileOf main}
+        ${command}
         runHook postBuild
       '';
       dontInstall = true;
@@ -666,6 +782,13 @@ else
     release = programs release;
     # The tests of every module of the project, as checks for a flake.
     inherit checks;
+    # What is asked for by name while working on the project.
+    inherit
+      check
+      test
+      doc
+      bench
+      ;
     # The project's Go modules, as a vendor directory.
     inherit goModules;
     # The files that tests with effects find.
@@ -675,7 +798,7 @@ else
     # Every module of the project, also those no program uses.
     types = pkgs.writeText "${name}-types" (
       concatStringsSep "\n" (
-        lib.mapAttrsToList (_: impl: "${impl}") (programOf (attrNames modules)).impls
+        lib.mapAttrsToList (_: m: "${m.impl}") (programOf (attrNames modules)).modules
       )
     );
     # What every project builds the same way, however little of it a project

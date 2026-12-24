@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,10 +21,13 @@ import (
 //   - the api package, which importers compile against: everything importers
 //     can see, with the bodies left out in the reduced source declared without
 //     one;
-//   - the implementation: those bodies, given to the api package's functions
+//   - the generic package, for a module that has any: the functions with type
+//     parameters, which Go compiles into those that call them, and so cannot be
+//     declared without a body. Only packages that mention one import it;
+//   - the implementation: the other bodies, given to the api package's functions
 //     with go:linkname.
 //
-// Both are cut out of what emit.Module produced; this file knows Go, not how
+// All are cut out of what emit.Module produced; this file knows Go, not how
 // Kelp values are represented.
 
 // implPrefix starts the names of a module's declarations in its
@@ -114,6 +118,36 @@ func parseGo(src []byte) (*goFile, error) {
 		}
 	}
 	return g, nil
+}
+
+// declared lists the functions, types and variables that a Go file declares.
+func declared(src []byte) ([]string, error) {
+	g, err := parseGo(src)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, d := range g.decls {
+		if d.name != "" {
+			out = append(out, d.name)
+		}
+	}
+	return out, nil
+}
+
+// bodiless lists the functions that an api package declares without a body.
+func bodiless(api []byte) ([]string, error) {
+	g, err := parseGo(api)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, d := range g.decls {
+		if d.fn != nil && d.name != "" && d.fn.Body == nil {
+			out = append(out, d.name)
+		}
+	}
+	return out, nil
 }
 
 // assigned lists the variables whose fields a body assigns to: an instance's
@@ -222,17 +256,28 @@ func linkname(local, pkg, name string) string {
 // implementation, whose import of it is then never unused.
 const apiMark = "KelpModule"
 
+// genericMark is the same for a generic package.
+const genericMark = "KelpGenerics"
+
 // splitAPI returns the api package of a module emitted from its reduced
 // source. reduced are the Go names of the functions whose bodies were left out,
 // and hidden, when it is not nil, names what no importer mentions: it is in the
 // package only when something else there needs it.
-func splitAPI(src []byte, pkg string, reduced []string, hidden func(name string) bool) ([]byte, error) {
+// without names functions with type parameters that the package lacks.
+func splitAPI(src []byte, pkg string, reduced, without []string, hidden func(name string) bool) ([]byte, error) {
 	g, err := parseGo(src)
 	if err != nil {
 		return nil, err
 	}
 	bodies := g.plain(reduced)
-	needed := g.needed(bodies, hidden)
+	needed := g.needed(bodies, func(name string) bool {
+		return hidden != nil && hidden(name) || slices.Contains(without, name)
+	})
+	for _, name := range without {
+		if d := g.byName[name]; d == nil || needed[d] {
+			return nil, fmt.Errorf("%s was left out, and the package needs it", name)
+		}
+	}
 	used := map[string]bool{}
 	var out bytes.Buffer
 	out.WriteString("const " + apiMark + " = 0\n\n")
@@ -262,8 +307,18 @@ const (
 
 // splitImpl returns the implementation package of a module emitted from its
 // whole source, given the source of its api package.
-func splitImpl(src, api []byte, pkg, module string, reduced []string) ([]byte, error) {
-	prefix := implPrefix(module)
+// generics are the functions of the generic package.
+func splitImpl(src, api []byte, pkg, module string, reduced, generics []string) ([]byte, error) {
+	return splitBodies(src, api, pkg, implPrefix(module), reduced, generics, nil)
+}
+
+// splitGeneric is the generic package of a module: the functions named, and
+// what of their own they use.
+func splitGeneric(src, api []byte, pkg string, generics []string) ([]byte, error) {
+	return splitBodies(src, api, pkg, "g_", nil, nil, generics)
+}
+
+func splitBodies(src, api []byte, pkg, prefix string, reduced, generics, roots []string) ([]byte, error) {
 	g, err := parseGo(src)
 	if err != nil {
 		return nil, err
@@ -273,7 +328,9 @@ func splitImpl(src, api []byte, pkg, module string, reduced []string) ([]byte, e
 	if err != nil {
 		return nil, err
 	}
-	provided := func(d *goDecl) bool { return a.byName[d.name] != nil && !bodies[d.name] && !numbered(d.name) }
+	provided := func(d *goDecl) bool {
+		return a.byName[d.name] != nil && !bodies[d.name] && !numbered(d.name) || slices.Contains(generics, d.name)
+	}
 	keep := map[*goDecl]bool{}
 	var visit func(d *goDecl)
 	visit = func(d *goDecl) {
@@ -298,7 +355,13 @@ func splitImpl(src, api []byte, pkg, module string, reduced []string) ([]byte, e
 	for name := range bodies {
 		visit(g.byName[name])
 	}
-	if d := g.byName[testsVar]; d != nil {
+	for _, name := range roots {
+		if g.byName[name] == nil {
+			return nil, fmt.Errorf("no function %s", name)
+		}
+		visit(g.byName[name])
+	}
+	if d := g.byName[testsVar]; d != nil && roots == nil {
 		visit(d)
 	}
 	used := map[string]bool{}
@@ -318,6 +381,9 @@ func splitImpl(src, api []byte, pkg, module string, reduced []string) ([]byte, e
 			if !ok {
 				return true
 			}
+			if slices.Contains(roots, id.Name) {
+				return true // importers name it
+			}
 			if to := g.global(id); to != nil && keep[to] || d.name != "" && d.fn != nil && id == d.fn.Name {
 				o := g.offset(id.Pos())
 				out.Write(src[at:o])
@@ -330,7 +396,74 @@ func splitImpl(src, api []byte, pkg, module string, reduced []string) ([]byte, e
 		out.WriteString("\n\n")
 	}
 	extra := append([]string{". " + strconv.Quote(pkg), `_ "unsafe"`}, g.effects...)
+	marks := "const _ = " + apiMark + "\n\n"
+	if roots != nil {
+		marks += "const " + genericMark + " = 0\n\n"
+	}
+	if len(generics) > 0 {
+		extra = append(extra, ". "+strconv.Quote(pkg+genericDir))
+		marks += "const _ = " + genericMark + "\n\n"
+	}
 	slices.Sort(extra)
 	head := g.header(used, slices.Compact(extra)...)
-	return []byte(head + "const _ = " + apiMark + "\n\n" + links.String() + "\n" + out.String()), nil
+	return []byte(head + marks + links.String() + "\n" + out.String()), nil
+}
+
+// genericDir is where the generic package of a module lies in its package.
+const genericDir = "/generic"
+
+// withGenerics makes src import the functions of generic packages from there.
+// lacks names those of each package that it leaves to its generic package, and
+// has says whether that one was given. The second result is a function that src
+// mentions and was not given, or "".
+func withGenerics(src []byte, lacks map[string][]string, has func(pkg string) bool) ([]byte, string, error) {
+	if len(lacks) == 0 {
+		return src, "", nil
+	}
+	g, err := parseGo(src)
+	if err != nil {
+		return nil, "", err
+	}
+	paths := map[string]string{}
+	end := 0
+	for _, im := range g.file.Imports {
+		path, err := strconv.Unquote(im.Path.Value)
+		if err != nil {
+			return nil, "", err
+		}
+		paths[im.Name.Name] = path
+		end = g.offset(im.End())
+	}
+	var body bytes.Buffer
+	imports, missing, at := map[string]string{}, "", end
+	ast.Inspect(g.file, func(n ast.Node) bool {
+		s, ok := n.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		x, ok := s.X.(*ast.Ident)
+		if !ok || x.Obj != nil || !slices.Contains(lacks[paths[x.Name]], s.Sel.Name) {
+			return true
+		}
+		if !has(paths[x.Name]) {
+			missing = paths[x.Name] + "." + s.Sel.Name
+		}
+		imports["g_"+x.Name] = paths[x.Name] + genericDir
+		o := g.offset(x.Pos())
+		body.Write(src[at:o])
+		body.WriteString("g_")
+		at = o
+		return true
+	})
+	if len(imports) == 0 {
+		return src, "", nil
+	}
+	body.Write(src[at:])
+	var out bytes.Buffer
+	out.Write(src[:end])
+	for _, name := range slices.Sorted(maps.Keys(imports)) {
+		out.WriteString("\n\t" + name + " " + strconv.Quote(imports[name]))
+	}
+	out.Write(body.Bytes())
+	return out.Bytes(), missing, nil
 }

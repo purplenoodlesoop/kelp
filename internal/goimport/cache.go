@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -253,7 +254,7 @@ func (r *Real) validators(root *packages.Package) ([]validator, bool) {
 			}
 			return
 		}
-		if usesCgo(p) && !r.cfg.CacheCgo {
+		if usesCgo(p) && !r.cfg.Fixed {
 			ok = false
 			return
 		}
@@ -319,12 +320,18 @@ func (r *Real) cacheGet(fp, path string) *pkgDesc {
 	if json.Unmarshal(data, &e) != nil || e.Schema != cacheSchema || e.Path != path || e.Desc == nil {
 		return nil
 	}
-	for _, v := range e.Validators {
-		if h, err := dirHash(v.Dir); err != nil || h != v.Hash {
-			return nil
-		}
+	if !r.holds(e.Validators) {
+		return nil
 	}
 	return e.Desc
+}
+
+// holds reports whether the sources that an entry was made from are as they were.
+func (r *Real) holds(vs []validator) bool {
+	return r.cfg.Fixed || !slices.ContainsFunc(vs, func(v validator) bool {
+		h, err := dirHash(v.Dir)
+		return err != nil || h != v.Hash
+	})
 }
 
 // cachePut stores a description atomically (write and rename), so that
