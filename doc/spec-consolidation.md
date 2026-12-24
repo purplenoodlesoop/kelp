@@ -1155,12 +1155,13 @@ codes over `rsc.io/qr`. Settled while building them:
 terminal and reads a line that it does not show. It turns the echo off itself, with
 `github.com/pkg/term/termios`, since the one call of `golang.org/x/term` for it cannot be
 cancelled.
-## Routes of bytes, 2026-12-22
+## No routes of bytes, 2026-12-24
 
-`Rpc.unaryBytes` and `Rpc.streamingBytes` answer a method with the bytes of its
-messages, for a server that hands them on to the task which owns its state and
-reads them there. `unary` and `streaming` are written with them. A caller that
-speaks JSON is served all the same, so the types of the method are still asked for.
+`Rpc.unaryBytes` and `Rpc.streamingBytes` gave a method the bytes of its messages, for
+a server that hands them on to the task which owns its state. They are gone: a wrong
+message, or the message of another method, went through them unseen. Such a server
+answers with `unary` and `streaming`, and what it hands on is a function that already
+has its request, or the message in the form that its own task wants.
 
 ## Types for the fields of messages, 2026-12-23
 

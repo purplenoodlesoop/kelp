@@ -83,18 +83,6 @@ Route<r> unary[Message<q>, Described<q>, Message<a>, Described<a>](
   )
 }
 
-/// `unary` for a server that reads and writes the messages itself, such as one that hands them to
-/// the task that owns its state. The bytes are those of the method's messages, also when the caller
-/// speaks JSON. They are not checked, so `refusing` is only for JSON that does not read.
-Route<r> unaryBytes[Described<q>, Described<a>](
-  Unary<q, a> method,
-  Bytes fn[Calling, r](Call, Bytes) answer
-) {
-  Schema<q> asked = Described.schema()
-  Schema<a> given = Described.schema()
-  _route(method.path, asked, given, _One((_, call, request) -> answer(call, request)))
-}
-
 /// Answers a method with a stream, which ends when the function returns. The function is cancelled
 /// when the caller goes away. `send` returns when the message is written to the connection, and so
 /// waits while the caller is slow.
@@ -112,16 +100,6 @@ Route<r> streaming[Message<q>, Described<q>, Message<a>, Described<a>](
       answer(call, _decoded(request, refusal), (message) -> send(Protobuf.encode(message)))
     )
   )
-}
-
-/// `streaming` for a server that reads and writes the messages itself.
-Route<r> streamingBytes[Described<q>, Described<a>](
-  Streaming<q, a> method,
-  fn[Calling, r](Call, Bytes, fn[Calling](Bytes)) answer
-) {
-  Schema<q> asked = Described.schema()
-  Schema<a> given = Described.schema()
-  _route(method.path, asked, given, _Many((_, call, request, send) -> answer(call, request, send)))
 }
 
 /// Answers a stream of messages with one.
