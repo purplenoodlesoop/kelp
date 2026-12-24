@@ -154,14 +154,13 @@ let
           inherit name;
           packages = [
             kelp
-            pkgs.go
             pkgs.pkg-config
           ];
           buildInputs = libraries;
           # kelp downloads nothing; Go does, once, into its own cache.
           shellHook = ''
             if [ -f go.sum ] && [ ! -d vendor ]; then
-              go mod download || echo "kelp: the Go modules could not be downloaded" >&2
+              ${lib.getExe pkgs.go} mod download || echo "kelp: the Go modules could not be downloaded" >&2
             fi
           '';
         }

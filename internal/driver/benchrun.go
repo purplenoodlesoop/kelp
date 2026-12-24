@@ -59,7 +59,7 @@ func (s *session) bench() ([]BenchResult, error) {
 	}
 	cmd := s.stoppable(bin)
 	cmd.Dir = s.dir
-	cmd.Env = append(os.Environ(), benchPlanEnv+"="+planFile)
+	cmd.Env = append(programEnviron(), benchPlanEnv+"="+planFile)
 	var stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = s.opt.Stderr, io.MultiWriter(s.opt.Stderr, &stderr)
 	runErr := runWithParent(cmd)

@@ -405,6 +405,7 @@ func (s *session) runProgram(bin string, args []string) (int, error) {
 	// program"). The terminal sends an interrupt to it as well; a request to
 	// terminate is passed on.
 	cmd := exec.Command(bin, args...)
+	cmd.Env = programEnviron()
 	cmd.Dir = s.dir
 	cmd.Stdin = s.opt.Stdin
 	cmd.Stdout, cmd.Stderr = s.opt.Stdout, s.opt.Stderr

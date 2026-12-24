@@ -2122,8 +2122,9 @@ project is a flake with one call:
 It gives the flake's outputs for every supported system: the program as the
 default package and app, in a development and a release build; a check for each
 test, for the types and for the formatting; and a development shell with
-Kelp, Go, the C libraries and the project's packages. A library is a project
-without `main`, and is used by naming it in `packages`, which makes its modules
+Kelp, the C libraries and the project's packages. Kelp brings the Go that it
+was built with and uses no other, whatever the PATH and GOROOT say. A library is
+a project without `main`, and is used by naming it in `packages`, which makes its modules
 a source root. `nix flake init -t github:purplenoodlesoop/kelp` starts a
 project. Inside the shell, `kelp build` and `kelp test` are the edit loop, with
 a small cache of their own because a rebuild takes a fraction of a second; they

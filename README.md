@@ -109,7 +109,7 @@ Nix is the only supported way to get and to use Kelp. A project is a flake:
 
 ```
 nix flake init -t github:purplenoodlesoop/kelp
-nix develop                 # a shell with kelp and Go, for the edit loop
+nix develop                 # a shell with kelp, for the edit loop
 kelp run Main.kelp
 kelp test
 nix run .#deps              # after importing a new Go package or wrapper library

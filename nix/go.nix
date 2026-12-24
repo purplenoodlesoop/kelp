@@ -38,6 +38,9 @@ let
     # Not in the step that fetches the modules.
     overrideModAttrs = _: { preBuild = ""; };
     env.CGO_ENABLED = "0";
+    # Kelp compiles with the Go that it is built with, and brings it.
+    allowGoReference = true;
+    ldflags = [ "-X main.goDir=${pkgs.go}/bin" ];
     # The tests are checks of their own (nix/tests.nix), which run while what
     # needs the compiler is built.
     doCheck = false;
@@ -284,6 +287,31 @@ let
         actionlint ${../.github/workflows}/*.yml
         touch "$out"
       '';
+  # Another Go on the PATH, and none at all, change nothing: kelp has its own. The
+  # program that it runs still finds what the user has.
+  own-go = pkgs.runCommandLocal "own-go" { } ''
+    export HOME=$TMPDIR GOROOT=/nowhere
+    mkdir bin project
+    printf '#!/bin/sh\necho "a stranger was asked" >&2\nexit 1\n' >bin/go
+    chmod +x bin/go
+    cd project
+    printf 'module example.org/own\n\ngo ${lib.versions.majorMinor pkgs.go.version}\n' >go.mod
+    cat >Main.kelp <<'END'
+    import go "strings" as Strings
+    import Std.Process
+
+    main[Go]() {
+      where = (name) -> getOr(Process.variable(name), "")
+      Process.print("''${Strings.ToUpper("own")} ''${where("PATH")} ''${where("GOROOT")}")
+    }
+    END
+    for path in "$TMPDIR/bin:$PATH" "$PATH"; do
+      PATH=$path ${lib.getExe kelp} run Main.kelp >said
+      echo "OWN $path /nowhere" | diff - said
+    done
+    touch "$out"
+  '';
+
   checks =
     goTests
     // {
@@ -292,6 +320,7 @@ let
         per-module
         projects
         installed-programs
+        own-go
         website-samples
         wrappers
         netlibs-refused
