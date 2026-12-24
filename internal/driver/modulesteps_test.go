@@ -67,14 +67,25 @@ func step(t *testing.T, source, modules string, args ...string) {
 }
 
 // reduced leaves out the bodies that nix/reduce.nix may leave out: those of
-// functions and constants that are not generic.
-func reduced(t *testing.T, file string, src []byte) []byte {
+// functions and constants that are not generic, and those of generic functions
+// when it is asked to and no body that is kept may need them. The names of these
+// are the second result.
+func reduced(t *testing.T, file string, src []byte, generics bool) ([]byte, []string) {
 	t.Helper()
 	m, ds := syntax.Parse(file, src)
 	if len(ds) > 0 {
 		t.Fatalf("%s: %v", file, ds)
 	}
+	for _, d := range m.Decls {
+		switch d := d.(type) {
+		case *syntax.InstanceDecl, *syntax.ClassDecl:
+			generics = false
+		case *syntax.ConstDecl:
+			generics = generics && !genericDecl(d.Type, nil, nil)
+		}
+	}
 	const absent = `Prelude.unreachable("")`
+	var without []string
 	var out bytes.Buffer
 	at := 0
 	cut := func(from, to int, with string) {
@@ -85,7 +96,11 @@ func reduced(t *testing.T, file string, src []byte) []byte {
 	for _, d := range m.Decls {
 		switch d := d.(type) {
 		case *syntax.FuncDecl:
-			if d.Body != nil && !genericDecl(d.Result, d.Reqs, d.Params) {
+			generic := genericDecl(d.Result, d.Reqs, d.Params)
+			if generic && generics && d.Body != nil {
+				without = append(without, d.Name.Text)
+			}
+			if d.Body != nil && (!generic || generics) {
 				s := d.Body.Span()
 				cut(s.Start.Offset, s.End.Offset, "{ "+absent+" }")
 			}
@@ -97,7 +112,7 @@ func reduced(t *testing.T, file string, src []byte) []byte {
 		}
 	}
 	out.Write(src[at:])
-	return out.Bytes()
+	return out.Bytes(), without
 }
 
 // buildInSteps builds the program Main of the project in dir, which imports no
@@ -132,7 +147,7 @@ func buildInSteps(t *testing.T, dir string) (binary, modules string) {
 		goPkgs = filepath.Join(out, "go")
 		step(t, "", "", append([]string{"go-packages", "--out", goPkgs, "--std", shipped.dir, "--project", dir, "--"}, s.goPaths...)...)
 	}
-	apis := map[string]string{}
+	apis, generics := map[string]string{}, map[string]string{}
 	var list strings.Builder
 	for _, name := range s.g.order {
 		u := s.units[name]
@@ -143,6 +158,9 @@ func buildInSteps(t *testing.T, dir string) (binary, modules string) {
 		args := []string{"api", "--out", at, "--archive", at + ".archive", "--runtime", runtimeDir, "--module", name}
 		for _, d := range u.deps {
 			args = append(args, "--dep", apis[d])
+			if generics[d] != "" {
+				args = append(args, "--generic", generics[d])
+			}
 		}
 		if u.seesGo && !u.std {
 			args = append(args, "--go-packages", goPkgs, "--project", dir)
@@ -160,19 +178,48 @@ func buildInSteps(t *testing.T, dir string) (binary, modules string) {
 		}
 		file := filepath.Join(out, name+".kelp")
 		whole := filepath.Join(out, name+".whole.kelp")
-		writeFile(t, file, string(reduced(t, u.file, u.src)))
+		bare, without := reduced(t, u.file, u.src, true)
+		writeFile(t, file, string(bare))
 		writeFile(t, whole, string(u.src))
+		var sides []string
+		if u.seesGo {
+			sides = []string{"--go-packages", goPkgs, "--project", dir}
+		}
+		for _, w := range without {
+			args = append(args, "--without", w)
+		}
 		step(t, file, "", args...)
+		if len(without) > 0 {
+			withBodies, _ := reduced(t, u.file, u.src, false)
+			writeFile(t, file+".generic", string(withBodies))
+			at := filepath.Join(out, "generic", name)
+			args = append([]string{"generic", "--out", at, "--archive", at + ".archive", "--api", apis[name]}, sides...)
+			for _, d := range u.deps {
+				args = append(args, "--dep", apis[d])
+				if generics[d] != "" {
+					args = append(args, "--generic", generics[d])
+				}
+			}
+			step(t, file+".generic", "", args...)
+			generics[name] = at
+			list.WriteString("generic " + name + " " + at + ".archive\n")
+		}
 		impl := filepath.Join(out, "impl", name)
 		args = []string{"impl", "--out", impl, "--api", at}
 		for _, d := range u.deps {
 			args = append(args, "--dep", apis[d])
+			if generics[d] != "" {
+				args = append(args, "--generic", generics[d])
+			}
 		}
 		if u.seesGo {
 			args = append(args, "--go-packages", goPkgs, "--project", dir)
 		}
 		if name == "Main" {
 			args = append(args, "--entry")
+		}
+		if generics[name] != "" {
+			args = append(args, "--own-generic", generics[name])
 		}
 		step(t, whole, "", args...)
 		list.WriteString("impl " + name + " " + impl + "\n")

@@ -84,6 +84,9 @@ type cgoRecord struct {
 // key of the Go environment.
 func (s *session) goProgram() {
 	s.goPaths = s.g.allGoPaths()
+	if s.goImportCache != "" {
+		return // the go-packages step has found out the rest
+	}
 	s.goKey = goEnvKey(s.proj, s.goEnv, s.goPaths)
 	if len(s.goPaths) == 0 || !slices.ContainsFunc(s.goPaths, func(p string) bool { return !s.proj.isStdGo(p) }) {
 		return // the standard library works without C

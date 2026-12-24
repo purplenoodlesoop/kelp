@@ -15,6 +15,10 @@ let
     ;
   reduce = import ./reduce.nix { inherit lib; };
 
+  # Evaluates values before next. Evaluators that use several cores do so for the
+  # elements of what they write as JSON, and here they have one per module.
+  ahead = values: next: builtins.seq (builtins.toJSON (map (v: builtins.deepSeq v 0) values)) next;
+
   prelude = "Std.Prelude";
 
   fileOf = module: lib.replaceStrings [ "." ] [ "/" ] module + ".kelp";
@@ -34,19 +38,22 @@ let
     };
 in
 {
-  inherit fileOf shipped;
+  inherit ahead fileOf shipped;
 
   # Reads modules, given as files by name.
   scan =
-    package:
-    mapAttrs (
-      name: file:
-      let
-        text = readFile file;
-        found = reduce text;
-      in
-      found // sides name found.imports // { inherit text package; }
-    );
+    package: files:
+    let
+      modules = mapAttrs (
+        name: file:
+        let
+          text = readFile file;
+          found = reduce text;
+        in
+        found // sides name found.imports // { inherit text package; }
+      ) files;
+    in
+    ahead (lib.mapAttrsToList (_: m: m.deps) modules) modules;
 
   # The modules of known that roots need. Fails for one that is missing or
   # imports itself, however indirectly.
@@ -72,7 +79,7 @@ in
                 else if lib.hasPrefix "Lib." dep then
                   "the wrapper libraries"
                 else
-                  "the project"
+                  "the project; if the file exists, git does not know it: run git add"
               }"
           ) known.${key}.deps;
       };
@@ -118,6 +125,10 @@ in
         else
           [ ];
 
+      # Classes by name alone, since a module may name one of any that it imports.
+      classes = lib.groupBy (c: c.name) (concatMap (m: m.classes) (lib.attrValues known));
+      simple = name: hasAttr name classes && lib.all (c: c.simple) classes.${name};
+
       # The modules below each whose instances for Go types it sees.
       foreign = mapAttrs (
         _: m: lib.unique (concatMap (d: foreign.${d} ++ lib.optional known.${d}.foreign d) m.deps)
@@ -144,23 +155,54 @@ in
           inherit seesGo;
         };
 
+      reduced = mapAttrs (_: m: m.interface { inherit variants simple; }) (
+        lib.filterAttrs (name: _: !whole name) known
+      );
+
+      # The modules whose generic functions, which are in a step of their own,
+      # come with an import of a module: it can re-export those of others.
+      apart =
+        module:
+        lib.optional (reduced.${module}.without or [ ] != [ ]) module
+        ++ concatMap apart known.${module}.exports or [ ];
+      # Those of which a text of the module may mention one.
+      genericsIn =
+        name: text:
+        lib.unique (
+          concatMap apart (
+            known.${name}.mentions (m: concatMap (from: reduced.${from}.without) (apart m)) text
+          )
+        );
+
       interface = mapAttrs (
         name: m:
-        let
-          i = m.interface variants;
-        in
         if whole name then
           step name m // { inherit (m) foreign; }
         else
+          let
+            i = reduced.${name};
+          in
           step name (sides name i.imports)
           // {
             inherit (m) foreign;
-            inherit (i) reduced;
+            inherit (i) reduced without;
+            generics = genericsIn name i.reduced;
           }
       ) known;
     in
     {
       inherit interface;
-      implementation = mapAttrs step known;
+      # The generic functions of the modules that have some apart.
+      generic = mapAttrs (
+        name: i:
+        step name (sides name i.generic.imports)
+        // {
+          inherit (i.generic) reduced;
+          generics = genericsIn name i.generic.reduced;
+        }
+      ) (lib.filterAttrs (_: i: i.generic != null) reduced);
+      implementation = mapAttrs (
+        name: m: step name m // lib.optionalAttrs (!whole name) { generics = genericsIn name m.text; }
+      ) known;
     };
 }

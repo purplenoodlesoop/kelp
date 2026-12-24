@@ -554,6 +554,10 @@ one, silently: one module then runs the other's code. Whatever is linknamed must
 therefore have a name that is unique in the program, not only in its package
 (`implPrefix` in `internal/driver/gosplit.go`).
 
+Functions with type parameters cannot be given a body that way. They are a third
+Go package, `<module>/generic`, and code that uses one is made to import it from
+there (`withGenerics`).
+
 ### Calling convention
 
 The representation of values is in `typed-representation.md` and, where the

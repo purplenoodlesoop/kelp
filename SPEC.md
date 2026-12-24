@@ -2214,14 +2214,16 @@ own tools need it, and Nix fetches what it names.
 
 ### Per-module Nix
 
-`kelp.lib.project` reads the project's files while evaluating and makes two
-derivations per module: its interface, which is what importers depend on, and
-its implementation. Both keep the Go source and the compiled Go archive, and a
-final derivation links. An edit of a function's body rebuilds that module's
-implementation and links again; an edit of a generic function's body, or of an
-instance's, also rebuilds the importers, into which such bodies are compiled.
+`kelp.lib.project` reads the project's files while evaluating and makes up to three
+derivations per module: its interface, which is what importers depend on; its
+generic functions, if it has any; and its implementation. They keep the Go source
+and the compiled Go archive, and a final derivation links. An edit of a function's
+body rebuilds that module's implementation and links again. An edit of a generic
+function's body also rebuilds what mentions a generic function of the module, and
+one of a class's default, or of an instance for a type with variables, all
+importers: such bodies are compiled into those.
 A module's interface is built from the modules that its declarations mention: its
-types, signatures, classes and instances, and the bodies of its generic functions.
+types, signatures, classes and instances.
 Its implementation is built from the interfaces of the modules it imports. What
 their interfaces mention comes with them, and so do instances for Go types from
 anywhere below, which are visible without being mentioned. So a change of a
@@ -2238,6 +2240,19 @@ its module, and the log names it. When a file of the project changes that is no 
 the modules that have tests with effects run all of theirs again. Go dependencies are vendored and compiled once,
 `cgoInputs` gives the C libraries, and a release build is one derivation. There is no import-from-derivation and no generated
 file to commit. The inner edit loop stays `kelp build`.
+
+These are for work on the project, beside the programs and checks:
+
+| | |
+|---|---|
+| `nix build .#check` | the errors of all modules at once, as `kelp check` finds them |
+| `nix build .#test.<Module>` | the tests of one module; `.#test.<Module>.<test>` runs one |
+| `nix build .#check.results`, `.#test.<Module>.results` | the same as JSON lines in `errors.jsonl` and `results.jsonl`, without failing |
+| `nix build .#doc` | the documentation of every module, `<Module>.txt` and `<Module>.jsonl` |
+| `nix run .#bench.<Module>` | runs the benchmarks of a module, in a release build; takes `--json`, `--filter` and `--benchtime` |
+
+Properties are tried with the seed `testSeed` of `kelp.lib.project`, 0 unless it is
+given, so a check that failed fails again until the program changes.
 
 ### Skills
 

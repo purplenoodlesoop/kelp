@@ -11,6 +11,7 @@
 let
   inherit (builtins)
     any
+    concatLists
     concatStringsSep
     elem
     elemAt
@@ -100,9 +101,8 @@ let
         else
           null;
       types = replaceStrings [ "fn(" "fn[" ] [ "Fn(" "Fn[" ] before;
-      generic =
-        length (split "[[(<,][[:space:]]*_*[a-z]" types) > 1
-        || match "_*[a-z][A-Za-z0-9_]*[ <].*" line != null;
+      ofVariables = length (split "[[(<,][[:space:]]*_*[a-z]" types) > 1;
+      generic = ofVariables || match "_*[a-z][A-Za-z0-9_]*[ <].*" line != null;
       names = filter (n: n != "fn") (
         map head (filter isList (split "(_*[a-z][A-Za-z0-9_]*)[[(]" before))
       );
@@ -125,6 +125,13 @@ let
         kind = "bodies";
         inherit text;
         class = match "(class|instance) +([A-Za-z0-9_]+[.])*([A-Za-z0-9_]+).*" line;
+        # Where importers may not compile the bodies in; that is also up to the
+        # class.
+        reduced =
+          if kind == "instance" && !ofVariables && lib.hasSuffix "{" line && !has "\"\"\"" text then
+            withoutMethods line rest
+          else
+            null;
       }
     else if kind != null then
       {
@@ -141,6 +148,7 @@ let
     else if mark == "=" then
       {
         kind = if generic then "declaration" else "constant";
+        value = generic;
         inherit text;
         reduced = "${before}= ${absent}";
       }
@@ -149,8 +157,57 @@ let
         kind = if generic || !complete || names == [ ] then "kept" else "function";
         inherit text before line;
         name = if names == [ ] then null else head names;
+        # Compiled into the modules that call it, and into no other.
+        generic = generic && complete && names != [ ];
         reduced = "${before}{ ${absent} }";
       };
+
+  # An instance without the bodies of its methods, whose names are the lines
+  # with exactly two spaces before them, or null.
+  withoutMethods =
+    line: rest:
+    let
+      parts = split "\n  ([a-z_][^\n]*)" rest;
+      heads = map head (filter isList parts);
+      method =
+        head:
+        let
+          open = match "(_*[a-z][A-Za-z0-9_]*[(][^{(]*[)]) *[{].*" head;
+        in
+        if open == null then null else "  ${elemAt open 0} { ${absent} }";
+      methods = map method heads;
+    in
+    if methods == [ ] || any (m: m == null) methods then
+      null
+    else
+      "${line}\n${concatStringsSep ",\n" methods}\n}";
+
+  # The classes that a module declares, and whether importers never compile in
+  # a method of an instance for a type without variables: none of the methods
+  # has type variables but the class's. What does not look so costs rebuilds only.
+  classesOf =
+    items:
+    let
+      one =
+        i:
+        let
+          parameter = match "class +[A-Za-z0-9_]+<(_*[a-z][A-Za-z0-9_]*)>.*" (head (split "\n" i.text));
+          # A method begins with two spaces, and its type ends where its body begins.
+          signatures = map (l: head (split "[{]" (head l))) (
+            filter isList (split "\n  ([A-Za-z_(][^\n]*(\n    [^\n]*)*)" i.text)
+          );
+          variables = map head (
+            filter isList (
+              concatLists (map (s: split "[[(<,|][[:space:]]*(_*[a-z][A-Za-z0-9_]*)" ("(" + s)) signatures)
+            )
+          );
+        in
+        {
+          name = elemAt i.class 2;
+          simple = parameter != null && lib.all (v: v == head parameter || v == "fn") variables;
+        };
+    in
+    map one (filter (i: i.kind == "bodies" && i.class != null && head i.class == "class") items);
 
   viewTypes = [
     "Record<"
@@ -161,49 +218,65 @@ let
     "NoCases"
   ];
 
+  # Whether a text may call a method of an instance of the class.
+  callsClass = text: class: elem class operatorClasses || has "${class}." text;
+  classOf = i: if i.class == null then "Eq" else elemAt i.class 2;
+
+  # Marks each item whose body is left out: functions, instances whose methods
+  # importers do not compile in, and with generics the generic functions. simple
+  # says of a class whether its instances can be such.
+  #
   # Functions that call each other in tail position are compiled together, so
-  # one whose body is left out must not be on a cycle with one whose body is
-  # kept. Mentioning a name counts as calling it.
-  keptFor =
+  # one whose body is left out must not be on a cycle with one whose body stays.
+  # Nor may a body that stays call a generic function that does not. Mentioning
+  # a name counts as calling it.
+  leaveOut =
+    { simple, generics }:
     items:
     let
-      functions = filter (i: i.kind == "function") items;
-      generics = filter (i: i.kind == "kept") items;
-      members = filter (i: i.kind == "bodies" && has "{" i.text) items;
-      calledBy = text: filter (f: has f.name text) functions;
-      reach =
-        texts:
-        genericClosure {
-          startSet = map node (lib.concatMap calledBy texts);
-          operator = n: map node (calledBy n.item.text);
-        };
-      node = f: {
-        key = f.name;
-        item = f;
-      };
-      classes = map (m: if m.class == null then "Eq" else elemAt m.class 2) members;
-      back =
-        f:
-        any
-          (
-            n:
-            any (g: g.name == null || has g.name n.item.text) generics
-            || any (c: elem c operatorClasses || has "${c}." n.item.text) classes
-          )
-          (genericClosure {
-            startSet = [ (node f) ];
-            operator = n: map node (calledBy n.item.text);
-          });
-    in
-    if functions == [ ] || generics == [ ] && members == [ ] then
-      [ ]
-    else
-      map (n: n.key) (filter (n: back n.item) (reach (map (i: i.text) (generics ++ members))))
       # Derived instances of other modules are written out from the bodies of
       # the instances for these types and of the functions they call.
-      ++ lib.optionals (any (i: any (t: has t i.text) viewTypes) (filter (i: i.kind == "bodies") items)) (
-        map (n: n.key) (reach (map (i: i.text) members))
+      viewed = any (i: i.kind == "bodies" && any (t: has t i.text) viewTypes) items;
+      member = i: i.kind == "bodies" && has "{" i.text;
+      reducible =
+        i:
+        i.kind == "function"
+        || generics && i.generic or false
+        || i.kind == "bodies" && i.reduced != null && !viewed && i.class != null && simple (classOf i);
+      numbered = lib.imap0 (at: i: i // { key = toString at; }) items;
+      bodies = filter (
+        i: i.kind == "function" || i.kind == "kept" && has "{" i.text || member i
+      ) numbered;
+      stay = filter (i: !reducible i && (i.kind != "declaration" || i.value or false)) (
+        bodies ++ filter (i: i.value or false) numbered
       );
+      calls =
+        text: i:
+        if i.kind == "bodies" then callsClass text (classOf i) else i.name == null || has i.name text;
+      callees = lib.genAttrs' bodies (i: lib.nameValuePair i.key (filter (calls i.text) bodies));
+      calledBy = i: callees.${i.key} or (filter (calls i.text) bodies);
+      reach =
+        startSet:
+        genericClosure {
+          inherit startSet;
+          operator = calledBy;
+        };
+      reached = lib.genAttrs' bodies (
+        i: lib.nameValuePair i.key (lib.genAttrs' (reach (calledBy i)) (n: lib.nameValuePair n.key null))
+      );
+      stays =
+        if stay == [ ] then
+          [ ]
+        else
+          genericClosure {
+            startSet = stay;
+            operator =
+              i: filter (n: reducible n && (n.generic or false || reached.${n.key} ? ${i.key})) (calledBy i);
+          }
+          ++ lib.optionals viewed (reach (lib.concatMap calledBy (filter member stay)));
+      staying = lib.genAttrs' stays (n: lib.nameValuePair n.key null);
+    in
+    map (i: i // { out = reducible i && !(staying ? ${i.key}); }) numbered;
 
   lines = count "\n";
 
@@ -211,8 +284,7 @@ let
     items: filter (i: i != null) (map (i: importOf i.line) (filter (i: i.kind == "import") items));
 
   keepsBody =
-    cyclic: item:
-    item.kind == "kept" || item.kind == "bodies" || item.kind == "function" && elem item.name cyclic;
+    item: (item.kind == "kept" || item.kind == "bodies" || item.kind == "function") && !item.out;
 
   # The variants that a module's types may have, which an importer that lists
   # the type can name without it. A name too many costs rebuilds only.
@@ -282,12 +354,12 @@ let
 
   # Kept bodies stay on their lines, which a crash in them reports.
   render =
-    items: cyclic:
+    items:
     let
       step =
         state: item:
         let
-          keep = keepsBody cyclic item;
+          keep = keepsBody item;
           text =
             if item.kind == "comment" then
               ""
@@ -368,63 +440,99 @@ in
 {
   imports = importsOf items;
   variants = variantsOf items;
+  classes = classesOf items;
   foreign = foreignIn items;
   exports = map (i: i.path) (
     importsOf (filter (i: i.kind == "import" && startsWith "export" i.line) items)
   );
-  # What importers depend on: the reduced source, and the imports it has left.
-  # variants gives the variants of the types of a module.
+  # What importers depend on: the reduced source, the imports it has left, and
+  # the generic functions that it is without. Those are in generic, when there
+  # are any, with the same for a source that has them. variants gives the
+  # variants of the types of a module, and simple says whether every class of a
+  # name is simple.
   interface =
-    variants:
+    { variants, simple }:
     let
-      cyclic = keptFor items;
-      words = wordsOf (
-        concatStringsSep "\n" (
-          map (
+      reduced =
+        generics:
+        let
+          marked = leaveOut { inherit simple generics; } items;
+          words = wordsOf (
+            concatStringsSep "\n" (
+              map (
+                i:
+                if i.kind == "import" || i.kind == "comment" then
+                  ""
+                else if keepsBody i || i.kind == "declaration" then
+                  i.text
+                else
+                  i.reduced
+              ) marked
+            )
+          );
+          left = map (
             i:
-            if i.kind == "import" || i.kind == "comment" then
-              ""
-            else if keepsBody cyclic i || i.kind == "declaration" then
-              i.text
+            if i.kind == "import" && !uses words variants i then
+              i
+              // {
+                # The lines stay, so that what follows is where it was.
+                text = lib.concatStrings (builtins.genList (_: "\n") (lines i.text));
+                dropped = true;
+              }
             else
-              i.reduced
-          ) items
-        )
-      );
-      left = map (
-        i:
-        if i.kind == "import" && !uses words variants i then
-          i
-          // {
-            # The lines stay, so that what follows is where it was.
-            text = lib.concatStrings (builtins.genList (_: "\n") (lines i.text));
-            dropped = true;
-          }
-        else
-          i
-      ) items;
+              i
+          ) marked;
+        in
+        {
+          reduced = render left;
+          imports = importsOf (filter (i: !(i.dropped or false)) left);
+          without = map (i: i.name) (filter (i: i.out && i.generic or false) marked);
+        };
+      bare = reduced true;
     in
     if strays then
       {
         reduced = text;
         imports = importsOf items;
+        without = [ ];
+        generic = null;
       }
     else
-      {
-        reduced = render left cyclic;
-        imports = importsOf (filter (i: !(i.dropped or false)) left);
-      };
+      bare // { generic = if bare.without == [ ] then null else reduced false; };
+  # The imports of the module of which a text of it may mention a function;
+  # functions gives those that an import of a module brings. They are always written
+  # with the module.
+  mentions =
+    functions: text:
+    let
+      of =
+        item:
+        let
+          found = importOf item.line;
+          line = head (split " //" (replaceStrings [ "\n" ] [ " " ] (trim item.text)));
+          as = match "import .* as +([A-Za-z0-9_]+).*" line;
+          qualifier = if as != null then head as else lib.last (lib.splitString "." found.path);
+        in
+        found != null
+        && found.kind == "kelp"
+        && any (n: has "${qualifier}.${n}" text) (functions found.path);
+    in
+    map (i: (importOf i.line).path) (filter (i: i.kind == "import" && of i) items);
   pureTests = map (t: t.name) (filter (t: t.requires == "Test") tests);
-  # A requirement may be an alias that holds Test.
-  mayTest = any (
-    t:
-    !elem t.requires [
-      "Test"
-      "Bench"
-      "Go"
-      "Async"
-      "Go, Async"
-      "Async, Go"
-    ]
-  ) tests;
+  # The others that may be tests, since a requirement may be an alias that holds
+  # Test.
+  otherTests = map (t: t.name) (
+    filter (
+      t:
+      !elem t.requires [
+        "Test"
+        "Bench"
+        "Go"
+        "Async"
+        "Go, Async"
+        "Async, Go"
+      ]
+    ) tests
+  );
+  hasBenches = any (t: has "Bench" t.requires) tests;
 }

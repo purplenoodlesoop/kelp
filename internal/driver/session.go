@@ -2,6 +2,7 @@ package driver
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"io"
 	"io/fs"
@@ -76,6 +77,7 @@ type session struct {
 	newRunner  bool // it is not in the cache
 	runtimeOK  bool
 	testPath   string            // the PATH of tests, "" for the usual one
+	goDir      string            // where the importer runs Go, "" for the project
 	scratch    string            // the temporary directory of tests, "" for the usual one
 	files      map[string]string // the program's generated files with their hashes
 	built      map[string]string // where the go command was told to find them
@@ -438,7 +440,7 @@ func (s *session) importCache() string {
 func (s *session) goImporter() goimport.Importer {
 	s.importerOnce.Do(func() {
 		if d := guard("go import", "", "", func() {
-			s.importer = s.fe.NewImporter(goimport.Config{Dir: s.proj.root, Env: s.goEnv, Program: s.goPaths, CacheDir: s.importCache(), CacheCgo: s.goImportCache != ""})
+			s.importer = s.fe.NewImporter(goimport.Config{Dir: cmp.Or(s.goDir, s.proj.root), Env: s.goEnv, Program: s.goPaths, CacheDir: s.importCache(), Fixed: s.goImportCache != ""})
 		}); d != nil {
 			s.bug(*d)
 			s.importer = nil
