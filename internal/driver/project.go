@@ -23,7 +23,9 @@ const libPrefix = "$lib/"
 
 // project is a project root with its go.mod and output directory.
 type project struct {
-	root    string // absolute directory holding go.mod
+	root string // absolute directory holding go.mod
+	// files are the modules, where they do not lie below root.
+	files   sourceFiles
 	modPath string // the module path declared by go.mod
 	goMod   []byte
 	// localReplace is set when go.mod replaces a module with a local
@@ -225,16 +227,28 @@ func (p *project) resolve(module string) (s *source, found bool, err error) {
 	if !p.existsExact(rel) {
 		return nil, false, nil
 	}
-	data, err := os.ReadFile(filepath.Join(p.root, filepath.FromSlash(rel)))
+	data, err := p.read(rel)
 	if err != nil {
 		return nil, false, err
 	}
 	return &source{module: module, file: rel, src: data}, true, nil
 }
 
+// read returns the text of a file by its slash-separated path.
+func (p *project) read(rel string) ([]byte, error) {
+	if data, ok := p.files[rel]; ok {
+		return data, nil
+	}
+	return os.ReadFile(filepath.Join(p.root, filepath.FromSlash(rel)))
+}
+
 // existsExact reports whether the slash-separated path rel names a regular
 // file under the root with exactly this spelling.
 func (p *project) existsExact(rel string) bool {
+	if p.files != nil {
+		_, ok := p.files[rel]
+		return ok
+	}
 	dir := p.root
 	parts := strings.Split(rel, "/")
 	for i, name := range parts {
@@ -268,18 +282,12 @@ func (p *project) list(dir string) []string {
 // rootFiles turns command-line paths into the root modules of a command.
 // A file names one module; a directory names every .kelp file below it,
 // skipping directories Go also skips (names starting with "." or "_",
-// testdata, vendor) and nested Go modules.
+// testdata, vendor) and nested Go modules. Of a project given as files all are.
 func (p *project) rootFiles(dir string, args []string) ([]*source, []diag.Diagnostic) {
 	var srcs []*source
 	var ds []diag.Diagnostic
 	seen := map[string]bool{}
-	add := func(abs string, explicit bool) {
-		rel, err := filepath.Rel(p.root, abs)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			ds = append(ds, diag.Errorf(CodeOutsideProject, diag.Span{}, "%s is outside the project directory %s (the nearest directory holding go.mod)", abs, p.root))
-			return
-		}
-		rel = filepath.ToSlash(rel)
+	addFile := func(rel string, explicit bool) {
 		if seen[rel] {
 			return
 		}
@@ -295,12 +303,26 @@ func (p *project) rootFiles(dir string, args []string) ([]*source, []diag.Diagno
 			ds = append(ds, diag.Errorf(CodeBadModuleName, diag.Span{File: rel}, "%s is not a valid module path: %s", rel, why))
 			return
 		}
-		data, err := os.ReadFile(abs)
+		data, err := p.read(rel)
 		if err != nil {
 			ds = append(ds, diag.Errorf(CodeFileNotFound, diag.Span{File: rel}, "cannot read %s: %v", rel, err))
 			return
 		}
 		srcs = append(srcs, &source{module: module, file: rel, src: data})
+	}
+	if p.files != nil {
+		for _, rel := range p.files.roots() {
+			addFile(rel, false)
+		}
+		return srcs, ds
+	}
+	add := func(abs string, explicit bool) {
+		rel, err := filepath.Rel(p.root, abs)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			ds = append(ds, diag.Errorf(CodeOutsideProject, diag.Span{}, "%s is outside the project directory %s (the nearest directory holding go.mod)", abs, p.root))
+			return
+		}
+		addFile(filepath.ToSlash(rel), explicit)
 	}
 	for _, a := range args {
 		abs := absIn(dir, a)

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 
@@ -22,31 +23,26 @@ const (
 	benchFile  = "bench.json"
 )
 
-// projectOptions makes the project of the step in its temporary directory: the
-// modules of --source, with what the go command needs of --project. A session
-// writes next to the modules, and the inputs of a step cannot be written to.
+// projectOptions makes the project of the step in its temporary directory, for a
+// session that writes next to the modules: those of --source, with what the go
+// command needs of --project.
 func (b *moduleBuild) projectOptions() (*Options, error) {
-	dir := filepath.Join(b.tmp, "project")
-	from := os.DirFS(b.sources)
-	err := fs.WalkDir(from, ".", func(path string, e fs.DirEntry, err error) error {
-		if err != nil || !strings.HasSuffix(path, ".kelp") && e.Name() != "go.mod" {
-			return err // a directory without modules may be a Go package, linked below
-		}
-		data, err := fs.ReadFile(from, path)
-		if err != nil {
-			return err
-		}
-		to := filepath.Join(dir, filepath.FromSlash(path))
-		return errors.Join(os.MkdirAll(filepath.Dir(to), 0o755), os.WriteFile(to, data, 0o644))
-	})
-	if err == nil && b.project != "" {
-		var project string
-		if project, err = filepath.Abs(b.project); err == nil {
-			err = linkMissing(project, dir)
-		}
-	}
+	files, err := readSources(b.sources)
 	if err != nil {
 		return nil, err
+	}
+	dir := filepath.Join(b.tmp, "project")
+	if err := files.write(dir); err != nil {
+		return nil, err
+	}
+	if b.project != "" {
+		project, err := filepath.Abs(b.project)
+		if err == nil {
+			err = linkMissing(project, dir)
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
 	opt := *b.opt
 	opt.Dir, opt.NoCache = dir, true
@@ -79,28 +75,29 @@ func linkMissing(from, to string) error {
 // whole project: an effect that a function lacks can be missing on the way
 // through several modules (check.Way).
 func (b *moduleBuild) checkStep() error {
-	opt, err := b.projectOptions()
+	// The step takes less than a second, a quarter of it for collecting garbage
+	// that the end of the process frees anyway.
+	defer debug.SetGCPercent(debug.SetGCPercent(400))
+	files, err := readSources(b.sources)
 	if err != nil {
 		return err
 	}
-	s, err := newSession(b.ctx, opt, modeCheck)
+	opt := *b.opt
+	opt.Dir = b.project
+	s, err := newSession(b.ctx, &opt, modeCheck)
 	if err != nil {
 		return err
 	}
+	s.modules = files
 	if b.goPackages != "" {
 		s.goEnv = b.moduleGoEnv(b.goPackages)
 		s.goImportCache = filepath.Join(b.goPackages, goImportDir)
-		s.goDir = b.project // what is in the cache was found out there
 	}
 	if err := s.compile([]string{"."}); err != nil {
 		return err
 	}
 	ds := s.finish()
-	for i, d := range ds {
-		if d.Code == CodeModuleNotFound && strings.HasSuffix(d.Message, " in the project") {
-			ds[i] = d.WithNote("if the file exists, git does not know it, and Nix sees only what git knows: run \"git add\"")
-		}
-	}
+	noteUnknownToGit(ds)
 	var lines bytes.Buffer
 	if err := diag.WriteJSON(&lines, ds); err != nil {
 		return err
@@ -112,6 +109,16 @@ func (b *moduleBuild) checkStep() error {
 		return &moduleFailed{diags: ds, internal: s.internal.Load(), source: s.source}
 	}
 	return nil
+}
+
+// noteUnknownToGit adds to the errors about modules that are not there what may be
+// the reason under Nix.
+func noteUnknownToGit(ds []diag.Diagnostic) {
+	for i, d := range ds {
+		if d.Code == CodeModuleNotFound && strings.HasSuffix(d.Message, " in the project") {
+			ds[i] = d.WithNote("if the file exists, git does not know it, and Nix sees only what git knows: run \"git add\"")
+		}
+	}
 }
 
 // docStep writes the documentation of every module of the project and of those
@@ -129,7 +136,7 @@ func (b *moduleBuild) docStep() error {
 	if err != nil {
 		return err
 	}
-	err = fs.WalkDir(os.DirFS(b.sources), ".", func(path string, e fs.DirEntry, err error) error {
+	err = fs.WalkDir(os.DirFS(opt.Dir), ".", func(path string, e fs.DirEntry, err error) error {
 		if module, why := moduleOfFile(path); err == nil && !e.IsDir() && why == "" {
 			names = append(names, module)
 		}

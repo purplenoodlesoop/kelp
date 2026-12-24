@@ -168,11 +168,15 @@ func moduleKey(base string, reads map[string]string, goAnswers string) string {
 
 func cachePath(state string) string { return filepath.Join(state, "index.json") }
 
+func emptyCache(compiler string) *cacheIndex {
+	return &cacheIndex{Format: cacheFormat, Compiler: compiler, Modules: map[string]*cacheRecord{}}
+}
+
 // loadCache reads the index in a compiler's directory; a missing, unreadable or
 // foreign index is an empty cache (the safe direction: everything is
 // recomputed).
 func loadCache(state, compiler string) *cacheIndex {
-	empty := &cacheIndex{Format: cacheFormat, Compiler: compiler, Modules: map[string]*cacheRecord{}}
+	empty := emptyCache(compiler)
 	f, err := os.Open(cachePath(state))
 	if err != nil {
 		return empty

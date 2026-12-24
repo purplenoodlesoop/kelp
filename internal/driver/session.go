@@ -2,7 +2,6 @@ package driver
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"io"
 	"io/fs"
@@ -55,10 +54,13 @@ type session struct {
 	compiler string
 	state    string // the directory of this compiler (shared.go)
 	noCache  bool
-	cache    *cacheIndex
-	goEnv    []string
-	goKey    string
-	goPaths  []string // the Go packages of the whole program
+	// modules are the project's modules when they do not lie in its directory. The
+	// run then has no output directory, and so no cache.
+	modules sourceFiles
+	cache   *cacheIndex
+	goEnv   []string
+	goKey   string
+	goPaths []string // the Go packages of the whole program
 	// goLearned: the cache index has something new about the Go side.
 	goLearned bool
 
@@ -77,7 +79,6 @@ type session struct {
 	newRunner  bool // it is not in the cache
 	runtimeOK  bool
 	testPath   string            // the PATH of tests, "" for the usual one
-	goDir      string            // where the importer runs Go, "" for the project
 	scratch    string            // the temporary directory of tests, "" for the usual one
 	files      map[string]string // the program's generated files with their hashes
 	built      map[string]string // where the go command was told to find them
@@ -232,6 +233,7 @@ func (s *session) compile(paths []string) error {
 		s.tm.stop()
 		return nil
 	}
+	proj.files = s.modules
 	s.openRoots(proj)
 	if s.opt.Release {
 		proj.out, proj.outRel = filepath.Join(proj.out, "release"), proj.outRel+"/release"
@@ -242,8 +244,10 @@ func (s *session) compile(paths []string) error {
 		proj.library = s.library.dir
 	}
 	s.proj = proj
-	if err := s.enter(); err != nil {
-		return err
+	if s.modules == nil {
+		if err := s.enter(); err != nil {
+			return err
+		}
 	}
 	srcs, ds := proj.rootFiles(s.dir, paths)
 	s.diags.Add(ds...)
@@ -263,13 +267,17 @@ func (s *session) compile(paths []string) error {
 	slices.Sort(s.roots)
 	s.roots = slices.Compact(s.roots)
 
-	s.compiler = s.opt.exeFP
-	if s.compiler == "" {
-		s.compiler = compilerFingerprint(proj.out)
+	if s.modules != nil {
+		s.noCache, s.cache = true, emptyCache("")
+	} else {
+		s.compiler = s.opt.exeFP
+		if s.compiler == "" {
+			s.compiler = compilerFingerprint(proj.out)
+		}
+		s.openState()
+		s.noCache = s.opt.NoCache || s.compiler == ""
+		s.cache = loadCache(s.state, s.compiler)
 	}
-	s.openState()
-	s.noCache = s.opt.NoCache || s.compiler == ""
-	s.cache = loadCache(s.state, s.compiler)
 	s.goProgram()
 	s.emitOpt = emit.Options{GenImportPath: proj.genImportPath(), ProjectFromGen: proj.projectFromGen()}
 	if s.opt.Release {
@@ -440,7 +448,7 @@ func (s *session) importCache() string {
 func (s *session) goImporter() goimport.Importer {
 	s.importerOnce.Do(func() {
 		if d := guard("go import", "", "", func() {
-			s.importer = s.fe.NewImporter(goimport.Config{Dir: cmp.Or(s.goDir, s.proj.root), Env: s.goEnv, Program: s.goPaths, CacheDir: s.importCache(), Fixed: s.goImportCache != ""})
+			s.importer = s.fe.NewImporter(goimport.Config{Dir: s.proj.root, Env: s.goEnv, Program: s.goPaths, CacheDir: s.importCache(), Fixed: s.goImportCache != ""})
 		}); d != nil {
 			s.bug(*d)
 			s.importer = nil
@@ -898,7 +906,7 @@ func (s *session) source(file string) []byte {
 		}
 	}
 	if s.proj != nil && !filepath.IsAbs(file) && file != "" && file[0] != '$' {
-		data, _ := os.ReadFile(filepath.Join(s.proj.root, filepath.FromSlash(file)))
+		data, _ := s.proj.read(file)
 		return data
 	}
 	return nil

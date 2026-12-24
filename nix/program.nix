@@ -667,19 +667,7 @@ let
     ) (ownStep // packageEnv)
   ) [ ];
 
-  # A go.mod below another one says that its directory is another project.
-  kelpSources = builtins.path {
-    name = "kelp-sources";
-    path = src;
-    filter =
-      path: type:
-      let
-        base = baseNameOf path;
-      in
-      type == "directory" && base != "_kelp" && base != ".git" && base != "vendor"
-      || lib.hasSuffix ".kelp" base
-      || base == "go.mod";
-  };
+  kelpSources = toFile "kelp-sources" (import ./sources.nix { inherit lib; } src);
   packageEnv = lib.optionalAttrs (used != [ ]) { KELP_PACKAGES = packagePath; };
 
   doc = stepWith "${name}-doc" [
@@ -693,7 +681,7 @@ let
   bench = tree (
     module:
     pkgs.writeShellScriptBin "bench-${module}" ''
-      exec ${lib.getExe kelp} compile-module run-bench --tests ${whole "kelp-bench-${module}" "kelp compile-module bench --source . --project . --main ${module} --out \"$out\""} "$@"
+      exec ${lib.getExe kelp} compile-module run-bench --tests ${whole "kelp-bench-${module}" "kelp compile-module bench --source ${kelpSources} --project . --main ${module} --out \"$out\""} "$@"
     ''
   ) (filter (m: modules.${m}.hasBenches) (attrNames modules));
 

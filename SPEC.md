@@ -2251,6 +2251,10 @@ These are for work on the project, beside the programs and checks:
 | `nix build .#doc` | the documentation of every module, `<Module>.txt` and `<Module>.jsonl` |
 | `nix run .#bench.<Module>` | runs the benchmarks of a module, in a release build; takes `--json`, `--filter` and `--benchtime` |
 
+`check` is one derivation, which checks the whole project from nothing each time. It
+gets all modules in one file, and does not wait for the interfaces and
+implementations above, which also compile Go.
+
 Properties are tried with the seed `testSeed` of `kelp.lib.project`, 0 unless it is
 given, so a check that failed fails again until the program changes.
 

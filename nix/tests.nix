@@ -210,7 +210,10 @@ lib.mapAttrs goTest (
       reads = [
         ./steps.nix
         ./reduce.nix
+        ./sources.nix
         ./synthetic.sh
+        cases
+        examples
       ];
       env = {
         KELP_NIX_LIB = "${pkgs.path + "/lib"}";

@@ -60,13 +60,15 @@ const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   test        --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]... [--project dir] [--path dirs] [--timeout d] [--seed n] [--report] [<test>...]
   link-tests  --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]...
   run-tests   --tests dir [--project dir] [--except] [--timeout d] [--seed n] <test>...
-  check       --source dir [--go-packages dir --project dir] [--report]
-  doc         --source dir
-  bench       --source dir --main module [--project dir]
+  check       --source file --project dir [--go-packages dir] [--report]
+  doc         --source file
+  bench       --source file --main module [--project dir]
   run-bench   --tests dir [--json] [--filter name] [--benchtime t]
 
 With --report, the check and test steps succeed whatever they find, and leave it
 in errors.jsonl and results.jsonl.
+
+--source is one file with the project's modules (sources.go).
 
 The api, generic and impl steps read the module from the file that $sourcePath
 names, and the link steps the program's modules from $modulesPath: lines "api
@@ -162,7 +164,7 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 		"api": {"out", "archive", "runtime", "module"}, "generic": {"out", "archive", "api"}, "impl": {"out", "api"},
 		"link": {"out", "name", "main", "runtime", "go-mod"}, "link-tests": {"out", "name", "main", "runtime", "go-mod"},
 		"run-tests": {"out", "tests"}, "run-bench": {"tests"},
-		"check": {"out", "source"}, "doc": {"out", "source"}, "bench": {"out", "source", "main"}, "test": {"out", "name", "main", "runtime", "go-mod"},
+		"check": {"out", "source", "project"}, "doc": {"out", "source"}, "bench": {"out", "source", "main"}, "test": {"out", "name", "main", "runtime", "go-mod"},
 	}[st.step]
 	if required == nil {
 		return nil, &usageError{fmt.Sprintf("compile-module has no step %q", st.step)}

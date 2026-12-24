@@ -27,16 +27,19 @@ let
 
   tests = ../tests;
   examples = ../examples;
-  cases = lib.pipe (builtins.readDir tests) [
+  allCases = lib.pipe (builtins.readDir tests) [
     (lib.filterAttrs (
       name: type: type == "directory" && builtins.pathExists (tests + "/${name}/case.json")
     ))
     builtins.attrNames
     (map (name: lib.importJSON (tests + "/${name}/case.json") // { inherit name; }))
-    (builtins.filter (
-      c: !(c ? serve) && !(c ? steps) && !(c ? lib) && !(c ? gomod) && (c.want.diagnostics or [ ]) == [ ]
-    ))
+    (builtins.filter (c: !(c ? serve) && !(c ? steps) && !(c ? lib) && !(c ? gomod)))
   ];
+  inherit (lib.partition (c: (c.want.diagnostics or [ ]) == [ ]) allCases) right wrong;
+  cases = right;
+  # Wrong facts about Go are found by the step before, which compiles the Go
+  # packages and fails.
+  refused = builtins.filter (c: c.command == "check" && c.name != "err_go_facts") wrong;
 
   argsOf = case: case.args or [ "Main.kelp" ];
   # What "kelp run Main.kelp" passes on, with or without "--" before it.
@@ -238,6 +241,16 @@ pkgs.runCommand "per-module"
       )
     } >errors
     [ ! -s errors ] || fail check "errors in right projects"
+    # In the wrong ones it finds what the cases expect, and nothing else.
+    refused() {
+      diff <(jq -c '.diagnostics[] | [.code, .file, .line, .col]' "$2" | sort) \
+        <(jq -c '[.code, .span.file, .span.start.line, .span.start.col]' "$3" | sort) ||
+        fail "$1" "other errors"
+    }
+    ${lib.concatMapStringsSep "\n" (
+      c:
+      "refused ${c.name} ${builtins.toFile "want.json" (builtins.toJSON c.want)} ${(programFor c).check.results}/errors.jsonl"
+    ) refused}
     grep -q "Int doubled(Int n)" ${synthetic.doc}/Lists.txt || fail doc "no Lists.doubled"
 
     ${lib.getExe synthetic} >stdout
