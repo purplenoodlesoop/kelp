@@ -3,6 +3,7 @@ package peer
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -94,11 +95,26 @@ func AtATerminal(module, test, scenario string, steps []string) (string, error) 
 }
 
 // IsRunning tells whether a process with this number is at work. One that has
-// ended is not, also where nobody asks how it ended, as in the checks of Nix.
+// ended is not, though a signal finds it until somebody asks how it ended: a
+// moment later at best, and never in the checks of Nix on Linux.
 func IsRunning(process int) bool {
-	stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", process))
-	if err == nil && strings.Contains(string(stat), ") Z ") {
-		return false
+	return syscall.Kill(process, 0) == nil && !hasEnded(process)
+}
+
+// EndedUnasked ends a process, and gives its number while nobody has asked how
+// it ended. The function that it also gives asks.
+func EndedUnasked() (int, func(), error) {
+	c := exec.Command("/bin/sh", "-c", "kill -KILL $$")
+	out, err := c.StdoutPipe()
+	if err != nil {
+		return 0, nil, err
 	}
-	return syscall.Kill(process, 0) == nil
+	if err := c.Start(); err != nil {
+		return 0, nil, err
+	}
+	// Its output ends when it does.
+	if _, err := io.ReadAll(out); err != nil {
+		return 0, nil, err
+	}
+	return c.Process.Pid, func() { c.Wait() }, nil
 }

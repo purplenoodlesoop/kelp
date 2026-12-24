@@ -167,7 +167,7 @@ deb7631271ee1650 lib/Lib/Internal/Messages.kelp
 fd3bf7fbb17a62e4 lib/Lib/Internal/Names.kelp
 60bdc2863553ce9f lib/Lib/Internal/PacketConditions.kelp
 7b629f3e2e02bc0b lib/Lib/Internal/Packets.kelp
-c5f9037c752cc9d3 lib/Lib/Internal/Processes.kelp
+57b00cd6d4418ba1 lib/Lib/Internal/Processes.kelp
 6236039130e7d356 lib/Lib/Internal/Rpc.kelp
 e55243012941f910 lib/Lib/Internal/Server.kelp
 6ad6940401764fc1 lib/Lib/Internal/Sql.kelp
@@ -526,7 +526,7 @@ a79e127d33ec7428 tests/wrappers/UnixTest.kelp
 c77f3555fc533408 tests/wrappers/UploadTest.kelp
 e4e47ce9d956aee2 tests/wrappers/UrlTest.kelp
 c98613907bac9fc4 tests/wrappers/WaitingTest.kelp
-133b50953cf82b45 tests/wrappers/WatchedTest.kelp
+cf708661e410dc70 tests/wrappers/WatchedTest.kelp
 de2f0db81d06bd0d tools/protoc-gen-kelp/Descriptor.kelp
 ee854c5624e3a8cb tools/protoc-gen-kelp/FieldsTest.kelp
 ba39693e120189b6 tools/protoc-gen-kelp/Main.kelp

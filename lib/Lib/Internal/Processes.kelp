@@ -143,16 +143,29 @@ _awaitEnd[Go](Go.Ptr<Exec.Cmd> process, GoTime.Time deadline) {
 // Whether all that is left of the group has ended, and only nobody has asked how. Orphans go to the
 // first process, and in a container that one may never ask, so a signal still finds them. Linux tells
 // it in `/proc`. Where there is none, the first process asks.
+//
+// One that was there when the names were listed may start another and end before its own turn. The
+// new one is in the next list, so all have ended only when that has the same names.
 Bool _isDead[Go](Go.Ptr<Exec.Cmd> process) {
+  dead = _allDead(process)
+  dead != None && dead == _allDead(process)
+}
+
+// The numbers of all in the group, `None` when one of them is at work or nobody is found.
+Option<Array<String>> _allDead[Go](Go.Ptr<Exec.Cmd> process) {
   group = process.Process.map((running) -> "${running.Pid}")
   names = try(() -> File.list("/proc")).toOption().getOr([])
-  states = names.filterMap((name) ->
+  found = names.filterMap((name) ->
     match try(() -> File.readBytes("/proc/${name}/stat")).map(_stateAndGroup) {
-      Ok(Some((state, of))) if Some(of) == group -> Some(state),
+      Ok(Some((state, of))) if Some(of) == group -> Some((name, state)),
       else -> None
     }
   )
-  states != [] && states.all((state) -> state == "Z" || state == "X")
+  if found != [] && found.all(((_, state)) -> state == "Z" || state == "X") {
+    Some(found.map(((name, _)) -> name))
+  } else {
+    None
+  }
 }
 
 // `22 (sh) Z 1 21 ...`: the number, the name, the state, the parent and the group. The name may hold

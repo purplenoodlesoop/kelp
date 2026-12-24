@@ -120,6 +120,42 @@ _untilThere[Go, Async, Fail<FileError>](String path) {
   }
 }
 
+// A signal finds one that has ended until somebody asks how it did.
+whoHasEndedIsNotRunning[Test, Go]() {
+  match try(() -> Peer.EndedUnasked()) {
+    Ok((process, ask)) -> {
+      isRunning = Peer.IsRunning(process)
+      ask()
+      Test.assertEqual(False, isRunning)
+    },
+    Err(error) -> Test.assertEqual("", error.errorMessage())
+  }
+}
+
+// Each process here starts the next one and is gone, so none is there for long.
+whatIsPassedOnEndsToo[Test, Go, Async]() {
+  script = """
+    next() { echo > child; [ -e stop ] || (next) & }
+    trap '' TERM
+    next
+    wait
+    """
+  isGoingOn = try(() -> {
+    with folder = File.temporary()
+    Task.race(
+      () -> { _ = _watched("cd ${folder}; ${script}") },
+      () -> _untilThere("${folder}/child")
+    )
+    File.remove("${folder}/child")
+    Task.sleep(Time.milliseconds(300))
+    found = File.info("${folder}/child") != None
+    File.write("${folder}/stop", "")
+    if found { Task.sleep(Time.milliseconds(300)) }
+    found
+  })
+  Test.assertEqual(Ok(False), isGoingOn)
+}
+
 aCancelledProgramEndsWithAllThatItStarted[Test, Go, Async]() {
   script = "sleep 300 & echo $! > child; wait"
   Test.assertEqual(Ok(Some(False)), _afterCancelling(script, (all) -> { _ = _watched(all) }))
