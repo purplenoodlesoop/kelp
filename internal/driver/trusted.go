@@ -196,8 +196,8 @@ func declName(decl syntax.Decl) string {
 	return ""
 }
 
-// writeTrusted prints the uses, one per line.
-func writeTrusted(w io.Writer, uses []Trust, asJSON bool) {
+// WriteTrusted prints the uses, one per line.
+func WriteTrusted(w io.Writer, uses []Trust, asJSON bool) {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
 	for _, u := range uses {

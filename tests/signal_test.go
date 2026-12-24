@@ -13,16 +13,8 @@ import (
 	"time"
 )
 
-// TestRunLeavesSignalsToTheProgram: a program started by "kelp run" cleans up
-// when the terminal interrupts the two, and when kelp is asked to terminate.
-func TestRunLeavesSignalsToTheProgram(t *testing.T) {
-	if _, err := exec.LookPath("go"); err != nil {
-		t.Skip("the go command is not on PATH")
-	}
-	kelp := buildKelp(t)
-	proj := t.TempDir()
-	write(t, filepath.Join(proj, "go.mod"), "module example.org/signal\n\ngo 1.23\n")
-	write(t, filepath.Join(proj, "Main.kelp"), `import Std.Task
+// sleeper says that it was cleaned up when something ends it.
+const sleeper = `import Std.Task
 import Std.Time
 import go "fmt" as Fmt
 
@@ -36,7 +28,53 @@ main[Go, Async]() {
     print("released")
   }, (_) -> Task.sleep(Time.minutes(10)))
 }
-`)
+`
+
+// TestProgramsCleanUp: a program that is interrupted or asked to terminate cleans
+// up, and ends by the signal, as whoever started it expects.
+func TestProgramsCleanUp(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	proj := t.TempDir()
+	write(t, filepath.Join(proj, "go.mod"), "module example.org/signal\n\ngo 1.23\n")
+	write(t, filepath.Join(proj, "Main.kelp"), sleeper)
+	for name, release := range map[string]bool{"development": false, "release": true} {
+		bin := built(t, proj, release)
+		for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
+			cmd := exec.Command(bin)
+			out, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			timer := time.AfterFunc(2*time.Minute, func() { cmd.Process.Kill() })
+			r := bufio.NewReader(out)
+			first, _ := r.ReadString('\n')
+			cmd.Process.Signal(sig)
+			rest, _ := io.ReadAll(r)
+			cmd.Wait()
+			timer.Stop()
+			ended := cmd.ProcessState.Sys().(syscall.WaitStatus)
+			if got := strings.TrimSpace(first + string(rest)); got != "ready\nreleased" || !ended.Signaled() || ended.Signal() != sig {
+				t.Errorf("%s, %v: %v, output %q", name, sig, cmd.ProcessState, got)
+			}
+		}
+	}
+}
+
+// TestRunLeavesSignalsToTheProgram: a program started by "kelp run" cleans up
+// when the terminal interrupts the two, and when kelp is asked to terminate.
+func TestRunLeavesSignalsToTheProgram(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	kelp := buildKelp(t)
+	proj := t.TempDir()
+	write(t, filepath.Join(proj, "go.mod"), "module example.org/signal\n\ngo 1.23\n")
+	write(t, filepath.Join(proj, "Main.kelp"), sleeper)
 	for _, c := range []struct {
 		sig    syscall.Signal
 		group  bool

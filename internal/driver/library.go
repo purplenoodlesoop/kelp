@@ -49,6 +49,9 @@ func openLibrary(dir, c string) (*libraryOut, *diag.Diagnostic) {
 		return nil, &d
 	}
 	l := &libraryOut{dir: dir, c: c}
+	if c != "" && !cIdentifier.MatchString(c) {
+		return bad("no name in C begins with %q", c)
+	}
 	if n := l.name(); !token.IsIdentifier(n) || strings.ToLower(n) != n || n == "main" || n == "internal" {
 		return bad("the directory of a library names its Go package, and %q cannot be the name of one: use lower-case letters and digits", n)
 	}

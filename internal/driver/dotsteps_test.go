@@ -1,11 +1,9 @@
 package driver
 
 import (
-	"bytes"
 	"context"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"testing"
@@ -152,7 +150,7 @@ func TestDotStepsKnowTheTypeModules(t *testing.T) {
 	}
 }
 
-// The steps that Nix runs build what kelp build does.
+// The steps that Nix runs build what a build as a whole does.
 func TestDotStepsAreGivenEnough(t *testing.T) {
 	names := make([]string, 0, len(dotProjects))
 	for name := range dotProjects {
@@ -182,12 +180,7 @@ func TestDotStepsAreGivenEnough(t *testing.T) {
 		}
 		dir := t.TempDir()
 		writeProject(t, dir, files)
-		bin := filepath.Join(dir, "whole")
-		var log bytes.Buffer
-		if code := Main([]string{"-C", dir, "build", "-o", bin, "Main.kelp"}, &log, &log); code != 0 {
-			t.Fatalf("%s: kelp build: exit %d\n%s", name, code, log.String())
-		}
-		wants[name] = prints(t, bin)
+		wants[name] = prints(t, builtWhole(t, dir, false))
 	}
 	needNix(t)
 	var versions []map[string]string

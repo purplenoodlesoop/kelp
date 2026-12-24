@@ -18,8 +18,19 @@ import (
 )
 
 // These tests build programs with the steps of kelp compile-module, as
-// nix/program.nix runs them, in this process, and compare them with what kelp
-// build makes of the same sources.
+// nix/program.nix runs them, in this process, and compare them with what comes of
+// the same sources as a whole, from nothing.
+
+// builtWhole builds the program Main of the project in dir and returns its path.
+func builtWhole(t *testing.T, dir string, release bool) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "whole")
+	ds, err := Build(context.Background(), &Options{Dir: dir, Release: release, NoCache: true}, "Main.kelp", bin)
+	if err != nil || len(ds) > 0 {
+		t.Fatal(err, ds)
+	}
+	return bin
+}
 
 // shippedSteps are the outputs that all programs share.
 type shippedSteps struct {
@@ -278,11 +289,6 @@ func sameInSteps(t *testing.T, files map[string]string) string {
 	for name, src := range files {
 		writeFile(t, filepath.Join(dir, filepath.FromSlash(name)), src)
 	}
-	whole := filepath.Join(dir, "whole")
-	var log bytes.Buffer
-	if code := Main([]string{"-C", dir, "build", "-o", whole, "Main.kelp"}, &log, &log); code != 0 {
-		t.Fatalf("kelp build: exit %d\n%s", code, log.String())
-	}
 	run := func(bin string) string {
 		out, err := exec.Command(bin).CombinedOutput()
 		if err != nil {
@@ -290,7 +296,7 @@ func sameInSteps(t *testing.T, files map[string]string) string {
 		}
 		return string(out)
 	}
-	want := run(whole)
+	want := run(builtWhole(t, dir, false))
 	bin, modules := buildInSteps(t, dir)
 	if got := run(bin); got != want {
 		t.Errorf("built in steps the program prints\n%s\nand built as a whole\n%s", got, want)

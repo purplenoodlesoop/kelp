@@ -207,8 +207,8 @@ func (s *session) stdFS() fs.FS {
 }
 
 func (s *session) libFS() fs.FS {
-	if s.opt.libFS != nil {
-		return s.opt.libFS
+	if s.opt.LibFS != nil {
+		return s.opt.LibFS
 	}
 	sub, err := fs.Sub(kelp.LibFS, "lib")
 	if err != nil {

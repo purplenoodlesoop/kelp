@@ -1,12 +1,10 @@
 #!/bin/sh
 # Compares examples/uptime with the same service in plain Go: sh tests/load/run.sh
 set -e
-D=$(mktemp -d); trap 'kill $A $B 2>/dev/null || true; rm -rf "$D"' EXIT
-go build -o "$D/kelp" ./cmd/kelp
+D=$(cd "$(mktemp -d)" && pwd -P); trap 'kill $A $B 2>/dev/null || true; rm -rf "$D"' EXIT
 go build -o "$D/plain" ./tests/load/plain
 go build -o "$D/load" ./tests/load/load
-cp -r examples/uptime "$D/src"
-"$D/kelp" -C "$D/src" build -o "$D/uptime" Main.kelp
+ln -s "$(nix build --no-link --print-out-paths ./examples/uptime --override-input kelp . --no-write-lock-file)/bin/uptime" "$D/uptime"
 UPTIME_LISTEN=127.0.0.1:18931 UPTIME_FILE="$D/a.json" "$D/uptime" 2>"$D/a.log" & A=$!
 UPTIME_LISTEN=127.0.0.1:18932 UPTIME_FILE="$D/b.json" "$D/plain" 2>"$D/b.log" & B=$!
 sleep 1

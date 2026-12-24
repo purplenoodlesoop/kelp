@@ -16,7 +16,7 @@ package tests
 // that no Kelp sample can escape by having none.
 
 import (
-	"encoding/json"
+	"context"
 	"fmt"
 	"io/fs"
 	"os"
@@ -26,6 +26,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"kelp/internal/diag"
+	"kelp/internal/driver"
 )
 
 const skillsDir = "../skills"
@@ -165,31 +168,23 @@ func checkSample(t *testing.T, s *sample) {
 		write(t, path, src)
 		hasMain = hasMain || name == "Main.kelp" && mainFunc.MatchString(src)
 	}
-	must := func(args ...string) {
-		t.Helper()
-		if r := line(nil, proj, args...); r.exit != 0 {
-			t.Fatalf("kelp %s:\n%s%s", strings.Join(args, " "), r.stdout, r.stderr)
-		}
-	}
+	r := checked(t, proj)
 	if s.code != "" {
-		r := line(nil, proj, "check", "--json", ".")
-		var codes []string
-		for _, l := range strings.Split(strings.TrimSpace(r.stdout), "\n") {
-			var d struct{ Code string }
-			if json.Unmarshal([]byte(l), &d) == nil && d.Code != "" {
-				codes = append(codes, d.Code)
-			}
-		}
-		if r.exit != 1 || len(codes) == 0 || slices.ContainsFunc(codes, func(c string) bool { return c != s.code }) {
-			t.Fatalf("want %s, got exit %d and %v:\n%s%s", s.code, r.exit, codes, r.stdout, r.stderr)
+		if r.exit != 1 || slices.ContainsFunc(r.ds, func(d diag.Diagnostic) bool { return string(d.Code) != s.code }) {
+			t.Fatalf("want %s, got exit %d:\n%s", s.code, r.exit, r.human)
 		}
 		return
 	}
-	must("check", ".")
-	must("fmt", "--check", ".")
-	must("test", ".")
+	if r.exit != 0 {
+		t.Fatal(r.human)
+	}
+	opt := whole(nil, proj, false)
+	if changed, ds, err := driver.Fmt(context.Background(), opt, []string{"."}, true); err != nil || len(changed)+len(ds) > 0 {
+		t.Fatalf("not as kelp fmt writes it: %v, %v, %v", changed, ds, err)
+	}
+	tested(t, proj, false)
 	if hasMain {
-		must("build", "-o", filepath.Join(proj, "program"), "Main.kelp")
+		built(t, proj, false)
 	}
 }
 
@@ -231,12 +226,15 @@ func TestSkillsNameTheLibrary(t *testing.T) {
 			t.Errorf("library.md does not mention `Std.%s`", module)
 			continue
 		}
-		r := line(nil, proj, "doc", "Std."+module)
-		if r.exit != 0 {
-			t.Fatalf("kelp doc Std.%s:\n%s", module, r.stderr)
+		opt := whole(nil, proj, false)
+		items, ds, err := driver.Doc(context.Background(), opt, "Std."+module)
+		if r := says(t, opt, ds, err); r.exit != 0 {
+			t.Fatalf("Std.%s:\n%s", module, r.human)
 		}
+		var api strings.Builder
+		driver.WriteDoc(&api, items, false)
 		for _, m := range regexp.MustCompile("`"+module+`\.([a-z]\w*)`).FindAllStringSubmatch(string(text), -1) {
-			if !regexp.MustCompile(`(?m)^[^/\n]*\b` + m[1] + `\b`).MatchString(r.stdout) {
+			if !regexp.MustCompile(`(?m)^[^/\n]*\b` + m[1] + `\b`).MatchString(api.String()) {
 				t.Errorf("library.md names %s.%s, which the module does not have", module, m[1])
 			}
 		}

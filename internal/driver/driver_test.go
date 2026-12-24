@@ -170,15 +170,9 @@ func TestPanicsBecomeInternalErrors(t *testing.T) {
 		"B.kelp": "sig b\nerror\n",
 		"C.kelp": "panic parse\n",
 	})
-	var out, errb bytes.Buffer
-	code := mainWith(context.Background(), []string{"-C", fx.dir, "check", "--json", "."},
-		&Options{fe: fx.fe, stdFS: fakeStd, exeFP: fx.fp, Stdout: &out, Stderr: &errb})
-	if code != 2 {
-		t.Errorf("exit code %d, want 2", code)
-	}
-	ds, err := diag.ReadJSON(&out)
-	if err != nil {
-		t.Fatal(err)
+	ds, st := fx.check(".")
+	if !st.Internal {
+		t.Error("the run does not say that the compiler has a bug")
 	}
 	if got := codes(ds); !slices.Equal(got, []string{"E0009", "E0300", "E0009"}) {
 		t.Fatalf("got %v", ds)

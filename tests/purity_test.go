@@ -45,16 +45,22 @@ func TestPurityAfterChange(t *testing.T) {
 	}
 	dir, assign := purityProject(t)
 	assign(false)
-	kelp(t, dir, 0, "check", ".")
+	right := func() {
+		t.Helper()
+		if r := checked(t, dir); r.exit != 0 {
+			t.Fatal(r.human)
+		}
+	}
+	right()
 	assign(true)
-	got := kelp(t, dir, 1, "check", ".")
+	got := checked(t, dir).human
 	for _, at := range []string{"First.kelp:4:3", "Third.kelp:4:3"} {
 		if !strings.Contains(got, at+": error[E0400]") {
 			t.Errorf("no error at %s for what reads a variable that changes:\n%s", at, got)
 		}
 	}
 	assign(false)
-	kelp(t, dir, 0, "check", ".")
+	right()
 }
 
 // TestPurityOfReplacedModules: a function of the project that calls one of a
@@ -93,9 +99,11 @@ func TestPurityOfReplacedModules(t *testing.T) {
 				write(t, filepath.Join(dir, c.dir, "other.go"), "package other\n\nvar n int\n\nfunc V() int { "+body+" }\n")
 			}
 			other("return 1")
-			kelp(t, dir, 0, "check", "Third.kelp")
+			if r := checked(t, dir); r.exit != 0 {
+				t.Fatal(r.human)
+			}
 			other("n++; return n")
-			if got := kelp(t, dir, 1, "check", "Third.kelp"); !strings.Contains(got, "Third.kelp:4:3: error[E0400]") {
+			if got := checked(t, dir).human; !strings.Contains(got, "Third.kelp:4:3: error[E0400]") {
 				t.Errorf("a method that now counts:\n%s", got)
 			}
 		})
@@ -163,7 +171,7 @@ main[Go]() {
 		{"int", "x + y", "2\n"},
 	} {
 		add(c.number, c.result)
-		if got := kelp(t, dir, 0, "run", "Main.kelp"); got != c.want {
+		if got := command(t, dir, built(t, dir, false)); got != c.want {
 			t.Errorf("%s, %s: %q, want %q", c.number, c.result, got, c.want)
 		}
 	}

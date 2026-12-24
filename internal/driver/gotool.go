@@ -586,6 +586,9 @@ func (b *moduleBuild) runTestsStep() error {
 		return err
 	}
 	s.opt.Timeout, s.opt.Seed = b.timeout, b.seed
+	if b.timeout == 0 {
+		s.opt.Timeout = -1 // no limit
+	}
 	// Tests with effects may use the project's files, and write next to them.
 	s.dir = filepath.Join(b.tmp, "project")
 	s.testPath = b.path
@@ -635,7 +638,7 @@ func (b *moduleBuild) runTestsStep() error {
 	if err := os.WriteFile(filepath.Join(b.out, "results.jsonl"), lines.Bytes(), 0o644); err != nil {
 		return err
 	}
-	writeTestResults(b.opt.Stderr, results)
+	WriteTestResults(b.opt.Stderr, results)
 	if len(results) == 0 && len(b.args) > 0 {
 		return fmt.Errorf("module %s has no test %s", list.Module, strings.Join(b.args, ", "))
 	}

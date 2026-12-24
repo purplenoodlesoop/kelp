@@ -88,7 +88,7 @@ in
   # Files for tests by name, { ... } or pkgs: { ... }. Tests find them in the
   # directory that the variable KELP_TEST_FILES names.
   testFiles ? { },
-  # The longest a test may take, "90s"; null for the default of kelp test.
+  # The longest a test may take, "90s", or "0" for no limit; null for 30 seconds.
   testTimeout ? null,
   # The seed of the properties. The tests of a module that did not change are
   # not run again, and those that are run try the same inputs, until this says

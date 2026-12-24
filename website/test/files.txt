@@ -377,6 +377,8 @@ e5960325ed218fb5 tests/functor_two_instances/Functors.kelp
 cd97fa35bd29d6f7 tests/go_facts/Main.kelp
 5f41488d085e29c4 tests/go_functions/Main.kelp
 6e39079ca4db0895 tests/go_generics/Main.kelp
+157ba4b31b06b730 tests/go_init/Hashes.kelp
+b074df521a533ed5 tests/go_init/Main.kelp
 d71e831add45d002 tests/go_interfaces/Main.kelp
 4ad52de75a05b607 tests/go_no_import/Main.kelp
 b8ac67ff5d64722f tests/go_pure/Main.kelp
@@ -491,7 +493,6 @@ ca0fe1d1e565f32a tests/std_uint32/Main.kelp
 4b27c49a7e0aeedb tests/test_async/Checks.kelp
 2485625e947a2480 tests/test_crash/Crash.kelp
 6967d53ba2b035ff tests/test_failing/Checks.kelp
-ff19e8a6f9f9ed51 tests/test_filter/Sums.kelp
 1b5974d6110f8105 tests/test_fusion/Main.kelp
 972b49c9c5c4cfe3 tests/test_timeout/Slow.kelp
 c5c1b131a59f7874 tests/test_timeout/Waits.kelp

@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"kelp/internal/driver"
 )
 
 // client prints what is at each address it is given.
@@ -48,11 +46,7 @@ func TestProxy(t *testing.T) {
 		return !strings.HasSuffix(rel, ".kelp") && rel != "flake.nix"
 	})
 	write(t, filepath.Join(proj, "Main.kelp"), client)
-	bin := filepath.Join(proj, "client")
-	var out, errs strings.Builder
-	if code := driver.Main([]string{"-C", proj, "build", "-o", bin, "Main.kelp"}, &out, &errs); code != 0 {
-		t.Fatalf("exit %d\n%s%s", code, out.String(), errs.String())
-	}
+	bin := built(t, proj, false)
 	cmd := exec.Command(bin, "http://site.invalid/a?b=c", "http://near.invalid/")
 	cmd.Env = append(os.Environ(), "HTTP_PROXY="+proxy.URL, "http_proxy="+proxy.URL,
 		"NO_PROXY=near.invalid", "no_proxy=near.invalid")

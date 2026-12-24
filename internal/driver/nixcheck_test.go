@@ -102,7 +102,7 @@ func checkedWhole(t *testing.T, opt Options, dir string) (v verdict, goPaths, sh
 		t.Fatal(err)
 	}
 	if v.code > 0 { // a step that succeeds says nothing
-		if err := diag.WriteHuman(&human, ds, diag.HumanOptions{Source: sourceLoader(s.opt)}); err != nil {
+		if err := diag.WriteHuman(&human, ds, diag.HumanOptions{Source: SourceLoader(s.opt)}); err != nil {
 			t.Fatal(err)
 		}
 	}

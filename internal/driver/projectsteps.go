@@ -220,9 +220,9 @@ func (b *moduleBuild) docStep() error {
 			return err
 		}
 		if diag.HasErrors(ds) {
-			return &moduleFailed{diags: ds, source: sourceLoader(opt)}
+			return &moduleFailed{diags: ds, source: SourceLoader(opt)}
 		}
-		if err := write(name, func(asJSON bool, to *bytes.Buffer) { writeDoc(to, items, asJSON) }); err != nil {
+		if err := write(name, func(asJSON bool, to *bytes.Buffer) { WriteDoc(to, items, asJSON) }); err != nil {
 			return err
 		}
 	}
@@ -230,7 +230,7 @@ func (b *moduleBuild) docStep() error {
 	if err != nil {
 		return err
 	}
-	return write("trusted", func(asJSON bool, to *bytes.Buffer) { writeTrusted(to, uses, asJSON) })
+	return write("trusted", func(asJSON bool, to *bytes.Buffer) { WriteTrusted(to, uses, asJSON) })
 }
 
 // releaseStep builds a program through the optimizer, which takes all its modules
@@ -296,7 +296,7 @@ func (b *moduleBuild) libraryStep() error {
 	// The project may hold the library as it was made before.
 	if st, err := os.Lstat(dir); err == nil && st.Mode()&os.ModeSymlink != 0 {
 		if _, d := openLibrary(dir, b.c); d != nil {
-			return &moduleFailed{diags: []diag.Diagnostic{*d}, source: sourceLoader(opt)}
+			return &moduleFailed{diags: []diag.Diagnostic{*d}, source: SourceLoader(opt)}
 		}
 		if err := os.Remove(dir); err != nil {
 			return err
@@ -308,7 +308,7 @@ func (b *moduleBuild) libraryStep() error {
 		return err
 	}
 	if len(ds) > 0 {
-		return &moduleFailed{diags: ds, internal: opt.Stats.Internal, source: sourceLoader(opt)}
+		return &moduleFailed{diags: ds, internal: opt.Stats.Internal, source: SourceLoader(opt)}
 	}
 	if !ok {
 		if err := moveLibrary(dir, own+"/"+inside, goPath); err != nil {

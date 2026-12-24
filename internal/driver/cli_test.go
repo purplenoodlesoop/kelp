@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -123,7 +124,7 @@ func TestTestResultFormats(t *testing.T) {
 		t.Fatalf("got %v", lines)
 	}
 	var b bytes.Buffer
-	writeTestResults(&b, out)
+	WriteTestResults(&b, out)
 	want := "PASS M.a (pure)\nFAIL M.b\n    M.kelp:3:3\n    assert x == y\n      left: 1\n      right: 2\n1 passed, 1 failed\n"
 	if b.String() != want {
 		t.Fatalf("got\n%s\nwant\n%s", b.String(), want)
@@ -207,16 +208,16 @@ func TestTarget(t *testing.T) {
 	writeFile(t, filepath.Join(proj, "native", "native_windows.go"), "package native\n\nfunc Handle() int { return 1 }\n")
 	writeFile(t, filepath.Join(proj, "Linux.kelp"), "import go \"example.org/p/native\" as Native\nimport go \"syscall\" as Syscall\n\nString name() {\n  Native.Name()\n}\n\nInt events() {\n  Syscall.EPOLLIN\n}\n")
 	for _, c := range []struct {
-		goos string
-		exit int
-	}{{"linux", 0}, {"windows", 1}, {"linux", 0}, {"windows", 1}} {
+		goos  string
+		wrong bool
+	}{{"linux", false}, {"windows", true}, {"linux", false}, {"windows", true}} {
 		t.Setenv("GOOS", c.goos)
 		t.Setenv("GOARCH", "arm64")
-		var out, errb bytes.Buffer
-		if code := Main([]string{"-C", proj, "check"}, &out, &errb); code != c.exit {
-			t.Fatalf("GOOS=%s: exit %d, want %d\n%s%s", c.goos, code, c.exit, out.String(), errb.String())
-		} else if code != 0 && !strings.Contains(out.String()+errb.String(), "no exported member Name") {
-			t.Fatalf("GOOS=%s:\n%s%s", c.goos, out.String(), errb.String())
+		ds, err := Check(context.Background(), &Options{Dir: proj}, []string{"."})
+		if err != nil || diag.HasErrors(ds) != c.wrong {
+			t.Fatalf("GOOS=%s: want errors: %v, got %v, %v", c.goos, c.wrong, ds, err)
+		} else if c.wrong && !strings.Contains(fmt.Sprint(ds), "no exported member Name") {
+			t.Fatalf("GOOS=%s: %v", c.goos, ds)
 		}
 	}
 }

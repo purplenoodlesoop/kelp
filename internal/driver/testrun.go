@@ -231,14 +231,14 @@ func lastLines(s string, n int) string {
 	return strings.Join(ls, "\n")
 }
 
-// writeTestResults prints results in the human format
+// WriteTestResults prints results in the human format
 // (doc/architecture.md, "Tests"):
 //
 //	PASS Module.name (pure)
 //	FAIL Module.name
 //	    file:line:col
 //	    message
-func writeTestResults(w io.Writer, results []TestResult) {
+func WriteTestResults(w io.Writer, results []TestResult) {
 	var b strings.Builder
 	pass, fail := 0, 0
 	for _, r := range results {

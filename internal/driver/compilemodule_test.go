@@ -120,7 +120,7 @@ func TestSelectedRuntimeFilesDeclareNamesOnce(t *testing.T) {
 	}
 }
 
-// A module compiled by itself must give the Go code that kelp build gives it.
+// A module compiled by itself must give the Go code that a build as a whole gives it.
 func TestModulesCompileAsInABuild(t *testing.T) {
 	_, noExamples := os.Stat("../../examples")
 	_, noTests := os.Stat("../../tests")
@@ -175,7 +175,7 @@ func TestModulesCompileAsInABuild(t *testing.T) {
 					t.Fatal(err)
 				}
 				if got := strings.ReplaceAll(string(c.goSrc), moduleGen, s.emitOpt.GenImportPath); got != string(want) {
-					t.Errorf("%s: the Go code differs from that of kelp emit", name)
+					t.Errorf("%s: the Go code differs from that of the whole program", name)
 				}
 			}
 		})

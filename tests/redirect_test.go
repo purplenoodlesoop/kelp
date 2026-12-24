@@ -11,8 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"kelp/internal/driver"
 )
 
 // TestRedirectOutOfTls: a client of Lib.Http does not follow a redirect from
@@ -44,11 +42,7 @@ func TestRedirectOutOfTls(t *testing.T) {
 		return !strings.HasSuffix(rel, ".kelp") && rel != "flake.nix"
 	})
 	write(t, filepath.Join(proj, "Main.kelp"), client)
-	bin := filepath.Join(proj, "client")
-	var out, errs strings.Builder
-	if code := driver.Main([]string{"-C", proj, "build", "-o", bin, "Main.kelp"}, &out, &errs); code != 0 {
-		t.Fatalf("exit %d\n%s%s", code, out.String(), errs.String())
-	}
+	bin := built(t, proj, false)
 	cert := filepath.Join(proj, "cert.pem")
 	data := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: secure.Certificate().Raw})
 	if err := os.WriteFile(cert, data, 0o600); err != nil {

@@ -336,9 +336,9 @@ func mentionsPrivate(t syntax.Type) bool {
 	return false
 }
 
-// writeDoc prints the entries: with --json one object per line, otherwise
+// WriteDoc prints the entries: with --json one object per line, otherwise
 // each declaration under its documentation comment.
-func writeDoc(w io.Writer, items []DocItem, asJSON bool) {
+func WriteDoc(w io.Writer, items []DocItem, asJSON bool) {
 	if asJSON {
 		enc := json.NewEncoder(w)
 		enc.SetEscapeHTML(false)

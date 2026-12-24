@@ -90,7 +90,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 // of the libraries shipped with the compiler. It exists for tests of the
 // wrapper library mechanism.
 func MainLib(lib fs.FS, args []string, stdout, stderr io.Writer) int {
-	return run(args, &Options{Stdin: os.Stdin, Stdout: stdout, Stderr: stderr, libFS: lib})
+	return run(args, &Options{Stdin: os.Stdin, Stdout: stdout, Stderr: stderr, LibFS: lib})
 }
 
 func run(args []string, opt *Options) int {
@@ -318,12 +318,12 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 		if c.trusted {
 			var uses []Trust
 			uses, ds, err = Trusted(ctx, opt, c.paths[0])
-			writeTrusted(opt.Stdout, uses, opt.JSON)
+			WriteTrusted(opt.Stdout, uses, opt.JSON)
 			break
 		}
 		var items []DocItem
 		items, ds, err = Doc(ctx, opt, c.paths[0])
-		writeDoc(opt.Stdout, items, opt.JSON)
+		WriteDoc(opt.Stdout, items, opt.JSON)
 	case "highlight":
 		ds, err = Highlight(ctx, opt, c.paths[0])
 	case "check":
@@ -410,13 +410,13 @@ func writeDiags(opt *Options, ds []diag.Diagnostic) error {
 	if opt.JSON {
 		return diag.WriteJSON(opt.Stdout, ds)
 	}
-	return diag.WriteHuman(opt.Stderr, ds, diag.HumanOptions{Source: sourceLoader(opt)})
+	return diag.WriteHuman(opt.Stderr, ds, diag.HumanOptions{Source: SourceLoader(opt)})
 }
 
 func writeResults(opt *Options, results []TestResult) {
 	if !opt.JSON {
 		if len(results) > 0 {
-			writeTestResults(opt.Stdout, results)
+			WriteTestResults(opt.Stdout, results)
 		}
 		return
 	}
@@ -427,9 +427,9 @@ func writeResults(opt *Options, results []TestResult) {
 	}
 }
 
-// sourceLoader returns the contents of span files for quoting: project
+// SourceLoader returns the contents of span files for quoting: project
 // files from the project root, "$std/..." from the standard library.
-func sourceLoader(opt *Options) func(string) []byte {
+func SourceLoader(opt *Options) func(string) []byte {
 	var std fs.FS
 	if opt.stdFS != nil {
 		std = opt.stdFS

@@ -85,11 +85,15 @@ type Options struct {
 	// and which modules were checked or taken from the cache.
 	Stats *Stats
 
+	// LibFS is the source root of the wrapper libraries, holding Lib/..., in
+	// place of the one shipped with the compiler. It exists for tests of the
+	// wrapper library mechanism.
+	LibFS fs.FS
+
 	// Test hooks; zero values select the real implementations.
 	fe       frontend // the compiler phases of the other packages
 	stdFS    fs.FS    // the standard library source root (holding Std/...)
 	packages []string // the packages' directories, in place of $KELP_PACKAGES
-	libFS    fs.FS    // the wrapper library source root (holding Lib/...)
 	exeFP    string   // the compiler fingerprint
 }
 

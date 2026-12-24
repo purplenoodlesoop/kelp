@@ -1,6 +1,8 @@
 // Package tests holds the end-to-end tests: each directory under tests/
-// with a case.json is one case, run as its own subtest through the real
-// command line (driver.Main) in a temporary copy of the case's project.
+// with a case.json is one case, run as its own subtest in a temporary copy of the
+// case's project. Programs and tests are made as a whole, in one process; the
+// check per-module (nix/program-check.nix) makes the same ones with the steps of
+// Nix, and both must do what the case says.
 //
 // case.json:
 //
@@ -9,8 +11,9 @@
 //	                                   // (relative to the repository root)
 //	                                   // instead of the case directory
 //	  "command": "check" | "build" | "run" | "test" | "bench" | "doc",
-//	  "args": ["Main.kelp"],             // default: Main.kelp for build/run, "." otherwise
-//	  "flags": ["--filter", "add"],    // optional, flags of the command
+//	  "args": ["Main.kelp", "a"],      // run: the program and its arguments;
+//	                                   // doc: the module, after "--trusted" for its uses of Go.pure
+//	  "flags": ["--seed", "1"],        // optional, those of the steps run-tests and run-bench
 //	  "lib": "lib",                    // optional: a fixture directory used as
 //	                                   // the root of the Lib.* modules
 //	  "gomod": "module ...",           // optional: the project's go.mod
@@ -23,8 +26,7 @@
 //	    "stderr": "...",               // run: its exact stderr, if checked
 //	    "tests": [...],                // test: results; "message" is a substring
 //	    "benches": [...],              // bench: results; the times are only checked to be positive
-//	    "json": [...],                 // doc: the --json lines that are
-//	                                   // not diagnostics, exactly
+//	    "json": [...],                 // doc: the lines for programs, exactly
 //	    "diagnostics": [...]           // code, file, line, col and a message substring
 //	  },
 //	  "steps": [                       // optional: edits, each followed by a re-run
@@ -32,23 +34,17 @@
 //	  ]
 //	}
 //
-// Diagnostics are compared in both output formats: the command runs once
-// with --json and once with the human format, and both must match "want".
+// Diagnostics are written in both output formats, and both must match "want".
 // Cases that run a program or tests do so a second time as a release build,
 // with the same expectations.
 //
 // "go test ./tests/... -update" rewrites every "want" from the actual
 // output (review the diff: the expectations are the specification).
-//
-// A case that reaches a part of the compiler that is not implemented yet
-// (an internal-error diagnostic "not implemented: <package>.<function>") is
-// skipped with "blocked on <package>: not implemented"; any other
-// mismatch fails.
 package tests
 
 import (
-	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -130,9 +126,7 @@ type serve struct {
 }
 
 type step struct {
-	Files string `json:"files,omitempty"`
-	// Flags replaces the case's flags for this step.
-	Flags   []string `json:"flags,omitempty"`
+	Files   string   `json:"files,omitempty"`
 	Checked []string `json:"checked"`
 	Want    want     `json:"want"`
 }
@@ -214,12 +208,12 @@ func runCase(t *testing.T, dir string) {
 	if c.Lib != "" {
 		lib = os.DirFS(filepath.Join(dir, c.Lib))
 	}
-	changed := run(t, proj, lib, &c, c.Flags, c.Checked, &c.Want)
+	changed := run(t, proj, lib, &c, false, c.Checked, &c.Want)
 	if c.Command == "run" || c.Command == "test" || c.Command == "build" {
 		// A release build behaves the same.
 		t.Run("release", func(t *testing.T) {
 			if !*update {
-				run(t, proj, lib, &c, append(slices.Clone(c.Flags), "--release"), nil, &c.Want)
+				run(t, proj, lib, &c, true, nil, &c.Want)
 			}
 		})
 	}
@@ -228,11 +222,7 @@ func runCase(t *testing.T, dir string) {
 		if s.Files != "" {
 			copyTree(t, filepath.Join(dir, filepath.FromSlash(s.Files)), proj, nil)
 		}
-		flags := s.Flags
-		if flags == nil {
-			flags = c.Flags
-		}
-		changed = run(t, proj, lib, &c, flags, s.Checked, &s.Want) || changed
+		changed = run(t, proj, lib, &c, false, s.Checked, &s.Want) || changed
 	}
 	if strings.HasPrefix(dir, "std_") && c.Command == "test" {
 		// -update must not turn a broken library into an expectation.
@@ -256,234 +246,238 @@ func runCase(t *testing.T, dir string) {
 func checkFormatting(t *testing.T, src string, canonical bool) {
 	dir := t.TempDir()
 	copyTree(t, src, dir, func(rel string) bool { return rel != "vendor" })
-	pass := func(args ...string) []string {
+	pass := func(check bool) []string {
 		t.Helper()
-		r := line(nil, dir, append([]string{"fmt", "--json"}, args...)...)
-		if why := blockedOn(r.stdout, r.stderr); why != "" {
-			t.Skipf("blocked on %s", why)
+		opt := whole(nil, dir, false)
+		changed, ds, err := driver.Fmt(context.Background(), opt, []string{"."}, check)
+		if err != nil {
+			t.Fatal(err)
 		}
-		var files []string
-		for _, l := range strings.Split(strings.TrimSpace(r.stdout), "\n") {
-			if l == "" {
-				continue
-			}
-			var m map[string]any
-			if err := json.Unmarshal([]byte(l), &m); err != nil {
-				t.Fatalf("fmt --json printed %q", l)
-			}
-			if f, ok := m["file"].(string); ok && m["code"] == nil {
-				files = append(files, f)
-			} else if m["code"] == "E0009" {
-				t.Errorf("formatter bug: %s", l)
+		for _, d := range ds {
+			if d.Code == driver.CodeInternal {
+				t.Errorf("formatter bug: %s", d.Message)
 			}
 		}
-		return files
+		return changed
 	}
 	if canonical {
-		if files := pass("--check", "."); len(files) > 0 {
+		if files := pass(true); len(files) > 0 {
 			t.Errorf("not in canonical layout (run kelp fmt): %v", files)
 		}
 	}
-	pass(".")
-	if files := pass("--check", "."); len(files) > 0 {
+	pass(false)
+	if files := pass(true); len(files) > 0 {
 		t.Errorf("formatting is not idempotent on %v", files)
 	}
 }
 
-// result is the output of one command.
+// whole are the options of a run that makes a program from nothing, all its
+// modules in one session of the compiler. No step of Nix works like that, so it
+// is what the steps are held to. lib is the root of the Lib.* modules, or nil.
+func whole(lib fs.FS, dir string, release bool) *driver.Options {
+	return &driver.Options{Dir: dir, LibFS: lib, Release: release, NoCache: true, Stats: &driver.Stats{}}
+}
+
+// said is what the compiler says of a project.
+type said struct {
+	exit  int // 0, 1 for errors, 2 for a bug of the compiler
+	ds    []diag.Diagnostic
+	human string
+}
+
+// says writes diagnostics in both formats, which must say the same.
+func says(t *testing.T, opt *driver.Options, ds []diag.Diagnostic, err error) said {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines, human bytes.Buffer
+	if err := errors.Join(diag.WriteJSON(&lines, ds), diag.WriteHuman(&human, ds, diag.HumanOptions{Source: driver.SourceLoader(opt)})); err != nil {
+		t.Fatal(err)
+	}
+	r := said{human: human.String()}
+	if r.ds, err = diag.ReadJSON(&lines); err != nil {
+		t.Fatal(err)
+	}
+	if hd := parseHuman(r.human); !slices.Equal(hd, toWant(r.ds)) {
+		t.Errorf("human and JSON diagnostics differ:\nhuman: %v\njson:  %v\n%s", hd, toWant(r.ds), r.human)
+	}
+	switch {
+	case opt.Stats.Internal:
+		r.exit = 2
+	case diag.HasErrors(ds):
+		r.exit = 1
+	}
+	return r
+}
+
+// checked is what the compiler says of all modules of a project.
+func checked(t *testing.T, dir string) said {
+	t.Helper()
+	opt := whole(nil, dir, false)
+	ds, err := driver.Check(context.Background(), opt, []string{"."})
+	return says(t, opt, ds, err)
+}
+
+// tested runs all tests of a project, which must pass.
+func tested(t *testing.T, dir string, release bool) {
+	t.Helper()
+	opt := whole(nil, dir, release)
+	results, ds, err := driver.Test(context.Background(), opt, []string{"."})
+	if r := says(t, opt, ds, err); r.exit != 0 {
+		t.Fatal(r.human)
+	}
+	var out bytes.Buffer
+	driver.WriteTestResults(&out, results)
+	if slices.ContainsFunc(results, func(r driver.TestResult) bool { return r.Status != "pass" }) {
+		t.Fatal(out.String())
+	}
+}
+
+// built makes the program Main of a project and returns its path.
+func built(t *testing.T, dir string, release bool) string {
+	t.Helper()
+	opt, bin := whole(nil, dir, release), filepath.Join(t.TempDir(), "main")
+	ds, err := driver.Build(context.Background(), opt, "Main.kelp", bin)
+	if r := says(t, opt, ds, err); r.exit != 0 {
+		t.Fatal(r.human)
+	}
+	return bin
+}
+
+// moduleStep runs a step of kelp compile-module, as Nix does.
+func moduleStep(args ...string) result {
+	return moduleStepWith(nil, args...)
+}
+
+func moduleStepWith(lib fs.FS, args ...string) result {
+	var out, errs bytes.Buffer
+	args = append([]string{"compile-module"}, args...)
+	code := 0
+	if lib == nil {
+		code = driver.Main(args, &out, &errs)
+	} else {
+		code = driver.MainLib(lib, args, &out, &errs)
+	}
+	return result{code, out.String(), errs.String()}
+}
+
+// result is the output of a process.
 type result struct {
 	exit           int
 	stdout, stderr string
 }
 
-func line(lib fs.FS, dir string, args ...string) result {
-	var out, errb bytes.Buffer
-	args = append([]string{"-C", dir}, args...)
-	var code int
-	if lib != nil {
-		code = driver.MainLib(lib, args, &out, &errb)
-	} else {
-		code = driver.Main(args, &out, &errb)
-	}
-	return result{code, out.String(), errb.String()}
-}
-
-var notImplemented = regexp.MustCompile(`not implemented: ([a-z]+)\.(\w+)`)
-
-// blockedOn returns the package an unimplemented function belongs to, if
-// the compiler hit one.
-func blockedOn(outputs ...string) string {
-	for _, o := range outputs {
-		if m := notImplemented.FindStringSubmatch(o); m != nil {
-			return m[1] + ": not implemented (" + m[1] + "." + m[2] + ")"
-		}
-	}
-	return ""
-}
-
-// skipBlocked skips a case that hit an unimplemented function, but first
-// fails it if it already produced a diagnostic the case does not expect:
-// being blocked never hides a wrong diagnostic.
-func skipBlocked(t *testing.T, why string, w, g *want) {
+// run does what a case asks for and compares it with w; with -update it rewrites
+// w and reports whether it changed.
+func run(t *testing.T, proj string, lib fs.FS, c *testCase, release bool, modules []string, w *want) bool {
 	t.Helper()
-	for _, d := range g.Diagnostics {
-		if d.Code == "E0009" && notImplemented.MatchString(d.Message) {
-			continue
-		}
-		ok := false
-		for _, x := range w.Diagnostics {
-			ok = ok || d.Code == x.Code && d.File == x.File && d.Line == x.Line && d.Col == x.Col && strings.Contains(d.Message, x.Message)
-		}
-		if !ok {
-			t.Errorf("unexpected diagnostic before reaching unimplemented code: %+v", d)
-		}
-	}
-	t.Skipf("blocked on %s", why)
-}
-
-// run executes one command of a case and compares it with w; with
-// -update it rewrites w and reports whether it changed.
-func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []string, w *want) bool {
-	t.Helper()
-	command, args := c.Command, c.Args
-	if len(args) == 0 {
-		args = []string{"."}
-		if command == "run" || command == "build" {
-			args = []string{"Main.kelp"}
-		}
-	}
-	timed := checked != nil
-	flags := append([]string{command}, extra...)
-	if timed {
-		flags = append(flags, "--timings")
-	}
+	opt := whole(lib, proj, release)
+	opt.NoCache = modules == nil // the case is about what is checked again
 	var g want
-	var outputs []string
-	switch command {
-	case "check", "build", "test":
-		js := line(lib, proj, append(append(slices.Clone(flags), "--json"), args...)...)
-		human := line(lib, proj, append(slices.Clone(flags), args...)...)
-		outputs = append(outputs, js.stdout, js.stderr, human.stderr, human.stdout)
-		ds, results := splitJSON(t, js.stdout)
-		g.Exit = js.exit
-		g.Diagnostics = toWant(ds)
-		if why := blockedOn(outputs...); why != "" {
-			skipBlocked(t, why, w, &g)
-		}
-		hd := parseHuman(human.stderr)
-		if !*update && !slices.Equal(hd, g.Diagnostics) {
-			t.Errorf("human and JSON diagnostics differ:\nhuman: %v\njson:  %v\n%s", hd, g.Diagnostics, human.stderr)
-		}
-		if human.exit != js.exit {
-			t.Errorf("exit status %d with --json, %d without", js.exit, human.exit)
-		}
-		if command == "test" {
-			for _, r := range results {
-				at := 0
-				if r.Status != "pass" {
-					at = r.Span.Start.Line
-				}
-				g.Tests = append(g.Tests, wantTest{r.Module, r.Test, r.Pure, r.Status, at, r.Message})
-			}
-			for _, r := range results {
-				status := "PASS"
-				if r.Status != "pass" {
-					status = "FAIL"
-				}
-				l := fmt.Sprintf("%s %s.%s", status, r.Module, r.Test)
-				if !strings.Contains(human.stdout, l) {
-					t.Errorf("human test output lacks %q:\n%s", l, human.stdout)
-				}
-			}
-		}
-		if timed {
-			if got := checkedModules(js.stderr); !slices.Equal(got, checked) && !*update {
-				t.Errorf("checked modules: got %v, want %v\n%s", got, checked, js.stderr)
-			}
-		}
-		if command == "build" && c.Serve != nil && g.Exit == 0 {
-			serveAndProbe(t, proj, c.Serve)
+	var output string
+	of := func(ds []diag.Diagnostic, err error) {
+		t.Helper()
+		r := says(t, opt, ds, err)
+		g.Exit, g.Diagnostics, output = r.exit, toWant(r.ds), r.human
+	}
+	switch c.Command {
+	case "check":
+		of(driver.Check(context.Background(), opt, []string{"."}))
+	case "build":
+		bin := filepath.Join(t.TempDir(), "main")
+		of(driver.Build(context.Background(), opt, "Main.kelp", bin))
+		if c.Serve != nil && g.Exit == 0 {
+			serveAndProbe(t, bin, c.Serve)
 		}
 	case "run":
-		var r result
-		if c.Stdin == nil && c.Env == nil {
-			r = line(lib, proj, append(flags, args...)...)
+		bin := filepath.Join(t.TempDir(), "main")
+		if of(driver.Build(context.Background(), opt, "Main.kelp", bin)); g.Exit == 0 {
+			r := execute(t, proj, bin, c)
+			g.Exit, g.Stdout, g.Stderr = r.exit, &r.stdout, &r.stderr
+			g.Diagnostics, output = toWant(parseHumanFull(r.stderr)), r.stdout+"\n"+r.stderr
 		} else {
-			r = buildAndExec(t, proj, lib, c, args)
+			none := ""
+			g.Stdout, g.Stderr = &none, &output
 		}
-		outputs = append(outputs, r.stdout, r.stderr)
-		g.Exit = r.exit
-		g.Stdout, g.Stderr = &r.stdout, &r.stderr
-		g.Diagnostics = toWant(parseHumanFull(r.stderr))
-		if why := blockedOn(outputs...); why != "" {
-			skipBlocked(t, why, w, &g)
+	case "test":
+		flags := flag.NewFlagSet("run-tests", flag.ContinueOnError)
+		flags.DurationVar(&opt.Timeout, "timeout", driver.DefaultTimeout, "")
+		flags.Func("seed", "", func(v string) error {
+			n, err := strconv.ParseInt(v, 10, 64)
+			opt.Seed = &n
+			return err
+		})
+		if err := flags.Parse(c.Flags); err != nil {
+			t.Fatal(err)
+		}
+		if opt.Timeout == 0 {
+			opt.Timeout = -1
+		}
+		results, ds, err := driver.Test(context.Background(), opt, []string{"."})
+		of(ds, err)
+		var human bytes.Buffer
+		driver.WriteTestResults(&human, results)
+		output += human.String()
+		for _, r := range results {
+			at, status := 0, "PASS"
+			if r.Status != "pass" {
+				at, status = r.Span.Start.Line, "FAIL"
+				g.Exit = max(g.Exit, 1)
+			}
+			g.Tests = append(g.Tests, wantTest{r.Module, r.Test, r.Pure, r.Status, at, r.Message})
+			if l := fmt.Sprintf("%s %s.%s", status, r.Module, r.Test); !strings.Contains(human.String(), l) {
+				t.Errorf("human test output lacks %q:\n%s", l, human.String())
+			}
 		}
 	case "doc":
-		js := line(lib, proj, append(append(slices.Clone(flags), "--json"), args...)...)
-		human := line(lib, proj, append(slices.Clone(flags), args...)...)
-		outputs = append(outputs, js.stdout, js.stderr, human.stdout, human.stderr)
-		var ds []diag.Diagnostic
-		for _, l := range strings.Split(strings.TrimSpace(js.stdout), "\n") {
-			if l == "" {
-				continue
-			}
-			var probe map[string]any
-			if err := json.Unmarshal([]byte(l), &probe); err != nil {
-				t.Errorf("--json printed a line that is not a JSON object: %q", l)
-			}
-			if probe["code"] != nil {
-				var d diag.Diagnostic
-				if err := json.Unmarshal([]byte(l), &d); err != nil {
-					t.Errorf("bad diagnostic %q: %v", l, err)
-				}
-				ds = append(ds, d)
-				continue
-			}
-			g.JSON = append(g.JSON, l)
+		module := c.Args[len(c.Args)-1]
+		var human, lines bytes.Buffer
+		if c.Args[0] == "--trusted" {
+			uses, ds, err := driver.Trusted(context.Background(), opt, module)
+			of(ds, err)
+			driver.WriteTrusted(&human, uses, false)
+			driver.WriteTrusted(&lines, uses, true)
+		} else {
+			items, ds, err := driver.Doc(context.Background(), opt, module)
+			of(ds, err)
+			driver.WriteDoc(&human, items, false)
+			driver.WriteDoc(&lines, items, true)
 		}
-		g.Exit = js.exit
-		g.Diagnostics = toWant(ds)
-		g.Stdout = &human.stdout
-		if hd := parseHuman(human.stderr); !*update && !slices.Equal(hd, g.Diagnostics) {
-			t.Errorf("human and JSON diagnostics differ:\nhuman: %v\njson:  %v\n%s", hd, g.Diagnostics, human.stderr)
-		}
-		if human.exit != js.exit {
-			t.Errorf("exit status %d with --json, %d without", js.exit, human.exit)
+		text := human.String()
+		g.Stdout = &text
+		if lines.Len() > 0 {
+			g.JSON = strings.Split(strings.TrimSpace(lines.String()), "\n")
 		}
 	case "bench":
-		js := line(lib, proj, append(append(slices.Clone(flags), "--json"), args...)...)
-		human := line(lib, proj, append(slices.Clone(flags), args...)...)
-		outputs = append(outputs, js.stdout, js.stderr, human.stdout, human.stderr)
-		var ds []diag.Diagnostic
-		for _, l := range strings.Split(strings.TrimSpace(js.stdout), "\n") {
-			if l == "" {
-				continue
-			}
-			var r driver.BenchResult
-			var d diag.Diagnostic
-			err := json.Unmarshal([]byte(l), &r)
-			if err == nil && r.Bench != "" {
-				if r.Status == "pass" && (r.Runs <= 0 || r.NsPerRun <= 0) {
-					t.Errorf("%s.%s measured nothing: %s", r.Module, r.Bench, l)
-				}
-				g.Benches = append(g.Benches, wantBench{r.Module, r.Bench, r.Status, r.AllocsPerRun, r.Message})
-				if !strings.Contains(human.stdout, r.Module+"."+r.Bench) {
-					t.Errorf("human bench output lacks %s.%s:\n%s", r.Module, r.Bench, human.stdout)
-				}
-				continue
-			}
-			if err := json.Unmarshal([]byte(l), &d); err != nil {
-				t.Errorf("bad line %q: %v", l, err)
-			}
-			ds = append(ds, d)
+		made := t.TempDir()
+		if r := moduleStepWith(lib, "bench", "--source", sourcesOf(t, proj), "--project", proj, "--main", "Main", "--out", made); r.exit != 0 {
+			t.Fatal(r.stderr)
 		}
-		g.Exit = js.exit
-		g.Diagnostics = toWant(ds)
+		js := moduleStep(append([]string{"run-bench", "--tests", made, "--json"}, c.Flags...)...)
+		human := moduleStep(append([]string{"run-bench", "--tests", made}, c.Flags...)...)
+		g.Exit, g.Diagnostics, output = js.exit, toWant(parseHumanFull(js.stderr)), js.stdout+js.stderr+human.stdout
+		for _, l := range strings.Split(strings.TrimSpace(js.stdout), "\n") {
+			var r driver.BenchResult
+			if err := json.Unmarshal([]byte(l), &r); err != nil {
+				t.Fatalf("bad line %q: %v", l, err)
+			}
+			if r.Status == "pass" && (r.Runs <= 0 || r.NsPerRun <= 0) {
+				t.Errorf("%s.%s measured nothing: %s", r.Module, r.Bench, l)
+			}
+			g.Benches = append(g.Benches, wantBench{r.Module, r.Bench, r.Status, r.AllocsPerRun, r.Message})
+			if !strings.Contains(human.stdout, r.Module+"."+r.Bench) {
+				t.Errorf("human bench output lacks %s.%s:\n%s", r.Module, r.Bench, human.stdout)
+			}
+		}
 		if human.exit != js.exit {
 			t.Errorf("exit status %d with --json, %d without", js.exit, human.exit)
 		}
 	default:
-		t.Fatalf("unknown command %q", command)
+		t.Fatalf("unknown command %q", c.Command)
+	}
+	if modules != nil && c.Command == "check" && !*update && !slices.Equal(opt.Stats.Checked, modules) {
+		t.Errorf("checked modules: got %v, want %v", opt.Stats.Checked, modules)
 	}
 	if *update {
 		if !matches(w, &g) {
@@ -501,7 +495,7 @@ func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []str
 	if !matches(w, &g) {
 		gj, _ := json.MarshalIndent(g, "", "  ")
 		wj, _ := json.MarshalIndent(w, "", "  ")
-		t.Errorf("%s %v:\ngot  %s\nwant %s\noutput:\n%s", command, args, gj, wj, strings.Join(outputs, "\n"))
+		t.Errorf("%s:\ngot  %s\nwant %s\noutput:\n%s", c.Command, gj, wj, output)
 	}
 	return false
 }
@@ -548,38 +542,6 @@ func matches(w, g *want) bool {
 	return true
 }
 
-// splitJSON separates diagnostics from test results in --json output and
-// checks that every line is one JSON object.
-func splitJSON(t *testing.T, out string) ([]diag.Diagnostic, []driver.TestResult) {
-	t.Helper()
-	var ds []diag.Diagnostic
-	var rs []driver.TestResult
-	sc := bufio.NewScanner(strings.NewReader(out))
-	sc.Buffer(nil, 1<<24)
-	for sc.Scan() {
-		l := sc.Bytes()
-		var probe map[string]json.RawMessage
-		if err := json.Unmarshal(l, &probe); err != nil {
-			t.Errorf("--json printed a line that is not a JSON object: %q", l)
-			continue
-		}
-		if _, ok := probe["test"]; ok {
-			var r driver.TestResult
-			if err := json.Unmarshal(l, &r); err != nil {
-				t.Errorf("bad test result %q: %v", l, err)
-			}
-			rs = append(rs, r)
-			continue
-		}
-		var d diag.Diagnostic
-		if err := json.Unmarshal(l, &d); err != nil {
-			t.Errorf("bad diagnostic %q: %v", l, err)
-		}
-		ds = append(ds, d)
-	}
-	return ds, rs
-}
-
 func toWant(ds []diag.Diagnostic) []wantDiag {
 	ws := []wantDiag{}
 	for _, d := range ds {
@@ -611,29 +573,18 @@ func parseHumanFull(s string) []diag.Diagnostic {
 	return ds
 }
 
-func checkedModules(timings string) []string {
-	for _, l := range strings.Split(timings, "\n") {
-		if rest, ok := strings.CutPrefix(l, "checked:"); ok {
-			return strings.Fields(rest)
-		}
-	}
-	return nil
-}
-
-// buildAndExec is "run" for a case that states the program's input or
-// environment, which driver.Main takes from the test process: it builds the
-// program and starts the binary. args are those of "run": the main file, then
-// the program's after "--".
-func buildAndExec(t *testing.T, proj string, lib fs.FS, c *testCase, args []string) result {
+// execute runs the program of a case with the input, the environment and the
+// arguments that the case states, which may stand after "--".
+func execute(t *testing.T, proj, bin string, c *testCase) result {
 	t.Helper()
-	var programArgs []string
-	if i := slices.Index(args, "--"); i >= 0 {
-		args, programArgs = args[:i], args[i+1:]
+	var args []string
+	if len(c.Args) > 0 {
+		args = c.Args[1:]
 	}
-	if r := line(lib, proj, append([]string{"build"}, args...)...); r.exit != 0 {
-		return r
+	if len(args) > 0 && args[0] == "--" {
+		args = args[1:]
 	}
-	cmd := exec.Command(filepath.Join(proj, "main"), programArgs...)
+	cmd := exec.Command(bin, args...)
 	cmd.Dir = proj
 	cmd.Env = os.Environ()
 	for name, value := range c.Env {
@@ -651,9 +602,8 @@ func buildAndExec(t *testing.T, proj string, lib fs.FS, c *testCase, args []stri
 	return result{cmd.ProcessState.ExitCode(), out.String(), errb.String()}
 }
 
-func serveAndProbe(t *testing.T, proj string, s *serve) {
+func serveAndProbe(t *testing.T, bin string, s *serve) {
 	t.Helper()
-	bin := filepath.Join(proj, "main")
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

@@ -571,8 +571,8 @@ func needNix(t *testing.T) {
 	}
 }
 
-// After any sequence of edits, the steps that Nix runs come to what kelp build
-// does: the same modules are wrong, or the programs print the same.
+// After any sequence of edits, the steps that Nix runs come to what a build
+// from nothing does: the same modules are wrong, or the programs print the same.
 func TestNixStepsAgreeWithABuild(t *testing.T) {
 	needNix(t)
 	seeds, edits := 3, 50
@@ -644,12 +644,7 @@ func TestNixStepsAgreeWithABuild(t *testing.T) {
 					}
 				} else {
 					good = now
-					bin := filepath.Join(dir, "whole")
-					var log bytes.Buffer
-					if code := Main([]string{"-C", dir, "build", "-o", bin, "Main.kelp"}, &log, &log); code != 0 {
-						t.Fatalf("kelp build: exit %d\n%s", code, log.String())
-					}
-					v.prints = run(bin)
+					v.prints = run(builtWhole(t, dir, false))
 				}
 				versions = append(versions, v)
 			}
@@ -662,7 +657,7 @@ func TestNixStepsAgreeWithABuild(t *testing.T) {
 				v := versions[i]
 				if p == nil {
 					if v.wrong == nil {
-						t.Errorf("after %s: Nix refuses the modules, and kelp build does not", v.what)
+						t.Errorf("after %s: Nix refuses the modules, and a whole build does not", v.what)
 					}
 					continue
 				}
@@ -674,12 +669,12 @@ func TestNixStepsAgreeWithABuild(t *testing.T) {
 				got := buildPlanned(t, p, v.files, goDirs[v.verdict])
 				for name, f := range got.failed {
 					if v.wrong == nil || f.code != 1 && name != goPackagesStep {
-						t.Errorf("edit %d, %s: a step of %s fails, and kelp build says %v:\n%s", i, v.what, name, v.ds, f.text)
+						t.Errorf("edit %d, %s: a step of %s fails, and a whole build says %v:\n%s", i, v.what, name, v.ds, f.text)
 					}
 				}
 				switch {
 				case v.wrong != nil && got.binary != "":
-					t.Errorf("edit %d, %s: the steps make a program, and kelp build says %v", i, v.what, v.ds)
+					t.Errorf("edit %d, %s: the steps make a program, and a whole build says %v", i, v.what, v.ds)
 				case v.wrong == nil && got.binary != "":
 					fine++
 					if prints := run(got.binary); prints != v.prints {

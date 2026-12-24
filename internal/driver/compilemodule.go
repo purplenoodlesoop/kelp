@@ -159,7 +159,7 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.StringVar(&st.tests, "tests", "", "")
 	fs.BoolVar(&st.except, "except", false, "")
 	fs.StringVar(&st.path, "path", "", "")
-	fs.DurationVar(&st.timeout, "timeout", 0, "")
+	fs.DurationVar(&st.timeout, "timeout", DefaultTimeout, "")
 	fs.StringVar(&st.sources, "source", "", "")
 	fs.BoolVar(&st.report, "report", false, "")
 	fs.BoolVar(&st.json, "json", false, "")

@@ -24,12 +24,9 @@ func TestReleaseWithoutSymbolsNamesPlaces(t *testing.T) {
 	} {
 		writeFile(t, filepath.Join(dir, name), src)
 	}
-	build := func(flags ...string) (symbols, stderr string) {
-		bin := filepath.Join(dir, "main")
-		var log bytes.Buffer
-		if code := Main(append([]string{"-C", dir, "build", "-o", bin}, append(flags, "Main.kelp")...), &log, &log); code != 0 {
-			t.Fatalf("kelp build %v: exit %d\n%s", flags, code, log.String())
-		}
+	var bin string
+	build := func(release bool) (symbols, stderr string) {
+		bin = builtWhole(t, dir, release)
 		out, _ := exec.Command("go", "tool", "nm", bin).CombinedOutput()
 		var errs bytes.Buffer
 		cmd := exec.Command(bin)
@@ -39,11 +36,11 @@ func TestReleaseWithoutSymbolsNamesPlaces(t *testing.T) {
 		}
 		return string(out), errs.String()
 	}
-	symbols, whole := build()
+	symbols, whole := build(false)
 	if !strings.Contains(symbols, "runtime.main\n") {
 		t.Error("a development build has no symbols")
 	}
-	symbols, release := build("--release")
+	symbols, release := build(true)
 	if strings.Contains(symbols, "runtime.main\n") {
 		t.Error("a release has its symbols")
 	}
@@ -53,12 +50,12 @@ func TestReleaseWithoutSymbolsNamesPlaces(t *testing.T) {
 
 	// A panic in Go code prints Go's stack.
 	writeFile(t, filepath.Join(dir, "Main.kelp"), "import go \"strings\" as Strings\nimport Std.Array\nimport Std.Process\n\nmain[Go]() {\n  Process.print(Strings.Repeat(\"ab\", 0 - 1 - Array.length(Process.arguments())))\n}\n")
-	_, release = build("--release")
+	_, release = build(true)
 	if !strings.HasPrefix(release, "error: Main.kelp:6: panic: strings: negative Repeat count") ||
 		!strings.Contains(release, "\tstrings/strings.go:") || !strings.Contains(release, "\t/kelp/Main.kelp:6 ") {
 		t.Errorf("the release says %q, want the stack with Main.kelp:6", release)
 	}
-	binary, err := os.ReadFile(filepath.Join(dir, "main"))
+	binary, err := os.ReadFile(bin)
 	if err != nil {
 		t.Fatal(err)
 	}
