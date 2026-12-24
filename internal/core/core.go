@@ -45,7 +45,8 @@ type Module struct {
 	// Imports are the direct Kelp imports, sorted, including Std.Prelude
 	// for every module but itself.
 	Imports []string
-	// GoImports are the module's "import go" lines in source order.
+	// GoImports are the module's "import go" lines in source order, and those of
+	// a whole program without their names.
 	GoImports []GoImport
 	// Data are the data types the module declares, in source order;
 	// built-in opaque descriptors are not included.

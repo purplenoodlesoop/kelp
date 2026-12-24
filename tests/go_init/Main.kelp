@@ -1,0 +1,6 @@
+import Hashes
+import Std.Process
+
+main[Go]() {
+  Process.print("${Hashes.hasMd5()}")
+}

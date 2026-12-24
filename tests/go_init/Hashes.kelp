@@ -1,0 +1,8 @@
+// crypto/md5 is imported for what it does by that: it tells crypto of itself.
+
+import go "crypto" as Crypto
+import go "crypto/md5" as Md5
+
+Bool hasMd5[Go]() {
+  Crypto.MD5.Available()
+}

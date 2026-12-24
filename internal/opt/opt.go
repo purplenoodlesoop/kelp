@@ -80,7 +80,25 @@ func Program(mods []*core.Module, cfg Config) (m *core.Module, err error) {
 			return nil, fmt.Errorf("optimizer: after in-place update: %w", err)
 		}
 	}
+	m.GoImports = goImports(mods)
 	return m, nil
+}
+
+// goImports lists the Go packages of all modules: one may do its work by being
+// imported, whatever the program uses of it. They have no names here, since two
+// modules can give the same one to different packages.
+func goImports(mods []*core.Module) []core.GoImport {
+	var out []core.GoImport
+	seen := map[string]bool{}
+	for _, m := range mods {
+		for _, g := range m.GoImports {
+			if !seen[g.Path] {
+				seen[g.Path] = true
+				out = append(out, core.GoImport{Path: g.Path, Span: g.Span})
+			}
+		}
+	}
+	return out
 }
 
 // MainName is the name of the program's entry function in the result.

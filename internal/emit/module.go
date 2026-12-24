@@ -76,7 +76,7 @@ func newEmitter(m *core.Module, opt Options) *emitter {
 		}
 	}
 	for _, g := range m.GoImports {
-		if _, ok := e.goNames[g.Path]; !ok {
+		if _, ok := e.goNames[g.Path]; !ok && g.Alias != "" {
 			e.goNames[g.Path] = core.GoImportName(g.Alias)
 		}
 	}
