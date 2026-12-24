@@ -2,7 +2,7 @@ name: publish
 
 # Puts what every Kelp project needs, the compiler and Go's standard library
 # foremost (prebuilt in nix/go.nix), into the binary cache that projects read:
-# https://purplenoodlesoop.cachix.org. Without the secret it only builds.
+# https://kelp.cachix.org. Without the secret it only builds.
 on:
   push:
     branches: [main]
@@ -33,12 +33,12 @@ jobs:
             experimental-features = nix-command flakes
       - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866
         with:
-          name: purplenoodlesoop
+          name: kelp
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
           # Only what is named below, not all that was built on the way.
           skipPush: true
       - run: nix build --print-build-logs --out-link prebuilt .#prebuilt
       - if: env.CACHIX_AUTH_TOKEN != ''
-        run: cachix push purplenoodlesoop "$(readlink prebuilt)"
+        run: cachix push kelp "$(readlink prebuilt)"
       - if: env.CACHIX_AUTH_TOKEN == ''
         run: echo "::warning::Nothing was published, the secret CACHIX_AUTH_TOKEN is missing"

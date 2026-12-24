@@ -213,7 +213,7 @@ Nix runs many steps at once, and what they write meets on one disk. On a cheap o
 
 ## The binary cache
 
-- CI builds `packages.prebuilt` on every push to main, for each system, and pushes it to purplenoodlesoop.cachix.org (`.github/workflows/publish.yml`): the compiler, the protoc plugin, Go's standard library as archives and in the go command's own cache, the runtime, and the modules of `Std`. No project changes these, and a project's CI otherwise makes them again in every job. Go itself and the C toolchain are in the cache of nixpkgs.
+- CI builds `packages.prebuilt` on every push to main, for each system, and pushes it to kelp.cachix.org (`.github/workflows/publish.yml`): the compiler, the protoc plugin, Go's standard library as archives and in the go command's own cache, the runtime, and the modules of `Std`. No project changes these, and a project's CI otherwise makes them again in every job. Go itself and the C toolchain are in the cache of nixpkgs.
 - What is in the go command's cache spares every release derivation compiling the standard library. The rest of a release belongs to the project, and so do the wrapper libraries.
 - The paths are those of Kelp's own nixpkgs. A project whose `kelp` input follows another nixpkgs builds them itself.
 - A project names the cache in `nixConfig` of its flake, as the template does, and its CI passes `--accept-flake-config`.
