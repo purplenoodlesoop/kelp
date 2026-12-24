@@ -387,7 +387,7 @@ cf5790bb97243926 tests/lib_wrapper/lib/Lib/Greet.kelp
 c4c1fe1f86fabbd1 tests/library/Own.kelp
 92232f43050f0735 tests/library/Silent.kelp
 039f55b607361551 tests/library/Stopping.kelp
-339dde3882550abc tests/netlibs-refused/Bus.kelp
+35fc6e165347863e tests/netlibs-refused/Bus.kelp
 d6933d82394bad1b tests/netlibs-refused/Kernel.kelp
 c184bbaf32fe7863 tests/netlibs/Bus.kelp
 d689ef6025debe03 tests/netlibs/DBusTest.kelp

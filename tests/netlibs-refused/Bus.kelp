@@ -13,7 +13,7 @@ type Manager(
 
 type Link(Int32)
 
-type Family = V4 | V6
+type Family = V4(Int) | V6
 
 type Place(Int32 x, Int32 y)
 
@@ -28,7 +28,7 @@ aMethodThatIsNotThere[DBus, Fail<BusError>](Link link) {
 }
 
 aTypeThatDoesNotSayHowItGoes[DBus, Fail<BusError>]() {
-  DBus.call(manager.setServer, (V4, "a"))
+  DBus.call(manager.setServer, (V4(2), "a"))
 }
 
 aStructAsAKey[DBus, Fail<BusError>](Map<Place, String> places) {
