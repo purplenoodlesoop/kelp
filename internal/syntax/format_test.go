@@ -343,7 +343,7 @@ func TestFormatBraces(t *testing.T) {
 		"f = U({ x })":                 "f = U({ x })",        // not U(x), which is short for U(x = x)
 		"f = { (x) -> f(x) }":          "f = { (x) -> f(x) }", // the f inside is an outer one
 		"f = { x }.a":                  "f = { x }.a",
-		"f = (x) -> { x } |> g":        "f = (x) -> { x } |> g",
+		"f = (x) -> { x } + g":         "f = (x) -> { x } + g",
 		"f = (x) -> {\n// why\nx }":    "f = (x) -> {\n    // why\n    x\n  }",
 		"f = (x) -> { y = x\ny }":      "f = (x) -> {\n    y = x\n    y\n  }",
 	} {
@@ -424,20 +424,20 @@ func TestFormatWith(t *testing.T) {
 // it stands, whatever comes before and after that.
 func TestFormatCommentStays(t *testing.T) {
 	for in, want := range map[string]string{
-		"f((n) -> {\n// why\nm = n\nm\n})\n|> g()":               "f((n) -> {\n    // why\n    m = n\n    m\n  })\n    |> g()",
-		"f((n) -> {\nm = n\nm\n// why\n}) |> g((k) -> k)":        "f((n) -> {\n    m = n\n    m\n    // why\n  })\n    |> g((k) -> k)",
-		"a\n|> f((n) -> {\n// one\nn\n})\n|> g({\n// two\nb\n})": "a\n    |> f((n) -> {\n      // one\n      n\n    })\n    |> g({\n      // two\n      b\n    })",
-		"a // why\n|> f((n) -> {\n// in\nn\n})":                  "// why\n  a\n    |> f((n) -> {\n      // in\n      n\n    })",
-		"a\n// why\n|> f()":                                      "a |> f()\n  // why",
-		"{\n// one\na\n} + {\n// two\nb\n}":                      "{\n    // one\n    a\n  } +\n    {\n      // two\n      b\n    }",
-		"{\n// one\na\n} ++ b":                                   "{\n    // one\n    a\n  } ++\n    b",
-		"f((n) -> // why\nn)":                                    "f(\n    (n) -> n\n    // why\n  )",
-		"f((n) -> // why\n{\n// in\nn\n})":                       "f(\n    // why\n    (n) -> {\n      // in\n      n\n    }\n  )",
-		"f(\n// one\na, b // two\n) |> g()":                      "f(\n    // one\n    a,\n    b // two\n  )\n    |> g()",
-		"f({\na\n// one\n}, b)\n// two":                          "f(\n    {\n      a\n      // one\n    },\n    b\n  )\n  // two",
+		"f((n) -> {\n// why\nm = n\nm\n})\n.g()":             "f((n) -> {\n    // why\n    m = n\n    m\n  }).g()",
+		"f((n) -> {\nm = n\nm\n// why\n}).g((k) -> k)":       "f((n) -> {\n    m = n\n    m\n    // why\n  }).g((k) -> k)",
+		"a\n.f((n) -> {\n// one\nn\n})\n.g({\n// two\nb\n})": "a\n    .f((n) -> {\n      // one\n      n\n    })\n    .g({\n      // two\n      b\n    })",
+		"a // why\n.f((n) -> {\n// in\nn\n}).g()":            "// why\n  a\n    .f((n) -> {\n      // in\n      n\n    })\n    .g()",
+		"a\n// why\n.f()":                   "a.f()\n  // why",
+		"{\n// one\na\n} + {\n// two\nb\n}": "{\n    // one\n    a\n  } +\n    {\n      // two\n      b\n    }",
+		"{\n// one\na\n} ++ b":              "{\n    // one\n    a\n  } ++\n    b",
+		"f((n) -> // why\nn)":               "f(\n    (n) -> n\n    // why\n  )",
+		"f((n) -> // why\n{\n// in\nn\n})":  "f(\n    // why\n    (n) -> {\n      // in\n      n\n    }\n  )",
+		"f(\n// one\na, b // two\n).g()":    "f(\n    // one\n    a,\n    b // two\n  ).g()",
+		"f({\na\n// one\n}, b)\n// two":     "f(\n    {\n      a\n      // one\n    },\n    b\n  )\n  // two",
 		"match f({\n// one\na\n}) {\n// two\nB -> {\n// three\nc\n// four\n}\n// five\n}": "match f({\n    // one\n    a\n  }) {\n    // two\n    B -> {\n      // three\n      c\n      // four\n    }\n    // five\n  }",
-		"with x = f((n) -> {\n// one\nn\n})\n// two\ng(x) |> h()":                         "with x = f((n) -> {\n    // one\n    n\n  })\n  // two\n  g(x) |> h()",
-		"with f() // one\n// two\na |> g({\nb\n// three\n})":                              "with f() // one\n  // two\n  a\n    |> g({\n      b\n      // three\n    })",
+		"with x = f((n) -> {\n// one\nn\n})\n// two\ng(x).h()":                            "with x = f((n) -> {\n    // one\n    n\n  })\n  // two\n  g(x).h()",
+		"with f() // one\n// two\na.g({\nb\n// three\n})":                                 "with f() // one\n  // two\n  a.g({\n    b\n    // three\n  })",
 	} {
 		m, ds := Parse("s.kelp", []byte("g() {\n"+in+"\n}\n"))
 		if len(ds) > 0 {
@@ -483,9 +483,9 @@ func TestFormatWidth(t *testing.T) {
 		{"parameters", func(n int) string {
 			return "Int f(Int a, Int " + pad(n) + ")\n"
 		}, 100 - len("Int f(Int a, Int )")},
-		{"pipe", func(n int) string {
-			return "f() {\n  x |> g |> " + pad(n) + "\n}\n"
-		}, 100 - len("  x |> g |> ")},
+		{"calls with a dot", func(n int) string {
+			return "f() {\n  x.g().h(" + pad(n) + ")\n}\n"
+		}, 100 - len("  x.g().h()")},
 		{"binary chain", func(n int) string {
 			return "f() {\n  a && b && " + pad(n) + "\n}\n"
 		}, 100 - len("  a && b && ")},

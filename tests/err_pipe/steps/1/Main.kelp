@@ -1,0 +1,28 @@
+/// The pipe of other languages, and of Kelp before, in all its places.
+
+type Order(Int cups, Bool isPaid)
+
+Int cups(Array<Order> orders) {
+  orders.filter((order) -> order.isPaid).map((order) -> order.cups).sum()
+}
+
+String receipt(Array<Order> orders) {
+  ((n) -> "${n} cups")(cups(orders))
+}
+
+String joined(Array<Array<Int>> rows) {
+  joinedBy(rows.map((row) -> joinedBy(row.map(Show.show), " ")), ", ")
+}
+
+String joinedBy(Array<String> parts, String separator) {
+  match parts {
+    [] -> "",
+    [first, ...rest] -> rest.fold(first, (all, part) -> all ++ separator ++ part)
+  }
+}
+
+thePipeIsGone[Test]() {
+  orders = [Order(cups = 2, isPaid = True), Order(cups = 1, isPaid = False)]
+  Test.assertEqual("2 cups", receipt(orders))
+  Test.assertEqual("1 2, 3", joined([[1, 2], [3]]))
+}

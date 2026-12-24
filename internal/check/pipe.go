@@ -30,7 +30,14 @@ func (c *checker) inferPipe(x *ctx, p *syntax.Pipe) (core.Expr, types.Type) {
 	if c.pipes == nil {
 		c.pipes = map[*syntax.Pipe]*pipeName{}
 	}
-	c.pipes[p] = &pipeName{call: e}
+	n := &pipeName{call: e}
+	c.pipes[p] = n
+	if id, ok := e.Fn.(*syntax.Ident); ok && !id.Name.IsUpper() && c.quals[id.Name.Qualifier] == nil && stdIndex()[id.Name.Qualifier].first[id.Name.Name] {
+		// After a dot it needs no import.
+		n.name = id.Name.Name
+		sel := &syntax.Select{Loc: syntax.Loc{Range: p.Left.Span()}, X: p.Left, Name: id.Name.Name, NameSpan: id.Name.NameSpan}
+		return c.inferCall(x, &syntax.Call{Loc: p.Loc, Fn: sel, Args: e.Args[1:]})
+	}
 	return c.inferCall(x, e)
 }
 
@@ -67,7 +74,7 @@ func (c *checker) noPipes() {
 			}
 			continue
 		}
-		d := diag.Errorf(syntax.CodeOldSyntax, p.Range, "Kelp has no |>: what is done with a value stands after a dot, or the value is given to a function in parentheses")
+		d := diag.Errorf(syntax.CodeOldSyntax, p.Range, "Kelp has no |>: a function of a value is called after a dot, x.f(y), and any other in parentheses, f(x, y)")
 		if len(text) <= 80 && !strings.Contains(text, "\n") {
 			d = d.WithNote("write %s", text)
 		}
@@ -119,7 +126,7 @@ func (c *checker) pipeText(p *syntax.Pipe) (text string, whole bool) {
 	call, isCall := p.Right.(*syntax.Call)
 	if isCall {
 		fn = call.Fn
-		args, argsOK = c.textWithout(diag.Span{Start: call.Fn.Span().End, End: call.Span().End})
+		args, argsOK = c.textWithout(diag.Span{File: call.Span().File, Start: call.Fn.Span().End, End: call.Span().End})
 	}
 	n := c.pipes[p]
 	if n != nil && n.name != "" && beforeDot(p.Left) {
@@ -132,6 +139,9 @@ func (c *checker) pipeText(p *syntax.Pipe) (text string, whole bool) {
 		return left + strings.Replace(between, "|>", ".", 1) + n.name + args, ok && argsOK
 	}
 	f, fOK := c.textWithout(fn.Span())
+	if _, ok := fn.(*syntax.Lambda); ok {
+		f = "(" + f + ")"
+	}
 	whole = ok && argsOK && fOK && !strings.Contains(between, "//")
 	if inner := stripParens(p.Left); inner != p.Left {
 		left, _ = c.textWithout(inner.Span())

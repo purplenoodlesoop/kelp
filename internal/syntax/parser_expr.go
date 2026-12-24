@@ -763,8 +763,8 @@ func (p *parser) parsePrimary() Expr {
 					}
 					p.advance()
 				}
-				p.lesson(foreign(b.Span, "an array is computed from another with a function: Functor.map(xs, (x) -> x + 1)").
-					WithNote("Array.filter(xs, (x) -> x > 0) keeps some elements; Monad.flatMap goes through several arrays"), from, p.prevEnd)
+				p.lesson(foreign(b.Span, "an array is computed from another with a function: xs.map((x) -> x + 1)").
+					WithNote("xs.filter((x) -> x > 0) keeps some elements; flatMap goes through several arrays"), from, p.prevEnd)
 			}
 		})
 		p.expectClose(RBracket, t)

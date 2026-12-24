@@ -81,6 +81,9 @@ type checker struct {
 	homeScopes map[string]*scope
 	pipes      map[*syntax.Pipe]*pipeName // pipe.go
 
+	// around is the call whose function is being looked up, for messages.
+	around *syntax.Call
+
 	// updates holds the record of a Go.update that is not written in place.
 	updates map[*core.GoBuild]*core.Let
 	// goRefs are the Go functions that wrappers were made of, and goVars the
@@ -1102,7 +1105,7 @@ func (c *checker) bareNameHint(d diag.Diagnostic, q *syntax.QualName) (diag.Diag
 			d.Message = fmt.Sprintf("%s is a %s, not a value", q.Name, t.what())
 			switch q.Name {
 			case "String":
-				return d.WithNote("Show.show(value) is the text of a value; inside a string, \"n is ${n}\" does the same"), true
+				return d.WithNote("value.show() is the text of a value; inside a string, \"n is ${n}\" does the same"), true
 			case "Array":
 				return d.WithNote("an array is written [first, second]; Array.repeat(x, n) and Array.range(0, n) make longer ones, with import Std.Array"), true
 			case "Map", "Set":

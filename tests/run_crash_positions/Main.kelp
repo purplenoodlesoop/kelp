@@ -187,8 +187,8 @@ inState[Test]() {
 }
 
 aGoPanic[Test, Go]() {
-  text = Strings.Repeat(same(("a", 1)) // here
-    |> (pair) -> "a", 0 - 1)
+  text = Strings.Repeat(((pair) -> "a")(same(("a", 1))), // here
+    0 - 1)
   Test.assertEqual("", text)
 }
 

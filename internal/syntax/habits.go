@@ -438,7 +438,7 @@ func (p *parser) foreignExpr(t Token) Expr {
 	case "for", "foreach":
 		if heads || block {
 			return p.skipped(foreign(t.Span, "Kelp has no loops: a function goes through a collection").
-				WithNote("Foldable.forEach(xs, (x) -> ...) acts on every element, Functor.map(xs, (x) -> ...) makes a new collection, Foldable.fold(xs, 0, (sum, x) -> sum + x) computes one value; Array.range(0, 10) has the numbers from 0 to 9"))
+				WithNote("xs.forEach((x) -> ...) acts on every element, xs.map((x) -> ...) makes a new collection, xs.fold(0, (sum, x) -> sum + x) computes one value; Array.range(0, 10) has the numbers from 0 to 9"))
 		}
 	case "while", "loop", "until":
 		if heads || block {
@@ -581,20 +581,20 @@ func (p *parser) question(x Expr, t Token) Expr {
 			p.advance()
 			s := p.textRange(t.Span.Start, n.Span.End)
 			y := p.parseExpr()
-			d := foreign(s, "a missing value is replaced with getOr(option, default)")
-			d = d.WithFix("write getOr", p.insert(start, "getOr("), p.replace(x.Span().End, y.Span().Start, ", "), p.insert(y.Span().End, ")"))
+			d := foreign(s, "a missing value is replaced with option.getOr(default)")
+			d = d.WithFix("write getOr", p.replace(x.Span().End, y.Span().Start, ".getOr("), p.insert(y.Span().End, ")"))
 			p.lesson(d, s.Start, s.End)
 			return &BadExpr{Loc{p.spanFrom(start)}}
 		}
 		if n.Kind == Dot {
 			p.advance()
 			p.got(LowerIdent)
-			p.lesson(foreign(t.Span, "Kelp has no \"?.\": Functor.map(option, (value) -> value.name) goes on when there is a value").
-				WithNote("Monad.flatMap is for a function that returns an Option itself"), t.Span.Start, p.prevEnd)
+			p.lesson(foreign(t.Span, "Kelp has no \"?.\": option.map((value) -> value.name) goes on when there is a value").
+				WithNote("flatMap is for a function that returns an Option itself"), t.Span.Start, p.prevEnd)
 			return &BadExpr{Loc{p.spanFrom(start)}}
 		}
 		p.lesson(foreign(t.Span, "Kelp has no \"?\": a failure needs no mark where it passes through").
-			WithNote("a function that lists Fail<e> stops the caller by itself; orFail(option, error) turns an Option into such a failure, and getOr(option, default) replaces a missing value"),
+			WithNote("a function that lists Fail<e> stops the caller by itself; option.orFail(error) turns an Option into such a failure, and option.getOr(default) replaces a missing value"),
 			t.Span.Start, t.Span.End)
 		return &BadExpr{Loc{p.spanFrom(start)}}
 	}
@@ -637,12 +637,12 @@ func (p *parser) index(x Expr, open Token) Expr {
 	}
 	p.got(RBracket)
 	s := p.textRange(open.Span.Start, p.prevEnd)
-	at := "Array.get(xs, 0)"
+	at := "xs.get(0)"
 	if whole {
-		at = "Array.get(" + p.textOf(x.Span()) + ", " + i + ")"
+		at = p.textOf(x.Span()) + ".get(" + i + ")"
 	}
 	p.lesson(foreign(s, "an element is read with %s, which is an Option: Some(element), or None when there is none", at).
-		WithNote("it is in Std.Array; String.get(text, 0) reads a Char, Map.get(entries, key) a map. The first elements can also be matched: match xs { [first, ...rest] -> ..., [] -> ... }"),
+		WithNote("text.get(0) reads a Char of a String, and entries.get(key) a value of a Map. The first elements can also be matched: match xs { [first, ...rest] -> ..., [] -> ... }"),
 		open.Span.Start, s.End)
 	return &BadExpr{Loc{p.spanFrom(x.Span().Start)}}
 }
@@ -868,7 +868,7 @@ func (p *parser) foreignDecl(t Token) (done bool) {
 	case "use", "using", "require", "from", "open", "include":
 		if named || n.Kind == String || n.Kind == LowerIdent {
 			p.skipped(form("a module is imported with import Std.Array, before every declaration").
-				WithNote("its functions are then written Array.length(xs); import Std.Time (Instant) also brings the listed types"))
+				WithNote("its functions are then written Array.range(0, 3); import Std.Time (Instant) also brings the listed types"))
 			return true
 		}
 	case "forall":

@@ -166,12 +166,12 @@ Result<Invitation, NotOpened> pipeline[
   Fail<NotFound>
 ]() {
   numbers
-    |> Functor.map((n) -> n + 1)
-    |> Array.filter((n) -> {
+    .map((n) -> n + 1)
+    .filter((n) -> {
       half = n / 2
       half * 2 == n
     })
-    |> Foldable.sum
+    .sum()
 }
 
 keep[Go, Async](Path path) {

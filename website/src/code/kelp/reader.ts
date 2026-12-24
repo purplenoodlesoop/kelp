@@ -8,7 +8,6 @@ type Scope = Map<string, Kind>;
 type Use = "bare" | "called" | "built";
 
 const binary: ReadonlySet<string> = new Set([
-  "|>",
   "||",
   "&&",
   "==",
@@ -948,28 +947,28 @@ export class Reader {
   }
 
   #expression(): void {
-    this.#unary(false);
+    this.#unary();
     while (binary.has(this.#kind())) {
-      const piped = this.#take() === "|>";
-      this.#unary(piped);
+      this.#take();
+      this.#unary();
     }
   }
 
-  #unary(piped: boolean): void {
+  #unary(): void {
     if (this.#kind() === "-" && this.#kind(1) === "number") {
       this.#take("number");
       this.#take();
-      this.#postfix(piped, false);
+      this.#postfix(false);
     } else if (this.#kind() === "-" || this.#kind() === "!") {
       this.#take();
-      this.#unary(false);
+      this.#unary();
     } else {
-      this.#postfix(piped, this.#primary(piped));
+      this.#postfix(this.#primary());
     }
   }
 
   /** Calls and fields after a value; `capital` when that ends with a name such calls can have. */
-  #postfix(piped: boolean, capital: boolean): void {
+  #postfix(capital: boolean): void {
     let upper = capital;
     for (;;) {
       const kind = this.#kind();
@@ -982,8 +981,7 @@ export class Reader {
         this.#take();
         upper = this.#kind() === "upper";
         const called = this.#use(this.#at + 1, upper) !== "bare";
-        const last = ![".", "("].includes(this.#kind(1));
-        this.#take(called || (piped && last) ? "function" : "field");
+        this.#take(called ? "function" : "field");
       } else {
         return;
       }
@@ -1035,11 +1033,11 @@ export class Reader {
   }
 
   /** Reads one value, and says whether it ends with a capitalized name. */
-  #primary(piped: boolean): boolean {
+  #primary(): boolean {
     switch (this.#kind()) {
       case "upper":
       case "lower": {
-        return this.#name(piped);
+        return this.#name();
       }
       case "(": {
         if (this.#lambdaAhead()) {
@@ -1105,14 +1103,10 @@ export class Reader {
     this.#loose = loose;
   }
 
-  #name(piped: boolean): boolean {
+  #name(): boolean {
     const at = this.#at;
     const text = this.#text(at);
-    const how = (index: number, upper: boolean): Use => {
-      const use = this.#use(index, upper);
-      const last = !["(", "."].includes(this.#kindAt(index));
-      return piped && last ? "called" : use;
-    };
+    const how = (index: number, upper: boolean): Use => this.#use(index, upper);
     if (this.#kind() === "lower") {
       this.#take(this.#lookup(text, how(at + 1, false)));
       return false;

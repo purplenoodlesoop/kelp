@@ -72,16 +72,16 @@ func (c *checker) fieldInside(d diag.Diagnostic, e *syntax.Select, t types.Type)
 	outer, _ := outerOf(t)
 	switch outer {
 	case "Option":
-		return d.WithNote("it may be missing: match %s { Some(found) -> found.%s, None -> ... } says what happens then, and getOr(%s, other).%s takes another value", x, e.Name, x, e.Name), true
+		return d.WithNote("it may be missing: match %s { Some(found) -> found.%s, None -> ... } says what happens then, and %s.getOr(other).%s takes another value", x, e.Name, x, e.Name), true
 	case "Result":
-		return d.WithNote("it may be a failure: match %s { Ok(value) -> value.%s, Err(error) -> ... }, or orRaise(%s).%s, which fails with the error", x, e.Name, x, e.Name), true
+		return d.WithNote("it may be a failure: match %s { Ok(value) -> value.%s, Err(error) -> ... }, or %s.orRaise().%s, which fails with the error", x, e.Name, x, e.Name), true
 	case "Task":
-		at := e.X.Span()
-		d = d.WithNote("a task gives its value when it is waited for: %s(%s).%s", c.await(), x, e.Name)
-		d.Detail = &guess{of: c.show(t)[0], tries: []diag.Fix{{Message: "write " + c.await() + "(" + x + ")." + e.Name, Edits: c.wrap(at, c.await()+"(", ")")}}}
+		text := doneText(e.X, x, "await", "", c.await())
+		d = d.WithNote("a task gives its value when it is waited for: %s.%s", text, e.Name)
+		d.Detail = &guess{of: c.show(t)[0], tries: []diag.Fix{{Message: "write " + text + "." + e.Name, Edits: c.done(e.X, "await", "", c.await())}}}
 		return d, true
 	case "Array":
-		return d.WithNote("it holds several values: Functor.map(%s, (x) -> x.%s) reads the field of each", x, e.Name), true
+		return d.WithNote("it holds several values: %s.map((x) -> x.%s) reads the field of each", x, e.Name), true
 	}
 	return d, false
 }
@@ -109,36 +109,37 @@ func (c *checker) textOfOne(e syntax.Expr) string {
 // the value that is meant.
 func (c *checker) operandInside(d diag.Diagnostic, at diag.Span, t types.Type) (diag.Diagnostic, bool) {
 	outer, inner := outerOf(t)
-	var before, after string
+	var name, args, f string
 	switch outer {
 	case "Option":
-		d = d.WithNote("the value may be missing: getOr(x, 0) takes another one then, a match says what else happens, and Functor.map(x, (n) -> n + 1) computes inside of it")
-		before, after = "getOr(", ", 0)"
+		d = d.WithNote("the value may be missing: x.getOr(0) takes another one then, a match says what else happens, and x.map((n) -> n + 1) computes inside of it")
+		name, args, f = "getOr", "0", "getOr"
 	case "Result":
-		d = d.WithNote("the value may be a failure: match it with the arms Ok(value) and Err(error), or orRaise(x) fails with the error")
-		before, after = "orRaise(", ")"
+		d = d.WithNote("the value may be a failure: match it with the arms Ok(value) and Err(error), or x.orRaise() fails with the error")
+		name, f = "orRaise", "orRaise"
 	case "Task":
 		d.Message += ": this is the task, not its value"
-		d = d.WithNote("%s(task) waits for a task and gives its %s", c.await(), c.show(inner)[0])
-		before, after = c.await()+"(", ")"
+		d = d.WithNote("task.await() waits for a task and gives its %s", c.show(inner)[0])
+		name, f = "await", c.await()
 	default:
 		return d, false
 	}
 	i := slices.IndexFunc(c.operators, func(b *syntax.Binary) bool { return b.OpPos == at })
 	if i < 0 {
 		if outer == "Task" {
-			d = d.WithNote("for all of a collection: Functor.map(tasks, %s)", c.await())
+			d = d.WithNote("for all of a collection: tasks.map(%s)", c.await())
 		}
 		d.Detail = &guess{of: c.show(t)[0]}
 		return d, true
 	}
 	op := c.operators[i]
-	left, right := c.wrap(op.Left.Span(), before, after), c.wrap(op.Right.Span(), before, after)
+	left, right := c.done(op.Left, name, args, f), c.done(op.Right, name, args, f)
 	l, r, o := c.mod.Text(op.Left.Span()), c.mod.Text(op.Right.Span()), " "+op.Op.String()+" "
+	doneL, doneR := doneText(op.Left, l, name, args, f), doneText(op.Right, r, name, args, f)
 	d.Detail = &guess{of: c.show(t)[0], quiet: outer != "Task", tries: []diag.Fix{
-		{Message: "write " + l + o + before + r + after, Edits: right},
-		{Message: "write " + before + l + after + o + r, Edits: left},
-		{Message: "write " + before + l + after + o + before + r + after, Edits: append(left, right...)}}}
+		{Message: "write " + l + o + doneR, Edits: right},
+		{Message: "write " + doneL + o + r, Edits: left},
+		{Message: "write " + doneL + o + doneR, Edits: append(left, right...)}}}
 	return d, true
 }
 

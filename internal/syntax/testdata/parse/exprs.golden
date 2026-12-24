@@ -1,4 +1,4 @@
-(Module 1:1-97:1 File="exprs.kelp"
+(Module 1:1-93:1 File="exprs.kelp"
   Imports: []
   Decls: [
     (FuncDecl 1:1-29:2
@@ -253,33 +253,30 @@
                 X: (Ident 21:7-21:9
                   Name: (QualName 21:7-21:9 Name="db" NameSpan=21:7-21:9)))
               Args: []))
-          (BindStmt 22:3-22:21
+          (BindStmt 22:3-22:17
             Pattern: (WildcardPat 22:3-22:4)
-            Value: (Pipe 22:7-22:21
-              Left: (Pipe 22:7-22:16
-                Left: (Ident 22:7-22:8
-                  Name: (QualName 22:7-22:8 Name="x" NameSpan=22:7-22:8))
-                Right: (Call 22:12-22:16
-                  Fn: (Ident 22:12-22:13
-                    Name: (QualName 22:12-22:13 Name="f" NameSpan=22:12-22:13))
+            Value: (Call 22:7-22:17
+              Fn: (Select 22:7-22:15 Name="g" NameSpan=22:14-22:15
+                X: (Call 22:7-22:13
+                  Fn: (Select 22:7-22:10 Name="f" NameSpan=22:9-22:10
+                    X: (Ident 22:7-22:8
+                      Name: (QualName 22:7-22:8 Name="x" NameSpan=22:7-22:8)))
                   Args: [
-                    (Arg 22:14-22:15
-                      Value: (Ident 22:14-22:15
-                        Name: (QualName 22:14-22:15 Name="y" NameSpan=22:14-22:15)))]))
-              Right: (Ident 22:20-22:21
-                Name: (QualName 22:20-22:21 Name="g" NameSpan=22:20-22:21))))
-          (BindStmt 23:3-23:22
+                    (Arg 22:11-22:12
+                      Value: (Ident 22:11-22:12
+                        Name: (QualName 22:11-22:12 Name="y" NameSpan=22:11-22:12)))]))
+              Args: []))
+          (BindStmt 23:3-23:15
             Pattern: (WildcardPat 23:3-23:4)
-            Value: (Pipe 23:7-23:22
-              Left: (Ident 23:7-23:8
-                Name: (QualName 23:7-23:8 Name="x" NameSpan=23:7-23:8))
-              Right: (Paren 23:12-23:22
-                Inner: (Lambda 23:13-23:21
-                  Params: [
-                    (LambdaParam 23:14-23:15
-                      Pattern: (VarPat 23:14-23:15 Name="y"))]
-                  Body: (Ident 23:20-23:21
-                    Name: (QualName 23:20-23:21 Name="y" NameSpan=23:20-23:21))))))
+            Value: (Call 23:7-23:15
+              Fn: (Paren 23:7-23:12
+                Inner: (Select 23:8-23:11 Name="f" NameSpan=23:10-23:11
+                  X: (Ident 23:8-23:9
+                    Name: (QualName 23:8-23:9 Name="x" NameSpan=23:8-23:9))))
+              Args: [
+                (Arg 23:13-23:14
+                  Value: (Ident 23:13-23:14
+                    Name: (QualName 23:13-23:14 Name="y" NameSpan=23:13-23:14)))]))
           (BindStmt 24:3-24:28
             Pattern: (WildcardPat 24:3-24:4)
             Value: (If 24:7-24:28
@@ -573,185 +570,177 @@
                   Name: (Name 54:5-54:10 Text="email")
                   Value: (StringLit 54:13-54:29 Value="and an address"))]))]
         Result: (UnitLit 56:3-56:5)))
-    (FuncDecl 59:1-65:2
+    (FuncDecl 59:1-61:2
       Result: (TypeName 59:1-59:11
         Name: (QualName 59:1-59:6 Name="Array" NameSpan=59:1-59:6)
         Args: [
           (TypeName 59:7-59:10
             Name: (QualName 59:7-59:10 Name="Int" NameSpan=59:7-59:10))])
-      Name: (Name 59:12-59:20 Text="longPipe")
+      Name: (Name 59:12-59:21 Text="longChain")
       Params: [
-        (Param 59:21-59:39
-          Type: (TypeName 59:21-59:31
-            Name: (QualName 59:21-59:26 Name="Array" NameSpan=59:21-59:26)
+        (Param 59:22-59:40
+          Type: (TypeName 59:22-59:32
+            Name: (QualName 59:22-59:27 Name="Array" NameSpan=59:22-59:27)
             Args: [
-              (TypeName 59:27-59:30
-                Name: (QualName 59:27-59:30 Name="Int" NameSpan=59:27-59:30))])
-          Name: (Name 59:32-59:39 Text="numbers"))]
-      Body: (Block 59:41-65:2
+              (TypeName 59:28-59:31
+                Name: (QualName 59:28-59:31 Name="Int" NameSpan=59:28-59:31))])
+          Name: (Name 59:33-59:40 Text="numbers"))]
+      Body: (Block 59:42-61:2
         Stmts: []
-        Result: (Pipe 60:3-64:36
-          Left: (Pipe 60:3-63:33
-            Left: (Pipe 60:3-62:33
-              Left: (Pipe 60:3-61:33
-                Left: (Ident 60:3-60:10
-                  Name: (QualName 60:3-60:10 Name="numbers" NameSpan=60:3-60:10))
-                Right: (Call 61:8-61:33
-                  Fn: (Ident 61:8-61:19
-                    Name: (QualName 61:8-61:19 Qualifier="Functor" QualSpan=61:8-61:15 Name="map" NameSpan=61:16-61:19))
+        Result: (Call 60:3-60:87
+          Fn: (Select 60:3-60:72 Name="flatMap" NameSpan=60:65-60:72
+            X: (Call 60:3-60:64
+              Fn: (Select 60:3-60:50 Name="map" NameSpan=60:47-60:50
+                X: (Call 60:3-60:46
+                  Fn: (Select 60:3-60:32 Name="map" NameSpan=60:29-60:32
+                    X: (Call 60:3-60:28
+                      Fn: (Select 60:3-60:14 Name="map" NameSpan=60:11-60:14
+                        X: (Ident 60:3-60:10
+                          Name: (QualName 60:3-60:10 Name="numbers" NameSpan=60:3-60:10)))
+                      Args: [
+                        (Arg 60:15-60:27
+                          Value: (Lambda 60:15-60:27
+                            Params: [
+                              (LambdaParam 60:16-60:17
+                                Pattern: (VarPat 60:16-60:17 Name="n"))]
+                            Body: (Binary 60:22-60:27 Op="+" OpPos=60:24-60:25
+                              Left: (Ident 60:22-60:23
+                                Name: (QualName 60:22-60:23 Name="n" NameSpan=60:22-60:23))
+                              Right: (IntLit 60:26-60:27 Text="1" Value=1))))]))
                   Args: [
-                    (Arg 61:20-61:32
-                      Value: (Lambda 61:20-61:32
+                    (Arg 60:33-60:45
+                      Value: (Lambda 60:33-60:45
                         Params: [
-                          (LambdaParam 61:21-61:22
-                            Pattern: (VarPat 61:21-61:22 Name="n"))]
-                        Body: (Binary 61:27-61:32 Op="+" OpPos=61:29-61:30
-                          Left: (Ident 61:27-61:28
-                            Name: (QualName 61:27-61:28 Name="n" NameSpan=61:27-61:28))
-                          Right: (IntLit 61:31-61:32 Text="1" Value=1))))]))
-              Right: (Call 62:8-62:33
-                Fn: (Ident 62:8-62:19
-                  Name: (QualName 62:8-62:19 Qualifier="Functor" QualSpan=62:8-62:15 Name="map" NameSpan=62:16-62:19))
-                Args: [
-                  (Arg 62:20-62:32
-                    Value: (Lambda 62:20-62:32
-                      Params: [
-                        (LambdaParam 62:21-62:22
-                          Pattern: (VarPat 62:21-62:22 Name="n"))]
-                      Body: (Binary 62:27-62:32 Op="*" OpPos=62:29-62:30
-                        Left: (Ident 62:27-62:28
-                          Name: (QualName 62:27-62:28 Name="n" NameSpan=62:27-62:28))
-                        Right: (IntLit 62:31-62:32 Text="2" Value=2))))]))
-            Right: (Call 63:8-63:33
-              Fn: (Ident 63:8-63:19
-                Name: (QualName 63:8-63:19 Qualifier="Functor" QualSpan=63:8-63:15 Name="map" NameSpan=63:16-63:19))
+                          (LambdaParam 60:34-60:35
+                            Pattern: (VarPat 60:34-60:35 Name="n"))]
+                        Body: (Binary 60:40-60:45 Op="*" OpPos=60:42-60:43
+                          Left: (Ident 60:40-60:41
+                            Name: (QualName 60:40-60:41 Name="n" NameSpan=60:40-60:41))
+                          Right: (IntLit 60:44-60:45 Text="2" Value=2))))]))
               Args: [
-                (Arg 63:20-63:32
-                  Value: (Lambda 63:20-63:32
+                (Arg 60:51-60:63
+                  Value: (Lambda 60:51-60:63
                     Params: [
-                      (LambdaParam 63:21-63:22
-                        Pattern: (VarPat 63:21-63:22 Name="n"))]
-                    Body: (Binary 63:27-63:32 Op="-" OpPos=63:29-63:30
-                      Left: (Ident 63:27-63:28
-                        Name: (QualName 63:27-63:28 Name="n" NameSpan=63:27-63:28))
-                      Right: (IntLit 63:31-63:32 Text="3" Value=3))))]))
-          Right: (Call 64:8-64:36
-            Fn: (Ident 64:8-64:21
-              Name: (QualName 64:8-64:21 Qualifier="Array" QualSpan=64:8-64:13 Name="flatMap" NameSpan=64:14-64:21))
-            Args: [
-              (Arg 64:22-64:35
-                Value: (Lambda 64:22-64:35
-                  Params: [
-                    (LambdaParam 64:23-64:24
-                      Pattern: (VarPat 64:23-64:24 Name="n"))]
-                  Body: (Array 64:29-64:35
-                    Elems: [
-                      (Ident 64:30-64:31
-                        Name: (QualName 64:30-64:31 Name="n" NameSpan=64:30-64:31))
-                      (Ident 64:33-64:34
-                        Name: (QualName 64:33-64:34 Name="n" NameSpan=64:33-64:34))])))]))))
-    (FuncDecl 67:1-83:2
-      Name: (Name 67:1-67:9 Text="longCall")
+                      (LambdaParam 60:52-60:53
+                        Pattern: (VarPat 60:52-60:53 Name="n"))]
+                    Body: (Binary 60:58-60:63 Op="-" OpPos=60:60-60:61
+                      Left: (Ident 60:58-60:59
+                        Name: (QualName 60:58-60:59 Name="n" NameSpan=60:58-60:59))
+                      Right: (IntLit 60:62-60:63 Text="3" Value=3))))]))
+          Args: [
+            (Arg 60:73-60:86
+              Value: (Lambda 60:73-60:86
+                Params: [
+                  (LambdaParam 60:74-60:75
+                    Pattern: (VarPat 60:74-60:75 Name="n"))]
+                Body: (Array 60:80-60:86
+                  Elems: [
+                    (Ident 60:81-60:82
+                      Name: (QualName 60:81-60:82 Name="n" NameSpan=60:81-60:82))
+                    (Ident 60:84-60:85
+                      Name: (QualName 60:84-60:85 Name="n" NameSpan=60:84-60:85))])))])))
+    (FuncDecl 63:1-79:2
+      Name: (Name 63:1-63:9 Text="longCall")
       Params: []
-      Body: (Block 67:12-83:2
+      Body: (Block 63:12-79:2
         Stmts: [
-          (BindStmt 68:3-72:4
-            Pattern: (VarPat 68:3-68:9 Name="result")
-            Value: (Call 68:12-72:4
-              Fn: (Ident 68:12-68:37
-                Name: (QualName 68:12-68:37 Name="someFunctionWithALongName" NameSpan=68:12-68:37))
+          (BindStmt 64:3-68:4
+            Pattern: (VarPat 64:3-64:9 Name="result")
+            Value: (Call 64:12-68:4
+              Fn: (Ident 64:12-64:37
+                Name: (QualName 64:12-64:37 Name="someFunctionWithALongName" NameSpan=64:12-64:37))
               Args: [
-                (Arg 69:5-69:31
-                  Value: (Ident 69:5-69:31
-                    Name: (QualName 69:5-69:31 Name="firstArgumentWithALongName" NameSpan=69:5-69:31)))
-                (Arg 70:5-70:32
-                  Value: (Ident 70:5-70:32
-                    Name: (QualName 70:5-70:32 Name="secondArgumentWithALongName" NameSpan=70:5-70:32)))
-                (Arg 71:5-71:31
-                  Value: (Ident 71:5-71:31
-                    Name: (QualName 71:5-71:31 Name="thirdArgumentWithALongName" NameSpan=71:5-71:31)))]))
-          (BindStmt 73:3-76:5
-            Pattern: (VarPat 73:3-73:9 Name="hugged")
-            Value: (Call 73:12-76:5
-              Fn: (Ident 73:12-73:23
-                Name: (QualName 73:12-73:23 Qualifier="Functor" QualSpan=73:12-73:19 Name="map" NameSpan=73:20-73:23))
+                (Arg 65:5-65:31
+                  Value: (Ident 65:5-65:31
+                    Name: (QualName 65:5-65:31 Name="firstArgumentWithALongName" NameSpan=65:5-65:31)))
+                (Arg 66:5-66:32
+                  Value: (Ident 66:5-66:32
+                    Name: (QualName 66:5-66:32 Name="secondArgumentWithALongName" NameSpan=66:5-66:32)))
+                (Arg 67:5-67:31
+                  Value: (Ident 67:5-67:31
+                    Name: (QualName 67:5-67:31 Name="thirdArgumentWithALongName" NameSpan=67:5-67:31)))]))
+          (BindStmt 69:3-72:5
+            Pattern: (VarPat 69:3-69:9 Name="hugged")
+            Value: (Call 69:12-72:5
+              Fn: (Ident 69:12-69:23
+                Name: (QualName 69:12-69:23 Qualifier="Functor" QualSpan=69:12-69:19 Name="map" NameSpan=69:20-69:23))
               Args: [
-                (Arg 73:24-73:29
-                  Value: (Ident 73:24-73:29
-                    Name: (QualName 73:24-73:29 Name="items" NameSpan=73:24-73:29)))
-                (Arg 73:31-76:4
-                  Value: (Lambda 73:31-76:4
+                (Arg 69:24-69:29
+                  Value: (Ident 69:24-69:29
+                    Name: (QualName 69:24-69:29 Name="items" NameSpan=69:24-69:29)))
+                (Arg 69:31-72:4
+                  Value: (Lambda 69:31-72:4
                     Params: [
-                      (LambdaParam 73:32-73:36
-                        Pattern: (VarPat 73:32-73:36 Name="item"))]
-                    Body: (Block 73:41-76:4
+                      (LambdaParam 69:32-69:36
+                        Pattern: (VarPat 69:32-69:36 Name="item"))]
+                    Body: (Block 69:41-72:4
                       Stmts: [
-                        (BindStmt 74:5-74:23
-                          Pattern: (VarPat 74:5-74:12 Name="doubled")
-                          Value: (Binary 74:15-74:23 Op="*" OpPos=74:20-74:21
-                            Left: (Ident 74:15-74:19
-                              Name: (QualName 74:15-74:19 Name="item" NameSpan=74:15-74:19))
-                            Right: (IntLit 74:22-74:23 Text="2" Value=2)))]
-                      Result: (Binary 75:5-75:16 Op="+" OpPos=75:13-75:14
-                        Left: (Ident 75:5-75:12
-                          Name: (QualName 75:5-75:12 Name="doubled" NameSpan=75:5-75:12))
-                        Right: (IntLit 75:15-75:16 Text="1" Value=1)))))]))
-          (BindStmt 77:3-81:20
-            Pattern: (VarPat 77:3-77:10 Name="logical")
-            Value: (Binary 78:5-81:20 Op="&&" OpPos=80:33-80:35
-              Left: (Binary 78:5-80:32 Op="&&" OpPos=79:34-79:36
-                Left: (Binary 78:5-79:33 Op="&&" OpPos=78:33-78:35
-                  Left: (Ident 78:5-78:32
-                    Name: (QualName 78:5-78:32 Name="firstConditionWithALongName" NameSpan=78:5-78:32))
-                  Right: (Ident 79:5-79:33
-                    Name: (QualName 79:5-79:33 Name="secondConditionWithALongName" NameSpan=79:5-79:33)))
-                Right: (Ident 80:5-80:32
-                  Name: (QualName 80:5-80:32 Name="thirdConditionWithALongName" NameSpan=80:5-80:32)))
-              Right: (Ident 81:5-81:20
-                Name: (QualName 81:5-81:20 Name="fourthCondition" NameSpan=81:5-81:20))))]
-        Result: (UnitLit 82:3-82:5)))
-    (FuncDecl 85:1-87:2
-      Name: (Name 85:1-85:7 Text="noElse")
+                        (BindStmt 70:5-70:23
+                          Pattern: (VarPat 70:5-70:12 Name="doubled")
+                          Value: (Binary 70:15-70:23 Op="*" OpPos=70:20-70:21
+                            Left: (Ident 70:15-70:19
+                              Name: (QualName 70:15-70:19 Name="item" NameSpan=70:15-70:19))
+                            Right: (IntLit 70:22-70:23 Text="2" Value=2)))]
+                      Result: (Binary 71:5-71:16 Op="+" OpPos=71:13-71:14
+                        Left: (Ident 71:5-71:12
+                          Name: (QualName 71:5-71:12 Name="doubled" NameSpan=71:5-71:12))
+                        Right: (IntLit 71:15-71:16 Text="1" Value=1)))))]))
+          (BindStmt 73:3-77:20
+            Pattern: (VarPat 73:3-73:10 Name="logical")
+            Value: (Binary 74:5-77:20 Op="&&" OpPos=76:33-76:35
+              Left: (Binary 74:5-76:32 Op="&&" OpPos=75:34-75:36
+                Left: (Binary 74:5-75:33 Op="&&" OpPos=74:33-74:35
+                  Left: (Ident 74:5-74:32
+                    Name: (QualName 74:5-74:32 Name="firstConditionWithALongName" NameSpan=74:5-74:32))
+                  Right: (Ident 75:5-75:33
+                    Name: (QualName 75:5-75:33 Name="secondConditionWithALongName" NameSpan=75:5-75:33)))
+                Right: (Ident 76:5-76:32
+                  Name: (QualName 76:5-76:32 Name="thirdConditionWithALongName" NameSpan=76:5-76:32)))
+              Right: (Ident 77:5-77:20
+                Name: (QualName 77:5-77:20 Name="fourthCondition" NameSpan=77:5-77:20))))]
+        Result: (UnitLit 78:3-78:5)))
+    (FuncDecl 81:1-83:2
+      Name: (Name 81:1-81:7 Text="noElse")
       Params: [
-        (Param 85:8-85:14
-          Type: (TypeName 85:8-85:12
-            Name: (QualName 85:8-85:12 Name="Bool" NameSpan=85:8-85:12))
-          Name: (Name 85:13-85:14 Text="c"))]
-      Body: (Block 85:16-87:2
+        (Param 81:8-81:14
+          Type: (TypeName 81:8-81:12
+            Name: (QualName 81:8-81:12 Name="Bool" NameSpan=81:8-81:12))
+          Name: (Name 81:13-81:14 Text="c"))]
+      Body: (Block 81:16-83:2
         Stmts: []
-        Result: (If 86:3-86:20
+        Result: (If 82:3-82:20
+          Cond: (Ident 82:6-82:7
+            Name: (QualName 82:6-82:7 Name="c" NameSpan=82:6-82:7))
+          Then: (Block 82:8-82:20
+            Stmts: []
+            Result: (Call 82:10-82:18
+              Fn: (Ident 82:10-82:13
+                Name: (QualName 82:10-82:13 Name="log" NameSpan=82:10-82:13))
+              Args: [
+                (Arg 82:14-82:17
+                  Value: (StringLit 82:14-82:17 Value="x"))])))))
+    (FuncDecl 85:1-92:2
+      Result: (TypeName 85:1-85:4
+        Name: (QualName 85:1-85:4 Name="Int" NameSpan=85:1-85:4))
+      Name: (Name 85:5-85:13 Text="brokenIf")
+      Params: [
+        (Param 85:14-85:20
+          Type: (TypeName 85:14-85:18
+            Name: (QualName 85:14-85:18 Name="Bool" NameSpan=85:14-85:18))
+          Name: (Name 85:19-85:20 Text="c"))]
+      Body: (Block 85:22-92:2
+        Stmts: []
+        Result: (If 86:3-91:4
           Cond: (Ident 86:6-86:7
             Name: (QualName 86:6-86:7 Name="c" NameSpan=86:6-86:7))
-          Then: (Block 86:8-86:20
-            Stmts: []
-            Result: (Call 86:10-86:18
-              Fn: (Ident 86:10-86:13
-                Name: (QualName 86:10-86:13 Name="log" NameSpan=86:10-86:13))
-              Args: [
-                (Arg 86:14-86:17
-                  Value: (StringLit 86:14-86:17 Value="x"))])))))
-    (FuncDecl 89:1-96:2
-      Result: (TypeName 89:1-89:4
-        Name: (QualName 89:1-89:4 Name="Int" NameSpan=89:1-89:4))
-      Name: (Name 89:5-89:13 Text="brokenIf")
-      Params: [
-        (Param 89:14-89:20
-          Type: (TypeName 89:14-89:18
-            Name: (QualName 89:14-89:18 Name="Bool" NameSpan=89:14-89:18))
-          Name: (Name 89:19-89:20 Text="c"))]
-      Body: (Block 89:22-96:2
-        Stmts: []
-        Result: (If 90:3-95:4
-          Cond: (Ident 90:6-90:7
-            Name: (QualName 90:6-90:7 Name="c" NameSpan=90:6-90:7))
-          Then: (Block 90:8-93:4
+          Then: (Block 86:8-89:4
             Stmts: [
-              (BindStmt 91:5-91:10
-                Pattern: (VarPat 91:5-91:6 Name="x")
-                Value: (IntLit 91:9-91:10 Text="1" Value=1))]
-            Result: (Ident 92:5-92:6
-              Name: (QualName 92:5-92:6 Name="x" NameSpan=92:5-92:6)))
-          Else: (Block 93:10-95:4
+              (BindStmt 87:5-87:10
+                Pattern: (VarPat 87:5-87:6 Name="x")
+                Value: (IntLit 87:9-87:10 Text="1" Value=1))]
+            Result: (Ident 88:5-88:6
+              Name: (QualName 88:5-88:6 Name="x" NameSpan=88:5-88:6)))
+          Else: (Block 89:10-91:4
             Stmts: []
-            Result: (IntLit 94:5-94:6 Text="2" Value=2)))))]
+            Result: (IntLit 90:5-90:6 Text="2" Value=2)))))]
   Comments: [])

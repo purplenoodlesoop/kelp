@@ -89,15 +89,15 @@ Main.kelp:2:8: error[E0200]: unknown name null
     note: Kelp has no null: a value that may be missing is an Option, None or Some(value)
     fix: write None
 == index
-Main.kelp:2:5: error[E0123]: an element is read with Array.get(xs, 0), which is an Option: Some(element), or None when there is none
+Main.kelp:2:5: error[E0123]: an element is read with xs.get(0), which is an Option: Some(element), or None when there is none
 2 |   xs[0]
   |     ^~~
-    note: it is in Std.Array; String.get(text, 0) reads a Char, Map.get(entries, key) a map. The first elements can also be matched: match xs { [first, ...rest] -> ..., [] -> ... }
+    note: text.get(0) reads a Char of a String, and entries.get(key) a value of a Map. The first elements can also be matched: match xs { [first, ...rest] -> ..., [] -> ... }
 == index then
-Main.kelp:2:9: error[E0123]: an element is read with Array.get(xs, 0), which is an Option: Some(element), or None when there is none
+Main.kelp:2:9: error[E0123]: an element is read with xs.get(0), which is an Option: Some(element), or None when there is none
 2 |   y = xs[0] + 1
   |         ^~~
-    note: it is in Std.Array; String.get(text, 0) reads a Char, Map.get(entries, key) a map. The first elements can also be matched: match xs { [first, ...rest] -> ..., [] -> ... }
+    note: text.get(0) reads a Char of a String, and entries.get(key) a value of a Map. The first elements can also be matched: match xs { [first, ...rest] -> ..., [] -> ... }
 == unit type
 Main.kelp:1:1: error[E0128]: a function that returns nothing has no result type
 1 | Unit f(Int x) {
@@ -117,20 +117,20 @@ Main.kelp:1:1: error[E0128]: a function that returns nothing has no result type
 Main.kelp:4:9: error[E0203]: module Std.Array has no function or constant named map
 4 |   Array.map(xs, (x) -> x + 1)
   |         ^~~
-    note: map is a method of the class Functor, which works on every type that has an instance: Functor.map(...)
-    fix: write Functor.map
+    note: it is called after a dot: xs.map(...)
+    fix: write it after a dot
 == Array.fold
 Main.kelp:4:9: error[E0203]: module Std.Array has no function or constant named fold
 4 |   Array.fold(xs, 0, (a, b) -> a + b)
   |         ^~~~
-    note: a collection is reduced with Foldable.fold(xs, 0, (sum, x) -> sum + x): the start comes second, and the function takes what is computed so far first
-    fix: write Foldable.fold
+    note: a collection is reduced with xs.fold(0, (sum, x) -> sum + x): the start comes first, and the function takes what is computed so far first
+    fix: write it after a dot
 == Array.forEach no import
 Main.kelp:2:3: error[E0200]: Array is not a module, an effect or a class in scope
 2 |   Array.forEach(xs, (x) -> ())
   |   ^~~~~
-    note: forEach is a method of the class Foldable, which works on every type that has an instance: Foldable.forEach(...)
-    fix: write Foldable.forEach
+    note: it is called after a dot: xs.forEach(...)
+    fix: write it after a dot
 == length
 Main.kelp:2:6: error[E0308]: the type Array<Int> has no field length
 2 |   xs.length
@@ -141,7 +141,8 @@ Main.kelp:2:6: error[E0308]: the type Array<Int> has no field length
 Main.kelp:2:3: error[E0200]: unknown name len
 2 |   len(xs)
   |   ^~~
-    note: every collection has its own: Array.length(xs), String.length(text), Map.length(entries), each with its import
+    note: every collection has its own, called after a dot: xs.length(), text.length()
+    fix: write it after a dot
 == throw
 Main.kelp:3:5: error[E0123]: Kelp has no exceptions: a failure is an effect, fail(error)
 3 |     throw "negative"
@@ -166,7 +167,7 @@ Main.kelp:1:18: error[E0123]: Kelp has no where: bind the names first, each on a
 Main.kelp:2:3: error[E0123]: Kelp has no loops: a function goes through a collection
 2 |   for x in xs {
   |   ^~~
-    note: Foldable.forEach(xs, (x) -> ...) acts on every element, Functor.map(xs, (x) -> ...) makes a new collection, Foldable.fold(xs, 0, (sum, x) -> sum + x) computes one value; Array.range(0, 10) has the numbers from 0 to 9
+    note: xs.forEach((x) -> ...) acts on every element, xs.map((x) -> ...) makes a new collection, xs.fold(0, (sum, x) -> sum + x) computes one value; Array.range(0, 10) has the numbers from 0 to 9
 == while
 Main.kelp:2:3: error[E0123]: Kelp has no loops: a function calls itself to go on
 2 |   while x > 0 {
@@ -211,8 +212,8 @@ Main.kelp:2:10: error[E0304]: + adds numbers; strings are joined with ++
 Main.kelp:2:13: error[E0300]: type mismatch: expected String, found Int
 2 |   "n = " ++ n
   |             ^
-    note: nothing becomes a String by itself: "n is ${n}" puts a value into a text, and Show.show(n) is its text
-    fix: write Show.show
+    note: nothing becomes a String by itself: "n is ${n}" puts a value into a text, and n.show() is its text
+    fix: write show
 == js interp
 Main.kelp:2:3: error[E0123]: a string is written in double quotes, also when it interpolates: "n is ${n}"
 2 |   `n = ${n}`
@@ -525,7 +526,7 @@ Main.kelp:2:3: error[E0123]: try is a function: try(() -> action()) is Ok(value)
 Main.kelp:4:15: error[E0123]: Kelp has no "?": a failure needs no mark where it passes through
 4 |   Int.parse(s)?
   |               ^
-    note: a function that lists Fail<e> stops the caller by itself; orFail(option, error) turns an Option into such a failure, and getOr(option, default) replaces a missing value
+    note: a function that lists Fail<e> stops the caller by itself; option.orFail(error) turns an Option into such a failure, and option.getOr(default) replaces a missing value
 == do
 Main.kelp:2:3: error[E0123]: a block of steps needs no word before it: { ... }
 2 |   do {
@@ -584,7 +585,7 @@ Main.kelp:1:1: error[E0123]: a file has no "package" line: Shop/Cart.kelp is the
 Main.kelp:1:1: error[E0123]: a module is imported with import Std.Array, before every declaration
 1 | use Std.Array
   | ^~~
-    note: its functions are then written Array.length(xs); import Std.Time (Instant) also brings the listed types
+    note: its functions are then written Array.range(0, 3); import Std.Time (Instant) also brings the listed types
 == hash comment
 Main.kelp:1:1: error[E0123]: a comment begins with //
 1 | # hi
@@ -619,8 +620,8 @@ Main.kelp:2:8: error[E0110]: Kelp has no semicolons
 Main.kelp:2:3: error[E0200]: unknown name toString
 2 |   toString(n)
   |   ^~~~~~~~
-    note: Show.show(value) is the text of a value; inside a string, "n is ${n}" does the same
-    fix: write Show.show
+    note: value.show() is the text of a value; inside a string, "n is ${n}" does the same
+    fix: write it after a dot
 == show
 Main.kelp:2:5: error[E0308]: Int has no toString to call
 2 |   n.toString()
@@ -704,10 +705,10 @@ Main.kelp:2:5: error[E0123]: Kelp has no ranges: Array.range(1, 4) has the numbe
 2 |   [1..3]
   |     ^
 == comprehension
-Main.kelp:2:10: error[E0123]: an array is computed from another with a function: Functor.map(xs, (x) -> x + 1)
+Main.kelp:2:10: error[E0123]: an array is computed from another with a function: xs.map((x) -> x + 1)
 2 |   [x + 1 | x <- xs]
   |          ^
-    note: Array.filter(xs, (x) -> x > 0) keeps some elements; Monad.flatMap goes through several arrays
+    note: xs.filter((x) -> x > 0) keeps some elements; flatMap goes through several arrays
 == undefined
 Main.kelp:2:3: error[E0200]: unknown name undefined
 2 |   undefined
@@ -946,15 +947,15 @@ Main.kelp:1:11: error[E0123]: a comment begins with //
   |           ^
     fix: write //
 == null coalescing
-Main.kelp:2:5: error[E0123]: a missing value is replaced with getOr(option, default)
+Main.kelp:2:5: error[E0123]: a missing value is replaced with option.getOr(default)
 2 |   o ?? 0
   |     ^~
     fix: write getOr
 == optional chaining
-Main.kelp:4:7: error[E0123]: Kelp has no "?.": Functor.map(option, (value) -> value.name) goes on when there is a value
+Main.kelp:4:7: error[E0123]: Kelp has no "?.": option.map((value) -> value.name) goes on when there is a value
 4 |   user?.name
   |       ^
-    note: Monad.flatMap is for a function that returns an Option itself
+    note: flatMap is for a function that returns an Option itself
 == not equal in javascript
 Main.kelp:2:5: error[E0123]: inequality is written !=; it compares values, never identities
 2 |   x !== 1
@@ -1027,10 +1028,10 @@ Main.kelp:2:19: error[E0101]: unexpected character '\'; a lambda is written (x) 
 2 |   Functor.map(xs, \(a, b) -> a + b)
   |                   ^
 == python comprehension
-Main.kelp:2:10: error[E0123]: an array is computed from another with a function: Functor.map(xs, (x) -> x + 1)
+Main.kelp:2:10: error[E0123]: an array is computed from another with a function: xs.map((x) -> x + 1)
 2 |   [x + 1 for x in xs]
   |          ^~~
-    note: Array.filter(xs, (x) -> x > 0) keeps some elements; Monad.flatMap goes through several arrays
+    note: xs.filter((x) -> x > 0) keeps some elements; flatMap goes through several arrays
 == import a go package
 Main.kelp:1:8: error[E0113]: a Go package is imported with the name it has here: import go "strings" as Strings
 1 | import "strings"
@@ -1094,23 +1095,23 @@ Main.kelp:2:6: error[E0308]: Array<Int> has no reduce to call
 Main.kelp:2:3: error[E0200]: Option is not a module, an effect or a class in scope
 2 |   Option.map(x, (n) -> n + 1)
   |   ^~~~~~
-    note: map is a method of the class Functor, which works on every type that has an instance: Functor.map(...)
-    fix: write Functor.map
+    note: it is called after a dot: xs.map(...)
+    fix: write it after a dot
 == maybe unwrap
 Main.kelp:2:5: error[E0308]: Option<Int> has no unwrap to call
 2 |   o.unwrap()
   |     ^~~~~~
-    note: getOr(option, default) replaces a missing value, orFail(option, error) fails without one, and a match handles both cases
+    note: option.getOr(default) replaces a missing value, option.orFail(error) fails without one, and a match handles both cases
 == string map
 Main.kelp:2:3: error[E0200]: String is not a module, an effect or a class in scope
 2 |   String.map(s, (c) -> c)
   |   ^~~~~~
-    note: a String is no collection of its own: Functor.map goes through String.toArray(text), and String.fromArray(chars) puts one together
+    note: a String is no collection of its own: its characters are, text.toArray().map(...), and String.fromArray(chars) puts one together
 == first element
 Main.kelp:2:6: error[E0308]: Array<Int> has no first to call
 2 |   xs.first()
   |      ^~~~~
-    note: Array.get(xs, 0) is the first element as an Option; match xs { [first, ...rest] -> ..., [] -> ... } takes an array apart
+    note: xs.get(0) is the first element as an Option; match xs { [first, ...rest] -> ..., [] -> ... } takes an array apart
 == toUpperCase
 Main.kelp:2:5: error[E0308]: String has no toUpperCase to call
 2 |   s.toUpperCase()
@@ -1127,8 +1128,8 @@ Main.kelp:4:3: error[E0200]: unknown name putStrLn
 Main.kelp:2:3: error[E0200]: unknown name pow
 2 |   pow(x, 2)
   |   ^~~
-    note: power is a method of the class Fractional, which works on every type that has an instance: Fractional.power(...)
-    fix: write Fractional.power
+    note: in Kelp it is value.power(...)
+    fix: write it after a dot
 == any type
 Main.kelp:1:1: error[E0200]: unknown type Any
 1 | Any f() {
@@ -1143,7 +1144,7 @@ Main.kelp:2:3: error[E0200]: unknown name raise
 Main.kelp:4:3: error[E0300]: type mismatch: expected Int, found Option<Int>
 4 |   Int.parse(s)
   |   ^~~~~~~~~~~~
-    note: it may be missing: getOr(option, default) gives another value then, orFail(option, error) fails, and match handles Some(value) and None
+    note: it may be missing: option.getOr(default) gives another value then, option.orFail(error) fails, and match handles Some(value) and None
 == value where an option is wanted
 Main.kelp:2:3: error[E0300]: type mismatch: expected Option<Int>, found Int
 2 |   x
@@ -1166,13 +1167,13 @@ Main.kelp:2:3: error[E0300]: type mismatch: expected Result<Int, String>, found 
 Main.kelp:2:3: error[E0300]: type mismatch: expected String, found Int
 2 |   n
   |   ^
-    note: nothing becomes a String by itself: "n is ${n}" puts a value into a text, and Show.show(n) is its text
-    fix: write Show.show
+    note: nothing becomes a String by itself: "n is ${n}" puts a value into a text, and n.show() is its text
+    fix: write show
 == text where a character is wanted
 Main.kelp:2:3: error[E0300]: type mismatch: expected Char, found String
 2 |   "a"
   |   ^~~
-    note: a Char is written in single quotes, 'a'; String.toArray(text) has those of a String
+    note: a Char is written in single quotes, 'a'; text.toArray() has those of a String
 == character where text is wanted
 Main.kelp:2:3: error[E0300]: type mismatch: expected String, found Char
 2 |   c
@@ -1182,7 +1183,7 @@ Main.kelp:2:3: error[E0300]: type mismatch: expected String, found Char
 Main.kelp:2:3: error[E0300]: type mismatch: expected Int, found Float
 2 |   x
   |   ^
-    note: numbers never convert by themselves: Float.truncate(x) is an Option<Int>, and Fractional.round(x) before it rounds
+    note: numbers never convert by themselves: x.truncate() is an Option<Int>, and x.round() before it rounds
 == int where a float is wanted
 Main.kelp:2:3: error[E0300]: type mismatch: expected Float, found Int
 2 |   n
@@ -1237,7 +1238,7 @@ Main.kelp:2:3: error[E0200]: Array is a type, not a value
 Main.kelp:2:3: error[E0200]: String is a type, not a value
 2 |   String(n)
   |   ^~~~~~
-    note: Show.show(value) is the text of a value; inside a string, "n is ${n}" does the same
+    note: value.show() is the text of a value; inside a string, "n is ${n}" does the same
 == unexpected character
 Main.kelp:2:5: error[E0101]: unexpected character '~'
 2 |   x ~ 1
@@ -1661,7 +1662,7 @@ Main.kelp:1:11: error[E0500]: cannot find Go package "github.com/nobody/nothing"
 Main.kelp:6:5: error[E0304]: no instance Num<Option<Int>>
 6 |   x + y
   |     ^
-    note: the value may be missing: getOr(x, 0) takes another one then, a match says what else happens, and Functor.map(x, (n) -> n + 1) computes inside of it
+    note: the value may be missing: x.getOr(0) takes another one then, a match says what else happens, and x.map((n) -> n + 1) computes inside of it
 == state set
 Main.kelp:2:9: error[E0200]: the effect State has no operation set
 2 |   State.set(1)
@@ -2167,46 +2168,46 @@ Main.kelp:1:8: note: first used here
 Main.kelp:4:8: error[E0308]: the type Option<Item> has no field cents
 4 |   item.cents
   |        ^~~~~
-    note: it may be missing: match item { Some(found) -> found.cents, None -> ... } says what happens then, and getOr(item, other).cents takes another value
+    note: it may be missing: match item { Some(found) -> found.cents, None -> ... } says what happens then, and item.getOr(other).cents takes another value
 == a field of a Result
 Main.kelp:4:8: error[E0308]: the type Result<String, Item> has no field cents
 4 |   item.cents
   |        ^~~~~
-    note: it may be a failure: match item { Ok(value) -> value.cents, Err(error) -> ... }, or orRaise(item).cents, which fails with the error
+    note: it may be a failure: match item { Ok(value) -> value.cents, Err(error) -> ... }, or item.orRaise().cents, which fails with the error
 == a field of an Array
 Main.kelp:4:9: error[E0308]: the type Array<Item> has no field cents
 4 |   items.cents
   |         ^~~~~
-    note: it holds several values: Functor.map(items, (x) -> x.cents) reads the field of each
+    note: it holds several values: items.map((x) -> x.cents) reads the field of each
 == a sum of Options
 Main.kelp:3:47: error[E0304]: no instance Num<Option<Int>>
 3 |   Foldable.fold(found, 0, (sum, price) -> sum + price)
   |                                               ^
-    note: the value may be missing: getOr(x, 0) takes another one then, a match says what else happens, and Functor.map(x, (n) -> n + 1) computes inside of it
+    note: the value may be missing: x.getOr(0) takes another one then, a match says what else happens, and x.map((n) -> n + 1) computes inside of it
 == a product of tasks that nobody awaits
 Main.kelp:6:57: error[E0304]: no instance Num<Task.Task<Int>>: this is the task, not its value
 6 |     Foldable.fold(halves, 1, (product, half) -> product * half)
   |                                                         ^
-    note: Task.await(task) waits for a task and gives its Int
-    fix: write product * Task.await(half)
+    note: task.await() waits for a task and gives its Int
+    fix: write product * half.await()
 == a task in place of its value
 Main.kelp:4:3: error[E0300]: type mismatch: expected Int, found Task<Int>
 4 |   task
   |   ^~~~
-    note: this is a task, not its value: Task.await(task) waits for it and gives the value
-    fix: write Task.await(task), and add Async to the requirements of f
+    note: this is a task, not its value: task.await() waits for it and gives the value
+    fix: write task.await(), and add Async to the requirements of f
 == a field of a task
 Main.kelp:6:8: error[E0308]: the type Task<Page> has no field size
 6 |   page.size
   |        ^~~~
-    note: a task gives its value when it is waited for: Task.await(page).size
-    fix: write Task.await(page).size
+    note: a task gives its value when it is waited for: page.await().size
+    fix: write page.await().size
 == a sum of all tasks
 Main.kelp:4:3: error[E0304]: no instance Num<Task<Int>>: this is the task, not its value
 4 |   Foldable.sum(tasks)
   |   ^~~~~~~~~~~~
-    note: Task.await(task) waits for a task and gives its Int
-    note: for all of a collection: Functor.map(tasks, Task.await)
+    note: task.await() waits for a task and gives its Int
+    note: for all of a collection: tasks.map(Task.await)
 == a guard that reads the state
 Main.kelp:3:16: error[E0400]: a guard must be pure, but this performs State<?a>
 3 |     Some(n) if State.get() > n -> n,
@@ -2343,3 +2344,27 @@ Main.kelp:2:8: error[E0308]: String has no map to call
 Main.kelp:2:22: error[E0300]: type mismatch: expected Int, found String
 2 |   xs.map((x) -> x ++ "a")
   |                      ^~~
+== pipe
+Main.kelp:2:3: error[E0123]: Kelp has no |>: a function of a value is called after a dot, x.f(y), and any other in parentheses, f(x, y)
+2 |   xs |> Array.filter((x) -> x > 1) |> Functor.map((x) -> x + 1) |> Foldable.sum
+  |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    note: write xs.filter((x) -> x > 1).map((x) -> x + 1).sum()
+    fix: write it without |>
+== pipe into a function of another module
+Main.kelp:2:3: error[E0123]: Kelp has no |>: a function of a value is called after a dot, x.f(y), and any other in parentheses, f(x, y)
+2 |   xs |> Functor.map((x) -> "${x}") |> join(", ")
+  |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    note: write join(xs.map((x) -> "${x}"), ", ")
+    fix: write it without |>
+== pipe into a lambda
+Main.kelp:2:3: error[E0123]: Kelp has no |>: a function of a value is called after a dot, x.f(y), and any other in parentheses, f(x, y)
+2 |   x + 1 |> (y) -> y * 2
+  |   ^~~~~~~~~~~~~~~~~~~~~
+    note: write ((y) -> y * 2)(x + 1)
+    fix: write it without |>
+== pipe inside a pipe
+Main.kelp:2:3: error[E0123]: Kelp has no |>: a function of a value is called after a dot, x.f(y), and any other in parentheses, f(x, y)
+2 |   xs |> Functor.map((ys) -> ys |> Foldable.sum) |> Array.filter((n) -> n > 1)
+  |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    note: write xs.map((ys) -> ys.sum()).filter((n) -> n > 1)
+    fix: write it without |>

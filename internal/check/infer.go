@@ -681,7 +681,9 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 				return c.goCall(x, e, obj, nil, q.String())
 			}
 		}
+		c.around = e
 		ent, ok := c.lookupValue(q)
+		c.around = nil
 		if !ok {
 			if e.Spread != nil {
 				c.infer(x, e.Spread)

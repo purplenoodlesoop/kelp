@@ -6,7 +6,7 @@ last(Int x) {
 noCall(Int x) {
   with Log.quiet
   with User(x)
-  with a |> f(x)
+  with a + f(x)
   with folder = 5
   x
 }

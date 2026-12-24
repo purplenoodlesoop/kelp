@@ -31,7 +31,7 @@ export const keywords: ReadonlySet<string> = new Set([
 const word = /[A-Za-z_][A-Za-z0-9_]*/uy;
 const number =
   /(?:0x[0-9A-Fa-f_]+|0b[01_]+|0o[0-7_]+|[0-9][0-9_]*(?:\.[0-9][0-9_]*)?(?:e-?[0-9][0-9_]*)?)[A-Za-z0-9_]*/uy;
-const sign = /\.\.\.|->|\|>|\|\||&&|==|!=|<=|>=|\+\+|[+\-*/%!<>=|()[\]{},.]/uy;
+const sign = /\.\.\.|->|\|\||&&|==|!=|<=|>=|\+\+|[+\-*/%!<>=|()[\]{},.]/uy;
 const character = /'(?:\\[^\n]|[^'\\\n])*'/uy;
 const escapes = /\\(?:[ntr0"'\\$]|u\{[0-9A-Fa-f]{1,6}\})|\\[^]/gu;
 
@@ -43,7 +43,6 @@ const continuing: ReadonlySet<string> = new Set([
   "(",
   "[",
   "{",
-  "|>",
   "||",
   "&&",
   "==",
@@ -60,7 +59,7 @@ const continuing: ReadonlySet<string> = new Set([
 ]);
 
 /** A line that begins with one of these goes on from the line before. */
-const joining: ReadonlySet<string> = new Set([".", "...", "|>", "|"]);
+const joining: ReadonlySet<string> = new Set([".", "...", "|"]);
 
 const openers: { readonly [closer: string]: string } = { ")": "(", "]": "[", "}": "{" };
 

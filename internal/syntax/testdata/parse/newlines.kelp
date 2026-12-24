@@ -23,9 +23,10 @@ continuations() {
   nextLineDot = obj
     .field
     .method()
-  nextLinePipe = x
-    |> f
-    |> g
+  nextLineCall = x
+    .f()
+
+    .g()
   gt = (a >
     b)
   inString = "${f(

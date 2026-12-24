@@ -42,7 +42,7 @@ Int total%[1]d[Store%[1]d, Fail<String>](Array<Shape%[1]d<a>> shapes, String key
   next = (...user, count = user.count * 2)
   Store%[1]d.store(key, next.count)
   if next.count > 100 && !(n == 0) { fail("too big") } else { () }
-  shapes |> M.size |> (k) -> k + n - -1
+  shapes.map((k) -> k + n - -1).size()
 }
 
 instance Show<Shape%[1]d<a>>[Show<a>] {

@@ -429,7 +429,7 @@ func (w *walker) expr(x syntax.Expr) {
 		w.expr(x.Inner)
 	case *syntax.Pipe:
 		w.expr(x.Left)
-		w.callee(x.Right, called)
+		w.expr(x.Right)
 	case *syntax.Binary:
 		w.expr(x.Left)
 		w.mark(x.OpPos, Operator)
@@ -446,7 +446,7 @@ type use uint8
 
 const (
 	bare   use = iota // on its own
-	called            // f(x), or after |>
+	called            // f(x)
 	built             // with fields: T(a = 1), T(...x)
 )
 

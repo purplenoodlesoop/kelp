@@ -36,7 +36,7 @@ func kelpFiles(t *testing.T) map[string][]byte {
 		if err != nil {
 			return err
 		}
-		if _, ds := syntax.Parse(p, src); len(ds) == 0 {
+		if m, ds := syntax.Parse(p, src); len(ds) == 0 && len(m.Pipes) == 0 {
 			rel, err := filepath.Rel(root, p)
 			files[filepath.ToSlash(rel)] = src
 			return err
@@ -89,8 +89,8 @@ func TestKinds(t *testing.T) {
 		{"a name alone", "Fail<String>", "Fail:effect String:type"},
 		{"a class alone", "Show<Option<a>>", "Show:class Option:type a:typevar"},
 		{"a type alone", "Option<Fail>", "Option:type Fail:type"},
-		{"Go", "import go \"os\" as Os\nf() { Os.Exit(Os.Args |> Os.Clean); Os.File(Name = 1); Os.Stdout.Close() }",
-			`"os":external Os:module f:declaration Os:module Exit:function Os:module Args:constant Os:module Clean:function Os:module File:variant Name:field 1:number Os:module Stdout:constant Close:function`},
+		{"Go", "import go \"os\" as Os\nf() { Os.Exit(Os.Clean(Os.Args)); Os.File(Name = 1); Os.Stdout.Close() }",
+			`"os":external Os:module f:declaration Os:module Exit:function Os:module Clean:function Os:module Args:constant Os:module File:variant Name:field 1:number Os:module Stdout:constant Close:function`},
 		{"one name, a module and an effect", "import Std.Random\nInt f[Random]() { Random.between(1, 2) + Random.pick([1]) }",
 			"Std:module Random:module Int:type f:declaration Random:effect Random:effect between:function 1:number 2:number Random:module pick:function 1:number"},
 	} {

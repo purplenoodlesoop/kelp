@@ -2999,3 +2999,27 @@ String f(String text) {
 Array<Int> f(Array<Int> xs) {
   xs.map((x) -> x ++ "a")
 }
+
+== pipe
+Int f(Array<Int> xs) {
+  xs |> Array.filter((x) -> x > 1) |> Functor.map((x) -> x + 1) |> Foldable.sum
+}
+
+== pipe into a function of another module
+String f(Array<Int> xs) {
+  xs |> Functor.map((x) -> "${x}") |> join(", ")
+}
+
+String join(Array<String> parts, String separator) {
+  parts.fold("", (all, part) -> all ++ separator ++ part)
+}
+
+== pipe into a lambda
+Int f(Int x) {
+  x + 1 |> (y) -> y * 2
+}
+
+== pipe inside a pipe
+Array<Int> f(Array<Array<Int>> xs) {
+  xs |> Functor.map((ys) -> ys |> Foldable.sum) |> Array.filter((n) -> n > 1)
+}

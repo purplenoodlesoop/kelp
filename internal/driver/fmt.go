@@ -142,6 +142,10 @@ func (s *session) format(name string, src []byte, report bool) ([]byte, bool) {
 		s.bug(*d)
 		return nil, false
 	}
+	if len(m.Pipes) > 0 {
+		ds = append(ds, diag.Errorf(syntax.CodeOldSyntax, m.Pipes[0].Range, "Kelp has no |>, so there is no layout for it").
+			WithNote("kelp check says how it is written"))
+	}
 	if diag.HasErrors(ds) {
 		if report {
 			s.diags.Add(ds...)

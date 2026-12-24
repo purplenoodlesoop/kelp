@@ -20,7 +20,9 @@ import (
 // ---------------------------------------------------------------------------
 // The standard library, for names of modules that are not imported
 
-type stdModule struct{ values, types map[string]bool }
+// stdModule has the names of a module, and which of its functions take a value of
+// one of its types first.
+type stdModule struct{ values, types, first map[string]bool }
 
 // stdIndex lists the visible names of the standard library's modules by the
 // last part of their path. It is read only when there is an error to explain.
@@ -34,11 +36,22 @@ var stdIndex = sync.OnceValue(func() map[string]stdModule {
 		if m.Name == types.PreludeModule {
 			continue
 		}
-		s := stdModule{map[string]bool{}, map[string]bool{}}
+		s := stdModule{map[string]bool{}, map[string]bool{}, map[string]bool{}}
+		own := map[string]bool{strings.TrimPrefix(m.Name, "Std."): true}
+		for _, d := range m.AST.Decls {
+			if t, ok := d.(*syntax.TypeDecl); ok {
+				own[t.Name.Text] = true
+			}
+		}
 		for _, d := range m.AST.Decls {
 			switch d := d.(type) {
 			case *syntax.FuncDecl:
 				s.values[d.Name.Text] = true
+				if len(d.Params) > 0 {
+					if t, ok := d.Params[0].Type.(*syntax.TypeName); ok {
+						s.first[d.Name.Text] = own[t.Name.Name]
+					}
+				}
 			case *syntax.ConstDecl:
 				s.values[d.Name.Text] = true
 			case *syntax.TypeDecl:
@@ -160,9 +173,9 @@ func init() {
 		"null nil undefined":                 "Kelp has no null: a value that may be missing is an Option, None or Some(value)",
 		"self this":                          "Kelp has no methods, and so no value they are called on: it is an ordinary parameter with a name",
 		"fst snd":                            "a tuple is taken apart by a pattern: (first, second) = pair",
-		"head first car":                     "Array.get(xs, 0) is the first element as an Option; match xs { [first, ...rest] -> ..., [] -> ... } takes an array apart",
+		"head first car":                     "xs.get(0) is the first element as an Option; match xs { [first, ...rest] -> ..., [] -> ... } takes an array apart",
 		"tail rest cdr":                      "match xs { [first, ...rest] -> ..., [] -> ... } takes an array apart",
-		"take drop":                          "Array.slice(xs, 0, n) has the first n elements, and Array.slice(xs, n, Array.length(xs)) the others",
+		"take drop":                          "xs.slice(0, n) has the first n elements, and xs.slice(n, xs.length()) the others",
 		"push append add concat extend cons": "arrays and strings are joined with ++, which makes a new one: xs ++ [x]",
 		"panic error todo unimplemented exit abort_with": "a failure that callers expect is fail(error), of the effect Fail; unreachable(\"why\") stops the program, and is for bugs only",
 		"throw raise":    "a failure is an effect: fail(error), in a function that lists Fail<Error> in its requirements",
@@ -174,12 +187,12 @@ func init() {
 		"not":            "\"not\" is written !",
 		"id identity":    "write the lambda (x) -> x",
 		"map_err mapErr": "mapError((error) -> ..., () -> action()) turns one layer's errors into the next one's",
-		"unwrap unwrap_or getOrElse orElse fromMaybe withDefault expect": "getOr(option, default) replaces a missing value, orFail(option, error) fails without one, and a match handles both cases",
+		"unwrap unwrap_or getOrElse orElse fromMaybe withDefault expect": "option.getOr(default) replaces a missing value, option.orFail(error) fails without one, and a match handles both cases",
 		"isSome isNone is_some is_none isJust isNothing":                 "compare with None: option != None",
 		"isOk isErr is_ok is_err":                                        "a match tells them apart: match result { Ok(value) -> ..., Err(error) -> ... }",
 		"typeof instanceof type_of":                                      "a value's type is known when the program is built; what varies is a type with several variants, and match tells them apart",
 		"range":                                                          "Array.range(0, 10) has the numbers from 0 to 9",
-		"spawn go":                                                       "Task.scope(() -> { Task.start(() -> work()) ... }), from Std.Task, runs tasks; Task.spawn and Task.await give a result back",
+		"spawn go":                                                       "Task.scope(() -> { Task.start(() -> work()) ... }), from Std.Task, runs tasks; task = Task.spawn(...) and task.await() give a result back",
 		"sleep setTimeout":                                               "Task.sleep(Time.seconds(1)) waits, from Std.Task and Std.Time",
 	} {
 		for _, n := range strings.Fields(names) {
@@ -209,7 +222,11 @@ func (c *checker) foreignValue(d diag.Diagnostic, name string, at diag.Span) (di
 	case name == "console" || name == "fmt" || name == "sys" || name == "os" || name == "std" || name == "io":
 		return d.WithNote("Process.print(text) writes a line, with import Std.Process, and needs Go in the requirements; other Go packages are imported with import go \"fmt\" as Fmt"), true
 	case lengths[name]:
-		return d.WithNote("every collection has its own: Array.length(xs), String.length(text), Map.length(entries), each with its import"), true
+		d = d.WithNote("every collection has its own, called after a dot: xs.length(), text.length()")
+		if edits, _, ok := c.dotEdits(at, "length"); ok {
+			d = d.WithFix("write it after a dot", edits...)
+		}
+		return d, true
 	}
 	if to := aliases[name]; to != "" {
 		return c.renamed(d, name, to, at), true
@@ -250,22 +267,37 @@ func appendEach(xs []string, end string) []string {
 }
 
 // renamed explains that the name at at is written to here, "Class.method" or
-// "Module.function".
+// "Module.function". What takes its value first is written after a dot.
 func (c *checker) renamed(d diag.Diagnostic, name, to string, at diag.Span) diag.Diagnostic {
 	module, member, _ := strings.Cut(to, ".")
 	std, isStd := stdIndex()[module]
-	if !isStd || !std.values[member] {
-		switch to {
-		case "Foldable.fold":
-			d = d.WithNote("a collection is reduced with Foldable.fold(xs, 0, (sum, x) -> sum + x): the start comes second, and the function takes what is computed so far first")
+	isStd = isStd && std.values[member]
+	if isStd && std.first[member] || !isStd && c.takesValue(module, member) {
+		shape := map[string]string{"String": "text", "Map": "entries", "Array": "xs", "Functor": "xs", "Foldable": "xs", "Monad": "xs", "Traversable": "xs"}[module]
+		if shape == "" {
+			shape = "value"
+		}
+		edits, _, dot := c.dotEdits(at, member)
+		switch {
+		case to == "Foldable.fold":
+			d = d.WithNote("a collection is reduced with xs.fold(0, (sum, x) -> sum + x): the start comes first, and the function takes what is computed so far first")
 			if name != member {
 				return d // others order the arguments differently
 			}
-		case "Show.show":
-			d = d.WithNote("Show.show(value) is the text of a value; inside a string, \"n is ${n}\" does the same")
+		case to == "Show.show":
+			d = d.WithNote("value.show() is the text of a value; inside a string, \"n is ${n}\" does the same")
+		case name == member:
+			d = d.WithNote("it is called after a dot: %s.%s(...)", shape, member)
 		default:
-			d = d.WithNote("%s is a method of the class %s, which works on every type that has an instance: %s(...)", member, module, to)
+			d = d.WithNote("in Kelp it is %s.%s(...)", shape, member)
 		}
+		if dot {
+			return d.WithFix("write it after a dot", edits...)
+		}
+	} else if !isStd {
+		d = d.WithNote("%s is a method of the class %s, which works on every type that has an instance: %s(...)", member, module, to)
+	}
+	if !isStd {
 		return d.WithFix("write "+to, diag.TextEdit{Span: at, NewText: to})
 	}
 	qual, edits, ok := c.importStd(module)
@@ -273,15 +305,68 @@ func (c *checker) renamed(d diag.Diagnostic, name, to string, at diag.Span) diag
 	if ok && len(edits) > 0 && c.mod.Text(at) == full {
 		return d.WithNote("import the module first: import Std.%s", module).WithFix("import Std."+module, edits...)
 	}
-	if name == member {
+	switch {
+	case std.first[member]:
+	case name == member:
 		d = d.WithNote("a function is written with its module: %s%s", full, c.importNote(module))
-	} else {
+	default:
 		d = d.WithNote("in Kelp it is %s%s", full, c.importNote(module))
 	}
 	if !ok {
 		return d
 	}
 	return d.WithFix("write "+full, append(edits, diag.TextEdit{Span: at, NewText: full})...)
+}
+
+// takesValue reports whether a method of a class of the prelude takes a value of
+// the class's type first.
+func (c *checker) takesValue(class, method string) bool {
+	if c.prelude == nil {
+		return false
+	}
+	t := c.prelude.typ(class)
+	return t != nil && t.class != nil && methodOnParam(t.class, findMethod(t.class, method))
+}
+
+// dotEdits rewrites the call f(x, y) whose function is at at into x.name(y). ok is
+// false when nothing is called there, or x does not go before a dot.
+func (c *checker) dotEdits(at diag.Span, name string) (edits []diag.TextEdit, x syntax.Expr, ok bool) {
+	e := c.around
+	if e == nil || e.Dot != nil || e.Fn.Span() != at || len(e.Args) == 0 || e.Spread != nil || !beforeDot(e.Args[0].Value) {
+		return nil, nil, false
+	}
+	x = e.Args[0].Value
+	rest := c.replace(x.Span().End, e.Span().End, "."+name+"()")
+	if w, _ := syntax.WithStep(e); w != nil {
+		return nil, nil, false
+	}
+	if len(e.Args) > 1 {
+		rest = c.replace(x.Span().End, e.Args[1].Span().Start, "."+name+"(")
+	}
+	return []diag.TextEdit{c.replace(e.Span().Start, x.Span().Start, ""), rest}, x, true
+}
+
+// done writes a call of name on the value of e: e.name(args), or f(e, args) where e
+// does not go before a dot.
+func (c *checker) done(e syntax.Expr, name, args, f string) []diag.TextEdit {
+	if beforeDot(e) {
+		return []diag.TextEdit{c.insert(e.Span().End, "."+name+"("+args+")")}
+	}
+	if args != "" {
+		args = ", " + args
+	}
+	return c.wrap(e.Span(), f+"(", args+")")
+}
+
+// doneText is what done makes of text, the text of e.
+func doneText(e syntax.Expr, text, name, args, f string) string {
+	if beforeDot(e) {
+		return text + "." + name + "(" + args + ")"
+	}
+	if args != "" {
+		args = ", " + args
+	}
+	return f + "(" + text + args + ")"
 }
 
 func (c *checker) printing(d diag.Diagnostic, name string, at diag.Span) diag.Diagnostic {
@@ -346,7 +431,7 @@ func (c *checker) foreignMember(d diag.Diagnostic, q *syntax.QualName) (diag.Dia
 			return d, false
 		}
 		if owner == "String" && (module == "Functor" || module == "Foldable" || module == "Monad") {
-			return d.WithNote("a String is no collection of its own: %s goes through String.toArray(text), and String.fromArray(chars) puts one together", to), true
+			return d.WithNote("a String is no collection of its own: its characters are, text.toArray().%s(...), and String.fromArray(chars) puts one together", to[strings.IndexByte(to, '.')+1:]), true
 		}
 		if known || module == "Show" {
 			return c.renamed(d, name, to, q.Span()), true
@@ -646,12 +731,12 @@ func (c *checker) foreignMismatch(d diag.Diagnostic, e syntax.Expr, expected, fo
 			d = d.WithFix("write Some", wrap("Some(", ")")...)
 		}
 	case prelude(fn, "Option") && len(fargs) == 1 && !prelude(en, "Option") && same(fargs[0], exp):
-		d = d.WithNote("it may be missing: getOr(option, default) gives another value then, orFail(option, error) fails, and match handles Some(value) and None")
+		d = d.WithNote("it may be missing: option.getOr(default) gives another value then, option.orFail(error) fails, and match handles Some(value) and None")
 	case fn.Module == taskModule && fn.Name == "Task" && len(fargs) == 1 && en != fn && en.Name != "" && types.Compatible(fargs[0], exp):
-		d = d.WithNote("this is a task, not its value: %s(task) waits for it and gives the value", c.await())
+		d = d.WithNote("this is a task, not its value: task.await() waits for it and gives the value")
 		d.Detail = &guess{of: c.show(fnd)[0]}
 		if text := c.textOfOne(e); text != "" {
-			d.Detail = &guess{of: c.show(fnd)[0], tries: []diag.Fix{{Message: "write " + c.await() + "(" + text + ")", Edits: wrap(c.await()+"(", ")")}}}
+			d.Detail = &guess{of: c.show(fnd)[0], tries: []diag.Fix{{Message: "write " + doneText(e, text, "await", "", c.await()), Edits: c.done(e, "await", "", c.await())}}}
 		}
 	case prelude(fn, "Result") && len(fargs) == 2 && !prelude(en, "Result") && same(fargs[1], exp):
 		d = d.WithNote("it may be a failure: match it with the arms Ok(value) and Err(error)")
@@ -670,12 +755,12 @@ func (c *checker) foreignMismatch(d diag.Diagnostic, e syntax.Expr, expected, fo
 			d = d.WithNote("a Char is not a String of one character: \"a\" is a String, and String.fromArray([c]) that of a Char c")
 		}
 	case en == types.Char.Name && fn == types.String.Name:
-		d = d.WithNote("a Char is written in single quotes, 'a'; String.toArray(text) has those of a String")
+		d = d.WithNote("a Char is written in single quotes, 'a'; text.toArray() has those of a String")
 	case en == types.String.Name && fn.Name != "" && !number(fn) && fn != types.Bool.Name:
 	case en == types.String.Name && fn.Name != "":
-		d = d.WithNote("nothing becomes a String by itself: \"n is ${n}\" puts a value into a text, and Show.show(n) is its text")
+		d = d.WithNote("nothing becomes a String by itself: \"n is ${n}\" puts a value into a text, and n.show() is its text")
 		if e != nil {
-			d = d.WithFix("write Show.show", wrap("Show.show(", ")")...)
+			d = d.WithFix("write show", c.done(e, "show", "", "Show.show")...)
 		}
 	case number(en) && number(fn):
 		d = d.WithNote("numbers never convert by themselves")
@@ -687,7 +772,7 @@ func (c *checker) foreignMismatch(d diag.Diagnostic, e syntax.Expr, expected, fo
 				d = d.WithFix("convert it", append(edits, wrap(qual+".fromInt(", ")")...)...)
 			}
 		case en == types.Int.Name && fn == types.Float.Name:
-			d.Notes[last] += ": Float.truncate(x) is an Option<Int>, and Fractional.round(x) before it rounds"
+			d.Notes[last] += ": x.truncate() is an Option<Int>, and x.round() before it rounds"
 		case fn == types.Int.Name:
 			d.Notes[last] += ": " + en.Name + ".fromInt(n) is an Option, None when it does not fit; Num.fromInt(n) wraps around"
 		case en == types.Int.Name:

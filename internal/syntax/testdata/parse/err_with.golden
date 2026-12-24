@@ -55,20 +55,20 @@
                           Params: []
                           Body: (Block 9:3-11:4
                             Stmts: []
-                            Result: (Call 9:3-9:17
-                              Fn: (Pipe 9:8-9:17
+                            Result: (Call 9:3-9:16
+                              Fn: (Binary 9:8-9:16 Op="+" OpPos=9:10-9:11
                                 Left: (Ident 9:8-9:9
                                   Name: (QualName 9:8-9:9 Name="a" NameSpan=9:8-9:9))
-                                Right: (Call 9:13-9:17
-                                  Fn: (Ident 9:13-9:14
-                                    Name: (QualName 9:13-9:14 Name="f" NameSpan=9:13-9:14))
+                                Right: (Call 9:12-9:16
+                                  Fn: (Ident 9:12-9:13
+                                    Name: (QualName 9:12-9:13 Name="f" NameSpan=9:12-9:13))
                                   Args: [
-                                    (Arg 9:15-9:16
-                                      Value: (Ident 9:15-9:16
-                                        Name: (QualName 9:15-9:16 Name="x" NameSpan=9:15-9:16)))]))
+                                    (Arg 9:14-9:15
+                                      Value: (Ident 9:14-9:15
+                                        Name: (QualName 9:14-9:15 Name="x" NameSpan=9:14-9:15)))]))
                               Args: [
-                                (Arg 9:3-9:17
-                                  Value: (Lambda 9:3-9:17 With=true
+                                (Arg 9:3-9:16
+                                  Value: (Lambda 9:3-9:16 With=true
                                     Params: []
                                     Body: (Block 10:3-11:4
                                       Stmts: []
@@ -230,7 +230,7 @@ E0143 7:8-7:17 "with" needs a call, which gets the rest of the block as its last
   fix: write the call
     7:17-7:17 "()"
 E0143 8:8-8:15 "with" needs a call, which gets the rest of the block as its last argument: with f(x)
-E0143 9:8-9:17 "with" needs a call, which gets the rest of the block as its last argument: with f(x)
+E0143 9:8-9:16 "with" needs a call, which gets the rest of the block as its last argument: with f(x)
 E0143 10:17-10:18 "with" needs a call, which gets the rest of the block as its last argument: with f(x)
 E0123 15:19-15:23 "with" has the name before the call: with file = open(x)
   fix: move the name

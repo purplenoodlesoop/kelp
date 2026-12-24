@@ -968,8 +968,6 @@ func (f *formatter) lambdaHead(e *Lambda) doc {
 // precOf returns the precedence of a binary node (as binPrec numbers).
 func precOf(x Expr) int {
 	switch x := x.(type) {
-	case *Pipe:
-		return 1
 	case *Binary:
 		switch x.Op {
 		case OpOr:
@@ -1053,22 +1051,6 @@ func (f *formatter) expr(e Expr) doc {
 		return f.array(e)
 	case *Paren:
 		return cat(text("("), f.expr(e.Inner), text(")"))
-	case *Pipe:
-		var chain []Expr
-		x := Expr(e)
-		for {
-			pp, ok := x.(*Pipe)
-			if !ok {
-				break
-			}
-			chain = append(chain, pp.Right)
-			x = pp.Left
-		}
-		parts := []doc{}
-		for i := len(chain) - 1; i >= 0; i-- {
-			parts = append(parts, line, text("|> "), f.expr(chain[i]))
-		}
-		return group(f.expr(x), nest(parts...))
 	case *Binary:
 		first, rest := f.chain(e)
 		return group(first, nest(rest))

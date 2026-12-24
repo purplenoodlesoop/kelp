@@ -71,4 +71,4 @@ func (c *checker) observe(x *ctx, e *syntax.Call, ent *valueEnt, out core.Expr) 
 func AllowTuples() { clear(noTuples) }
 
 // AllowPipes lets a program use |>, whose new form OnPipe is told.
-var AllowPipes = true
+var AllowPipes = false

@@ -135,16 +135,16 @@ eec475d36bf82640 internal/emit/testdata/corpus/polyrec.kelp
 ffa6494411328c2c internal/emit/testdata/corpus/textual/Main.kelp
 b33b9e17a4b3fd99 internal/emit/testdata/corpus/textual/Names.kelp
 2997458ccb553581 internal/emit/testdata/corpus/variants.kelp
-f717ecdaf55dcc34 internal/syntax/testdata/format/layout.kelp
+45ef841d5adca21f internal/syntax/testdata/format/layout.kelp
 f48e1cdb00afc656 internal/syntax/testdata/parse/bindings.kelp
 e223c849099751cc internal/syntax/testdata/parse/comments.kelp
 c803e8c18318556d internal/syntax/testdata/parse/decls.kelp
 eb0cf91e2cb996d2 internal/syntax/testdata/parse/docs.kelp
-7bec8d91a4ebc15b internal/syntax/testdata/parse/exprs.kelp
+b3a4f3ecf93270c1 internal/syntax/testdata/parse/exprs.kelp
 272fec5c0e4d3305 internal/syntax/testdata/parse/imports.kelp
 d53a276502d004a3 internal/syntax/testdata/parse/literals.kelp
 decb560a477e18b3 internal/syntax/testdata/parse/match.kelp
-e9aa9a5128734b8c internal/syntax/testdata/parse/newlines.kelp
+72c9088c08a6de6b internal/syntax/testdata/parse/newlines.kelp
 11eff75697a5f8e9 internal/syntax/testdata/parse/typedecls.kelp
 53918a9fe8327917 internal/syntax/testdata/parse/types.kelp
 0cb7ac502bc1786a internal/syntax/testdata/parse/with.kelp
@@ -337,6 +337,7 @@ a8f6ac327896b14c tests/err_option_field/Main.kelp
 631993627117d975 tests/err_option_field/steps/1/Main.kelp
 d86de7d5c520b75e tests/err_parameter_pattern/Main.kelp
 5908aa017f5863a8 tests/err_patterns/Main.kelp
+13f6eeda1c5aa0b0 tests/err_pipe/steps/1/Main.kelp
 8468b05928fbc1c9 tests/err_second_hidden/Main.kelp
 441edaa45fa714e4 tests/err_second_hidden/steps/1/Main.kelp
 912a64c0a394c9a7 tests/err_task_value/Main.kelp
@@ -415,7 +416,7 @@ ef71a3a5497a83aa tests/property_failure/Main.kelp
 d6dc327b969b0ebf tests/run_cgo/Main.kelp
 26792f2742aa4fbb tests/run_concurrent/Main.kelp
 4e56992e8d08404c tests/run_crash/Main.kelp
-4ce0a2e12ede3012 tests/run_crash_positions/Main.kelp
+75193ea20003432b tests/run_crash_positions/Main.kelp
 37e28740ccde27c1 tests/run_deferred_select/Main.kelp
 2ef150ac21da0546 tests/run_dup_labels/Main.kelp
 1eba958b907b53b1 tests/run_effect_args/Main.kelp
@@ -520,5 +521,5 @@ de2f0db81d06bd0d tools/protoc-gen-kelp/Descriptor.kelp
 605346772081e9f7 tools/protoc-gen-kelp/Naming.kelp
 d1a933ae82dab8d6 tools/protoc-gen-kelp/Types.kelp
 f8e5d37c21c26691 tools/protoc-gen-kelp/TypesTest.kelp
-ace79017167eafa7 website/samples/Reading.kelp
-3efeb60e7fe83b5e website/samples/Shop.kelp
+5757563b93291308 website/samples/Reading.kelp
+c0f89e31f01050c5 website/samples/Shop.kelp

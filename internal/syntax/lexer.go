@@ -16,7 +16,7 @@ import (
 //   - the innermost open bracket is "(", "[" or the "${" of a string;
 //   - the last token of the line is a binary operator other than ">", or
 //     ",", "=", "->", "(", "[" or "{";
-//   - the next line's first token is ".", "...", "|>" or "|";
+//   - the next line's first token is ".", "..." or "|", or "|>", which is no operator any more;
 //   - it is the first line break of the input (nothing to terminate).
 //
 // Consecutive line breaks collapse into one Newline token, whose span is

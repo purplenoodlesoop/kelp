@@ -317,7 +317,7 @@ func rewritten(file string, src []byte, ss []*site) []byte {
 	out.Write(src[at:])
 	text := out.Bytes()
 	m, ds := syntax.Parse(file, text)
-	if diag.HasErrors(ds) || !canonical(file, src) {
+	if diag.HasErrors(ds) || len(m.Pipes) > 0 || !canonical(file, src) {
 		return text // a layout of its own, as some tests have
 	}
 	// In the standard library an import is what gives a built-in type its functions.

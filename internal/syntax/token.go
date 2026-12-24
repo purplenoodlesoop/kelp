@@ -14,7 +14,7 @@ const (
 	// "Braces, commas and newlines" makes insignificant by looking only at
 	// tokens: inside (...), [...] or the ${...} of a string, after a line
 	// ending in a binary operator other than ">", ",", "=", "->" or an
-	// opening bracket, and before a line beginning with ".", "|>" or "|".
+	// opening bracket, and before a line beginning with "." or "|".
 	// Consecutive newlines collapse into one token. The parser skips Newline
 	// tokens between the comma-separated members of braces (effect, class and
 	// instance bodies, match arms), because only it knows which kind of brace
@@ -69,7 +69,7 @@ const (
 	Arrow    // ->  (lambdas and match arms)
 	Bang     // !  (logical not)
 	Bar      // |  (variants and pattern alternatives)
-	PipeGt   // |>
+	PipeGt   // |>, no part of the language (Pipe)
 	OrOr     // ||
 	AndAnd   // &&
 	EqEq     // ==

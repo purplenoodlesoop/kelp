@@ -24,8 +24,8 @@ NoImport.kelp:2:22: error[E0200]: String is not a module, an effect or a class i
 NoImport.kelp:7:3: error[E0200]: Array is not a module, an effect or a class in scope
 7 |   Array.sum(xs)
   |   ^~~~~
-    note: sum is a method of the class Foldable, which works on every type that has an instance: Foldable.sum(...)
-    fix: write Foldable.sum
+    note: it is called after a dot: xs.sum(...)
+    fix: write it after a dot
 NoImport.kelp:13:3: error[E0200]: unknown module qualifier Shape
 13 |   Shape.Circle
    |   ^~~~~

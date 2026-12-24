@@ -28,7 +28,7 @@ func TestHabitsReserveNothing(t *testing.T) {
 			"Int f(Int x) {\n  if W { W } else { W(1) }\n}\n",
 			"instance C<Int> {\n  W(W) { W }\n}\n",
 			"effect E {\n  Int W(Int),\n  W(Int)\n}\n",
-			"Int x = M.W(M.W) |> M.W\n",
+			"Int x = M.W(M.W).W(1)\n",
 		} {
 			src = strings.ReplaceAll(src, "W", w)
 			if strings.Contains(src, "  let c = a") {

@@ -182,7 +182,7 @@ Bad.kelp:66:3: error[E0314]: the field name of User is not given
 Bad.kelp:70:11: error[E0300]: type mismatch: expected String, found Int
 70 |   User(...r)
    |           ^
-    note: nothing becomes a String by itself: "n is ${n}" puts a value into a text, and Show.show(n) is its text
+    note: nothing becomes a String by itself: "n is ${n}" puts a value into a text, and n.show() is its text
     note: this is the field id
 Bad.kelp:74:11: error[E0300]: a value of type Int cannot follow `...`
 74 |   User(...n, id = "1")
