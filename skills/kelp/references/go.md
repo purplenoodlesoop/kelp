@@ -241,10 +241,21 @@ counting[Test, Go, Async]() {
 }
 ```
 
-```sh
-kelp build --release --library -o names Names.kelp         # the Go package names
-kelp build --release --library -o names --c nm Names.kelp  # and nmCount, nmAdd in names/names.h
+The project's `flake.nix` names the library:
+
+```nix
+libraries.names = {
+  module = "Names";
+  c = "nm";          # also nmCount and nmAdd for C, in names/names.h; leave it out without C
+};
 ```
+
+```sh
+nix build .#names-release --out-link names   # the Go package example.org/app/names, in its place
+```
+
+- The import path is the library's name in the module of the project's `go.mod`. For
+  another Go module say `path = "example.org/other/names"`, and link it there.
 
 - Go gets `names.Count() int64` and `names.Add(string) (int64, error)`. The first
   call starts `library`; it lives as long as the process, and with it the handlers
@@ -258,6 +269,6 @@ kelp build --release --library -o names --c nm Names.kelp  # and nmCount, nmAdd 
   then returns silently, so give one whose caller must know a `Bool` or a
   `Result<Go.Error, ()>`.
 - Before it calls `serve`, `library` must not run Go code that calls the package.
-- Build it again after a change; commit the Kelp, not the package.
+- Build it again after a change; commit the Kelp, not the package: git ignores `/names`.
 - On a hot path read Go's buffers in place (`Go.bytesGet`, `Go.sliceSet`): this
   allocates nothing.

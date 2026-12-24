@@ -219,6 +219,8 @@ in
   src,
   # The entry modules, by the name of the program.
   mains,
+  # The libraries that Go calls, by name: { module; path ? null; c ? null; }.
+  libraries ? { },
   # What to call derivations that belong to no program.
   name,
   # The directories of the Kelp packages the project uses, and of those they
@@ -758,6 +760,44 @@ let
   # A release build is one derivation: it compiles the program as a whole, and
   # Go's standard library comes compiled, and is read where it is.
   release = name: main: whole name "kelp build --release -o \"$out/bin/${name}\" ${fileOf main}";
+  # So is the Go package of a library.
+  library =
+    more: name:
+    {
+      module,
+      path ? null,
+      c ? null,
+    }:
+    if !hasAttr module modules then
+      throw "kelp: there is no file ${fileOf module} for the library ${name}"
+    else
+      whole name (
+        lib.escapeShellArgs (
+          [
+            "kelp"
+            "compile-module"
+            "library"
+            "--source"
+            "${kelpSources}"
+            "--project"
+            "."
+            "--main"
+            module
+            "--name"
+            name
+          ]
+          ++ lib.optionals (path != null) [
+            "--go-path"
+            path
+          ]
+          ++ lib.optionals (c != null) [
+            "--c"
+            c
+          ]
+          ++ more
+        )
+        + " --out \"$out\""
+      );
   whole =
     name: command:
     pkgs.stdenv.mkDerivation {
@@ -807,6 +847,11 @@ else
   {
     development = programs development;
     release = programs release;
+    # The same of the Go packages of the libraries.
+    libraries = {
+      development = lib.mapAttrs (library [ ]) libraries;
+      release = lib.mapAttrs (library [ "--release" ]) libraries;
+    };
     # The tests of every module of the project, as checks for a flake.
     inherit checks;
     # What is asked for by name while working on the project.

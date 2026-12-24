@@ -7,6 +7,6 @@ example.png
 /examples/*/hello
 /examples/*/users
 /examples/*/http
-/examples/filter/filter/
+/examples/filter/filter
 /tests/corpus/modules/vendor/
 /internal/goimport/stdcache/std.zip

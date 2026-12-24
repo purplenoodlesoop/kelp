@@ -144,20 +144,7 @@ func TestLibraryOldModule(t *testing.T) {
 	for _, args := range [][]string{nil, {"--release"}} {
 		proj := t.TempDir()
 		write(t, filepath.Join(proj, "go.mod"), "module example.org/old\n\ngo 1.17\n")
-		write(t, filepath.Join(proj, "Words.kelp"), `import Std.Array
-import Std.Go
-import Std.String
-
-effect Words {
-  Int count(String text)
-}
-
-library[Go](fn[Words, Go]() serve) {
-  match serve() {
-    Words.count(text) -> Array.length(String.split(text, " "))
-  }
-}
-`)
+		write(t, filepath.Join(proj, "Words.kelp"), words)
 		write(t, filepath.Join(proj, "main.go"), "package main\n\nimport (\n\t\"fmt\"\n\n\t\"example.org/old/words\"\n)\n\nfunc main() { fmt.Println(words.Count(\"one two three\")) }\n")
 		kelp(t, proj, 0, append([]string{"build", "--library", "-o", "words", "Words.kelp"}, args...)...)
 		if got := goRun(t, proj, "run", "."); got != "3\n" {
@@ -238,3 +225,42 @@ func TestLibraryErrors(t *testing.T) {
 		kelp(t, proj, 2, append([]string{"build"}, args...)...)
 	}
 }
+
+// TestLibraryElsewhere: a library is a package of another Go module when its
+// import path says so. The modules that it uses are then for that one to require.
+func TestLibraryElsewhere(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	for _, args := range [][]string{nil, {"--release"}} {
+		proj, other := t.TempDir(), t.TempDir()
+		write(t, filepath.Join(proj, "go.mod"), "module example.org/words\n\ngo 1.23\n")
+		write(t, filepath.Join(proj, "Words.kelp"), words)
+		write(t, filepath.Join(other, "go.mod"), "module example.net/other\n\ngo 1.23\n")
+		write(t, filepath.Join(other, "main.go"), "package main\n\nimport (\n\t\"fmt\"\n\n\t\"example.net/other/made/words\"\n)\n\nfunc main() { fmt.Println(words.Count(\"one two three\")) }\n")
+		var out bytes.Buffer
+		step := append([]string{"compile-module", "library", "--source", sourcesOf(t, proj), "--project", proj, "--main", "Words", "--name", "any",
+			"--go-path", "example.net/other/made/words", "--out", filepath.Join(other, "made", "words")}, args...)
+		if code := driver.Main(step, &out, &out); code != 0 {
+			t.Fatalf("%v: status %d\n%s", args, code, out.String())
+		}
+		if got := goRun(t, other, "run", "."); got != "3\n" {
+			t.Errorf("%v: the Go program printed %q", args, got)
+		}
+	}
+}
+
+const words = `import Std.Array
+import Std.Go
+import Std.String
+
+effect Words {
+  Int count(String text)
+}
+
+library[Go](fn[Words, Go]() serve) {
+  match serve() {
+    Words.count(text) -> Array.length(String.split(text, " "))
+  }
+}
+`

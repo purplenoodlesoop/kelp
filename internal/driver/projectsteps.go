@@ -2,15 +2,19 @@ package driver
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime/debug"
 	"slices"
 	"strings"
+
+	"golang.org/x/mod/modfile"
 
 	"kelp/internal/core"
 	"kelp/internal/diag"
@@ -227,6 +231,54 @@ func (b *moduleBuild) docStep() error {
 		return err
 	}
 	return write("trusted", func(asJSON bool, to *bytes.Buffer) { writeTrusted(to, uses, asJSON) })
+}
+
+// libraryStep writes the Go package of a library, whose import path is --go-path,
+// or --name in the project's own module. It is made and compiled in a copy of the
+// project, where the Go packages that it uses are.
+func (b *moduleBuild) libraryStep() error {
+	goMod, err := os.ReadFile(filepath.Join(b.project, "go.mod"))
+	if err != nil {
+		return err
+	}
+	own := modfile.ModulePath(goMod)
+	goPath := cmp.Or(b.goPath, own+"/"+b.name)
+	inside, ok := strings.CutPrefix(goPath, own+"/")
+	if !ok {
+		inside = path.Base(goPath)
+	}
+	dir := filepath.Join(b.tmp, "project", filepath.FromSlash(inside))
+	// Not a link to the project's, where nothing can be written.
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		return err
+	}
+	opt, err := b.projectOptions()
+	if err != nil {
+		return err
+	}
+	// The project may hold the library as it was made before.
+	if st, err := os.Lstat(dir); err == nil && st.Mode()&os.ModeSymlink != 0 {
+		if _, d := openLibrary(dir, b.c); d != nil {
+			return &moduleFailed{diags: []diag.Diagnostic{*d}, source: sourceLoader(opt)}
+		}
+		if err := os.Remove(dir); err != nil {
+			return err
+		}
+	}
+	opt.Release, opt.Stats = b.release, &Stats{}
+	ds, err := BuildLibrary(b.ctx, opt, core.PackageDir(b.main)+".kelp", dir, b.c)
+	if err != nil {
+		return err
+	}
+	if len(ds) > 0 {
+		return &moduleFailed{diags: ds, internal: opt.Stats.Internal, source: sourceLoader(opt)}
+	}
+	if !ok {
+		if err := moveLibrary(dir, own+"/"+inside, goPath); err != nil {
+			return err
+		}
+	}
+	return os.CopyFS(b.out, os.DirFS(dir))
 }
 
 // benchStep builds the benchmarks of a module as a release build, which is what

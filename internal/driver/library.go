@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -168,4 +170,32 @@ func (s *session) checkLibrary() error {
 		cmd.Env = withCgo(cmd.Env, os.Environ())
 	}
 	return s.goOutput(cmd, strings.NewReplacer())
+}
+
+// moveLibrary makes a library in dir, whose import path is from, one whose path
+// is to: its packages import each other by it.
+func moveLibrary(dir, from, to string) error {
+	return filepath.WalkDir(dir, func(name string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() || filepath.Ext(name) != ".go" {
+			return err
+		}
+		src, err := os.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		files := token.NewFileSet()
+		f, err := parser.ParseFile(files, name, src, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		var out []byte
+		at := 0
+		for _, im := range f.Imports {
+			if rest, ok := strings.CutPrefix(im.Path.Value, `"`+from+"/"); ok {
+				out = append(append(out, src[at:files.Position(im.Path.Pos()).Offset]...), `"`+to+"/"+rest...)
+				at = files.Position(im.Path.End()).Offset
+			}
+		}
+		return os.WriteFile(name, append(out, src[at:]...), 0o644)
+	})
 }

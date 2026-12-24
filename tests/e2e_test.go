@@ -708,6 +708,9 @@ func copyTree(t *testing.T, from, to string, keep func(rel string) bool) {
 		if rel == "." {
 			return nil
 		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			return nil // what nix build left there
+		}
 		if keep != nil && !keep(rel) || d.IsDir() && rel == "_kelp" {
 			if d.IsDir() {
 				return filepath.SkipDir

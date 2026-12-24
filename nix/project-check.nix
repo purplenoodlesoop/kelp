@@ -23,6 +23,29 @@ let
     cgoInputs = pkgs: [ pkgs.zlib ];
   };
 
+  # The Go and the C program of examples/filter, with the library made in the place
+  # that its users give it.
+  filter =
+    let
+      flakeOf = flake ../examples/filter { };
+      caches = import ./gocache.nix { inherit pkgs; };
+    in
+    pkgs.runCommandCC "filter-used"
+      {
+        nativeBuildInputs = [ pkgs.go ];
+        checks = lib.attrValues flakeOf.checks.${system};
+      }
+      ''
+        export HOME=$TMPDIR GOPROXY=off GOFLAGS=-buildvcs=false
+        ${caches.use [ (import ./go-std-cache.nix { inherit pkgs; }) ]}
+        cp -R ${../examples/filter} filter
+        chmod -R u+w filter
+        cd filter
+        ln -sfn ${flakeOf.packages.${system}.filter-release} filter
+        [ "$(go run ./cmd/filter)" = $'10.20 [20 0]\n192.168 [0 20]' ]
+        touch "$out"
+      '';
+
   # Go modules for "nix run .#deps" to fetch, in the layout of a module proxy.
   goProxy = pkgs.runCommandLocal "go-proxy" { nativeBuildInputs = [ pkgs.zip ]; } ''
     module() {
@@ -66,6 +89,7 @@ pkgs.runCommand "projects"
     # deps runs the user's nix.
     nativeBuildInputs = shell.nativeBuildInputs ++ [ pkgs.nix ];
     inherit (shell) KELP_PACKAGES KELP_TEST_FILES;
+    inherit filter;
     checks = lib.concatMap (p: lib.attrValues p.checks.${system}) [
       todo
       greeting

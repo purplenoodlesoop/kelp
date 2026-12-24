@@ -32,7 +32,7 @@ ab17dd219e793674 doc/std-api/UInt64.kelp
 e7732026d866897e doc/std-api/samples/Orders.kelp
 13d0b9f452a8c945 doc/std-api/samples/Slug.kelp
 8e103ef25c7dcfe1 doc/std-api/samples/WordCount.kelp
-78d7b9e8c696100c examples/filter/Filter.kelp
+f8b80139eb92a4cb examples/filter/Filter.kelp
 f8b3dc6f92b0b542 examples/greeter/Greet.kelp
 c0f50ffe2e9dfed2 examples/greeter/GreetAll.kelp
 caef7f695261ca41 examples/greeter/GreetAllTests.kelp

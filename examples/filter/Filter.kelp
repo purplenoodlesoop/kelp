@@ -1,6 +1,6 @@
 /// A filter for the packets of a tunnel, written in Kelp and used by a Go program and by C:
 ///
-///     kelp build --release --library -o filter --c filter Filter.kelp
+///     nix build .#filter-release --out-link filter
 ///
 /// makes the Go package `filter` that `cmd/filter` imports, and `filter/filter.h` for `use.c`.
 

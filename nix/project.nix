@@ -68,8 +68,19 @@ in
   # The directory with go.mod and the Kelp modules.
   src,
   # The entry module, "Main"; or several, { server = "Server"; ctl = "Ctl"; };
-  # or null for a library.
+  # or null for none.
   main ? null,
+  # Go packages made of Kelp modules, for programs in Go and C to call (SPEC.md
+  # section 9, "Kelp called from Go"):
+  #
+  #   libraries.edge = {
+  #     module = "Edge";                # the module with the function library
+  #     path = "example.org/app/edge";  # the import path; this name in the
+  #                                     # project's Go module unless it is given
+  #     c = "edge";                     # what the names of C functions begin
+  #                                     # with; none are made unless it is given
+  #   };
+  libraries ? { },
   # The Kelp packages the project uses: flake inputs.
   packages ? [ ],
   # The C libraries that its Go packages use, [ ... ] or pkgs: [ ... ].
@@ -100,13 +111,14 @@ let
     else
       main;
   uses = closure packages;
+  twice = lib.attrNames (builtins.intersectAttrs mains libraries);
 
   perSystem =
     system:
     let
       pkgs = nixpkgs.legacyPackages.${system};
       inherit (self.packages.${system}) kelp;
-      libraries = forPkgs pkgs cgoInputs ++ lib.concatMap (p: forPkgs pkgs p.cgoInputs) uses;
+      cLibraries = forPkgs pkgs cgoInputs ++ lib.concatMap (p: forPkgs pkgs p.cgoInputs) uses;
       project = import ./program.nix { inherit pkgs kelp; } {
         inherit
           src
@@ -114,11 +126,14 @@ let
           name
           testTimeout
           testSeed
+          libraries
           ;
         packages = map (p: p.src) uses;
-        cgoInputs = libraries;
+        cgoInputs = cLibraries;
         testFiles = forPkgs pkgs testFiles;
       };
+      withRelease =
+        built: built.development // lib.mapAttrs' (n: lib.nameValuePair "${n}-release") built.release;
       # The program itself, or all of them.
       whole =
         programs:
@@ -135,14 +150,18 @@ let
       };
     in
     {
-      packages = lib.optionalAttrs (mains != { }) (
-        project.development
-        // lib.mapAttrs' (n: lib.nameValuePair "${n}-release") project.release
-        // {
-          default = whole project.development;
-          release = whole project.release;
-        }
-      );
+      packages =
+        if twice != [ ] then
+          throw "kelp: ${lib.head twice} is both a program and a library; give one of them another name"
+        else
+          withRelease project.libraries
+          // lib.optionalAttrs (mains != { }) (
+            withRelease project
+            // {
+              default = whole project.development;
+              release = whole project.release;
+            }
+          );
       checks =
         project.checks
         // {
@@ -153,7 +172,8 @@ let
             touch "$out"
           '';
         }
-        // lib.mapAttrs' (n: lib.nameValuePair "program-${n}") project.development;
+        // lib.mapAttrs' (n: lib.nameValuePair "program-${n}") project.development
+        // lib.mapAttrs' (n: lib.nameValuePair "library-${n}") project.libraries.development;
       legacyPackages = {
         inherit (project)
           check
@@ -169,7 +189,7 @@ let
             kelp
             pkgs.pkg-config
           ];
-          buildInputs = libraries;
+          buildInputs = cLibraries;
           # kelp downloads nothing; Go does, once, into its own cache.
           shellHook = ''
             if [ -f go.sum ] && [ ! -d vendor ]; then

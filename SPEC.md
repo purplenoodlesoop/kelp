@@ -1335,7 +1335,8 @@ a library[Go, Async, r](a fn[Edge, Go, Async, r]() serve) {
 }
 ```
 
-`kelp build --library -o edge Edge.kelp` writes the Go package `edge` with the
+A project names its libraries, `libraries.edge = { module = "Edge"; };` (section 17,
+"Projects"), and `nix build .#edge` makes the Go package `edge` with the
 functions `Guard` and `SetNetwork`. `serve` is supplied by the runtime. It lasts as
 long as the process, so the handlers around it do too, and all calls share their
 `State`. A test runs a library with a `serve` of its own, a function that performs
@@ -1370,13 +1371,14 @@ the operations.
   panics, and **one without a result returns as if it had done its work**. Give an
   operation whose caller must know a result.
 - **Once.** `serve` serves once: a second call of it is a crash of the library.
-- **The package** holds all its generated code, in its directory `internal`, and is
-  part of the Go module that the directory belongs to, which must require the Go
+- **The package** holds all its generated code, in its directory `internal`. Its
+  import path is its name in the project's Go module, `example.org/app/edge`, or what
+  `path` says, and it is for the Go module with that path, which must require the Go
   modules that the library uses. The `go` line of that module may name an older
-  version of the language; the Go that builds it must be 1.23 or newer. The
-  directory names the package. It must be new, empty, or an earlier library, which
-  is replaced.
-- **C.** With `--c wg` the package also exports C functions, `wgSetNetwork`, for the
+  version of the language; the Go that builds it must be 1.23 or newer. The last
+  part of the path names the package. `nix build .#edge --out-link edge` puts it in
+  its place in a working tree, and a build by Nix copies it there.
+- **C.** With `c = "wg"` the package also exports C functions, `wgSetNetwork`, for the
   operations on text, numbers and `Bool`, and holds their header, `edge.h`, which
   names the others too. A text is UTF-8 and ends with a zero byte; one that is returned
   belongs to the caller, who frees it with `free`. An error is a text too,
@@ -2195,6 +2197,10 @@ own tools need it, and Nix fetches what it names.
   `release` hold all of them.
 - The result is an ordinary set, so a flake built some other way can take
   `.packages.<system>` and `.checks.<system>` from it.
+- `libraries` names Go packages made of Kelp modules (section 9, "Kelp called from
+  Go"), `libraries.edge = { module = "Edge"; path = "example.org/app/edge"; c = "wg"; }`,
+  where `path` and `c` may be left out. Each is a package of the flake, with
+  `edge-release` beside it, and a check that it compiles.
 - A package is named by the module path of its `go.mod`. A program and its
   packages share one set of module names, and a name taken twice is an error
   that names both. A package does not see the project's modules. The Go modules
