@@ -116,7 +116,7 @@ Option<Endpoint> endpointOf[Go](String address) {
 }
 
 GoTime.Duration goDuration(Duration duration) {
-  GoTime.Duration(duration.toMilliseconds()) * GoTime.Millisecond
+  GoTime.Duration(duration.toNanoseconds())
 }
 
 BodyProblem _problemOf[Go](Go.Error error) {

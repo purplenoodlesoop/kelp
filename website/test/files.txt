@@ -169,7 +169,7 @@ fd3bf7fbb17a62e4 lib/Lib/Internal/Names.kelp
 7b629f3e2e02bc0b lib/Lib/Internal/Packets.kelp
 57b00cd6d4418ba1 lib/Lib/Internal/Processes.kelp
 6236039130e7d356 lib/Lib/Internal/Rpc.kelp
-e55243012941f910 lib/Lib/Internal/Server.kelp
+9edc77120c96fb67 lib/Lib/Internal/Server.kelp
 6ad6940401764fc1 lib/Lib/Internal/Sql.kelp
 cda42b9957f5c656 lib/Lib/Internal/SqliteFile.kelp
 e526106bcb9744fd lib/Lib/Internal/Trust.kelp
