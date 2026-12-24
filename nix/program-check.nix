@@ -89,6 +89,9 @@ let
     else
       "";
 
+  # The cases with a Go package in the project.
+  ownGo = builtins.filter (c: builtins.pathExists (srcOf c + "/goside")) cases;
+
   synthetic = mainOf ../tests/nix_modules;
   http = mainOf (examples + "/http");
 
@@ -178,6 +181,7 @@ in
 assert edits;
 assert unmoved;
 assert steps;
+assert ownGo != [ ];
 pkgs.runCommand "per-module"
   {
     nativeBuildInputs = [
@@ -220,8 +224,18 @@ pkgs.runCommand "per-module"
 
     ${lib.concatMapStringsSep "\n" check cases}
 
-    # Nothing is wrong in them, also with the Go packages that http uses.
-    cat ${synthetic.check}/errors.jsonl ${http.check}/errors.jsonl ${http.check.results}/errors.jsonl >errors
+    # Nothing is wrong in them, also with the Go packages that http uses
+    # and with a project's own.
+    cat ${
+      lib.concatMapStringsSep " " (c: "${c}/errors.jsonl") (
+        [
+          synthetic.check
+          http.check
+          http.check.results
+        ]
+        ++ map (c: (programFor c).check) ownGo
+      )
+    } >errors
     [ ! -s errors ] || fail check "errors in right projects"
     grep -q "Int doubled(Int n)" ${synthetic.doc}/Lists.txt || fail doc "no Lists.doubled"
 
