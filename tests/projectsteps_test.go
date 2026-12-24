@@ -3,6 +3,8 @@ package tests
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +17,32 @@ func moduleStep(args ...string) result {
 	var out, errs bytes.Buffer
 	code := driver.Main(append([]string{"compile-module"}, args...), &out, &errs)
 	return result{exit: code, stdout: out.String(), stderr: errs.String()}
+}
+
+// sourcesOf writes the modules and every go.mod of proj into one file, as
+// nix/sources.nix does.
+func sourcesOf(t *testing.T, proj string) string {
+	t.Helper()
+	var all bytes.Buffer
+	err := filepath.WalkDir(proj, func(file string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(file) != ".kelp" && d.Name() != "go.mod" {
+			return err
+		}
+		text, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		name, err := filepath.Rel(proj, file)
+		name = filepath.ToSlash(name)
+		fmt.Fprintf(&all, "%d %d\n%s%s", len(name), len(text), name, text)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "sources")
+	write(t, file, all.String())
+	return file
 }
 
 // The check step finds in every case what "kelp check" finds, whatever the
@@ -45,8 +73,9 @@ func TestCheckStepFindsWhatCheckDoes(t *testing.T) {
 			}
 			write(t, filepath.Join(proj, "go.mod"), gomod)
 			out := t.TempDir()
-			step := moduleStep("check", "--source", proj, "--project", proj, "--out", out)
-			reported := moduleStep("check", "--source", proj, "--project", proj, "--out", out, "--report")
+			sources := sourcesOf(t, proj)
+			step := moduleStep("check", "--source", sources, "--project", proj, "--out", out)
+			reported := moduleStep("check", "--source", sources, "--project", proj, "--out", out, "--report")
 			found, err := os.ReadFile(filepath.Join(out, "errors.jsonl"))
 			if err != nil {
 				t.Fatal(err)
@@ -70,7 +99,7 @@ func TestCheckStepFindsWhatCheckDoes(t *testing.T) {
 func TestDocStepWritesWhatDocPrints(t *testing.T) {
 	proj, out := t.TempDir(), t.TempDir()
 	copyTree(t, "../examples/todo", proj, nil)
-	if r := moduleStep("doc", "--source", proj, "--project", proj, "--out", out); r.exit != 0 {
+	if r := moduleStep("doc", "--source", sourcesOf(t, proj), "--project", proj, "--out", out); r.exit != 0 {
 		t.Fatal(r.stderr)
 	}
 	for file, args := range map[string][]string{
@@ -90,7 +119,7 @@ func TestBenchStepsRunTheBenchmarksOfAModule(t *testing.T) {
 	proj, out := t.TempDir(), t.TempDir()
 	copyTree(t, "bench", proj, nil)
 	write(t, filepath.Join(proj, "go.mod"), "module example.org/e2e/bench\n\ngo 1.23\n")
-	if r := moduleStep("bench", "--source", proj, "--main", "Main", "--out", out); r.exit != 0 {
+	if r := moduleStep("bench", "--source", sourcesOf(t, proj), "--main", "Main", "--out", out); r.exit != 0 {
 		t.Fatal(r.stderr)
 	}
 	r := moduleStep("run-bench", "--tests", out, "--json", "--filter", "noAllocation", "--benchtime", "10x")
