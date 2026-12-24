@@ -67,8 +67,10 @@ type session struct {
 	// goImportCache is the importer's cache directory that a build system
 	// states; importCache has the one of the edit loop.
 	goImportCache string
-	importerOnce  sync.Once
-	importer      goimport.Importer
+	// factsErrors is what is wrong in kelp.facts, where a step before found it out.
+	factsErrors  []diag.Diagnostic
+	importerOnce sync.Once
+	importer     goimport.Importer
 
 	emitOpt    emit.Options
 	emitKey    string

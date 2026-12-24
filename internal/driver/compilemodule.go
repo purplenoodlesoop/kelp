@@ -33,6 +33,7 @@ import (
 //
 //	go-packages  the Go packages a program imports: archives, and what the
 //	             checker asks about them
+//	facts        the same Go packages, if the project's kelp.facts is right
 //	runtime      Kelp's runtime
 //	api          a module's interface and api package, from its reduced source
 //	generic      the bodies of a module's generic functions, which importers
@@ -52,6 +53,7 @@ import (
 
 const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   go-packages --std dir --project dir [--package-mod go.mod]... <Go package>...
+  facts       --go-packages dir --project dir
   runtime     --std dir
   api         --archive dir --runtime dir --module name [--package name] [--foreign] [--without function]... [--dep dir]... [--generic dir]... [--go-packages dir --project dir | --no-go-packages]
   generic     --archive dir --api dir [--dep dir]... [--generic dir]... [--go-packages dir --project dir | --no-go-packages]
@@ -160,7 +162,7 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	// Nix's passAsFile puts long values in files and names them so.
 	st.source, st.modules = os.Getenv("sourcePath"), os.Getenv("modulesPath")
 	required := map[string][]string{
-		"go-packages": {"out", "std", "project"}, "runtime": {"out", "std"},
+		"go-packages": {"out", "std", "project"}, "facts": {"out", "go-packages", "project"}, "runtime": {"out", "std"},
 		"api": {"out", "archive", "runtime", "module"}, "generic": {"out", "archive", "api"}, "impl": {"out", "api"},
 		"link": {"out", "name", "main", "runtime", "go-mod"}, "link-tests": {"out", "name", "main", "runtime", "go-mod"},
 		"run-tests": {"out", "tests"}, "run-bench": {"tests"},
@@ -208,6 +210,8 @@ func (st *moduleStep) run(ctx context.Context, opt *Options) int {
 		switch st.step {
 		case "go-packages":
 			err = b.goPackagesStep()
+		case "facts":
+			err = b.factsStep()
 		case "runtime":
 			err = b.runtimeStep()
 		case "api":

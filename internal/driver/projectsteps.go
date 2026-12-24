@@ -92,6 +92,9 @@ func (b *moduleBuild) checkStep() error {
 	if b.goPackages != "" {
 		s.goEnv = b.moduleGoEnv(b.goPackages)
 		s.goImportCache = filepath.Join(b.goPackages, goImportDir)
+		if s.factsErrors, err = readFactsErrors(b.goPackages); err != nil {
+			return err
+		}
 	}
 	if err := s.compile([]string{"."}); err != nil {
 		return err

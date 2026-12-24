@@ -225,16 +225,48 @@ func (b *moduleBuild) goPackagesStep() error {
 			}
 		}
 	}
-	// The modules' steps rely on the project's facts having been checked here.
+	// The check step reports what is wrong in the project's facts among the other
+	// errors, and factsStep to all other steps, which rely on them.
 	if f, ok := imp.(interface{ CheckFacts() []diag.Diagnostic }); ok {
 		if ds := f.CheckFacts(); len(ds) > 0 {
-			return &moduleFailed{diags: ds, source: func(file string) []byte {
-				data, _ := os.ReadFile(filepath.Join(b.project, filepath.FromSlash(file)))
-				return data
-			}}
+			var lines bytes.Buffer
+			if err := diag.WriteJSON(&lines, ds); err != nil {
+				return err
+			}
+			return os.WriteFile(filepath.Join(b.out, factsErrorsFile), lines.Bytes(), 0o644)
 		}
 	}
 	return nil
+}
+
+// factsErrorsFile is in the output of the go-packages step when kelp.facts is
+// wrong.
+const factsErrorsFile = "facts.jsonl"
+
+func readFactsErrors(goPackages string) ([]diag.Diagnostic, error) {
+	f, err := os.Open(filepath.Join(goPackages, factsErrorsFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return diag.ReadJSON(f)
+}
+
+// factsStep gives the Go packages on when the project's facts are right.
+func (b *moduleBuild) factsStep() error {
+	ds, err := readFactsErrors(b.goPackages)
+	if err != nil {
+		return err
+	}
+	if len(ds) > 0 {
+		return &moduleFailed{diags: ds, source: func(file string) []byte {
+			data, _ := os.ReadFile(filepath.Join(b.project, filepath.FromSlash(file)))
+			return data
+		}}
+	}
+	return errors.Join(os.Remove(b.out), os.Symlink(b.goPackages, b.out))
 }
 
 // checkPackageMods checks the project's go.mod against those of the Kelp

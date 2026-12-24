@@ -421,7 +421,7 @@ let
   ) reached;
   foreign = lib.any foreignGo goPaths;
   goProject = goProjectFor goPaths;
-  goPackages = (if foreign then withC else stepWith) "kelp-go-packages" (
+  foundGoPackages = (if foreign then withC else stepWith) "kelp-go-packages" (
     [
       "go-packages"
       "--std"
@@ -433,6 +433,19 @@ let
     ++ [ "--" ]
     ++ goPaths
   ) { };
+  # A project whose kelp.facts is wrong has them for its check alone, which says
+  # what is wrong there with all else.
+  goPackages =
+    if builtins.pathExists (src + "/kelp.facts") then
+      step "kelp-go-facts" [
+        "facts"
+        "--go-packages"
+        "${foundGoPackages}"
+        "--project"
+        "${goProject}"
+      ]
+    else
+      foundGoPackages;
 
   goSide =
     if goPaths == [ ] then
@@ -661,7 +674,7 @@ let
       ]
       ++ lib.optionals (goPaths != [ ]) [
         "--go-packages"
-        "${goPackages}"
+        "${foundGoPackages}"
       ]
       ++ more
     ) (ownStep // packageEnv)
