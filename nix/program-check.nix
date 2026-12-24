@@ -22,6 +22,7 @@ let
     (import ./reduce.nix { inherit lib; } text).interface {
       variants = _: [ ];
       simple = _: true;
+      methods = _: [ ];
     };
 
   tests = ../tests;

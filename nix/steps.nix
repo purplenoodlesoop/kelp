@@ -33,7 +33,8 @@ let
   shipped = name: isStd name || lib.hasPrefix "Lib." name;
 
   # Those that declare the functions of the built-in types, as TypeModules of
-  # internal/check: a value of such a type has them after a dot.
+  # internal/check: a value of such a type has them after a dot. Those of
+  # Go's types are in Std.Go, for a module that imports a Go package.
   typeModules = map (n: "Std.${n}") [
     "Array"
     "Char"
@@ -59,7 +60,10 @@ let
     in
     {
       deps = lib.unique (
-        lib.optional (name != prelude) prelude ++ lib.optionals (!isStd name) typeModules ++ of "kelp"
+        lib.optional (name != prelude) prelude
+        ++ lib.optionals (!isStd name) typeModules
+        ++ lib.optional (!isStd name && of "go" != [ ]) "Std.Go"
+        ++ of "kelp"
       );
       go = of "go";
     };
