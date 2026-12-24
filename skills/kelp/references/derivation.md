@@ -83,7 +83,7 @@ instance ToCell<Int> {
 }
 
 instance ToCell<AsText<label, a>>[Textual<a>] {
-  toCell(value) { Written(Textual.format(value.value)) }
+  toCell(value) { Written(Textual.toText(value.value)) }
 }
 
 aDayIsItsText[Test]() {

@@ -295,7 +295,7 @@ Header<Array<MediaType>> accept = Header(
   name = "accept",
   parse = (text) ->
     Traversable.traverse(String.split(text, ","), (one) -> Textual.parse(String.trim(one))),
-  format = (kinds) -> String.join(Functor.map(kinds, Textual.format), ", ")
+  format = (kinds) -> String.join(Functor.map(kinds, Textual.toText), ", ")
 )
 
 /// Of a message that arrives in parts. A `Content` says its own.
@@ -355,7 +355,7 @@ instance OwnHeader<Header<a>>[Textual<a>] {
 }
 
 Header<a> _header[Textual<a>](String name) {
-  Header(name = String.toLower(name), parse = Textual.parse, format = Textual.format)
+  Header(name = String.toLower(name), parse = Textual.parse, format = Textual.toText)
 }
 
 Option<Credentials> _parseCredentials(String text) {
@@ -427,7 +427,7 @@ Content uploadWith[Uploaded<a>](a form, String fn(String) naming) {
   )))
   written = Functor.map(parts, ((name, part)) -> {
     file = Functor.map(part.file, (file) -> "; filename=\"${_quoted(file)}\"")
-    kind = Functor.map(part.kind, (kind) -> "\r\nContent-Type: ${_quoted(Textual.format(kind))}")
+    kind = Functor.map(part.kind, (kind) -> "\r\nContent-Type: ${_quoted(Textual.toText(kind))}")
     head =
       "--${boundary}\r\nContent-Disposition: form-data; name=\"${_quoted(name)}\"" ++
       "${getOr(file, "")}${getOr(kind, "")}\r\n\r\n"
@@ -485,7 +485,7 @@ instance UploadedValue<Array<a>>[UploadedValue<a>] {
 
 instance UploadedValue<AsText<label, a>>[Textual<a>] {
   parts(value) {
-    [FormPart(file = None, kind = None, bytes = Bytes.fromString(Textual.format(value.value)))]
+    [FormPart(file = None, kind = None, bytes = Bytes.fromString(Textual.toText(value.value)))]
   }
 }
 

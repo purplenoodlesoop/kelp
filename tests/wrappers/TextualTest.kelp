@@ -23,10 +23,10 @@ import Std.Time
 import Std.UInt64
 
 holds[Test, Textual<a>, Eq<a>](String type_, Array<a> values) {
-  wrong = Array.filter(values, (value) -> Textual.parse(Textual.format(value)) != Some(value))
+  wrong = Array.filter(values, (value) -> Textual.parse(Textual.toText(value)) != Some(value))
   Test.assertEqual(
     (type_, True, []),
-    (type_, !Array.isEmpty(values), Functor.map(wrong, (value) -> Textual.format(value)))
+    (type_, !Array.isEmpty(values), Functor.map(wrong, (value) -> Textual.toText(value)))
   )
 }
 
@@ -42,7 +42,7 @@ readsAlike[Test, Textual<a>, Eq<a>](String type_, Array<String> texts, Option<a>
 writesAlike[Test, Textual<a>](String type_, Array<a> values, String fn(a) format) {
   Test.assertEqual(
     (type_, Functor.map(values, format)),
-    (type_, Functor.map(values, (value) -> Textual.format(value)))
+    (type_, Functor.map(values, (value) -> Textual.toText(value)))
   )
 }
 
@@ -105,17 +105,17 @@ basicTypes[Test]() {
 numbersWithFunctions[Test]() {
   Test.forAll((Int value) -> {
     holds("Prelude.Int", [value])
-    readsAlike("Prelude.Int", [Textual.format(value)], Int.parse)
+    readsAlike("Prelude.Int", [Textual.toText(value)], Int.parse)
   })
   Test.forAll((UInt64 value) -> {
     holds("Prelude.UInt64", [value])
-    readsAlike("Prelude.UInt64", [Textual.format(value)], UInt64.parse)
+    readsAlike("Prelude.UInt64", [Textual.toText(value)], UInt64.parse)
   })
   // The infinities and NaN are no decimal numbers.
   Test.forAll((Float value) ->
     if value - value == 0.0 {
       holds("Prelude.Float", [value])
-      readsAlike("Prelude.Float", [Textual.format(value)], Float.parse)
+      readsAlike("Prelude.Float", [Textual.toText(value)], Float.parse)
     }
   )
 }

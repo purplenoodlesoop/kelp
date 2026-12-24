@@ -11,7 +11,7 @@ instance Show<Name>
 
 instance Textual<Name> {
   parse(text) { if String.isEmpty(text) { None } else { Some(Name(text)) } },
-  format(name) { name.text }
+  toText(name) { name.text }
 }
 
 /// Not opaque: its structure would do too.
@@ -19,7 +19,7 @@ type Port(Int number)
 
 instance Textual<Port> {
   parse(text) { Functor.map(Textual.parse(text), (number) -> Port(number)) },
-  format(port) { "${port.number}" }
+  toText(port) { "${port.number}" }
 }
 
 /// With a variable, and a requirement on it.
@@ -32,7 +32,7 @@ instance Textual<Quoted<a>>[Textual<a>] {
       None -> None
     }
   },
-  format(quoted) { "'" ++ Textual.format(quoted.content) }
+  toText(quoted) { "'" ++ Textual.toText(quoted.content) }
 }
 
 /// A written instance comes before both.
@@ -46,7 +46,7 @@ instance Textual<Colour> {
       else -> None
     }
   },
-  format(colour) {
+  toText(colour) {
     match colour {
       Red -> "red",
       Green -> "green"

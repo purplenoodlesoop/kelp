@@ -33,7 +33,7 @@ Option<PublicKey> parse(String line) {
 }
 
 String format(PublicKey key) {
-  Textual.format(key)
+  Textual.toText(key)
 }
 
 /// The certificate in a line of `id_ed25519-cert.pub`, `None` unless the line begins with one that
@@ -112,5 +112,5 @@ instance Textual<PublicKey> {
       else -> None
     }
   },
-  format(key) { key.text }
+  toText(key) { key.text }
 }

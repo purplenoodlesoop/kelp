@@ -181,7 +181,7 @@ and no file is in two rows. Natives go in a runtime file per module.
 | 9 | `Task`, `Chan` | After `Time` | Built | Nothing |
 33. `Textual` says how a type is written as a text. A type with an instance keeps functions of its own,
     `Int.parse`, `Time.parse`, `Ip.format`, and those are what ordinary code calls, since they say
-    what they read. `Textual.parse` and `Textual.format` are for libraries and code for any type:
+    what they read. `Textual.parse` and `Textual.toText` are for libraries and code for any type:
     JSON, columns, options, fields of messages. One is made of the other, never a second time, and
     tests/wrappers/TextualTest.kelp holds every type to the law and to the equality of both.
 34. `Binary`, in `Std.Bytes`, is the same for types that are bytes of their own, such as a public key:

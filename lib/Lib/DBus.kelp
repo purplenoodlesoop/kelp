@@ -573,7 +573,7 @@ instance OnBus<Record<label, fields>>[Known<label>, _Fields<fields>] {
 instance OnBus<AsText<label, a>>[Textual<a>] {
   form() {
     through(
-      (AsText<label, a> one) -> Textual.format(one.value),
+      (AsText<label, a> one) -> Textual.toText(one.value),
       (text) -> Functor.map(Textual.parse(text), (value) -> AsText(value))
     )
   }
@@ -806,7 +806,7 @@ instance Textual<ObjectPath> {
       else -> None
     }
   },
-  format(path) { path.text }
+  toText(path) { path.text }
 }
 
 Bool _isInPath(Char char) {

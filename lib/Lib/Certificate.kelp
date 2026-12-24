@@ -52,7 +52,7 @@ Option<Certificate> parse(String pem) {
 
 /// The text of its PEM file.
 String format(Certificate certificate) {
-  Textual.format(certificate)
+  Textual.toText(certificate)
 }
 
 /// The certificate in DER, `None` when the bytes are none.
@@ -86,7 +86,7 @@ instance Textual<Certificate> {
       Err(_) -> None
     }
   },
-  format(certificate) {
+  toText(certificate) {
     Go.pure("written from a copy of immutable bytes", () ->
       _block("CERTIFICATE", Go.fromBytes(certificate.der))
     )

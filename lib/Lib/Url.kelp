@@ -130,7 +130,7 @@ Option<Url> parse(String text) {
 }
 
 String format(Url url) {
-  Textual.format(url)
+  Textual.toText(url)
 }
 
 instance Eq<Url>
@@ -145,7 +145,7 @@ instance Textual<Url> {
   parse(text) {
     getOr(toOption(try(() -> Go.pure("reads an immutable text", () -> _read(text)))), None)
   },
-  format(url) { _written(url, (password) -> _escaped(expose(password))) }
+  toText(url) { _written(url, (password) -> _escaped(expose(password))) }
 }
 
 Url _on(_Scheme scheme, String host, Array<String> path) {

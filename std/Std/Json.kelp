@@ -249,7 +249,7 @@ JsonWriter _writePairs[Textual<k>, ToJson<v>](
   JsonOptions options
 ) {
   _endObject(Foldable.fold(entries, _beginObject(to), (written, (key, value)) ->
-    ToJson.write(value, _writeName(written, Textual.format(key)), options)
+    ToJson.write(value, _writeName(written, Textual.toText(key)), options)
   ))
 }
 
@@ -620,7 +620,7 @@ instance FromJson<Secret<a>>[FromJson<a>] {
 
 instance ToJson<AsText<label, a>>[Textual<a>] {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, _) { _writeText(to, Textual.format(value.value)) }
+  write(value, to, _) { _writeText(to, Textual.toText(value.value)) }
 }
 
 instance FromJson<AsText<label, a>>[Known<label>, Textual<a>] {

@@ -205,7 +205,7 @@ aPathIsReadAsItIsWritten[Test]() {
 }
 
 holds[Test](String name, Array<ObjectPath> paths, Array<String> texts) {
-  Test.assertEqual((name, texts), (name, Functor.map(paths, Textual.format)))
+  Test.assertEqual((name, texts), (name, Functor.map(paths, Textual.toText)))
 }
 
 whatIsWrittenIsReadAgain[Test]() {

@@ -36,7 +36,7 @@ String format(Name name) {
 
 instance Textual<Name> {
   parse(text) { parse(text) },
-  format(name) { format(name) }
+  toText(name) { format(name) }
 }
 
 anEmptyNameIsRefused[Test]() {

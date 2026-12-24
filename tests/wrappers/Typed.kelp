@@ -69,8 +69,8 @@ type _WirePeer(
 
 _WirePeer _toWirePeer(Peer message) {
   _WirePeer(
-    address = Textual.format(message.address),
-    endpoint = Protobuf.orMissing(Functor.map(message.endpoint, (value) -> Textual.format(value))),
+    address = Textual.toText(message.address),
+    endpoint = Protobuf.orMissing(Functor.map(message.endpoint, (value) -> Textual.toText(value))),
     key = Binary.toBytes(message.key),
     oldKey = Protobuf.orMissing(Functor.map(message.oldKey, (value) -> Binary.toBytes(value))),
     port = Protobuf.ofUInt16(message.port),
@@ -78,19 +78,19 @@ _WirePeer _toWirePeer(Peer message) {
       Protobuf.orMissing(Functor.map(message.otherPort, (value) -> Protobuf.ofUInt16(value))),
     joined = Time.toUnix(message.joined),
     left = Protobuf.orMissing(Functor.map(message.left, (value) -> Protobuf.secondsOf(value))),
-    routes = Functor.map(message.routes, (value) -> Textual.format(value)),
+    routes = Functor.map(message.routes, (value) -> Textual.toText(value)),
     keys = Functor.map(message.keys, (value) -> Binary.toBytes(value)),
-    born = Some(Textual.format(message.born)),
+    born = Some(Textual.toText(message.born)),
     level = Functor.map(message.level, (value) -> Protobuf.ofUInt8(value)),
     note = message.note,
     contact = Functor.map(message.contact, (choice) -> match choice {
-      Reach(reach) -> _WireReach(reach = Textual.format(reach)),
+      Reach(reach) -> _WireReach(reach = Textual.toText(reach)),
       Number(number) -> _WireNumber(number = number),
       SignedBy(signedBy) -> _WireSignedBy(signedBy = Binary.toBytes(signedBy))
     }),
     plain = message.plain,
     only = Functor.map(message.only, (choice) -> match choice {
-      Only(prefix) -> _WireOnly(prefix = Textual.format(prefix))
+      Only(prefix) -> _WireOnly(prefix = Textual.toText(prefix))
     })
   )
 }
@@ -176,7 +176,7 @@ _WireNetwork _toWireNetwork(Network message) {
     byName = message.byName,
     kind = message.kind,
     ports = Map.fromArray(Functor.map(Map.toArray(message.ports), ((key, value)) ->
-      (Textual.format(key), Protobuf.ofUInt16(value))
+      (Textual.toText(key), Protobuf.ofUInt16(value))
     )),
     keys = Map.fromArray(
       Functor.map(Map.toArray(message.keys), ((key, value)) -> (key, Binary.toBytes(value)))

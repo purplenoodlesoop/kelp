@@ -353,7 +353,7 @@ type Interval(String)
 
 instance Textual<Interval> {
   parse(text) { Some(Interval(text)) },
-  format(interval) {
+  toText(interval) {
     Interval(text) = interval
     text
   }

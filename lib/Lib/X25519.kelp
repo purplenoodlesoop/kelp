@@ -32,7 +32,7 @@ Option<PublicKey> parse(String text) {
 }
 
 String format(PublicKey key) {
-  Textual.format(key)
+  Textual.toText(key)
 }
 
 /// `None` unless there are 32 bytes.
@@ -78,7 +78,7 @@ instance Hash<PublicKey>
 /// The key in base64.
 instance Textual<PublicKey> {
   parse(text) { Monad.flatMap(Base64.decode(text), fromBytes) },
-  format(key) { Base64.encode(key.bytes) }
+  toText(key) { Base64.encode(key.bytes) }
 }
 
 instance Binary<PublicKey> {

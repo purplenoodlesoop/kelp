@@ -2884,7 +2884,7 @@ type Risk = Low as "low" | High as "low"
 type Shape = Circle(Float radius) | Dot
 
 String f(Shape shape) {
-  Textual.format(shape)
+  Textual.toText(shape)
 }
 
 == tuple in JSON

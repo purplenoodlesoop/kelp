@@ -1039,12 +1039,12 @@ values in property tests, and for database rows and schemas.
 
 **Types that are a text.** An address, a day or a public key is more than its
 parts: it is written as a text. The class `Textual` of the prelude says how, in
-one place, and `parse(format(value)) == Some(value)`:
+one place, and `parse(toText(value)) == Some(value)`:
 
 ```
 class Textual<a> {
   Option<a> parse(String text),
-  String format(a value)
+  String toText(a value)
 }
 
 type AsText<label, a>(a value)      // the view of a type that has an instance of it
@@ -1054,7 +1054,7 @@ A class takes all such types with one instance:
 
 ```
 instance Column<AsText<label, a>>[Textual<a>] {
-  toSql(value) { SqlText(Textual.format(value.value)) },
+  toSql(value) { SqlText(Textual.toText(value.value)) },
   ...
 }
 ```

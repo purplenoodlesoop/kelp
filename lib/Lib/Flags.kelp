@@ -495,7 +495,7 @@ instance UsualValue<Array<a>>[UsualValue<a>] {
 }
 
 instance UsualValue<AsText<label, a>>[Textual<a>] {
-  texts(value) { [Textual.format(value.value)] }
+  texts(value) { [Textual.toText(value.value)] }
 }
 
 a _understood[Fail<Stopped>](

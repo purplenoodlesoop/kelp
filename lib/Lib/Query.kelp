@@ -56,7 +56,7 @@ class Queried<a> {
 instance Queried<Map<name, a>>[Textual<name>, Hash<name>, QueryValue<a>] {
   write(value, _) {
     Monad.flatMap(Map.toArray(value), ((name, one)) ->
-      Functor.map(QueryValue.texts(one), (text) -> (Textual.format(name), text))
+      Functor.map(QueryValue.texts(one), (text) -> (Textual.toText(name), text))
     )
   },
   read(given, _) {
@@ -110,7 +110,7 @@ class QueryValue<a> {
 }
 
 instance QueryValue<Option<a>>[Textual<a>] {
-  texts(value) { Foldable.fold(value, [], (_, one) -> [Textual.format(one)]) },
+  texts(value) { Foldable.fold(value, [], (_, one) -> [Textual.toText(one)]) },
   value(texts) {
     match texts {
       [] -> Some(None),
@@ -121,12 +121,12 @@ instance QueryValue<Option<a>>[Textual<a>] {
 }
 
 instance QueryValue<Array<a>>[Textual<a>] {
-  texts(value) { Functor.map(value, Textual.format) },
+  texts(value) { Functor.map(value, Textual.toText) },
   value(texts) { Traversable.traverse(texts, Textual.parse) }
 }
 
 instance QueryValue<AsText<label, a>>[Textual<a>] {
-  texts(value) { [Textual.format(value.value)] },
+  texts(value) { [Textual.toText(value.value)] },
   value(texts) {
     match texts {
       [only] -> Functor.map(Textual.parse(only), (value) -> AsText(value)),

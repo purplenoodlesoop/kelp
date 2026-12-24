@@ -190,5 +190,5 @@ instance Textual<MediaType> {
       else -> None
     }
   },
-  format(kind) { kind.text }
+  toText(kind) { kind.text }
 }

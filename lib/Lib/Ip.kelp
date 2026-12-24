@@ -23,7 +23,7 @@ Option<Ip> parse(String text) {
 }
 
 String format(Ip ip) {
-  Textual.format(ip)
+  Textual.toText(ip)
 }
 
 /// `None` unless there are 4 or 16 bytes.
@@ -63,7 +63,7 @@ Option<Prefix> parsePrefix(String text) {
 }
 
 String formatPrefix(Prefix prefix) {
-  Textual.format(prefix)
+  Textual.toText(prefix)
 }
 
 Ip address(Prefix prefix) {
@@ -90,7 +90,7 @@ Option<Endpoint> parseEndpoint(String text) {
 }
 
 String formatEndpoint(Endpoint endpoint) {
-  Textual.format(endpoint)
+  Textual.toText(endpoint)
 }
 
 Int _width(Ip ip) {
@@ -142,7 +142,7 @@ instance Textual<Ip> {
       else -> None
     }
   },
-  format(ip) { _address(ip).String() }
+  toText(ip) { _address(ip).String() }
 }
 
 /// A network like `10.20.0.0/24`.
@@ -161,7 +161,7 @@ instance Textual<Prefix> {
       None -> None
     }
   },
-  format(prefix) { "${prefix.ip}/${prefix.bits}" }
+  toText(prefix) { "${prefix.ip}/${prefix.bits}" }
 }
 
 /// An address with a port, like `192.0.2.1:51820`.
@@ -176,7 +176,7 @@ instance Textual<Endpoint> {
       else -> None
     }
   },
-  format(endpoint) {
+  toText(endpoint) {
     host = if isV4(endpoint.ip) { format(endpoint.ip) } else { "[${endpoint.ip}]" }
     "${host}:${endpoint.port}"
   }

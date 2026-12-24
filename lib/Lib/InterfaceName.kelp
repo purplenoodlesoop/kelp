@@ -16,7 +16,7 @@ Option<InterfaceName> parse(String text) {
 }
 
 String format(InterfaceName name) {
-  Textual.format(name)
+  Textual.toText(name)
 }
 
 instance Eq<InterfaceName>
@@ -40,7 +40,7 @@ instance Textual<InterfaceName> {
       None
     }
   },
-  format(name) { name.text }
+  toText(name) { name.text }
 }
 
 // What the kernel refuses in a name: a zero, what it takes for spaces, `%`, `/` and `:`.

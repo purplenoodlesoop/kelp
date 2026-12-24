@@ -24,7 +24,7 @@ instance Textual<Colour> {
       else -> None
     }
   },
-  format(colour) { if colour == Blue { "#00f" } else { "#fff" } }
+  toText(colour) { if colour == Blue { "#00f" } else { "#fff" } }
 }
 
 type Ticket(Risk risk as "level", Option<Risk> before, Map<Risk, Int> counts)
@@ -36,21 +36,21 @@ both[Test, ToJson<a>, FromJson<a>](String text, a value) {
 
 /// Any type with a text, without knowing which.
 String twice[Textual<a>](a value) {
-  "${Textual.format(value)}+${Textual.format(value)}"
+  "${Textual.toText(value)}+${Textual.toText(value)}"
 }
 
 theTextIsTheNameOutside[Test]() {
-  Test.assertEqual(["low", "medium", "High"], Functor.map([Low, Medium, High], Textual.format))
+  Test.assertEqual(["low", "medium", "High"], Functor.map([Low, Medium, High], Textual.toText))
   Test.assertEqual(
     [Some(Low), Some(High), None, None],
     Functor.map(["low", "High", "Low", ""], Textual.parse)
   )
   Test.assertEqual("medium+medium", twice(Medium))
-  Test.assertEqual("Less", Textual.format(Ord.compare(1, 2)))
+  Test.assertEqual("Less", Textual.toText(Ord.compare(1, 2)))
 }
 
 everyTextReadsBack[Test]() {
-  Test.forAll((Risk risk) -> Test.assertEqual(Some(risk), Textual.parse(Textual.format(risk))))
+  Test.forAll((Risk risk) -> Test.assertEqual(Some(risk), Textual.parse(Textual.toText(risk))))
 }
 
 whatIsPrintedIsKelp[Test]() {
@@ -59,7 +59,7 @@ whatIsPrintedIsKelp[Test]() {
 }
 
 aWrittenInstanceComesFirst[Test]() {
-  Test.assertEqual("#00f", Textual.format(Blue))
+  Test.assertEqual("#00f", Textual.toText(Blue))
   both("[\"#00f\",\"#fff\"]", [Blue, White])
 }
 

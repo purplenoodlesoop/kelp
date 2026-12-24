@@ -2251,7 +2251,7 @@ Main.kelp:1:20: note: the other variant
     note: a variant without an external name uses its own name
 == text of a type with fields
 Main.kelp:4:3: error[E0304]: no instance Textual<Shape>
-4 |   Textual.format(shape)
+4 |   Textual.toText(shape)
   |   ^~~~~~~~~~~~~~
     note: a type is a text by the names of its variants when none of them has fields, and Circle has some
 == tuple in JSON

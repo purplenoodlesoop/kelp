@@ -1386,7 +1386,7 @@ var I_Std_Prelude_0Textual_0Std_Prelude_0String = &D_Textual[string]{}
 
 func init() {
 	I_Std_Prelude_0Textual_0Std_Prelude_0String.M0 = I_Std_Prelude_0Textual_0Std_Prelude_0String_0parse
-	I_Std_Prelude_0Textual_0Std_Prelude_0String.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0String_0format
+	I_Std_Prelude_0Textual_0Std_Prelude_0String.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0String_0toText
 }
 
 // I_Std_Prelude_0Textual_0Std_Prelude_0Char is the dictionary of Std.Prelude.Textual@Std.Prelude.Char.
@@ -1394,7 +1394,7 @@ var I_Std_Prelude_0Textual_0Std_Prelude_0Char = &D_Textual[rt.Char]{}
 
 func init() {
 	I_Std_Prelude_0Textual_0Std_Prelude_0Char.M0 = I_Std_Prelude_0Textual_0Std_Prelude_0Char_0parse
-	I_Std_Prelude_0Textual_0Std_Prelude_0Char.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0Char_0format
+	I_Std_Prelude_0Textual_0Std_Prelude_0Char.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0Char_0toText
 }
 
 // I_Std_Prelude_0Textual_0Std_Prelude_0Bool is the dictionary of Std.Prelude.Textual@Std.Prelude.Bool.
@@ -1402,7 +1402,7 @@ var I_Std_Prelude_0Textual_0Std_Prelude_0Bool = &D_Textual[bool]{}
 
 func init() {
 	I_Std_Prelude_0Textual_0Std_Prelude_0Bool.M0 = I_Std_Prelude_0Textual_0Std_Prelude_0Bool_0parse
-	I_Std_Prelude_0Textual_0Std_Prelude_0Bool.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0Bool_0format
+	I_Std_Prelude_0Textual_0Std_Prelude_0Bool.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0Bool_0toText
 }
 
 // I_Std_Prelude_0Textual_0Std_Prelude_0Int is the dictionary of Std.Prelude.Textual@Std.Prelude.Int.
@@ -1410,7 +1410,7 @@ var I_Std_Prelude_0Textual_0Std_Prelude_0Int = &D_Textual[int64]{}
 
 func init() {
 	I_Std_Prelude_0Textual_0Std_Prelude_0Int.M0 = I_Std_Prelude_0Textual_0Std_Prelude_0Int_0parse
-	I_Std_Prelude_0Textual_0Std_Prelude_0Int.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0Int_0format
+	I_Std_Prelude_0Textual_0Std_Prelude_0Int.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0Int_0toText
 }
 
 // I_Std_Prelude_0Textual_0Std_Prelude_0Int8 is the dictionary of Std.Prelude.Textual@Std.Prelude.Int8.
@@ -1418,7 +1418,7 @@ var I_Std_Prelude_0Textual_0Std_Prelude_0Int8 = &D_Textual[int8]{}
 
 func init() {
 	I_Std_Prelude_0Textual_0Std_Prelude_0Int8.M0 = I_Std_Prelude_0Textual_0Std_Prelude_0Int8_0parse
-	I_Std_Prelude_0Textual_0Std_Prelude_0Int8.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0Int8_0format
+	I_Std_Prelude_0Textual_0Std_Prelude_0Int8.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0Int8_0toText
 }
 
 // I_Std_Prelude_0Textual_0Std_Prelude_0Int16 is the dictionary of Std.Prelude.Textual@Std.Prelude.Int16.
@@ -1426,7 +1426,7 @@ var I_Std_Prelude_0Textual_0Std_Prelude_0Int16 = &D_Textual[int16]{}
 
 func init() {
 	I_Std_Prelude_0Textual_0Std_Prelude_0Int16.M0 = I_Std_Prelude_0Textual_0Std_Prelude_0Int16_0parse
-	I_Std_Prelude_0Textual_0Std_Prelude_0Int16.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0Int16_0format
+	I_Std_Prelude_0Textual_0Std_Prelude_0Int16.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0Int16_0toText
 }
 
 // I_Std_Prelude_0Textual_0Std_Prelude_0Int32 is the dictionary of Std.Prelude.Textual@Std.Prelude.Int32.
@@ -1434,7 +1434,7 @@ var I_Std_Prelude_0Textual_0Std_Prelude_0Int32 = &D_Textual[int32]{}
 
 func init() {
 	I_Std_Prelude_0Textual_0Std_Prelude_0Int32.M0 = I_Std_Prelude_0Textual_0Std_Prelude_0Int32_0parse
-	I_Std_Prelude_0Textual_0Std_Prelude_0Int32.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0Int32_0format
+	I_Std_Prelude_0Textual_0Std_Prelude_0Int32.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0Int32_0toText
 }
 
 // I_Std_Prelude_0Textual_0Std_Prelude_0UInt8 is the dictionary of Std.Prelude.Textual@Std.Prelude.UInt8.
@@ -1442,7 +1442,7 @@ var I_Std_Prelude_0Textual_0Std_Prelude_0UInt8 = &D_Textual[uint8]{}
 
 func init() {
 	I_Std_Prelude_0Textual_0Std_Prelude_0UInt8.M0 = I_Std_Prelude_0Textual_0Std_Prelude_0UInt8_0parse
-	I_Std_Prelude_0Textual_0Std_Prelude_0UInt8.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0UInt8_0format
+	I_Std_Prelude_0Textual_0Std_Prelude_0UInt8.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0UInt8_0toText
 }
 
 // I_Std_Prelude_0Textual_0Std_Prelude_0UInt16 is the dictionary of Std.Prelude.Textual@Std.Prelude.UInt16.
@@ -1450,7 +1450,7 @@ var I_Std_Prelude_0Textual_0Std_Prelude_0UInt16 = &D_Textual[uint16]{}
 
 func init() {
 	I_Std_Prelude_0Textual_0Std_Prelude_0UInt16.M0 = I_Std_Prelude_0Textual_0Std_Prelude_0UInt16_0parse
-	I_Std_Prelude_0Textual_0Std_Prelude_0UInt16.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0UInt16_0format
+	I_Std_Prelude_0Textual_0Std_Prelude_0UInt16.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0UInt16_0toText
 }
 
 // I_Std_Prelude_0Textual_0Std_Prelude_0UInt32 is the dictionary of Std.Prelude.Textual@Std.Prelude.UInt32.
@@ -1458,7 +1458,7 @@ var I_Std_Prelude_0Textual_0Std_Prelude_0UInt32 = &D_Textual[uint32]{}
 
 func init() {
 	I_Std_Prelude_0Textual_0Std_Prelude_0UInt32.M0 = I_Std_Prelude_0Textual_0Std_Prelude_0UInt32_0parse
-	I_Std_Prelude_0Textual_0Std_Prelude_0UInt32.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0UInt32_0format
+	I_Std_Prelude_0Textual_0Std_Prelude_0UInt32.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0UInt32_0toText
 }
 
 // I_Std_Prelude_0Textual_0Std_Prelude_0UInt64 is the dictionary of Std.Prelude.Textual@Std.Prelude.UInt64.
@@ -1466,7 +1466,7 @@ var I_Std_Prelude_0Textual_0Std_Prelude_0UInt64 = &D_Textual[uint64]{}
 
 func init() {
 	I_Std_Prelude_0Textual_0Std_Prelude_0UInt64.M0 = I_Std_Prelude_0Textual_0Std_Prelude_0UInt64_0parse
-	I_Std_Prelude_0Textual_0Std_Prelude_0UInt64.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0UInt64_0format
+	I_Std_Prelude_0Textual_0Std_Prelude_0UInt64.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0UInt64_0toText
 }
 
 // I_Std_Prelude_0Textual_0Std_Prelude_0Float is the dictionary of Std.Prelude.Textual@Std.Prelude.Float.
@@ -1474,7 +1474,7 @@ var I_Std_Prelude_0Textual_0Std_Prelude_0Float = &D_Textual[float64]{}
 
 func init() {
 	I_Std_Prelude_0Textual_0Std_Prelude_0Float.M0 = I_Std_Prelude_0Textual_0Std_Prelude_0Float_0parse
-	I_Std_Prelude_0Textual_0Std_Prelude_0Float.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0Float_0format
+	I_Std_Prelude_0Textual_0Std_Prelude_0Float.M1 = I_Std_Prelude_0Textual_0Std_Prelude_0Float_0toText
 }
 
 // I_Std_Prelude_0Eq_0Std_Prelude_0Record is the dictionary of Std.Prelude.Eq@Std.Prelude.Record.
@@ -1794,7 +1794,7 @@ func I_Std_Prelude_0Textual_0Std_Prelude_0Variants[TP_label_0, TP_cases_0 any](d
 		return I_Std_Prelude_0Textual_0Std_Prelude_0Variants_0parse[TP_label_0, TP_cases_0](d__namecases_733, p0)
 	}
 	T_19.M1 = func(p0 A_Variants[TP_label_0]) string {
-		return I_Std_Prelude_0Textual_0Std_Prelude_0Variants_0format[TP_label_0, TP_cases_0](d__namecases_733, p0)
+		return I_Std_Prelude_0Textual_0Std_Prelude_0Variants_0toText[TP_label_0, TP_cases_0](d__namecases_733, p0)
 	}
 	return T_19
 }
@@ -3713,7 +3713,7 @@ func I_Std_Prelude_0Textual_0Std_Prelude_0String_0parse(text_619 string) A_Optio
 	return A_Option[string]{Tag: 1, Some_0: text_619}
 }
 
-func I_Std_Prelude_0Textual_0Std_Prelude_0String_0format(value_620 string) string {
+func I_Std_Prelude_0Textual_0Std_Prelude_0String_0toText(value_620 string) string {
 	return value_620
 }
 
@@ -3726,7 +3726,7 @@ func I_Std_Prelude_0Textual_0Std_Prelude_0Char_0parse(text_621 string) A_Option[
 	return A_Option[rt.Char]{Tag: 0}
 }
 
-func I_Std_Prelude_0Textual_0Std_Prelude_0Char_0format(value_623 rt.Char) string {
+func I_Std_Prelude_0Textual_0Std_Prelude_0Char_0toText(value_623 rt.Char) string {
 	return rt.N_Std_Prelude__charText(value_623)
 }
 
@@ -3740,7 +3740,7 @@ func I_Std_Prelude_0Textual_0Std_Prelude_0Bool_0parse(text_624 string) A_Option[
 	return A_Option[bool]{Tag: 0}
 }
 
-func I_Std_Prelude_0Textual_0Std_Prelude_0Bool_0format(value_625 bool) string {
+func I_Std_Prelude_0Textual_0Std_Prelude_0Bool_0toText(value_625 bool) string {
 	if value_625 {
 		return "true"
 	} else {
@@ -3752,7 +3752,7 @@ func I_Std_Prelude_0Textual_0Std_Prelude_0Int_0parse(text_626 string) A_Option[i
 	return V___read[int64](rt.N_Std_Prelude__parseInt(text_626))
 }
 
-func I_Std_Prelude_0Textual_0Std_Prelude_0Int_0format(value_627 int64) string {
+func I_Std_Prelude_0Textual_0Std_Prelude_0Int_0toText(value_627 int64) string {
 	return I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(value_627)
 }
 
@@ -3760,7 +3760,7 @@ func I_Std_Prelude_0Textual_0Std_Prelude_0Int8_0parse(text_628 string) A_Option[
 	return V___within[int8](text_628, int64(-128), int64(127), rt.N_Std_Prelude__int8FromInt)
 }
 
-func I_Std_Prelude_0Textual_0Std_Prelude_0Int8_0format(value_629 int8) string {
+func I_Std_Prelude_0Textual_0Std_Prelude_0Int8_0toText(value_629 int8) string {
 	return I_Std_Prelude_0Show_0Std_Prelude_0Int8_0show(value_629)
 }
 
@@ -3768,7 +3768,7 @@ func I_Std_Prelude_0Textual_0Std_Prelude_0Int16_0parse(text_630 string) A_Option
 	return V___within[int16](text_630, int64(-32768), int64(32767), rt.N_Std_Prelude__int16FromInt)
 }
 
-func I_Std_Prelude_0Textual_0Std_Prelude_0Int16_0format(value_631 int16) string {
+func I_Std_Prelude_0Textual_0Std_Prelude_0Int16_0toText(value_631 int16) string {
 	return I_Std_Prelude_0Show_0Std_Prelude_0Int16_0show(value_631)
 }
 
@@ -3776,7 +3776,7 @@ func I_Std_Prelude_0Textual_0Std_Prelude_0Int32_0parse(text_632 string) A_Option
 	return V___within[int32](text_632, int64(-2147483648), int64(2147483647), rt.N_Std_Prelude__int32FromInt)
 }
 
-func I_Std_Prelude_0Textual_0Std_Prelude_0Int32_0format(value_633 int32) string {
+func I_Std_Prelude_0Textual_0Std_Prelude_0Int32_0toText(value_633 int32) string {
 	return I_Std_Prelude_0Show_0Std_Prelude_0Int32_0show(value_633)
 }
 
@@ -3784,7 +3784,7 @@ func I_Std_Prelude_0Textual_0Std_Prelude_0UInt8_0parse(text_634 string) A_Option
 	return V___within[uint8](text_634, int64(0), int64(255), rt.N_Std_Prelude__uint8FromInt)
 }
 
-func I_Std_Prelude_0Textual_0Std_Prelude_0UInt8_0format(value_635 uint8) string {
+func I_Std_Prelude_0Textual_0Std_Prelude_0UInt8_0toText(value_635 uint8) string {
 	return I_Std_Prelude_0Show_0Std_Prelude_0UInt8_0show(value_635)
 }
 
@@ -3792,7 +3792,7 @@ func I_Std_Prelude_0Textual_0Std_Prelude_0UInt16_0parse(text_636 string) A_Optio
 	return V___within[uint16](text_636, int64(0), int64(65535), rt.N_Std_Prelude__uint16FromInt)
 }
 
-func I_Std_Prelude_0Textual_0Std_Prelude_0UInt16_0format(value_637 uint16) string {
+func I_Std_Prelude_0Textual_0Std_Prelude_0UInt16_0toText(value_637 uint16) string {
 	return I_Std_Prelude_0Show_0Std_Prelude_0UInt16_0show(value_637)
 }
 
@@ -3800,7 +3800,7 @@ func I_Std_Prelude_0Textual_0Std_Prelude_0UInt32_0parse(text_638 string) A_Optio
 	return V___within[uint32](text_638, int64(0), int64(4294967295), rt.N_Std_Prelude__uint32FromInt)
 }
 
-func I_Std_Prelude_0Textual_0Std_Prelude_0UInt32_0format(value_639 uint32) string {
+func I_Std_Prelude_0Textual_0Std_Prelude_0UInt32_0toText(value_639 uint32) string {
 	return I_Std_Prelude_0Show_0Std_Prelude_0UInt32_0show(value_639)
 }
 
@@ -3808,7 +3808,7 @@ func I_Std_Prelude_0Textual_0Std_Prelude_0UInt64_0parse(text_640 string) A_Optio
 	return V___read[uint64](rt.N_Std_Prelude__parseUInt64(text_640))
 }
 
-func I_Std_Prelude_0Textual_0Std_Prelude_0UInt64_0format(value_641 uint64) string {
+func I_Std_Prelude_0Textual_0Std_Prelude_0UInt64_0toText(value_641 uint64) string {
 	return I_Std_Prelude_0Show_0Std_Prelude_0UInt64_0show(value_641)
 }
 
@@ -3816,7 +3816,7 @@ func I_Std_Prelude_0Textual_0Std_Prelude_0Float_0parse(text_642 string) A_Option
 	return V___read[float64](rt.N_Std_Prelude__parseFloat(text_642))
 }
 
-func I_Std_Prelude_0Textual_0Std_Prelude_0Float_0format(value_643 float64) string {
+func I_Std_Prelude_0Textual_0Std_Prelude_0Float_0toText(value_643 float64) string {
 	return I_Std_Prelude_0Show_0Std_Prelude_0Float_0show(value_643)
 }
 
@@ -4164,7 +4164,7 @@ func I_Std_Prelude_0Textual_0Std_Prelude_0Variants_0parse[TP_label_0, TP_cases_0
 	return A_Option[A_Variants[TP_label_0]]{Tag: 0}
 }
 
-func I_Std_Prelude_0Textual_0Std_Prelude_0Variants_0format[TP_label_0, TP_cases_0 any](d__namecases_733 *D___NameCases[TP_cases_0], value_736 A_Variants[TP_label_0]) string {
+func I_Std_Prelude_0Textual_0Std_Prelude_0Variants_0toText[TP_label_0, TP_cases_0 any](d__namecases_733 *D___NameCases[TP_cases_0], value_736 A_Variants[TP_label_0]) string {
 	return d__namecases_733.M1(rt.Unbox[TP_cases_0](value_736.F_cases))
 }
 

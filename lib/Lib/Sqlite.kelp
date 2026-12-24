@@ -1037,7 +1037,7 @@ instance Storable<Document<a>>[ToJson<a>, FromJson<a>] {
 }
 
 instance Storable<AsText<label, a>>[Textual<a>] {
-  toValue(value) { Value(TextCell(Textual.format(value.value))) },
+  toValue(value) { Value(TextCell(Textual.toText(value.value))) },
   fromValue(value) {
     match value {
       Value(TextCell(text)) -> Functor.map(Textual.parse(text), (read) -> AsText(value = read)),

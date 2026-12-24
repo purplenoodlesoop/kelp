@@ -596,7 +596,7 @@ _Item _item[Fail<String>](Context context, Member field, FieldType fieldType, St
   call = (String function) -> (String value) -> "${function}(${label}, ${value})"
   isMap = Map.contains(context.entries, field.typeName)
   match field.kind {
-    9 -> _Item(write = (value) -> "Textual.format(${value})", read = call("Protobuf.textOf")),
+    9 -> _Item(write = (value) -> "Textual.toText(${value})", read = call("Protobuf.textOf")),
     12 -> _Item(write = (value) -> "Binary.toBytes(${value})", read = call("Protobuf.binaryOf")),
     7 | 13 if whole == ".UInt16" ->
       _Item(write = (value) -> "Protobuf.ofUInt16(${value})", read = call("Protobuf.uint16Of")),
