@@ -258,6 +258,11 @@ let
 
   modPath = modulePath goMod;
   goModFile = toFile "go.mod" (readFile goMod);
+  godebug = step "kelp-godebug" [
+    "godebug"
+    "--go-mod"
+    goModFile
+  ];
   ownGo = path: path == modPath || lib.hasPrefix "${modPath}/" path;
   # As the go command tells the standard library from the rest.
   foreignGo = path: ownGo path || lib.hasInfix "." (head (lib.splitString "/" path));
@@ -549,8 +554,8 @@ let
                 name
                 "--runtime"
                 "${runtime}"
-                "--go-mod"
-                goModFile
+                "--godebug"
+                "${godebug}"
               ]
               ++ lib.optionals usesGo [
                 "--go-packages"

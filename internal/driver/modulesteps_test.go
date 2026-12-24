@@ -66,6 +66,23 @@ func step(t *testing.T, source, modules string, args ...string) {
 	}
 }
 
+// godebugOf is the output of the godebug step for a project.
+func godebugOf(t *testing.T, dir string) string {
+	t.Helper()
+	goMod := filepath.Join(dir, "go.mod")
+	data, err := os.ReadFile(goMod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := runOnce(t, []string{"godebug", string(data)}, "", "", func(out string) []string {
+		return []string{"godebug", "--out", out, "--go-mod", goMod}
+	})
+	if r.code != 0 {
+		t.Fatal(r.text)
+	}
+	return r.dir
+}
+
 // reduced leaves out the bodies that nix/reduce.nix may leave out: those of
 // functions and constants that are not generic, and those of generic functions
 // when it is asked to and no body that is kept may need them. The names of these
@@ -227,7 +244,7 @@ func buildInSteps(t *testing.T, dir string) (binary, modules string) {
 	}
 	modules = filepath.Join(out, "modules")
 	writeFile(t, modules, list.String())
-	args := []string{"link", "--out", out, "--name", "main", "--main", "Main", "--runtime", runtimeDir, "--go-mod", filepath.Join(dir, "go.mod")}
+	args := []string{"link", "--out", out, "--name", "main", "--main", "Main", "--runtime", runtimeDir, "--godebug", godebugOf(t, dir)}
 	if goPkgs != "" {
 		args = append(args, "--go-packages", goPkgs)
 	}
@@ -285,8 +302,8 @@ func sameInSteps(t *testing.T, files map[string]string) string {
 			continue
 		}
 		tests := filepath.Join(filepath.Dir(modules), "tests", module)
-		step(t, "", modules, "test", "--out", tests+".at-once", "--name", "tests", "--main", module, "--runtime", filepath.Join(shipped.dir, "runtime"), "--go-mod", filepath.Join(dir, "go.mod"))
-		step(t, "", modules, "link-tests", "--out", tests, "--name", "tests", "--main", module, "--runtime", filepath.Join(shipped.dir, "runtime"), "--go-mod", filepath.Join(dir, "go.mod"))
+		step(t, "", modules, "test", "--out", tests+".at-once", "--name", "tests", "--main", module, "--runtime", filepath.Join(shipped.dir, "runtime"), "--godebug", godebugOf(t, dir))
+		step(t, "", modules, "link-tests", "--out", tests, "--name", "tests", "--main", module, "--runtime", filepath.Join(shipped.dir, "runtime"), "--godebug", godebugOf(t, dir))
 		step(t, "", "", "run-tests", "--out", tests+".ran", "--tests", tests, "--except")
 	}
 	return want

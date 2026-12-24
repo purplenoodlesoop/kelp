@@ -91,9 +91,6 @@ func (b *moduleBuild) command(dir string, env []string, name string, args ...str
 		what := filepath.Base(name)
 		if name == "go" {
 			what += " " + args[0]
-			if len(args) > 1 && args[0] == "tool" {
-				what += " " + args[1]
-			}
 		}
 		return nil, fmt.Errorf("%s: %v\n%s%s", what, err, errs.String(), out.String())
 	}
@@ -297,6 +294,16 @@ func (b *moduleBuild) checkPackageMods() error {
 	return nil
 }
 
+// toolsFile, in the output of the runtime step, names the directory of Go's
+// compiler and linker. Every other step starts them from there: the go command
+// takes longer to find them than a small module to compile.
+const toolsFile = "tools"
+
+func (b *moduleBuild) tool(name string) (string, error) {
+	dir, err := os.ReadFile(filepath.Join(b.runtime, toolsFile))
+	return filepath.Join(string(dir), name), err
+}
+
 func (b *moduleBuild) runtimeStep() error {
 	cfg, err := readImportcfg(filepath.Join(b.std, importcfgName))
 	if err != nil {
@@ -305,6 +312,14 @@ func (b *moduleBuild) runtimeStep() error {
 	if err := writeImportcfg(filepath.Join(b.out, importcfgName), cfg); err != nil {
 		return err
 	}
+	tools, err := b.goCommand(b.tmp, b.stepEnv(false), "env", "GOTOOLDIR")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(b.out, toolsFile), bytes.TrimSpace(tools), 0o644); err != nil {
+		return err
+	}
+	b.runtime = b.out
 	return b.compileFiles(core.RuntimePath(moduleGen), emit.Runtime(), cfg, filepath.Join(b.out, archiveName))
 }
 
@@ -399,7 +414,11 @@ func goBuildSelects(name string) (bool, error) {
 // compileFiles compiles files, laid out as kelp build lays them out, so that
 // a program reports the same positions.
 func (b *moduleBuild) compileFiles(pkg string, files []emit.File, cfg map[string]string, to string) error {
-	args := []string{"tool", "compile", "-dwarf=false", "-p", pkg, "-trimpath", b.tmp + "=>" + buildRoot, "-importcfg", filepath.Join(b.tmp, importcfgName), "-pack", "-o", to}
+	compiler, err := b.tool("compile")
+	if err != nil {
+		return err
+	}
+	args := []string{"-dwarf=false", "-p", pkg, "-trimpath", b.tmp + "=>" + buildRoot, "-importcfg", filepath.Join(b.tmp, importcfgName), "-pack", "-o", to}
 	if pie {
 		args = append(args, "-shared")
 	}
@@ -420,7 +439,7 @@ func (b *moduleBuild) compileFiles(pkg string, files []emit.File, cfg map[string
 			args = append(args, name)
 		}
 	}
-	if _, err := b.goCommand(b.tmp, b.stepEnv(false), args...); err != nil {
+	if _, err := b.command(b.tmp, b.stepEnv(false), compiler, args...); err != nil {
 		return &moduleFailed{internal: true, source: func(string) []byte { return nil }, diags: []diag.Diagnostic{
 			diag.Errorf(CodeGoBuild, diag.Span{}, "Go's compiler rejected the code generated for %s: %v", pkg, err).
 				WithNote("this is a bug in the compiler, not in your program; please report it with this message")}}
@@ -658,7 +677,7 @@ func (b *moduleBuild) linkProgram(l *linked, mainFile emit.File, to string) erro
 			return err
 		}
 	}
-	godebug, err := b.defaultGodebug()
+	godebug, err := os.ReadFile(filepath.Join(b.godebug, godebugFile))
 	if err != nil {
 		return err
 	}
@@ -673,7 +692,7 @@ func (b *moduleBuild) linkProgram(l *linked, mainFile emit.File, to string) erro
 	for _, d := range l.dirs {
 		id.Write([]byte(d))
 	}
-	linker, err := b.linker()
+	linker, err := b.tool("link")
 	if err != nil {
 		return err
 	}
@@ -682,8 +701,8 @@ func (b *moduleBuild) linkProgram(l *linked, mainFile emit.File, to string) erro
 	if pie {
 		args = append(args, "-buildmode=pie")
 	}
-	if godebug != "" {
-		args = append(args, "-X=runtime.godebugDefault="+godebug)
+	if len(godebug) > 0 {
+		args = append(args, "-X=runtime.godebugDefault="+string(godebug))
 	}
 	if cc := envValue(c, "CC"); cc != "" {
 		args = append(args, "-extld", cc)
@@ -695,18 +714,24 @@ func (b *moduleBuild) linkProgram(l *linked, mainFile emit.File, to string) erro
 	if c != nil {
 		env = append(withCgo(env, c), "PATH="+envValue(c, "PATH"))
 	}
+	// The linker writes the toolchain's directory, as GOROOT names it, into every
+	// program, which then drags the toolchain along wherever Nix installs it.
 	_, err = b.command(b.tmp, append(env, "GOROOT="), linker, append(args, mainArchive)...)
 	return err
 }
 
-// linker is the path of Go's linker. It writes the toolchain's directory, as
-// GOROOT names it, into every program, which then drags the toolchain along
-// wherever Nix installs it. "go build -trimpath" therefore runs it with an
-// empty GOROOT; "go tool link" would set the variable again.
-func (b *moduleBuild) linker() (string, error) {
-	out, err := b.goCommand(b.tmp, b.stepEnv(false), "env", "GOTOOLDIR")
-	return filepath.Join(strings.TrimSpace(string(out)), "link"), err
+// godebugStep writes what the link steps are told with --godebug. To ask the go
+// command takes a third of the time of linking a small program, and the answer
+// changes with go.mod alone.
+func (b *moduleBuild) godebugStep() error {
+	v, err := b.defaultGodebug()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(b.out, godebugFile), []byte(v), 0o644)
 }
+
+const godebugFile = "godebug"
 
 // defaultGodebug is the GODEBUG setting "go build" gives the project's
 // programs, which follows from the go line of its go.mod.

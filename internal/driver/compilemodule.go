@@ -35,6 +35,7 @@ import (
 //	             checker asks about them
 //	facts        the same Go packages, if the project's kelp.facts is right
 //	runtime      Kelp's runtime
+//	godebug      the GODEBUG setting that a program gets for its go.mod
 //	api          a module's interface and api package, from its reduced source
 //	generic      the bodies of a module's generic functions, which importers
 //	             that mention one compile in
@@ -55,12 +56,13 @@ const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   go-packages --std dir --project dir [--package-mod go.mod]... <Go package>...
   facts       --go-packages dir --project dir
   runtime     --std dir
+  godebug     --go-mod file
   api         --archive dir --runtime dir --module name [--package name] [--foreign] [--without function]... [--dep dir]... [--generic dir]... [--go-packages dir --project dir | --no-go-packages]
   generic     --archive dir --api dir [--dep dir]... [--generic dir]... [--go-packages dir --project dir | --no-go-packages]
   impl        --api dir [--own-generic dir] [--dep dir]... [--generic dir]... [--go-packages dir --project dir | --no-go-packages] [--entry]
-  link        --name name --main module --runtime dir --go-mod file [--go-packages dir]
-  test        --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]... [--project dir] [--path dirs] [--timeout d] [--seed n] [--report] [<test>...]
-  link-tests  --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]...
+  link        --name name --main module --runtime dir --godebug dir [--go-packages dir]
+  test        --name name --main module --runtime dir --godebug dir [--go-packages dir] [--expect name]... [--project dir] [--path dirs] [--timeout d] [--seed n] [--report] [<test>...]
+  link-tests  --name name --main module --runtime dir --godebug dir [--go-packages dir] [--expect name]...
   run-tests   --tests dir [--project dir] [--except] [--timeout d] [--seed n] <test>...
   check       --source file --project dir [--go-packages dir] [--report]
   doc         --source file
@@ -94,6 +96,7 @@ type moduleStep struct {
 	entry, foreign             bool
 	noGoPackages               bool // the program has none
 	name, main, goMod, modules string
+	godebug                    string
 	expect                     []string
 	pkg                        string
 	packageMods                []string
@@ -140,6 +143,7 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.StringVar(&st.name, "name", "", "")
 	fs.StringVar(&st.main, "main", "", "")
 	fs.StringVar(&st.goMod, "go-mod", "", "")
+	fs.StringVar(&st.godebug, "godebug", "", "")
 	fs.Var((*listFlag)(&st.expect), "expect", "")
 	fs.StringVar(&st.tests, "tests", "", "")
 	fs.BoolVar(&st.except, "except", false, "")
@@ -162,11 +166,11 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	// Nix's passAsFile puts long values in files and names them so.
 	st.source, st.modules = os.Getenv("sourcePath"), os.Getenv("modulesPath")
 	required := map[string][]string{
-		"go-packages": {"out", "std", "project"}, "facts": {"out", "go-packages", "project"}, "runtime": {"out", "std"},
+		"go-packages": {"out", "std", "project"}, "facts": {"out", "go-packages", "project"}, "godebug": {"out", "go-mod"}, "runtime": {"out", "std"},
 		"api": {"out", "archive", "runtime", "module"}, "generic": {"out", "archive", "api"}, "impl": {"out", "api"},
-		"link": {"out", "name", "main", "runtime", "go-mod"}, "link-tests": {"out", "name", "main", "runtime", "go-mod"},
+		"link": {"out", "name", "main", "runtime", "godebug"}, "link-tests": {"out", "name", "main", "runtime", "godebug"},
 		"run-tests": {"out", "tests"}, "run-bench": {"tests"},
-		"check": {"out", "source", "project"}, "doc": {"out", "source"}, "bench": {"out", "source", "main"}, "test": {"out", "name", "main", "runtime", "go-mod"},
+		"check": {"out", "source", "project"}, "doc": {"out", "source"}, "bench": {"out", "source", "main"}, "test": {"out", "name", "main", "runtime", "godebug"},
 	}[st.step]
 	if required == nil {
 		return nil, &usageError{fmt.Sprintf("compile-module has no step %q", st.step)}
@@ -214,6 +218,8 @@ func (st *moduleStep) run(ctx context.Context, opt *Options) int {
 			err = b.factsStep()
 		case "runtime":
 			err = b.runtimeStep()
+		case "godebug":
+			err = b.godebugStep()
 		case "api":
 			err = b.apiStep()
 		case "generic":
@@ -862,6 +868,7 @@ func (b *moduleBuild) implStep() error {
 	if err != nil {
 		return err
 	}
+	b.runtime = a.Runtime
 	src := &source{module: a.Module, file: a.File}
 	if src.src, err = os.ReadFile(b.source); err != nil {
 		return err
@@ -980,6 +987,7 @@ func (b *moduleBuild) genericStep() error {
 	if err != nil {
 		return err
 	}
+	b.runtime = a.Runtime
 	src := &source{module: a.Module, file: a.File}
 	if src.src, err = os.ReadFile(b.source); err != nil {
 		return err
