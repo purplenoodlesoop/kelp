@@ -5,22 +5,15 @@ import Std.Array
 
 // The first stage crashes at 3 before the second sees 1.
 crashesInTheFirstStage[Test]() {
-  Test.assertEqual(
-    0,
-    [1, 2, 3]
-      |> Functor.map((x) -> 10 / (x - 3))
-      |> Functor.map((x) -> 10 / (x + 5))
-      |> Foldable.sum()
-  )
+  Test.assertEqual(0, [1, 2, 3].map((x) -> 10 / (x - 3)).map((x) -> 10 / (x + 5)).sum())
 }
 
 // The array is made before the loop tests its first item.
 crashesBeforeTheLoop[Test]() {
-  Functor.map([1, 2, 3], (x) -> 10 / (x - 3))
-    |> Foldable.forEach((x) -> Test.assertEqual(0, x))
+  [1, 2, 3].map((x) -> 10 / (x - 3)).forEach((x) -> Test.assertEqual(0, x))
 }
 
 crashesAlthoughUnused[Test]() {
-  xs = Functor.map([1, 2, 3], (x) -> 10 / (x - 3))
+  xs = [1, 2, 3].map((x) -> 10 / (x - 3))
   Test.assertEqual(1, 2)
 }

@@ -3,7 +3,6 @@
 import Lib.Base64
 import Lib.Protobuf
 import Std.Array
-import Std.Char
 import Std.Int
 import Std.Int32
 import Std.Map (Map)
@@ -36,82 +35,82 @@ type _Shape(String typeName, Option<String> written)
 /// The text of the module. Fails with a message for something Kelp has no type for.
 String write[Fail<String>](Context context) {
   file = context.file
-  enums = Functor.map(Naming.enumsOf(file), (place) -> _enum(context, place))
-  messages = Functor.map(Naming.messagesOf(file), (place) -> _message(context, place))
-  services = _services(context)
-  compiled = if Array.isEmpty(messages) { [] } else { [_compiled(context)] }
+  enums = Naming.enumsOf(file).map((place) -> context._enum(place))
+  messages = Naming.messagesOf(file).map((place) -> context._message(place))
+  services = context._services()
+  compiled = if messages.isEmpty() { [] } else { [context._compiled()] }
   body = String.join(enums ++ messages ++ services ++ compiled, "\n\n")
   head = "/// The messages and methods of `${file.name}`, written by protoc-gen-kelp. Do not edit."
-  imports = _imports(context, body)
+  imports = context._imports(body)
   String.join(if imports == "" { [head, body] } else { [head, imports, body] }, "\n\n") ++ "\n"
 }
 
 // Only what the text uses.
 String _imports(Context context, String body) {
   words = _wordsOf(body)
-  uses = (String name) -> Set.contains(words, name)
-  starts = (String beginning) -> Foldable.any(words, (word) -> String.startsWith(word, beginning))
-  methods = Array.filter(["BidiStreaming", "ClientStreaming", "Streaming", "Unary"], uses)
-  protobuf = Array.filter(["Described", "ProtoFile", "ProtobufError", "Schema", "Value"], uses)
-  bytes = Array.filter(["Binary", "Bytes"], (name) -> uses(name) || starts(name ++ "."))
+  uses = (String name) -> words.contains(name)
+  starts = (String beginning) -> words.any((word) -> word.startsWith(beginning))
+  methods = ["BidiStreaming", "ClientStreaming", "Streaming", "Unary"].filter(uses)
+  protobuf = ["Described", "ProtoFile", "ProtobufError", "Schema", "Value"].filter(uses)
+  bytes = ["Binary", "Bytes"].filter((name) -> uses(name) || starts(name ++ "."))
   library = [
-    if Array.isEmpty(protobuf) {
-      []
-    } else {
-      ["import Lib.Protobuf (${String.join(protobuf, ", ")})"]
-    },
-    if Array.isEmpty(methods) { [] } else { ["import Lib.Rpc (${String.join(methods, ", ")})"] },
-    if Array.isEmpty(bytes) { [] } else { ["import Std.Bytes (${String.join(bytes, ", ")})"] },
+    if protobuf.isEmpty() { [] } else { ["import Lib.Protobuf (${String.join(protobuf, ", ")})"] },
+    if methods.isEmpty() { [] } else { ["import Lib.Rpc (${String.join(methods, ", ")})"] },
+    if bytes.isEmpty() { [] } else { ["import Std.Bytes (${String.join(bytes, ", ")})"] },
     if uses("Map") { ["import Std.Map (Map)"] } else { [] },
-    if starts("Time.") && !Array.contains(_modulesOf(context), "Std.Time") {
+    if starts("Time.") && !context._modulesOf().contains("Std.Time") {
       ["import Std.Time"]
     } else {
       []
     }
   ]
-  others = Array.filterMap(_modulesOf(context), (module) -> {
-    name = _shortName(context, module)
-    if !Foldable.any(words, (word) -> String.startsWith(word, name ++ ".")) {
-      None
-    } else if name == _lastPart(module) {
-      Some("import ${module}")
-    } else {
-      Some("import ${module} as ${name}")
-    }
-  })
-  String.join(Monad.flatMap(library, (lines) -> lines) ++ others, "\n")
+  others = context
+    ._modulesOf()
+    .filterMap((module) -> {
+      name = context._shortName(module)
+      if !words.any((word) -> word.startsWith(name ++ ".")) {
+        None
+      } else if name == _lastPart(module) {
+        Some("import ${module}")
+      } else {
+        Some("import ${module} as ${name}")
+      }
+    })
+  String.join(library.flatMap((lines) -> lines) ++ others, "\n")
 }
 
 // The names in the text, `Shared.Kind` as one, without those in its comments.
 Set<String> _wordsOf(String body) {
-  code = Array.filter(String.lines(body), (line) -> !String.startsWith(String.trim(line), "//"))
-  characters = Functor.map(String.toArray(String.join(code, " ")), (char) ->
-    if Char.isLetter(char) || Char.isDigit(char) || char == '_' || char == '.' { char } else { ' ' }
-  )
-  Set.fromArray(String.words(String.fromArray(characters)))
+  code = body.lines().filter((line) -> !line.trim().startsWith("//"))
+  characters = String.join(code, " ")
+    .toArray()
+    .map((char) ->
+      if char.isLetter() || char.isDigit() || char == '_' || char == '.' { char } else { ' ' }
+    )
+  Set.fromArray(String.fromArray(characters).words())
 }
 
 Array<String> _modulesOf(Context context) {
-  ofTypes = Functor.map(Map.values(context.types), (fieldType) -> fieldType.module)
-  all = Map.values(context.modules) ++ Array.filter(ofTypes, (module) -> module != "")
-  Array.sort(Set.toArray(Set.fromArray(all)), (module) -> module)
+  ofTypes = context.types.values().map((fieldType) -> fieldType.module)
+  all = context.modules.values() ++ ofTypes.filter((module) -> module != "")
+  Set.fromArray(all).toArray().sort((module) -> module)
 }
 
 String _lastPart(String module) {
-  getOr(Array.last(String.split(module, ".")), module)
+  module.split(".").last().getOr(module)
 }
 
 // The last part of a module's name, or all of it when two modules share that.
 String _shortName(Context context, String module) {
-  same = Array.filter(_modulesOf(context), (other) -> _lastPart(other) == _lastPart(module))
-  if Array.length(same) == 1 { _lastPart(module) } else { String.replace(module, ".", "") }
+  same = context._modulesOf().filter((other) -> _lastPart(other) == _lastPart(module))
+  if same.length() == 1 { _lastPart(module) } else { module.replace(".", "") }
 }
 
 // A name as this module writes it: with its module when it is in another one.
 String _reference(Context context, String path) {
   name = Naming.nameOf(context.names, path)
-  match Map.get(context.modules, path) {
-    Some(module) if module != context.module -> "${_shortName(context, module)}.${name}",
+  match context.modules.get(path) {
+    Some(module) if module != context.module -> "${context._shortName(module)}.${name}",
     else -> name
   }
 }
@@ -119,12 +118,10 @@ String _reference(Context context, String path) {
 // Comments
 
 String _comment(Context context, Array<Int32> path, String indent) {
-  match Map.get(context.comments, path) {
+  match context.comments.get(path) {
     None | Some("") -> "",
     Some(text) -> {
-      lines = Functor.map(String.lines(String.trim(text)), (line) ->
-        String.trim(line) |> _documented(indent)
-      )
+      lines = text.trim().lines().map((line) -> _documented(line.trim(), indent))
       String.join(lines, "")
     }
   }
@@ -138,7 +135,7 @@ String _documented(String line, String indent) {
 // of a file and 5 for its enums, 3 and 4 for those inside a message.
 Option<Array<Int32>> _pathTo(Context context, String wanted) {
   file = Naming.packageOf(context.file)
-  enums = Array.findIndex(context.file.enums, (enum) -> file ++ "." ++ enum.name == wanted)
+  enums = context.file.enums.findIndex((enum) -> file ++ "." ++ enum.name == wanted)
   match enums {
     Some(index) -> Some([5, _small(index)]),
     None -> _pathIn(context.file.messages, file, [4], wanted)
@@ -151,37 +148,38 @@ Option<Array<Int32>> _pathIn(
   Array<Int32> start,
   String wanted
 ) {
-  found = Array.filterMap(Array.indexed(messages), ((index, message)) -> {
-    path = before ++ "." ++ message.name
-    here = start ++ [_small(index)]
-    if path == wanted {
-      Some(here)
-    } else {
-      match Array.findIndex(message.enums, (enum) -> path ++ "." ++ enum.name == wanted) {
-        Some(place) -> Some(here ++ [4, _small(place)]),
-        None -> _pathIn(message.messages, path, here ++ [3], wanted)
+  found = messages
+    .indexed()
+    .filterMap(((index, message)) -> {
+      path = before ++ "." ++ message.name
+      here = start ++ [_small(index)]
+      if path == wanted {
+        Some(here)
+      } else {
+        match message.enums.findIndex((enum) -> path ++ "." ++ enum.name == wanted) {
+          Some(place) -> Some(here ++ [4, _small(place)]),
+          None -> _pathIn(message.messages, path, here ++ [3], wanted)
+        }
       }
-    }
-  })
-  Array.get(found, 0)
+    })
+  found.get(0)
 }
 
 Int32 _small(Int number) {
-  getOr(Int32.fromInt(number), 0)
+  Int32.fromInt(number).getOr(0)
 }
 
 // Messages
 
 String _message[Fail<String>](Context context, Place place) {
-  path = getOr(_pathTo(context, place.path), [])
-  comment = _comment(context, path, "")
+  path = context._pathTo(place.path).getOr([])
+  comment = context._comment(path, "")
   name = Naming.nameOf(context.names, place.path)
-  parts = if _hasTypes(context, place, place.message.fields) {
-    _typedParts(context, place, path, comment)
+  parts = if context._hasTypes(place, place.message.fields) {
+    context._typedParts(place, path, comment)
   } else {
-    fields = _fieldsOf(context, place, path, _Wire(prefix = ""))
-    _oneofs(context, place, path, _Wire(prefix = "")) ++
-      ["${comment}type ${name}${_listed(fields)}"]
+    fields = context._fieldsOf(place, path, _Wire(prefix = ""))
+    context._oneofs(place, path, _Wire(prefix = "")) ++ ["${comment}type ${name}${_listed(fields)}"]
   }
   String.join(parts ++ [_described(name, place.path)], "\n\n")
 }
@@ -196,39 +194,41 @@ Array<(String, String)> _fieldsOf[Fail<String>](
   Array<Int32> path,
   _Form form
 ) {
-  Array.filterMap(Array.sort(Array.indexed(place.message.fields), _order), ((index, field)) ->
-    _member(context, place, path ++ [2, _small(index)], field, form)
-  )
+  place.message.fields
+    .indexed()
+    .sort(_order)
+    .filterMap(((index, field)) -> context._member(place, path ++ [2, _small(index)], field, form))
 }
 
 // The types of the `oneof`s. Those whose choices have no types of the file are
 // the same in both forms, and are written once.
 Array<String> _oneofs[Fail<String>](Context context, Place place, Array<Int32> path, _Form form) {
-  Array.filterMap(Array.indexed(place.message.oneofs), ((index, oneof)) -> {
-    choices = Descriptor.choicesOf(place.message, index)
-    isShared = !_hasTypes(context, place, choices)
-    if Array.isEmpty(choices) || (form != _Typed && form != _Wire(prefix = "") && isShared) {
-      None
-    } else {
-      Some(_oneof(context, place, path, index, oneof.name, choices, form))
-    }
-  })
+  place.message.oneofs
+    .indexed()
+    .filterMap(((index, oneof)) -> {
+      choices = place.message.choicesOf(index)
+      isShared = !context._hasTypes(place, choices)
+      if choices.isEmpty() || (form != _Typed && form != _Wire(prefix = "") && isShared) {
+        None
+      } else {
+        Some(context._oneof(place, path, index, oneof.name, choices, form))
+      }
+    })
 }
 
 String _described(String name, String path) {
-  full = String.slice(path, 1, String.length(path))
+  full = path.slice(1, path.length())
   "instance Described<${name}> {\n  schema() { Schema(name = \"${full}\", file = protoFile) }\n}"
 }
 
 // The file as protoc compiled it, without comments and without the files it
 // imports only for options.
 String _compiled(Context context) {
-  used = Array.filter(context.file.imports, (name) -> _isUsed(context, name))
+  used = context.file.imports.filter((name) -> context._isUsed(name))
   file = File(...context.file, imports = used, services = [], source = None)
-  imports = Functor.map(used, (name) ->
-    _shortName(context, getOr(Map.get(context.files, name), name)) ++ ".protoFile"
-  )
-  lines = Functor.map(_cut(Base64.encode(Protobuf.encode(file)), 92), (line) -> "    " ++ line)
+  imports =
+    used.map((name) -> context._shortName(context.files.get(name).getOr(name)) ++ ".protoFile")
+  lines = _cut(Base64.encode(Protobuf.encode(file)), 92).map((line) -> "    " ++ line)
   quotes = "\"\"\""
   String.join(
     [
@@ -243,19 +243,17 @@ String _compiled(Context context) {
 }
 
 Bool _isUsed(Context context, String file) {
-  own = Functor.map(Naming.messagesOf(context.file), (place) -> place.message)
-  fields = Monad.flatMap(own ++ Map.values(context.entries), (message) -> message.fields)
-  Foldable.any(fields, (field) ->
-    Map.get(context.modules, field.typeName) == Map.get(context.files, file)
-  )
+  own = Naming.messagesOf(context.file).map((place) -> place.message)
+  fields = Monad.flatMap(own ++ context.entries.values(), (message) -> message.fields)
+  fields.any((field) -> context.modules.get(field.typeName) == context.files.get(file))
 }
 
 Array<String> _cut(String text, Int width) {
-  if String.length(text) <= width {
+  if text.length() <= width {
     [text]
   } else {
-    rest = String.slice(text, width, String.length(text))
-    [String.slice(text, 0, width)] ++ _cut(rest, width)
+    rest = text.slice(width, text.length())
+    [text.slice(0, width)] ++ _cut(rest, width)
   }
 }
 
@@ -266,15 +264,15 @@ Int32 _order((Int, Member) one) {
 
 // Fields on one line when they fit and none has a comment.
 String _listed(Array<(String, String)> fields) {
-  texts = Functor.map(fields, ((_, text)) -> text)
+  texts = fields.map(((_, text)) -> text)
   line = "(" ++ String.join(texts, ", ") ++ ")"
-  isPlain = Foldable.all(fields, ((comment, _)) -> comment == "")
-  if Array.isEmpty(fields) {
+  isPlain = fields.all(((comment, _)) -> comment == "")
+  if fields.isEmpty() {
     ""
-  } else if isPlain && String.length(line) < 70 {
+  } else if isPlain && line.length() < 70 {
     line
   } else {
-    lines = Functor.map(fields, ((comment, text)) -> comment ++ "  " ++ text)
+    lines = fields.map(((comment, text)) -> comment ++ "  " ++ text)
     "(\n" ++ String.join(lines, ",\n") ++ "\n)"
   }
 }
@@ -290,25 +288,25 @@ Option<(String, String)> _member[Fail<String>](
 ) {
   match _choiceOf(place, field) {
     Some((oneof, choices)) -> if _isFirst(field, choices) {
-      name = getOr(Functor.map(Array.get(place.message.oneofs, oneof), (named) -> named.name), "")
+      name = place.message.oneofs.get(oneof).map((named) -> named.name).getOr("")
       typeName =
-        _prefixOf(context, place, choices, form) ++
+        context._prefixOf(place, choices, form) ++
         Naming.nameOf(context.names, place.path ++ "." ++ name)
       Some(("", "Option<${typeName}> ${Names.field(name)}"))
     } else {
       None
     },
     None -> {
-      comment = if _isOnlyWire(form) { "" } else { _comment(context, path, "  ") }
-      text = match _typeOf(context, place, field) {
+      comment = if form._isOnlyWire() { "" } else { context._comment(path, "  ") }
+      text = match context._typeOf(place, field) {
         Some(fieldType) if form == _Typed -> {
-          own = _nameOfType(context, fieldType)
+          own = context._nameOfType(fieldType)
           whole = if field.label == Repeated { "Array<${own}>" } else { own }
           "${whole} ${Names.field(field.name)}"
         },
-        None if form == _Typed && _hasTypes(context, place, [field]) ->
-          "${_typedMap(context, place, field)} ${Names.field(field.name)}",
-        else -> _field(_shapeOf(context, place, field), field, form)
+        None if form == _Typed && context._hasTypes(place, [field]) ->
+          "${context._typedMap(place, field)} ${Names.field(field.name)}",
+        else -> context._shapeOf(place, field)._field(field, form)
       }
       Some((comment, text))
     }
@@ -322,21 +320,21 @@ String _field(_Shape shape, Member field, _Form form) {
     None -> "${field.number}"
   }
   name = "${shape.typeName} ${Names.field(field.name)}"
-  if form == _Typed { name } else { "${name} as ${Show.show(number)}" }
+  if form == _Typed { name } else { "${name} as ${number.show()}" }
 }
 
 Option<(Int, Array<Member>)> _choiceOf(Place place, Member field) {
   match field.oneof {
     Some(oneof) if !field.isOptional -> {
       index = Int.fromInt32(oneof)
-      Some((index, Descriptor.choicesOf(place.message, index)))
+      Some((index, place.message.choicesOf(index)))
     },
     else -> None
   }
 }
 
 Bool _isFirst(Member field, Array<Member> choices) {
-  Foldable.all(choices, (choice) -> field.number <= choice.number)
+  choices.all((choice) -> field.number <= choice.number)
 }
 
 String _oneof[Fail<String>](
@@ -348,22 +346,24 @@ String _oneof[Fail<String>](
   Array<Member> choices,
   _Form form
 ) {
-  prefix = _prefixOf(context, place, choices, form)
+  prefix = context._prefixOf(place, choices, form)
   // Shared by both forms, it is the one with numbers.
-  own = if _hasTypes(context, place, choices) { form } else { _Wire(prefix = "") }
-  content = (Member choice) -> match _typeOf(context, place, choice) {
+  own = if context._hasTypes(place, choices) { form } else { _Wire(prefix = "") }
+  content = (Member choice) -> match context._typeOf(place, choice) {
     Some(fieldType) if own == _Typed ->
-      "${_nameOfType(context, fieldType)} ${Names.field(choice.name)}",
-    else -> _field(_single(context, choice), choice, own)
+      "${context._nameOfType(fieldType)} ${Names.field(choice.name)}",
+    else -> context._single(choice)._field(choice, own)
   }
-  variants = Functor.map(Array.sort(choices, (choice) -> choice.number), (choice) -> {
-    position =
-      getOr(Array.findIndex(place.message.fields, (field) -> field.number == choice.number), 0)
-    comment = if prefix == "" { _comment(context, path ++ [2, _small(position)], "  ") } else { "" }
-    (comment, "${prefix}${_variantOf(context, place, choice)}(${content(choice)})")
-  })
+  variants = choices
+    .sort((choice) -> choice.number)
+    .map((choice) -> {
+      position = place.message.fields.findIndex((field) -> field.number == choice.number).getOr(0)
+      comment =
+        if prefix == "" { context._comment(path ++ [2, _small(position)], "  ") } else { "" }
+      (comment, "${prefix}${context._variantOf(place, choice)}(${content(choice)})")
+    })
   typeName = prefix ++ Naming.nameOf(context.names, place.path ++ "." ++ name)
-  comment = if prefix == "" { _comment(context, path ++ [8, _small(index)], "") } else { "" }
+  comment = if prefix == "" { context._comment(path ++ [8, _small(index)], "") } else { "" }
   match choices {
     // With one choice it is a type with one variant, which has the type's name.
     [only] -> "${comment}type ${typeName}(${content(only)})",
@@ -377,7 +377,7 @@ String _variantOf(Context context, Place place, Member choice) {
 
 String _prefixOf(Context context, Place place, Array<Member> choices, _Form form) {
   match form {
-    _Wire(prefix) if _hasTypes(context, place, choices) -> prefix,
+    _Wire(prefix) if context._hasTypes(place, choices) -> prefix,
     else -> ""
   }
 }
@@ -391,13 +391,13 @@ Bool _isOnlyWire(_Form form) {
 
 // A type with several variants, each with its comment.
 String _alternatives(String typeName, Array<(String, String)> variants) {
-  texts = Functor.map(variants, ((_, text)) -> text)
+  texts = variants.map(((_, text)) -> text)
   line = "type " ++ typeName ++ " = " ++ String.join(texts, " | ")
-  isPlain = Foldable.all(variants, ((comment, _)) -> comment == "")
-  if isPlain && String.length(line) <= 100 {
+  isPlain = variants.all(((comment, _)) -> comment == "")
+  if isPlain && line.length() <= 100 {
     line
   } else {
-    lines = Functor.map(variants, ((comment, text)) -> comment ++ "  | " ++ text)
+    lines = variants.map(((comment, text)) -> comment ++ "  | " ++ text)
     "type " ++ typeName ++ " =\n" ++ String.join(lines, "\n")
   }
 }
@@ -405,53 +405,53 @@ String _alternatives(String typeName, Array<(String, String)> variants) {
 // Fields with a type from the file of types
 
 Option<FieldType> _typeOf(Context context, Place place, Member field) {
-  Map.get(context.types, place.path ++ "." ++ field.name)
+  context.types.get(place.path ++ "." ++ field.name)
 }
 
 // The entries of a map are messages with a `key` and a `value`, which have the
 // types: `Network.by_address.key`.
 Option<FieldType> _typeInMap(Context context, Place place, Member field, String part) {
-  Map.get(context.types, "${place.path}.${field.name}.${part}")
+  context.types.get("${place.path}.${field.name}.${part}")
 }
 
 Bool _hasTypes(Context context, Place place, Array<Member> fields) {
-  Foldable.any(fields, (field) ->
-    _typeOf(context, place, field) != None ||
-    _typeInMap(context, place, field, "key") != None ||
-    _typeInMap(context, place, field, "value") != None
+  fields.any((field) ->
+    context._typeOf(place, field) != None ||
+    context._typeInMap(place, field, "key") != None ||
+    context._typeInMap(place, field, "value") != None
   )
 }
 
 (Member, Member) _entryOf[Fail<String>](Context context, Member field) {
-  match Functor.map(Map.get(context.entries, field.typeName), (entry) -> entry.fields) {
+  match context.entries.get(field.typeName).map((entry) -> entry.fields) {
     Some([key, value]) -> (key, value),
     else -> fail("the map ${field.name} does not have a key and a value")
   }
 }
 
 String _typedMap[Fail<String>](Context context, Place place, Member field) {
-  (key, value) = _entryOf(context, field)
-  nameOf = (Member part, String name) -> match _typeInMap(context, place, field, name) {
-    Some(fieldType) -> _nameOfType(context, fieldType),
-    None -> _single(context, part).typeName
+  (key, value) = context._entryOf(field)
+  nameOf = (Member part, String name) -> match context._typeInMap(place, field, name) {
+    Some(fieldType) -> context._nameOfType(fieldType),
+    None -> context._single(part).typeName
   }
   "Map<${nameOf(key, "key")}, ${nameOf(value, "value")}>"
 }
 
 _Conversion _ofMap[Fail<String>](Context context, Place place, Member field) {
-  (key, value) = _entryOf(context, field)
+  (key, value) = context._entryOf(field)
   name = Names.field(field.name)
-  itemOf = (Member part, String partName) -> match _typeInMap(context, place, field, partName) {
+  itemOf = (Member part, String partName) -> match context._typeInMap(place, field, partName) {
     Some(fieldType) if fieldType.isOptional ->
       fail("the ${partName} of ${field.name} cannot be an Option"),
     Some(fieldType) ->
-      _item(context, part, fieldType, _label(context, place, "${field.name}.${partName}")),
+      context._item(part, fieldType, context._label(place, "${field.name}.${partName}")),
     None -> _unchanged
   }
   keys = itemOf(key, "key")
   values = itemOf(value, "value")
   change = (String map, String newKey, String newValue) ->
-    "Map.fromArray(Functor.map(Map.toArray(${map}), ((key, value)) -> (${newKey}, ${newValue})))"
+    "Map.fromArray(${map}.toArray().map(((key, value)) -> (${newKey}, ${newValue})))"
   _Conversion(
     name,
     write = change("message.${name}", keys.write("key"), values.write("value")),
@@ -461,14 +461,14 @@ _Conversion _ofMap[Fail<String>](Context context, Place place, Member field) {
 
 // How an error calls a field, as text of the module: `"Peer.address"`.
 String _label(Context context, Place place, String field) {
-  Show.show("${Naming.nameOf(context.names, place.path)}.${field}")
+  "${Naming.nameOf(context.names, place.path)}.${field}".show()
 }
 
 String _nameOfType(Context context, FieldType fieldType) {
   name = if fieldType.module == "" {
     fieldType.name
   } else {
-    "${_shortName(context, fieldType.module)}.${fieldType.name}"
+    "${context._shortName(fieldType.module)}.${fieldType.name}"
   }
   if fieldType.isOptional { "Option<${name}>" } else { name }
 }
@@ -484,15 +484,15 @@ Array<String> _typedParts[Fail<String>](
   name = Naming.nameOf(context.names, place.path)
   wire = "_Wire${name}"
   own = _Wire(prefix = "_Wire")
-  conversions = _conversions(context, place)
-  write = Functor.map(conversions, (one) -> "${one.name} = ${one.write}")
-  read = Functor.map(conversions, (one) -> "${one.name} = ${one.read}")
-  _oneofs(context, place, path, _Typed) ++
-    ["${comment}type ${name}${_listed(_fieldsOf(context, place, path, _Typed))}"] ++
+  conversions = context._conversions(place)
+  write = conversions.map((one) -> "${one.name} = ${one.write}")
+  read = conversions.map((one) -> "${one.name} = ${one.read}")
+  context._oneofs(place, path, _Typed) ++
+    ["${comment}type ${name}${_listed(context._fieldsOf(place, path, _Typed))}"] ++
     ["// `${name}` as it is on the wire."] ++
-    _oneofs(context, place, path, own) ++
+    context._oneofs(place, path, own) ++
     [
-      "type ${wire}${_listed(_fieldsOf(context, place, path, own))}",
+      "type ${wire}${_listed(context._fieldsOf(place, path, own))}",
       """
         ${wire} _toWire${name}(${name} message) {
           ${wire}(${String.join(write, ", ")})
@@ -505,18 +505,18 @@ Array<String> _typedParts[Fail<String>](
         """,
       """
         instance Protobuf.Message<${name}> {
-          toBytes(message) { Protobuf.encode(_toWire${name}(message)) },
+          toBytes(message) { Protobuf.encode(message._toWire${name}()) },
           fromBytes(bytes) { _ofWire${name}(Protobuf.decode(bytes)) }
         }
         """,
       """
         instance Value<${name}> {
-          toWire(message, encoding) { Value.toWire(_toWire${name}(message), encoding) },
+          toWire(message, encoding) { message._toWire${name}().toWire(encoding) },
           fromWire(wire, encoding, depth) {
             _ofWire${name}(Value.fromWire(wire, encoding, depth))
           },
           kind(encoding) { Protobuf.messageKind() },
-          toFields(message, format) { Value.toFields(_toWire${name}(message), format) },
+          toFields(message, format) { message._toWire${name}().toFields(format) },
           fromFields(fields, format, depth) {
             _ofWire${name}(Value.fromFields(fields, format, depth))
           }
@@ -529,16 +529,13 @@ Array<String> _typedParts[Fail<String>](
 type _Conversion(String name, String write, String read)
 
 Array<_Conversion> _conversions[Fail<String>](Context context, Place place) {
-  sorted = Array.sort(place.message.fields, (field) -> field.number)
-  Array.filterMap(sorted, (field) -> match _choiceOf(place, field) {
-    Some((oneof, choices)) -> if _isFirst(field, choices) {
-      Some(_ofChoices(context, place, oneof, choices))
-    } else {
-      None
-    },
-    None -> Some(match _typeOf(context, place, field) {
-      Some(fieldType) -> _ofField(context, place, field, fieldType),
-      None if _hasTypes(context, place, [field]) -> _ofMap(context, place, field),
+  sorted = place.message.fields.sort((field) -> field.number)
+  sorted.filterMap((field) -> match _choiceOf(place, field) {
+    Some((oneof, choices)) ->
+      if _isFirst(field, choices) { Some(context._ofChoices(place, oneof, choices)) } else { None },
+    None -> Some(match context._typeOf(place, field) {
+      Some(fieldType) -> context._ofField(place, field, fieldType),
+      None if context._hasTypes(place, [field]) -> context._ofMap(place, field),
       None -> _same(Names.field(field.name))
     })
   })
@@ -555,15 +552,15 @@ _Conversion _ofField[Fail<String>](
   FieldType fieldType
 ) {
   name = Names.field(field.name)
-  label = _label(context, place, field.name)
-  item = _item(context, field, fieldType, label)
-  written = "Functor.map(message.${name}, ${_lambda(item.write)})"
+  label = context._label(place, field.name)
+  item = context._item(field, fieldType, label)
+  written = "message.${name}.map(${_lambda(item.write)})"
   read = _lambda(item.read)
   if field.label == Repeated {
     if fieldType.isOptional { fail("the items of ${field.name} cannot be an Option") }
-    _Conversion(name, write = written, read = "Functor.map(wire.${name}, ${read})")
+    _Conversion(name, write = written, read = "wire.${name}.map(${read})")
   } else if field.isOptional && fieldType.isOptional {
-    _Conversion(name, write = written, read = "Functor.map(wire.${name}, ${read})")
+    _Conversion(name, write = written, read = "wire.${name}.map(${read})")
   } else if field.isOptional {
     _Conversion(
       name,
@@ -574,7 +571,7 @@ _Conversion _ofField[Fail<String>](
     _Conversion(
       name,
       write = "Protobuf.orMissing(${written})",
-      read = "Functor.map(Protobuf.present(wire.${name}), ${read})"
+      read = "Protobuf.present(wire.${name}).map(${read})"
     )
   } else {
     there = "Protobuf.required(${label}, wire.${name})"
@@ -594,18 +591,16 @@ _Item _unchanged = _Item(write = (value) -> value, read = (value) -> value)
 _Item _item[Fail<String>](Context context, Member field, FieldType fieldType, String label) {
   whole = "${fieldType.module}.${fieldType.name}"
   call = (String function) -> (String value) -> "${function}(${label}, ${value})"
-  isMap = Map.contains(context.entries, field.typeName)
+  isMap = context.entries.contains(field.typeName)
   match field.kind {
-    9 -> _Item(write = (value) -> "Textual.toText(${value})", read = call("Protobuf.textOf")),
+    9 -> _Item(write = (value) -> "${value}.toText()", read = call("Protobuf.textOf")),
     12 -> _Item(write = (value) -> "Binary.toBytes(${value})", read = call("Protobuf.binaryOf")),
     7 | 13 if whole == ".UInt16" ->
       _Item(write = (value) -> "Protobuf.ofUInt16(${value})", read = call("Protobuf.uint16Of")),
     7 | 13 if whole == ".UInt8" ->
       _Item(write = (value) -> "Protobuf.ofUInt8(${value})", read = call("Protobuf.uint8Of")),
-    3 | 16 | 18 if whole == "Std.Time.Instant" -> _Item(
-      write = (value) -> "Time.toUnix(${value})",
-      read = (value) -> "Time.fromUnix(${value})"
-    ),
+    3 | 16 | 18 if whole == "Std.Time.Instant" ->
+      _Item(write = (value) -> "${value}.toUnix()", read = (value) -> "Time.fromUnix(${value})"),
     4 | 6 if whole == "Std.Time.Instant" ->
       _Item(write = (value) -> "Protobuf.secondsOf(${value})", read = call("Protobuf.instantOf")),
     else -> fail(if isMap {
@@ -622,23 +617,23 @@ _Conversion _ofChoices[Fail<String>](
   Int oneof,
   Array<Member> choices
 ) {
-  oneofName = getOr(Functor.map(Array.get(place.message.oneofs, oneof), (named) -> named.name), "")
+  oneofName = place.message.oneofs.get(oneof).map((named) -> named.name).getOr("")
   name = Names.field(oneofName)
-  if !_hasTypes(context, place, choices) {
+  if !context._hasTypes(place, choices) {
     _same(name)
   } else {
-    single = Array.length(choices) == 1
-    arms = Functor.map(choices, (choice) -> {
+    single = choices.length() == 1
+    arms = choices.map((choice) -> {
       variant = if single {
         Naming.nameOf(context.names, place.path ++ "." ++ oneofName)
       } else {
-        _variantOf(context, place, choice)
+        context._variantOf(place, choice)
       }
       field = Names.field(choice.name)
-      item = match _typeOf(context, place, choice) {
+      item = match context._typeOf(place, choice) {
         Some(fieldType) -> {
           if fieldType.isOptional { fail("the choice ${choice.name} cannot be an Option") }
-          _item(context, choice, fieldType, _label(context, place, choice.name))
+          context._item(choice, fieldType, context._label(place, choice.name))
         },
         None -> _unchanged
       }
@@ -648,11 +643,11 @@ _Conversion _ofChoices[Fail<String>](
       )
     })
     matching = (String subject, Array<String> texts) ->
-      "Functor.map(${subject}, (choice) -> match choice { ${String.join(texts, ", ")} })"
+      "${subject}.map((choice) -> match choice { ${String.join(texts, ", ")} })"
     _Conversion(
       name,
-      write = matching("message.${name}", Functor.map(arms, ((write, _)) -> write)),
-      read = matching("wire.${name}", Functor.map(arms, ((_, read)) -> read))
+      write = matching("message.${name}", arms.map(((write, _)) -> write)),
+      read = matching("wire.${name}", arms.map(((_, read)) -> read))
     )
   }
 }
@@ -660,9 +655,9 @@ _Conversion _ofChoices[Fail<String>](
 // Types
 
 _Shape _shapeOf[Fail<String>](Context context, Place place, Member field) {
-  single = _single(context, field)
-  match Map.get(context.entries, field.typeName) {
-    Some(entry) -> _map(context, field, entry),
+  single = context._single(field)
+  match context.entries.get(field.typeName) {
+    Some(entry) -> context._map(field, entry),
     None -> match field.label {
       Repeated -> _Shape(...single, typeName = "Array<${single.typeName}>"),
       else -> if field.isOptional || field.kind == 11 {
@@ -677,12 +672,12 @@ _Shape _shapeOf[Fail<String>](Context context, Place place, Member field) {
 _Shape _map[Fail<String>](Context context, Member field, Message entry) {
   match entry.fields {
     [first, second] -> {
-      key = _single(context, first)
-      value = _single(context, second)
+      key = context._single(first)
+      value = context._single(second)
       words = match (value.written, key.written) {
         (None, None) -> None,
         (Some(word), None) -> Some(word),
-        (_, Some(word)) -> Some(getOr(value.written, "varint") ++ " " ++ word)
+        (_, Some(word)) -> Some(value.written.getOr("varint") ++ " " ++ word)
       }
       _Shape(typeName = "Map<${key.typeName}, ${value.typeName}>", written = words)
     },
@@ -704,7 +699,7 @@ _Shape _single[Fail<String>](Context context, Member field) {
     7 -> fixed("UInt32"),
     8 -> usual("Bool"),
     9 -> usual("String"),
-    11 | 14 -> usual(_reference(context, field.typeName)),
+    11 | 14 -> usual(context._reference(field.typeName)),
     12 -> usual("Bytes"),
     13 -> usual("UInt32"),
     15 -> fixed("Int32"),
@@ -718,37 +713,34 @@ _Shape _single[Fail<String>](Context context, Member field) {
 // Enums
 
 String _enum(Context context, EnumPlace place) {
-  path = getOr(_pathTo(context, place.path), [])
+  path = context._pathTo(place.path).getOr([])
   typeName = Naming.nameOf(context.names, place.path)
   // An alias is a second name for a number; the first one stands for both.
-  values = Array.filter(Array.indexed(place.enum.values), ((index, value)) ->
-    Array.findIndex(place.enum.values, (other) ->
-      Descriptor.numberOf(other) == Descriptor.numberOf(value)
-    ) ==
-    Some(index)
-  )
-  known = Functor.map(values, ((index, value)) -> {
+  values = place.enum.values
+    .indexed()
+    .filter(((index, value)) ->
+      place.enum.values.findIndex((other) -> other.numberOf() == value.numberOf()) == Some(index)
+    )
+  known = values.map(((index, value)) -> {
     name = Naming.nameOf(context.names, place.path ++ "." ++ value.name)
-    (_comment(context, path ++ [2, _small(index)], "  "), name)
+    (context._comment(path ++ [2, _small(index)], "  "), name)
   })
   unknown = Naming.nameOf(context.names, place.path ++ ".")
   declared =
-    _comment(context, path, "") ++ _alternatives(typeName, known ++ [("", unknown ++ "(Int32)")])
-  numbers = Functor.map(values, ((_, value)) -> Descriptor.numberOf(value))
-  if numbers == Functor.map(Array.range(0, Array.length(values)), _small) {
+    context._comment(path, "") ++ _alternatives(typeName, known ++ [("", unknown ++ "(Int32)")])
+  numbers = values.map(((_, value)) -> value.numberOf())
+  if numbers == Array.range(0, values.length()).map(_small) {
     declared
   } else {
-    declared ++ "\n\n" ++ _instance(typeName, unknown, Array.zip(known, numbers))
+    declared ++ "\n\n" ++ _instance(typeName, unknown, known.zip(numbers))
   }
 }
 
 // The numbers of an enum that are not 0, 1, 2 and so on.
 String _instance(String typeName, String unknown, Array<((String, String), Int32)> values) {
-  arms = (String fn(String, Int32) arm) -> String.join(
-    Functor.map(values, (((_, name), number)) -> "      " ++ arm(name, number) ++ ",\n"),
-    ""
-  )
-  first = Functor.map(Array.get(values, 0), (((_, name), _)) -> name)
+  arms = (String fn(String, Int32) arm) ->
+    String.join(values.map((((_, name), number)) -> "      " ++ arm(name, number) ++ ",\n"), "")
+  first = values.get(0).map((((_, name), _)) -> name)
   """
     instance Value<${typeName}> {
       toWire(value, encoding) {
@@ -757,11 +749,11 @@ String _instance(String typeName, String unknown, Array<((String, String), Int32
         })
       },
       fromWire(wire, encoding, depth) {
-        match Protobuf.enumFromWire(wire) {
+        match wire.enumFromWire() {
     ${arms((name, number) -> "${number} -> ${name}")}      else number -> ${unknown}(number)
         }
       },
-      missing() { ${getOr(first, unknown)} }
+      missing() { ${first.getOr(unknown)} }
     }
     """
 }
@@ -769,12 +761,16 @@ String _instance(String typeName, String unknown, Array<((String, String), Int32
 // Services
 
 Array<String> _services(Context context) {
-  Monad.flatMap(Array.indexed(context.file.services), ((index, service)) ->
-    Functor.map(Array.indexed(service.methods), ((place, method)) ->
-      _comment(context, [6, _small(index), 2, _small(place)], "") ++
-      _method(context, service.name, method)
+  context.file.services
+    .indexed()
+    .flatMap(((index, service)) ->
+      service.methods
+        .indexed()
+        .map(((place, method)) ->
+          context._comment([6, _small(index), 2, _small(place)], "") ++
+          context._method(service.name, method)
+        )
     )
-  )
 }
 
 // The method as a constant, `Unary<Invited, Invitation> islandInvite = Unary(path = "...")`.
@@ -788,7 +784,7 @@ String _method(Context context, String service, Method method) {
   } else {
     "Unary"
   }
-  types = "${_reference(context, method.input)}, ${_reference(context, method.output)}"
+  types = "${context._reference(method.input)}, ${context._reference(method.output)}"
   package = if context.file.package == "" { "" } else { context.file.package ++ "." }
   start = "${kind}<${types}> ${Names.field(service ++ "_" ++ method.name)} = ${kind}("
   path = "path = \"/${package}${service}/${method.name}\""

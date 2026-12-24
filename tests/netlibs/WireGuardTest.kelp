@@ -18,11 +18,11 @@ InterfaceName wgt1 = Names.of("wgt1")
 // Runs the action with new WireGuard interfaces that are up.
 a withInterfaces[Go, Async, r](Array<InterfaceName> names, a fn[WireGuard, Network, r]() action) {
   WireGuard.run(() -> Network.run(() -> using(
-    () -> Foldable.forEach(names, (name) -> {
+    () -> names.forEach((name) -> {
       sure(Network.addWireGuard(name))
       sure(Network.bringUp(name))
     }),
-    (_) -> Foldable.forEach(names, (name) -> sure(Network.remove(name))),
+    (_) -> names.forEach((name) -> sure(Network.remove(name))),
     (_) -> action()
   )))
 }
@@ -52,12 +52,12 @@ Device read[WireGuard](InterfaceName interface) {
 aNewInterfaceIsEmpty[Test, Go, Async]() {
   device = withInterfaces([wgt0], () -> read(wgt0))
   Test.assertEqual(None, ownKey(device))
-  Test.assertEqual(0, Array.length(device.peers))
+  Test.assertEqual(0, device.peers.length())
 }
 
 whatIsSetIsRead[Test, Go, Async]() {
   own = X25519.random()
-  (first, second) = (X25519.publicOf(X25519.random()), X25519.publicOf(X25519.random()))
+  (first, second) = (X25519.random().publicOf(), X25519.random().publicOf())
   presharedKey = Key.random()
   at = found(Ip.parseEndpoint("192.0.2.1:51820"))
   other = found(Ip.parseEndpoint("[2001:db8::1]:7"))
@@ -83,7 +83,7 @@ whatIsSetIsRead[Test, Go, Async]() {
     ])
     read(wgt0)
   })
-  Test.assertEqual(Some(X25519.publicOf(own)), ownKey(device))
+  Test.assertEqual(Some(own.publicOf()), ownKey(device))
   Test.assertEqual(51999, device.listenPort)
   peer = peerOf(device, first)
   Test.assert(peer.presharedKey == Some(presharedKey))
@@ -99,16 +99,16 @@ whatIsSetIsRead[Test, Go, Async]() {
 
 // A private key cannot be shown, so the public one stands for it.
 Option<PublicKey> ownKey(Device device) {
-  Functor.map(device.privateKey, X25519.publicOf)
+  device.privateKey.map(X25519.publicOf)
 }
 
 Peer peerOf(Device device, PublicKey publicKey) {
-  found(Foldable.find(device.peers, (peer) -> peer.publicKey == publicKey))
+  found(device.peers.find((peer) -> peer.publicKey == publicKey))
 }
 
 aChangeLeavesWhatItDoesNotName[Test, Go, Async]() {
   own = X25519.random()
-  publicKey = X25519.publicOf(X25519.random())
+  publicKey = X25519.random().publicOf()
   allowed = [found(Ip.parsePrefix("10.20.0.3/32"))]
   endpoint = found(Ip.parseEndpoint("192.0.2.1:51820"))
   (moved, emptied, removed) = withInterfaces([wgt0], () -> {
@@ -124,7 +124,7 @@ aChangeLeavesWhatItDoesNotName[Test, Go, Async]() {
     (moved, emptied, read(wgt0))
   })
   Test.assertEqual(51999, moved.listenPort)
-  Test.assertEqual(Some(X25519.publicOf(own)), ownKey(moved))
+  Test.assertEqual(Some(own.publicOf()), ownKey(moved))
   Test.assertEqual((allowed, Some(endpoint)), {
     peer = peerOf(moved, publicKey)
     (peer.allowed, peer.endpoint)
@@ -133,7 +133,7 @@ aChangeLeavesWhatItDoesNotName[Test, Go, Async]() {
     peer = peerOf(emptied, publicKey)
     (peer.allowed, peer.endpoint)
   })
-  Test.assertEqual(0, Array.length(removed.peers))
+  Test.assertEqual(0, removed.peers.length())
 }
 
 aHandshakeIsSeenAndCounted[Test, Go, Async]() {
@@ -141,7 +141,7 @@ aHandshakeIsSeenAndCounted[Test, Go, Async]() {
   presharedKey = Key.random()
   // Each sends to the other by itself, because of the keepalive.
   peer = (PrivateKey key, String endpoint) -> SetPeer(
-    publicKey = X25519.publicOf(key),
+    publicKey = key.publicOf(),
     settings = [
       PresharedKey(presharedKey),
       ReachedAt(found(Ip.parseEndpoint(endpoint))),
@@ -155,9 +155,9 @@ aHandshakeIsSeenAndCounted[Test, Go, Async]() {
     first = connected(wgt0)
     // Both sides start anew, with another key.
     fresh = Key.random()
-    change(wgt0, [Peers(WireGuard.restarted(first, fresh))])
+    change(wgt0, [Peers(first.restarted(fresh))])
     back = connected(wgt1)
-    change(wgt1, [Peers(WireGuard.restarted(back, fresh))])
+    change(wgt1, [Peers(back.restarted(fresh))])
     (first, connected(wgt0))
   })
   Test.assert(first.received > 0 && first.sent > 0)

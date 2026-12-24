@@ -3,19 +3,16 @@
 import Std.Process
 
 main[Go, Async]() {
-  Foldable.forEach(
-    Process.arguments(),
-    (argument) -> Process.print("argument " ++ Show.show(argument))
-  )
+  Process.arguments().forEach((argument) -> Process.print("argument " ++ argument.show()))
   variable("KELP_GREETING")
   variable("KELP_EMPTY")
   variable("KELP_NOT_SET")
   line()
   line()
   line()
-  Process.print("rest " ++ Show.show(Process.readAll()))
+  Process.print("rest " ++ Process.readAll().show())
   line()
-  Process.print("rest " ++ Show.show(Process.readAll()))
+  Process.print("rest " ++ Process.readAll().show())
   Process.printError("to standard error")
   Process.print("héllo ✓")
   using(
@@ -29,9 +26,9 @@ main[Go, Async]() {
 }
 
 variable[Go](String name) {
-  Process.print(name ++ " " ++ Show.show(Process.variable(name)))
+  Process.print(name ++ " " ++ Process.variable(name).show())
 }
 
 line[Go, Async]() {
-  Process.print("line " ++ Show.show(Process.readLine()))
+  Process.print("line " ++ Process.readLine().show())
 }

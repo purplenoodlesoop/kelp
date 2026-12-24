@@ -42,7 +42,7 @@ export import Lib.Internal.JsonForm (ProtobufError, ProtoFile, Schema)
 /// The message in bytes: fields in the order of their numbers, defaults left out. One value always
 /// gives the same bytes.
 Bytes encode[Message<a>](a message) {
-  Message.toBytes(message)
+  message.toBytes()
 }
 
 /// The message in the bytes. Fields it does not know are skipped, and a missing one has its
@@ -58,7 +58,7 @@ a decode[Message<a>, Fail<ProtobufError>](Bytes bytes) {
 String toJson[Message<a>, Described<a>, Fail<ProtobufError>](a message) {
   bytes = encode(message)
   Go.pure("made from copies of immutable values, and copied out", () ->
-    JsonForm.write(JsonForm.of(_schemaFor(message)), bytes)
+    _schemaFor(message).of().write(bytes)
   )
 }
 
@@ -66,9 +66,9 @@ String toJson[Message<a>, Described<a>, Fail<ProtobufError>](a message) {
 /// camel case, numbers as texts or not. Fields it does not know are skipped.
 a fromJson[Message<a>, Described<a>, Fail<ProtobufError>](String text) {
   Schema<a> schema = Described.schema()
-  decode(Go.pure("made from copies of immutable values, and copied out", () ->
-    JsonForm.read(JsonForm.of(schema), text)
-  ))
+  decode(
+    Go.pure("made from copies of immutable values, and copied out", () -> schema.of().read(text))
+  )
 }
 
 Schema<a> _schemaFor[Described<a>](a message) {
@@ -120,23 +120,20 @@ class Value<a> {
   /// How such a value looks on the wire.
   Kind<a> kind(Encoding encoding) {
     a missing = Value.missing()
-    Kind(example = Value.toWire(missing, encoding))
+    Kind(example = missing.toWire(encoding))
   },
   /// The fields that hold the value, with their numbers. The default is one, or none for the
   /// value of a missing field.
   Array<(Int, WireValue)> toFields(a value, FieldFormat format) {
-    wire = Value.toWire(value, format.value)
-    if _isZero(wire) { [] } else { [(format.number, wire)] }
+    wire = value.toWire(format.value)
+    if wire._isZero() { [] } else { [(format.number, wire)] }
   },
   /// The value among the fields of a message. The default takes the last that fits.
   a fromFields[Fail<ProtobufError>](Array<(Int, WireValue)> fields, FieldFormat format, Int depth) {
     Kind<a> kind = Value.kind(format.value)
     wires = _ofField(fields, format.number, kind.example)
     // All are read, so that a broken one is an error also when it does not count.
-    getOr(
-      Array.last(Functor.map(wires, (wire) -> Value.fromWire(wire, format.value, depth))),
-      Value.missing()
-    )
+    wires.map((wire) -> Value.fromWire(wire, format.value, depth)).last().getOr(Value.missing())
   },
   /// The choice of a `oneof` that the fields hold. The default is for all other types.
   Option<a> fromChoice[Fail<ProtobufError>](Array<(Int, WireValue)> fields, Int depth) {
@@ -153,7 +150,7 @@ WireValue enumToWire(Int32 number) {
 }
 
 Int32 enumFromWire(WireValue wire) {
-  _toInt32(_numberIn(wire))
+  _toInt32(wire._numberIn())
 }
 
 // Fields with a type that is not one of Protocol Buffers, for the code that `protoc-gen-kelp` writes
@@ -182,7 +179,7 @@ a required[Value<a>, Eq<a>, Fail<ProtobufError>](String field, a value) {
 
 /// The content of an `optional` field that must be there.
 a there[Fail<ProtobufError>](String field, Option<a> value) {
-  orFail(value, ProtobufField(field, message = "is missing"))
+  value.orFail(ProtobufField(field, message = "is missing"))
 }
 
 /// The content of a field, `None` for the default.
@@ -224,44 +221,44 @@ UInt32 ofUInt8(UInt8 number) {
 
 /// The time so many seconds after the start of 1970.
 Instant instantOf[Fail<ProtobufError>](String field, UInt64 seconds) {
-  _orInvalid(field, Functor.map(Int.fromUInt64(seconds), Time.fromUnix))
+  _orInvalid(field, Int.fromUInt64(seconds).map(Time.fromUnix))
 }
 
 /// A time before 1970 has no such number and gives 0.
 UInt64 secondsOf(Instant instant) {
-  getOr(UInt64.fromInt(Time.toUnix(instant)), 0)
+  UInt64.fromInt(instant.toUnix()).getOr(0)
 }
 
 a _orInvalid[Fail<ProtobufError>](String field, Option<a> read) {
-  orFail(read, ProtobufField(field, message = "is not valid"))
+  read.orFail(ProtobufField(field, message = "is not valid"))
 }
 
 // Numbers
 
 // The same 64 bits, read as a number with a sign and without.
 UInt64 _unsigned(Int value) {
-  if value >= 0 { _natural(value) } else { Bits.not(_natural(-(value + 1))) }
+  if value >= 0 { _natural(value) } else { _natural(-(value + 1)).not() }
 }
 
 UInt64 _natural(Int value) {
-  getOr(UInt64.fromInt(value), 0)
+  UInt64.fromInt(value).getOr(0)
 }
 
 Int _signed(UInt64 value) {
   match Int.fromUInt64(value) {
     Some(number) -> number,
-    None -> -getOr(Int.fromUInt64(Bits.not(value)), 0) - 1
+    None -> -Int.fromUInt64(value.not()).getOr(0) - 1
   }
 }
 
 // The low 32 bits: a longer varint is cut, as every implementation does.
 UInt32 _toUInt32(UInt64 value) {
-  getOr(UInt32.fromInt(_signed(Bits.and(value, 0xFFFFFFFF))), 0)
+  UInt32.fromInt(_signed(value.and(0xFFFFFFFF))).getOr(0)
 }
 
 Int32 _toInt32(UInt64 value) {
   low = Int.fromUInt32(_toUInt32(value))
-  getOr(Int32.fromInt(if low >= 0x80000000 { low - 0x100000000 } else { low }), 0)
+  Int32.fromInt(if low >= 0x80000000 { low - 0x100000000 } else { low }).getOr(0)
 }
 
 UInt64 _numberIn(WireValue wire) {
@@ -281,8 +278,8 @@ Bytes _bytesIn(WireValue wire) {
 
 Bool _isZero(WireValue wire) {
   match wire {
-    WireBytes(bytes) -> Bytes.isEmpty(bytes),
-    else -> _numberIn(wire) == 0
+    WireBytes(bytes) -> bytes.isEmpty(),
+    else -> wire._numberIn() == 0
   }
 }
 
@@ -297,20 +294,20 @@ Bool _isSameKind(WireValue left, WireValue right) {
 // The values of a field that are written like the example. Others are as good
 // as unknown.
 Array<WireValue> _ofField(Array<(Int, WireValue)> fields, Int number, WireValue example) {
-  Array.filterMap(fields, ((other, wire)) ->
-    if other == number && _isSameKind(wire, example) { Some(wire) } else { None }
+  fields.filterMap(((other, wire)) ->
+    if other == number && wire._isSameKind(example) { Some(wire) } else { None }
   )
 }
 
 // The wire
 
 Bytes _write(Array<(Int, WireValue)> fields) {
-  sorted = Array.sort(fields, ((number, _)) -> number)
+  sorted = fields.sort(((number, _)) -> number)
   Go.pure("the slice is made here and copied out", () -> {
-    out = Foldable.fold(sorted, Go.fromBytes(Empty.empty()), (to, (number, wire)) ->
+    out = sorted.fold(Go.fromBytes(Empty.empty()), (to, (number, wire)) ->
       _append(Wire.AppendVarint(to, _tag(number, wire)), wire)
     )
-    Go.toBytes(out)
+    out.toBytes()
   })
 }
 
@@ -340,7 +337,7 @@ Go.Bytes _append[Go](Go.Bytes to, WireValue wire) {
 // not have, are passed over.
 Array<(Int, WireValue)> _read[Fail<ProtobufError>](Bytes bytes) {
   Go.pure("the slice is made here and copied out", () ->
-    Go.sliceToArray(_readFrom(bytes, 0, Go.arrayToSlice([])))
+    _readFrom(bytes, 0, Go.arrayToSlice([])).sliceToArray()
   )
 }
 
@@ -349,7 +346,7 @@ Go.Slice<(Int, WireValue)> _readFrom[Go, Fail<ProtobufError>](
   Int start,
   Go.Slice<(Int, WireValue)> found
 ) {
-  if start == Bytes.length(bytes) {
+  if start == bytes.length() {
     found
   } else {
     (number, kind, size) = Wire.ConsumeTag(_after(bytes, start))
@@ -361,7 +358,7 @@ Go.Slice<(Int, WireValue)> _readFrom[Go, Fail<ProtobufError>](
     length = Wire.ConsumeFieldValue(number, kind, _after(bytes, at))
     _check(length)
     more = match _valueAt(bytes, at, Int.fromInt8(Go.underlying(kind))) {
-      Some(wire) -> Go.sliceAppend(found, (Int.fromInt32(Go.underlying(number)), wire)),
+      Some(wire) -> found.sliceAppend((Int.fromInt32(Go.underlying(number)), wire)),
       None -> found
     }
     _readFrom(bytes, at + length, more)
@@ -369,12 +366,12 @@ Go.Slice<(Int, WireValue)> _readFrom[Go, Fail<ProtobufError>](
 }
 
 Array<Byte> _after(Bytes bytes, Int start) {
-  Bytes.toArray(Bytes.slice(bytes, start, Bytes.length(bytes)))
+  bytes.slice(start, bytes.length()).toArray()
 }
 
 _check[Go, Fail<ProtobufError>](Int size) {
   mapError(
-    (error) -> ProtobufMalformed(message = "not a message: " ++ Go.errorMessage(error)),
+    (error) -> ProtobufMalformed(message = "not a message: " ++ error.errorMessage()),
     () -> Wire.ParseError(size)
   )
 }
@@ -393,7 +390,7 @@ Option<WireValue> _valueAt(Bytes bytes, Int at, Int kind) {
     },
     2 -> {
       (length, size) = Wire.ConsumeVarint(rest)
-      Some(WireBytes(Bytes.slice(bytes, at + size, at + size + _signed(length))))
+      Some(WireBytes(bytes.slice(at + size, at + size + _signed(length))))
     },
     5 -> {
       (value, _) = Wire.ConsumeFixed32(rest)
@@ -406,14 +403,14 @@ Option<WireValue> _valueAt(Bytes bytes, Int at, Int kind) {
 // Repeated numbers in one field, one after the other.
 Bytes _pack(Array<WireValue> values) {
   Go.pure("the slice is made here and copied out", () -> {
-    out = Foldable.fold(values, Go.fromBytes(Empty.empty()), _append)
-    Go.toBytes(out)
+    out = values.fold(Go.fromBytes(Empty.empty()), _append)
+    out.toBytes()
   })
 }
 
 Array<WireValue> _unpack[Fail<ProtobufError>](Bytes bytes, WireValue example) {
   Go.pure("the slice is made here and copied out", () ->
-    Go.sliceToArray(_unpackFrom(bytes, 0, example, Go.arrayToSlice([])))
+    _unpackFrom(bytes, 0, example, Go.arrayToSlice([])).sliceToArray()
   )
 }
 
@@ -423,7 +420,7 @@ Go.Slice<WireValue> _unpackFrom[Go, Fail<ProtobufError>](
   WireValue example,
   Go.Slice<WireValue> found
 ) {
-  if start == Bytes.length(bytes) {
+  if start == bytes.length() {
     found
   } else {
     rest = _after(bytes, start)
@@ -442,7 +439,7 @@ Go.Slice<WireValue> _unpackFrom[Go, Fail<ProtobufError>](
       }
     }
     _check(size)
-    _unpackFrom(bytes, start + size, example, Go.sliceAppend(found, wire))
+    _unpackFrom(bytes, start + size, example, found.sliceAppend(wire))
   }
 }
 
@@ -458,8 +455,8 @@ instance Value<Int> {
   },
   fromWire(wire, encoding, _) {
     match encoding {
-      ZigZag -> Wire.DecodeZigZag(_numberIn(wire)),
-      else -> _signed(_numberIn(wire))
+      ZigZag -> Wire.DecodeZigZag(wire._numberIn()),
+      else -> _signed(wire._numberIn())
     }
   },
   missing() { 0 }
@@ -469,13 +466,13 @@ instance Value<Int32> {
   toWire(value, encoding) {
     match encoding {
       Fixed -> WireFixed32(_toUInt32(_unsigned(Int.fromInt32(value)))),
-      else -> Value.toWire(Int.fromInt32(value), encoding)
+      else -> Int.fromInt32(value).toWire(encoding)
     }
   },
   fromWire(wire, encoding, _) {
     match encoding {
-      ZigZag -> _toInt32(_unsigned(Wire.DecodeZigZag(Bits.and(_numberIn(wire), 0xFFFFFFFF)))),
-      else -> _toInt32(_numberIn(wire))
+      ZigZag -> _toInt32(_unsigned(Wire.DecodeZigZag(wire._numberIn().and(0xFFFFFFFF)))),
+      else -> _toInt32(wire._numberIn())
     }
   },
   missing() { 0 }
@@ -488,7 +485,7 @@ instance Value<UInt64> {
       else -> WireVarint(value)
     }
   },
-  fromWire(wire, _, _) { _numberIn(wire) },
+  fromWire(wire, _, _) { wire._numberIn() },
   missing() { 0 }
 }
 
@@ -499,39 +496,39 @@ instance Value<UInt32> {
       else -> WireVarint(UInt64.fromUInt32(value))
     }
   },
-  fromWire(wire, _, _) { _toUInt32(_numberIn(wire)) },
+  fromWire(wire, _, _) { _toUInt32(wire._numberIn()) },
   missing() { 0 }
 }
 
 instance Value<Bool> {
   toWire(value, _) { WireVarint(if value { 1 } else { 0 }) },
-  fromWire(wire, _, _) { _numberIn(wire) != 0 },
+  fromWire(wire, _, _) { wire._numberIn() != 0 },
   missing() { False }
 }
 
 instance Value<Float> {
   toWire(value, _) { WireFixed64(Math.Float64bits(value)) },
-  fromWire(wire, _, _) { Math.Float64frombits(_numberIn(wire)) },
+  fromWire(wire, _, _) { Math.Float64frombits(wire._numberIn()) },
   missing() { 0.0 }
 }
 
 instance Value<Float32> {
   toWire(value, _) { WireFixed32(Math.Float32bits(value)) },
-  fromWire(wire, _, _) { Math.Float32frombits(_toUInt32(_numberIn(wire))) },
+  fromWire(wire, _, _) { Math.Float32frombits(_toUInt32(wire._numberIn())) },
   missing() { 0.0 }
 }
 
 instance Value<String> {
   toWire(value, _) { WireBytes(Bytes.fromString(value)) },
   fromWire(wire, _, _) {
-    orFail(String.fromBytes(_bytesIn(wire)), ProtobufMalformed(message = "a text is not UTF-8"))
+    String.fromBytes(wire._bytesIn()).orFail(ProtobufMalformed(message = "a text is not UTF-8"))
   },
   missing() { "" }
 }
 
 instance Value<Bytes> {
   toWire(value, _) { WireBytes(value) },
-  fromWire(wire, _, _) { _bytesIn(wire) },
+  fromWire(wire, _, _) { wire._bytesIn() },
   missing() { Empty.empty() }
 }
 
@@ -546,8 +543,8 @@ instance Value<Option<a>>[Value<a>] {
   toFields(value, format) {
     match value {
       None -> [],
-      Some(content) if format.number == 0 -> Value.toFields(content, format),
-      Some(content) -> [(format.number, Value.toWire(content, format.value))]
+      Some(content) if format.number == 0 -> content.toFields(format),
+      Some(content) -> [(format.number, content.toWire(format.value))]
     }
   },
   fromFields(fields, format, depth) {
@@ -569,22 +566,22 @@ instance Value<Array<a>>[Value<a>] {
   fromWire(_, _, _) { unreachable("see toWire") },
   missing() { [] },
   toFields(value, format) {
-    wires = Functor.map(value, (item) -> Value.toWire(item, format.value))
+    wires = value.map((item) -> item.toWire(format.value))
     match wires {
       [] -> [],
-      [WireBytes(_), ...] -> Functor.map(wires, (wire) -> (format.number, wire)),
+      [WireBytes(_), ...] -> wires.map((wire) -> (format.number, wire)),
       else -> [(format.number, WireBytes(_pack(wires)))]
     }
   },
   fromFields(fields, format, depth) {
     Kind<a> kind = Value.kind(format.value)
     example = kind.example
-    wires = Monad.flatMap(fields, (field) -> match field {
-      (number, wire) if number == format.number && _isSameKind(wire, example) -> [wire],
+    wires = fields.flatMap((field) -> match field {
+      (number, wire) if number == format.number && wire._isSameKind(example) -> [wire],
       (number, WireBytes(bytes)) if number == format.number -> _unpack(bytes, example),
       else -> []
     })
-    Functor.map(wires, (wire) -> Value.fromWire(wire, format.value, depth))
+    wires.map((wire) -> Value.fromWire(wire, format.value, depth))
   }
 }
 
@@ -595,18 +592,16 @@ instance Value<Map<k, v>>[Hash<k>, Ord<k>, Value<k>, Value<v>] {
   fromWire(_, _, _) { unreachable("see toWire") },
   missing() { Empty.empty() },
   toFields(value, format) {
-    entries = Array.sort(Map.toArray(value), ((key, _)) -> key)
-    Functor.map(entries, ((key, content)) -> (
+    entries = value.toArray().sort(((key, _)) -> key)
+    entries.map(((key, content)) -> (
       format.number,
-      WireBytes(
-        _write([(1, Value.toWire(key, format.key)), (2, Value.toWire(content, format.value))])
-      )
+      WireBytes(_write([(1, key.toWire(format.key)), (2, content.toWire(format.value))]))
     ))
   },
   fromFields(fields, format, depth) {
     wires = _ofField(fields, format.number, WireBytes(Empty.empty()))
-    Map.fromArray(Functor.map(wires, (wire) -> {
-      entry = _read(_bytesIn(wire))
+    Map.fromArray(wires.map((wire) -> {
+      entry = _read(wire._bytesIn())
       key =
         Value.fromFields(entry, FieldFormat(number = 1, value = format.key, key = Varint), depth)
       content =
@@ -619,29 +614,29 @@ instance Value<Map<k, v>>[Hash<k>, Ord<k>, Value<k>, Value<v>] {
 // Derived instances: messages
 
 instance Message<Record<label, fields>>[_Fields<fields>] {
-  toBytes(message) { _write(_Fields.toFields(message.fields)) },
+  toBytes(message) { _write(message.fields.toFields()) },
   fromBytes(bytes) { Record(fields = _Fields.fromFields(_read(bytes), 0)) }
 }
 
 instance Value<Record<label, fields>>[_Fields<fields>] {
-  toWire(value, _) { WireBytes(_write(_Fields.toFields(value.fields))) },
+  toWire(value, _) { WireBytes(_write(value.fields.toFields())) },
   fromWire(wire, _, depth) {
     _checkDepth(depth)
-    Record(fields = _Fields.fromFields(_read(_bytesIn(wire)), depth + 1))
+    Record(fields = _Fields.fromFields(_read(wire._bytesIn()), depth + 1))
   },
   missing() { Record(fields = _Fields.missing()) },
   kind(_) { messageKind() },
   // As the field of a `oneof` with a single choice it is that choice.
   toFields(value, format) {
     if format.number == 0 {
-      _Fields.toChoice(value.fields)
+      value.fields.toChoice()
     } else {
-      [(format.number, Value.toWire(value, format.value))]
+      [(format.number, value.toWire(format.value))]
     }
   },
   fromChoice(found, depth) {
     _Choices<fields> known = _Fields.choice()
-    Functor.map(_lastChoice(found, known.examples), ((_, own)) ->
+    _lastChoice(found, known.examples).map(((_, own)) ->
       Record(fields = _Fields.fromFields(own, depth))
     )
   },
@@ -650,7 +645,7 @@ instance Value<Record<label, fields>>[_Fields<fields>] {
   fromFields(fields, format, depth) {
     _checkDepth(depth)
     parts = _ofField(fields, format.number, WireBytes(Empty.empty()))
-    all = Monad.flatMap(parts, (part) -> _read(_bytesIn(part)))
+    all = parts.flatMap((part) -> _read(part._bytesIn()))
     Record(fields = _Fields.fromFields(all, depth + 1))
   }
 }
@@ -685,7 +680,7 @@ instance _Fields<NoFields> {
 instance _Fields<Field<label, t, rest>>[Known<label>, Value<t>, _Fields<rest>] {
   toFields(fields) {
     Label<label> label = Known.label()
-    Value.toFields(fields.value, _formatOf(label.external)) ++ _Fields.toFields(fields.rest)
+    fields.value.toFields(_formatOf(label.external)) ++ fields.rest.toFields()
   },
   fromFields(found, depth) {
     Label<label> label = Known.label()
@@ -698,7 +693,7 @@ instance _Fields<Field<label, t, rest>>[Known<label>, Value<t>, _Fields<rest>] {
   toChoice(fields) {
     Label<label> label = Known.label()
     format = _formatOf(label.external)
-    [(format.number, Value.toWire(fields.value, format.value))]
+    [(format.number, fields.value.toWire(format.value))]
   },
   choice() {
     Label<label> label = Known.label()
@@ -706,14 +701,14 @@ instance _Fields<Field<label, t, rest>>[Known<label>, Value<t>, _Fields<rest>] {
     Kind<t> kind = Value.kind(format.value)
     _Choices(examples = [(format.number, kind.example)])
   },
-  toOne(fields) { Value.toWire(fields.value, Varint) },
+  toOne(fields) { fields.value.toWire(Varint) },
   fromOne(wire) { Field(value = Value.fromWire(wire, Varint, 0), rest = _Fields.missing()) }
 }
 
 // The external name of a field: its number, how it is written, and how the
 // keys of a map are. A `oneof` has none.
 FieldFormat _formatOf(Option<String> external) {
-  match String.words(getOr(external, "0")) {
+  match external.getOr("0").words() {
     [number] -> FieldFormat(number = _parsed(number), value = Varint, key = Varint),
     [number, value] ->
       FieldFormat(number = _parsed(number), value = _encoding(value), key = Varint),
@@ -724,7 +719,7 @@ FieldFormat _formatOf(Option<String> external) {
 }
 
 Int _parsed(String number) {
-  getOr(Int.parse(number), -1)
+  Int.parse(number).getOr(-1)
 }
 
 Encoding _encoding(String word) {
@@ -743,8 +738,8 @@ Encoding _encoding(String word) {
 // One with a named field is a choice.
 
 instance Value<Variants<label, cases>>[_Cases<cases>] {
-  toWire(value, _) { enumToWire(_Cases.number(value.cases, 0)) },
-  fromWire(wire, _, _) { Variants(cases = _Cases.ofNumber(enumFromWire(wire), 0)) },
+  toWire(value, _) { enumToWire(value.cases.number(0)) },
+  fromWire(wire, _, _) { Variants(cases = _Cases.ofNumber(wire.enumFromWire(), 0)) },
   missing() {
     match try(() -> _Cases.ofNumber(0, 0)) {
       Ok(cases) -> Variants(cases),
@@ -753,16 +748,16 @@ instance Value<Variants<label, cases>>[_Cases<cases>] {
   },
   toFields(value, format) {
     if format.number == 0 {
-      _Cases.toChoice(value.cases)
+      value.cases.toChoice()
     } else {
-      number = _Cases.number(value.cases, 0)
+      number = value.cases.number(0)
       if number == 0 { [] } else { [(format.number, enumToWire(number))] }
     }
   },
   fromChoice(fields, depth) {
     _Choices<cases> known = _Cases.choices()
     // Each is read, so that a broken one is an error also when it does not count.
-    Foldable.forEach(_choicesIn(fields, known.examples), (choice) -> {
+    _choicesIn(fields, known.examples).forEach((choice) -> {
       (number, _) = choice
       cases _ = _Cases.ofChoice(number, [choice], depth)
       ()
@@ -781,19 +776,21 @@ Option<(Int, Array<(Int, WireValue)>)> _lastChoice(
   Array<(Int, WireValue)> examples
 ) {
   choices = _choicesIn(fields, examples)
-  Functor.map(Array.last(choices), ((number, _)) -> {
-    backwards = Array.reverse(choices)
-    others = Array.findIndex(backwards, ((other, _)) -> other != number)
-    own = Array.slice(backwards, 0, getOr(others, Array.length(choices)))
-    (number, Array.reverse(own))
-  })
+  choices
+    .last()
+    .map(((number, _)) -> {
+      backwards = choices.reverse()
+      others = backwards.findIndex(((other, _)) -> other != number)
+      own = backwards.slice(0, others.getOr(choices.length()))
+      (number, own.reverse())
+    })
 }
 
 Array<(Int, WireValue)> _choicesIn(
   Array<(Int, WireValue)> fields,
   Array<(Int, WireValue)> examples
 ) {
-  Array.filter(fields, ((number, wire)) -> !Array.isEmpty(_ofField(examples, number, wire)))
+  fields.filter(((number, wire)) -> !_ofField(examples, number, wire).isEmpty())
 }
 
 // What each choice looks like on the wire. The parameter tells the instance
@@ -820,9 +817,8 @@ instance _Cases<Case<label, fields, rest>>[Known<label>, _Fields<fields>, _Cases
   number(cases, position) {
     Label<label> label = Known.label()
     match cases {
-      IsCase(fields) ->
-        if label.form == Bare { position } else { enumFromWire(_Fields.toOne(fields)) },
-      OtherCase(rest) -> _Cases.number(rest, position + 1)
+      IsCase(fields) -> if label.form == Bare { position } else { fields.toOne().enumFromWire() },
+      OtherCase(rest) -> rest.number(position + 1)
     }
   },
   ofNumber(number, position) {
@@ -837,8 +833,8 @@ instance _Cases<Case<label, fields, rest>>[Known<label>, _Fields<fields>, _Cases
   },
   toChoice(cases) {
     match cases {
-      IsCase(fields) -> _Fields.toChoice(fields),
-      OtherCase(rest) -> _Cases.toChoice(rest)
+      IsCase(fields) -> fields.toChoice(),
+      OtherCase(rest) -> rest.toChoice()
     }
   },
   choices() {
@@ -848,7 +844,7 @@ instance _Cases<Case<label, fields, rest>>[Known<label>, _Fields<fields>, _Cases
   },
   ofChoice(number, fields, depth) {
     _Choices<fields> own = _Fields.choice()
-    if Array.isEmpty(_ofNumber(own.examples, number)) {
+    if _ofNumber(own.examples, number).isEmpty() {
       OtherCase(_Cases.ofChoice(number, fields, depth))
     } else {
       IsCase(_Fields.fromFields(fields, depth))
@@ -857,5 +853,5 @@ instance _Cases<Case<label, fields, rest>>[Known<label>, _Fields<fields>, _Cases
 }
 
 Array<(Int, WireValue)> _ofNumber(Array<(Int, WireValue)> fields, Int number) {
-  Array.filter(fields, ((other, _)) -> other == number)
+  fields.filter(((other, _)) -> other == number)
 }

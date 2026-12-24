@@ -70,18 +70,18 @@ type PeerSetting =
 /// The settings that make a peer what this one is.
 Array<PeerSetting> settingsOf(Peer peer) {
   settings = [
-    Functor.map(peer.presharedKey, PresharedKey),
-    Functor.map(peer.endpoint, ReachedAt),
+    peer.presharedKey.map(PresharedKey),
+    peer.endpoint.map(ReachedAt),
     Some(Allowed(peer.allowed)),
-    Functor.map(peer.keepalive, Keepalive)
+    peer.keepalive.map(Keepalive)
   ]
-  Array.filterMap(settings, (one) -> one)
+  settings.filterMap((one) -> one)
 }
 
 /// The changes that remove a peer and add it again as it was, with this pre-shared key, so its next
 /// packet starts a handshake.
 Array<PeerChange> restarted(Peer peer, Key presharedKey) {
-  settings = settingsOf(peer) ++ [PresharedKey(presharedKey)]
+  settings = peer.settingsOf() ++ [PresharedKey(presharedKey)]
   [RemovePeer(peer.publicKey), SetPeer(publicKey = peer.publicKey, settings)]
 }
 
@@ -89,10 +89,9 @@ Array<PeerChange> restarted(Peer peer, Key presharedKey) {
 a run[Go, r](a fn[WireGuard, r]() action) {
   match action() {
     WireGuard.read(interface) ->
-      _asked(interface, (client) -> _device(client.Device(InterfaceName.format(interface)))),
-    WireGuard.change(interface, changes) -> _asked(interface, (client) ->
-      client.ConfigureDevice(InterfaceName.format(interface), _config(changes))
-    )
+      _asked(interface, (client) -> _device(client.Device(interface.format()))),
+    WireGuard.change(interface, changes) ->
+      _asked(interface, (client) -> client.ConfigureDevice(interface.format(), _config(changes)))
   }
 }
 
@@ -120,7 +119,7 @@ WireGuardError _errorOf[Go](InterfaceName interface, Go.Error error) {
   } else if Errors.Is(error, Fs.ErrPermission) {
     WireGuardDenied
   } else {
-    WireGuardFailed(message = Go.errorMessage(error))
+    WireGuardFailed(message = error.errorMessage())
   }
 }
 
@@ -133,23 +132,22 @@ Device _device[Go](Go.Ptr<Wgtypes.Device> read) {
     } else {
       None
     },
-    listenPort = getOr(UInt16.fromInt(read.ListenPort), 0),
-    peers = Array.filterMap(Go.sliceToArray(read.Peers), _peer)
+    listenPort = UInt16.fromInt(read.ListenPort).getOr(0),
+    peers = read.Peers.sliceToArray().filterMap(_peer)
   )
 }
 
 Option<Peer> _peer[Go](Wgtypes.Peer read) {
-  Functor.map(X25519.parse(read.PublicKey.String()), (publicKey) -> Peer(
+  X25519.parse(read.PublicKey.String()).map((publicKey) -> Peer(
     publicKey,
     presharedKey =
       if _isSet(read.PresharedKey) { Key.parse(secret(read.PresharedKey.String())) } else { None },
-    endpoint = Monad.flatMap(Go.optional(read.Endpoint), _endpoint),
+    endpoint = Go.optional(read.Endpoint).flatMap(_endpoint),
     handshake = _handshake(read.LastHandshakeTime),
     received = read.ReceiveBytes,
     sent = read.TransmitBytes,
-    allowed = Array.filterMap(Go.sliceToArray(read.AllowedIPs), (network) ->
-      Ip.parsePrefix(network.String())
-    ),
+    allowed =
+      read.AllowedIPs.sliceToArray().filterMap((network) -> Ip.parsePrefix(network.String())),
     keepalive = match read.PersistentKeepaliveInterval.Milliseconds() {
       0 -> None,
       else interval -> Some(Time.milliseconds(interval))
@@ -180,49 +178,45 @@ Option<Endpoint> _endpoint[Go](Go.Ptr<Net.UDPAddr> address) {
 // To the kernel
 
 Wgtypes.Config _config[Go, Fail<Go.Error>](Array<Change> changes) {
-  peers = Monad.flatMap(changes, (change) -> match change {
+  peers = changes.flatMap((change) -> match change {
     Peers(peers) -> peers,
     else -> []
   })
-  Foldable.fold(
-    changes,
-    Wgtypes.Config(Peers = Go.arrayToSlice(Functor.map(peers, _peerConfig))),
+  changes.fold(
+    Wgtypes.Config(Peers = Go.arrayToSlice(peers.map(_peerConfig))),
     (Wgtypes.Config config, Change change) -> match change {
       SetPrivateKey(key) ->
-        Wgtypes.Config(...config, PrivateKey = _key(expose(X25519.formatPrivate(key)))),
+        Wgtypes.Config(...config, PrivateKey = _key(key.formatPrivate().expose())),
       ListenOn(port) ->
-        Wgtypes.Config(...config, ListenPort = Go.ptr(Go.fromInt(Int.fromUInt16(port)))),
+        Wgtypes.Config(...config, ListenPort = Go.fromInt(Int.fromUInt16(port)).ptr()),
       Peers(_) -> config
     }
   )
 }
 
 Wgtypes.PeerConfig _peerConfig[Go, Fail<Go.Error>](PeerChange change) {
-  of = (PublicKey publicKey) ->
-    Wgtypes.PeerConfig(PublicKey = Wgtypes.ParseKey(X25519.format(publicKey)))
+  of = (PublicKey publicKey) -> Wgtypes.PeerConfig(PublicKey = Wgtypes.ParseKey(publicKey.format()))
   match change {
     RemovePeer(publicKey) -> Wgtypes.PeerConfig(...of(publicKey), Remove = True),
-    SetPeer(publicKey, settings) -> Foldable.fold(settings, of(publicKey), _with)
+    SetPeer(publicKey, settings) -> settings.fold(of(publicKey), _with)
   }
 }
 
 Wgtypes.PeerConfig _with[Go, Fail<Go.Error>](Wgtypes.PeerConfig config, PeerSetting setting) {
   match setting {
-    PresharedKey(key) ->
-      Wgtypes.PeerConfig(...config, PresharedKey = _key(expose(Key.format(key)))),
+    PresharedKey(key) -> Wgtypes.PeerConfig(...config, PresharedKey = _key(key.format().expose())),
     ReachedAt(endpoint) -> {
-      address = Net.UDPAddrFromAddrPort(Netip.ParseAddrPort(Ip.formatEndpoint(endpoint)))
+      address = Net.UDPAddrFromAddrPort(Netip.ParseAddrPort(endpoint.formatEndpoint()))
       Wgtypes.PeerConfig(...config, Endpoint = address)
     },
     Allowed(networks) -> Wgtypes.PeerConfig(
       ...config,
       ReplaceAllowedIPs = True,
-      AllowedIPs = Go.arrayToSlice(Functor.map(networks, _network))
+      AllowedIPs = Go.arrayToSlice(networks.map(_network))
     ),
     Keepalive(interval) -> Wgtypes.PeerConfig(
       ...config,
-      PersistentKeepaliveInterval =
-        Go.ptr(GoTime.Duration(Time.toMilliseconds(interval) * 1_000_000))
+      PersistentKeepaliveInterval = Go.ptr(GoTime.Duration(interval.toMilliseconds() * 1_000_000))
     )
   }
 }
@@ -232,6 +226,6 @@ Go.Ptr<Wgtypes.Key> _key[Go, Fail<Go.Error>](String text) {
 }
 
 Net.IPNet _network[Go, Fail<Go.Error>](Prefix prefix) {
-  (_, network) = Net.ParseCIDR(Ip.formatPrefix(prefix))
-  Go.deref(network)
+  (_, network) = Net.ParseCIDR(prefix.formatPrefix())
+  network.deref()
 }

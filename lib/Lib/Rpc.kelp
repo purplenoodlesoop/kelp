@@ -45,7 +45,7 @@ type Address = Host(String host, UInt16 port) | Socket(String)
 
 /// One line for people: `not found: no such peer`.
 String errorMessage(RpcError error) {
-  "${_nameOf(error.status)}: ${error.message}"
+  "${error.status._nameOf()}: ${error.message}"
 }
 
 String _nameOf(Status status) {
@@ -70,5 +70,5 @@ String _nameOf(Status status) {
 }
 
 instance Show<Status> {
-  show(status) { _nameOf(status) }
+  show(status) { status._nameOf() }
 }

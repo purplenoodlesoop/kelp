@@ -7,7 +7,7 @@
 ///
 /// A rule for what a web server at `server` may send: the answers of its service, and nothing else.
 ///
-/// `Rule(of = From(Ip.alone(server)), only = Every([FromPort(443), Not(PacketRules.opening)]))`
+/// `Rule(of = From(server.alone()), only = Every([FromPort(443), Not(PacketRules.opening)]))`
 
 export import Lib.Internal.Packets (IcmpMessage, Packets, Protocol, Rule, TcpFlag)
 import Lib.Internal.PacketConditions (Comparison, Condition, Family, Field)
@@ -45,27 +45,27 @@ opaque type Filter(Array<Condition> ofIPv4, Array<Condition> ofIPv6)
 
 /// Makes the rules ready. Do it once and not for each packet: it takes longer than a decision.
 Filter filter(Array<Rule> rules) {
-  dropped = (Family family) -> Functor.map(rules, (rule) -> PacketConditions.dropped(family, rule))
+  dropped = (Family family) -> rules.map((rule) -> family.dropped(rule))
   Filter(ofIPv4 = dropped(IPv4), ofIPv6 = dropped(IPv6))
 }
 
 /// Whether one of the rules drops the packet, as the kernel would decide. `byteAt` gives the byte at
 /// a position and `None` after the last one, so a packet is read where it lies:
-/// `PacketRules.drops(filter, (index) -> Bytes.get(packet, index))`.
+/// `filter.drops((index) -> packet.get(index))`.
 Bool drops[r](Filter filter, Option<Byte> fn[r](Int) byteAt) {
   packet = _packet(byteAt)
   conditions = match packet.family {
     IPv4 -> filter.ofIPv4,
     IPv6 -> filter.ofIPv6
   }
-  Foldable.any(conditions, (condition) -> _mayHold(packet, condition, byteAt))
+  conditions.any((condition) -> packet._mayHold(condition, byteAt))
 }
 
 Bool _mayHold[r](_Packet packet, Condition condition, Option<Byte> fn[r](Int) byteAt) {
   match condition {
-    All(parts) -> Foldable.all(parts, (part) -> _mayHold(packet, part, byteAt)),
-    Any(parts) -> Foldable.any(parts, (part) -> _mayHold(packet, part, byteAt)),
-    Holds(comparison) -> match _isSame(packet, comparison, byteAt) {
+    All(parts) -> parts.all((part) -> packet._mayHold(part, byteAt)),
+    Any(parts) -> parts.any((part) -> packet._mayHold(part, byteAt)),
+    Holds(comparison) -> match packet._isSame(comparison, byteAt) {
       Some(isSame) -> isSame == comparison.isEqual,
       None -> True
     }
@@ -74,7 +74,7 @@ Bool _mayHold[r](_Packet packet, Condition condition, Option<Byte> fn[r](Int) by
 
 // Whether the field has the value, `None` when the packet does not have the field.
 Option<Bool> _isSame[r](_Packet packet, Comparison comparison, Option<Byte> fn[r](Int) byteAt) {
-  from = (Int first) -> if first + Bytes.length(comparison.value) <= packet.end {
+  from = (Int first) -> if first + comparison.value.length() <= packet.end {
     _isSameFrom(comparison, first, 0, True, byteAt)
   } else {
     None
@@ -85,8 +85,7 @@ Option<Bool> _isSame[r](_Packet packet, Comparison comparison, Option<Byte> fn[r
       Some(start) -> from(start + offset),
       None -> None
     },
-    LastHeader ->
-      Functor.map(packet.protocol, (protocol) -> Bytes.get(comparison.value, 0) == Some(protocol)),
+    LastHeader -> packet.protocol.map((protocol) -> comparison.value.get(0) == Some(protocol)),
     IsLater -> packet.isLater
   }
 }
@@ -99,10 +98,10 @@ Option<Bool> _isSameFrom[r](
   Bool isSame,
   Option<Byte> fn[r](Int) byteAt
 ) {
-  match (Bytes.get(comparison.mask, index), Bytes.get(comparison.value, index)) {
+  match (comparison.mask.get(index), comparison.value.get(index)) {
     (Some(mask), Some(value)) -> match byteAt(first + index) {
       Some(byte) ->
-        _isSameFrom(comparison, first, index + 1, isSame && Bits.and(byte, mask) == value, byteAt),
+        _isSameFrom(comparison, first, index + 1, isSame && byte.and(mask) == value, byteAt),
       None -> None
     },
     else -> Some(isSame)
@@ -139,7 +138,7 @@ _Packet _packetV6[r](Option<Byte> fn[r](Int) byteAt) {
   (protocol, start) = _following(within, next, 40, _mostHeaders)
   isLater = match _placeOfFragment(within, next, 40, _mostHeaders) {
     Some(offset) if offset > 0 -> Some(True),
-    else -> Functor.map(protocol, (_) -> False)
+    else -> protocol.map((_) -> False)
   }
   _Packet(family = IPv6, end, protocol, start, isLater)
 }
@@ -204,14 +203,14 @@ Option<(Int, Int)> _afterHeader[r](Option<Byte> fn[r](Int) byteAt, Int header, I
         51 -> (Int.fromUInt8(length) + 2) * 4,
         else -> (Int.fromUInt8(length) + 1) * 8
       }
-      Functor.map(byteAt(at + size - 1), (_) -> (Int.fromUInt8(next), at + size))
+      byteAt(at + size - 1).map((_) -> (Int.fromUInt8(next), at + size))
     },
     else -> None
   }
 }
 
 Option<Array<Byte>> _bytes[r](Option<Byte> fn[r](Int) byteAt, Int first, Int size) {
-  Traversable.traverse(Array.range(first, first + size), byteAt)
+  Array.range(first, first + size).traverse(byteAt)
 }
 
 Int _numberOr0[r](Option<Byte> fn[r](Int) byteAt, Int first, Int size) {

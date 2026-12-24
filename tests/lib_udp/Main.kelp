@@ -33,7 +33,7 @@ nobodyListening[Go, Async, Test]() {
 Option<Bytes> answerOf[Go, Async](UInt16 fn[Go, Fail<Go.Error>]() start) {
   asked = try(() -> Task.timeout(Time.milliseconds(500), () ->
     match Udp.address("127.0.0.1", port(start)) {
-      Some(server) -> Udp.ask(server, Bytes.fromString("hello")),
+      Some(server) -> server.ask(Bytes.fromString("hello")),
       None -> unreachable("an address")
     }
   ))
@@ -45,7 +45,7 @@ Option<Bytes> answerOf[Go, Async](UInt16 fn[Go, Fail<Go.Error>]() start) {
 
 UInt16 port[Go](UInt16 fn[Go, Fail<Go.Error>]() start) {
   match start() {
-    Fail.raise(error) -> abort unreachable(Go.errorMessage(error)),
+    Fail.raise(error) -> abort unreachable(error.errorMessage()),
     else number -> number
   }
 }

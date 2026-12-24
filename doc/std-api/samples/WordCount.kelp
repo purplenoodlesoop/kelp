@@ -13,8 +13,8 @@ main[Go, Async]() {
   Time.runClock(() -> {
     start = Clock.now()
     printCounts(countInput())
-    duration = Time.elapsed(start, Clock.now())
-    Process.printError("${Time.toMilliseconds(duration)} ms")
+    duration = start.elapsed(Clock.now())
+    Process.printError("${duration.toMilliseconds()} ms")
   })
 }
 
@@ -22,31 +22,31 @@ Map<String, Int> countInput[Go, Async]() {
   (_, counts) = runState(Empty.empty(), () -> Task.scope(() -> {
     lines = Chan.make(100)
     Task.start(() -> readInto(lines))
-    Task.all(Array.range(0, 4), 4, (_) -> Chan.forEach(lines, countLine))
+    Task.all(Array.range(0, 4), 4, (_) -> lines.forEach(countLine))
   }))
   counts
 }
 
 printCounts[Go](Map<String, Int> counts) {
-  Foldable.forEach(mostFrequent(counts, 10), ((word, count)) -> Process.print("${count} ${word}"))
+  mostFrequent(counts, 10).forEach(((word, count)) -> Process.print("${count} ${word}"))
 }
 
 readInto[Go, Async](Chan<String> lines) {
   match Process.readLine() {
-    Some(line) -> if Chan.offer(lines, line) { readInto(lines) },
-    None -> Chan.close(lines)
+    Some(line) -> if lines.offer(line) { readInto(lines) },
+    None -> lines.close()
   }
 }
 
 countLine[State<Map<String, Int>>](String line) {
-  words = String.words(String.toLower(line))
-  State.update((counts) -> Foldable.fold(words, counts, add))
+  words = line.toLower().words()
+  State.update((counts) -> words.fold(counts, add))
 }
 
 Map<String, Int> add(Map<String, Int> counts, String word) {
-  Map.update(counts, word, (count) -> Some(getOr(count, 0) + 1))
+  counts.update(word, (count) -> Some(count.getOr(0) + 1))
 }
 
 Array<(String, Int)> mostFrequent(Map<String, Int> counts, Int limit) {
-  Map.toArray(counts) |> Array.sort(((word, count)) -> (-count, word)) |> Array.slice(0, limit)
+  counts.toArray().sort(((word, count)) -> (-count, word)).slice(0, limit)
 }

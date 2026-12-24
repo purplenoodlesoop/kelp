@@ -132,7 +132,7 @@
         "test": "generated",
         "pure": true,
         "status": "fail",
-        "line": 78,
+        "line": 76,
         "message": "assertion failed\nproperty failed for the input: [179, 162, 184]\nafter 9 cases and 1 shrinking step; replay with --seed 42"
       },
       {

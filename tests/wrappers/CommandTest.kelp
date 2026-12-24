@@ -9,7 +9,7 @@ aFailureHasTheLastLines[Test]() {
     output = Empty.empty(),
     errors = Bytes.fromString("1\n2\n\n3\n4\n5\n6 �\n")
   )
-  result = try(() -> match Command.outputOf(Command.of("job", [])) {
+  result = try(() -> match Command.of("job", []).outputOf() {
     Command.Commands.run(_) -> Ok(failed)
   })
   Test.assertEqual(

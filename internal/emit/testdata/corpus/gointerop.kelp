@@ -16,13 +16,13 @@ Result<Go.Error, Int> atoi[Go](String s) {
 
 String describe[Go](Result<Go.Error, Int> r) {
   match r {
-    Ok(n) -> "ok " ++ Show.show(n),
-    Err(e) -> "err " ++ Go.errorMessage(e)
+    Ok(n) -> "ok " ++ n.show(),
+    Err(e) -> "err " ++ e.errorMessage()
   }
 }
 
 String join(Array<String> xs) {
-  Foldable.fold(xs, "", (acc, x) -> acc ++ x ++ "/")
+  xs.fold("", (acc, x) -> acc ++ x ++ "/")
 }
 
 errorsAsFail[Go, Test]() {
@@ -32,7 +32,7 @@ errorsAsFail[Go, Test]() {
 
 callbacks[Go, Test]() {
   Test.assertEqual("a-b-c", Strings.Map((c) -> if c == ' ' { '-' } else { c }, "a b c"))
-  parts = Go.sliceToArray(Strings.FieldsFunc("a,b,,c", (c) -> c == ','))
+  parts = Strings.FieldsFunc("a,b,,c", (c) -> c == ',').sliceToArray()
   Test.assertEqual("a/b/c/", join(parts))
 }
 
@@ -40,7 +40,7 @@ goFuncResults[Go, Test]() {
   s = Go.arrayToSlice(["x", "y", "z"])
   swap = Reflect.Swapper(s)
   swap(0, 2)
-  Test.assertEqual("z/y/x/", join(Go.sliceToArray(s)))
+  Test.assertEqual("z/y/x/", join(s.sliceToArray()))
 }
 
 methodsAndFields[Go, Test]() {
@@ -58,14 +58,14 @@ constants[Go, Test]() {
 }
 
 goInts[Go, Test]() {
-  xs = Go.arrayToSlice(Functor.map([3, 1, 2], Go.fromInt))
+  xs = Go.arrayToSlice([3, 1, 2].map(Go.fromInt))
   Sort.Ints(xs)
-  Test.assertEqual([1, 2, 3], Functor.map(Go.sliceToArray(xs), Go.toInt))
-  Test.assertEqual(5, Go.toInt(Go.fromInt(5)))
+  Test.assertEqual([1, 2, 3], xs.sliceToArray().map(Go.toInt))
+  Test.assertEqual(5, Go.fromInt(5).toInt())
 }
 
 errorValues[Go, Test]() {
   e = Errors.New("plain")
-  Test.assertEqual("plain", Go.errorMessage(e))
-  Test.assertEqual("wrapped", Go.errorMessage(Errors.New("wrapped")))
+  Test.assertEqual("plain", e.errorMessage())
+  Test.assertEqual("wrapped", Errors.New("wrapped").errorMessage())
 }

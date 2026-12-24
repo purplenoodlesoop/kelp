@@ -9,5 +9,5 @@ main[Go, Async]() {
 }
 
 String greetAll(String names) {
-  String.join(Functor.map(String.lines(names), Greeting.greeting), "\n")
+  String.join(names.lines().map(Greeting.greeting), "\n")
 }

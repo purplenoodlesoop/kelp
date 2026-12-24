@@ -11,11 +11,11 @@ main[Go]() {
     (_) -> match try(() -> File.temporary((folder) -> {
       State.update((_) -> folder)
       File.write(folder ++ "/file", "x")
-      crash = 1 / Foldable.sum([1, -1])
+      crash = 1 / [1, -1].sum()
       say("not reached: ${crash}")
     })) {
       Ok(_) -> say("no crash"),
-      Err(error) -> say(File.errorMessage(error))
+      Err(error) -> say(error.errorMessage())
     }
   ))
 }
@@ -24,7 +24,7 @@ report[Go](String folder) {
   match try(() -> File.info(folder)) {
     Ok(None) -> say(if folder == "" { "no folder" } else { "removed" }),
     Ok(Some(_)) -> say("left behind"),
-    Err(error) -> say(File.errorMessage(error))
+    Err(error) -> say(error.errorMessage())
   }
 }
 

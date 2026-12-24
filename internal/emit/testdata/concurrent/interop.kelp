@@ -26,7 +26,7 @@ pause[Async]() {
 // Two lookups at once, each through the repository.
 answer[Users, Go, Async](Http.ResponseWriter w, Go.Ptr<Http.Request> request) {
   names = Task.all(["1", request.URL.Path], 2, (id) -> Users.find(id))
-  _ = try(() -> w.Write(Go.stringToBytes(Foldable.fold(names, "", (a, b) -> a ++ b))))
+  _ = try(() -> w.Write(Go.stringToBytes(names.fold("", (a, b) -> a ++ b))))
 }
 
 String fetch[Go, Async](String url) {
@@ -34,10 +34,10 @@ String fetch[Go, Async](String url) {
     response = Http.Get(url)
     body = Io.ReadAll(response.Body)
     response.Body.Close()
-    "${response.StatusCode} ${Go.bytesToString(body)}"
+    "${response.StatusCode} ${body.bytesToString()}"
   }) {
     Ok(text) -> text,
-    Err(error) -> "failed: " ++ Go.errorMessage(error)
+    Err(error) -> "failed: " ++ error.errorMessage()
   }
 }
 
@@ -52,13 +52,17 @@ a withUsers[Async, r](a fn[Users, r]() action) {
 }
 
 served[Go, Async, Test, Users](Go.Ptr<Httptest.Server> server) {
-  using(() -> server, (s) -> s.Close(), (s) -> {
-    pages = Task.all(Array.range(0, 20), 10, (n) -> fetch(s.URL ++ "/${n}"))
-    Test.assertEqual(Functor.map(Array.range(0, 20), (n) -> "200 <1></${n}>"), pages)
-    // net/http drops the request whose handler crashed, and goes on.
-    Test.assert(fetch(s.URL ++ "/crash") != "200 ")
-    Test.assertEqual("200 <1></after>", fetch(s.URL ++ "/after"))
-  })
+  using(
+    () -> server,
+    (s) -> s.Close(),
+    (s) -> {
+      pages = Task.all(Array.range(0, 20), 10, (n) -> fetch(s.URL ++ "/${n}"))
+      Test.assertEqual(Array.range(0, 20).map((n) -> "200 <1></${n}>"), pages)
+      // net/http drops the request whose handler crashed, and goes on.
+      Test.assert(fetch(s.URL ++ "/crash") != "200 ")
+      Test.assertEqual("200 <1></after>", fetch(s.URL ++ "/after"))
+    }
+  )
 }
 
 handlerFunc[Go, Async, Test]() {
@@ -80,14 +84,22 @@ muxAndNamedType[Go, Async, Test]() {
 // A request whose client has gone ends with its context.
 requestContext[Go, Async, Test]() {
   (_, ended) = runState(0, () -> {
-    handler = Http.HandlerFunc((_, _) -> using(() -> (), (_) -> State.update((n) -> n + 1), (_) -> pause()))
-    using(() -> Httptest.NewServer(handler), (s) -> s.Close(), (s) -> {
-      r = Task.timeout(Time.milliseconds(50), () -> try(() -> {
-        request = Http.NewRequestWithContext("GET", s.URL, Go.nil)
-        _ = Http.DefaultClient.Do(request)
-      }))
-      Test.assertEqual(True, match r { None -> True, Some(_) -> False })
-    })
+    handler =
+      Http.HandlerFunc((_, _) -> using(() -> (), (_) -> State.update((n) -> n + 1), (_) -> pause()))
+    using(
+      () -> Httptest.NewServer(handler),
+      (s) -> s.Close(),
+      (s) -> {
+        r = Task.timeout(Time.milliseconds(50), () -> try(() -> {
+          request = Http.NewRequestWithContext("GET", s.URL, Go.nil)
+          _ = Http.DefaultClient.Do(request)
+        }))
+        Test.assertEqual(True, match r {
+          None -> True,
+          Some(_) -> False
+        })
+      }
+    )
   })
   Test.assertEqual(1, ended)
 }
@@ -95,27 +107,41 @@ requestContext[Go, Async, Test]() {
 // A struct field whose function leaves the context out: one written here, and
 // one that Go has.
 dialing[Go, Async, Test]() {
-  using(() -> Httptest.NewServer(Http.HandlerFunc((w, _) -> {
-    _ = try(() -> w.Write(Go.stringToBytes("ok")))
-  })), (s) -> s.Close(), (s) -> {
-    dialer = Go.ptr(Net.Dialer())
-    (_, dials) = runState(0, () -> {
-      get = (Go.Ptr<Http.Client> client) -> {
-        response = client.Get(s.URL)
-        body = Io.ReadAll(response.Body)
-        client.CloseIdleConnections()
-        Go.bytesToString(body)
-      }
-      r = try(() -> get(Go.ptr(Http.Client(Transport = Http.Transport(DialContext = (network, address) -> {
-        State.update((n) -> n + 1)
-        dialer.DialContext(network, address)
-      })))))
-      Test.assertEqual("ok", match r { Ok(text) -> text, Err(e) -> Go.errorMessage(e) })
-      other = try(() -> get(Go.ptr(Http.Client(Transport = Http.Transport(DialContext = dialer.DialContext)))))
-      Test.assertEqual("ok", match other { Ok(text) -> text, Err(e) -> Go.errorMessage(e) })
-    })
-    Test.assertEqual(1, dials)
-  })
+  using(
+    () -> Httptest.NewServer(
+      Http.HandlerFunc((w, _) -> { _ = try(() -> w.Write(Go.stringToBytes("ok"))) })
+    ),
+    (s) -> s.Close(),
+    (s) -> {
+      dialer = Go.ptr(Net.Dialer())
+      (_, dials) = runState(0, () -> {
+        get = (Go.Ptr<Http.Client> client) -> {
+          response = client.Get(s.URL)
+          body = Io.ReadAll(response.Body)
+          client.CloseIdleConnections()
+          body.bytesToString()
+        }
+        r = try(() -> get(Go.ptr(Http.Client(Transport = Http.Transport(
+          DialContext = (network, address) -> {
+            State.update((n) -> n + 1)
+            dialer.DialContext(network, address)
+          }
+        )))))
+        Test.assertEqual("ok", match r {
+          Ok(text) -> text,
+          Err(e) -> e.errorMessage()
+        })
+        other = try(() ->
+          get(Go.ptr(Http.Client(Transport = Http.Transport(DialContext = dialer.DialContext))))
+        )
+        Test.assertEqual("ok", match other {
+          Ok(text) -> text,
+          Err(e) -> e.errorMessage()
+        })
+      })
+      Test.assertEqual(1, dials)
+    }
+  )
 }
 
 // An interface whose method performs effects and fails.
@@ -142,7 +168,10 @@ walking[Go, Async, Test]() {
     Task.sleep(Time.milliseconds(1))
     unreachable("at " ++ path)
   })))
-  Test.assertEqual("Main.kelp:143:5: at .", match r { Ok(_) -> "", Err(e) -> Go.errorMessage(e) })
+  Test.assertEqual("Main.kelp:143:5: at .", match r {
+    Ok(_) -> "",
+    Err(e) -> e.errorMessage()
+  })
   Test.assertEqual(1, seen)
 }
 
@@ -150,9 +179,7 @@ walking[Go, Async, Test]() {
 functionsInASlice[Go, Test]() {
   (_, total) = runState(0, () -> Help.RunAll(Go.arrayToSlice([
     () -> State.update((n) -> n + 1),
-    () -> {
-      _ = Task.all([10, 20], 2, (k) -> State.update((n) -> n + k))
-    }
+    () -> { _ = Task.all([10, 20], 2, (k) -> State.update((n) -> n + k)) }
   ])))
   Test.assertEqual(31, total)
 }
@@ -169,6 +196,6 @@ sorting[Go, Test]() {
     State.update((n) -> n + 1)
     a - b
   }))
-  Test.assertEqual([1, 2, 3], Go.sliceToArray(items))
+  Test.assertEqual([1, 2, 3], items.sliceToArray())
   Test.assert(compared > 1)
 }

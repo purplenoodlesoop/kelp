@@ -40,7 +40,7 @@ a library[Go, Async, r](a fn[Filter, Go, Async, r]() serve) {
 }
 
 Option<Network> parse(String text) {
-  match Functor.map(String.split(text, "."), byte) {
+  match text.split(".").map(byte) {
     [Some(first), Some(second)] -> Some(Network(first, second)),
     else -> None
   }
@@ -61,7 +61,7 @@ String show(Network network) {
 Tunnel.Device guarded[Go, State<Network>](Tunnel.Device device) {
   Tunnel.Device(Read = (buffers, sizes) -> {
     count = device.Read(buffers, sizes)
-    markOthers(State.get(), buffers, sizes, count, 0)
+    State.get().markOthers(buffers, sizes, count, 0)
     count
   })
 }
@@ -75,17 +75,17 @@ markOthers[Go](
   Int at
 ) {
   if at < count {
-    match Go.sliceGet(buffers, at) {
-      Some(packet) -> if !isFrom(network, packet) { _ = Go.sliceSet(sizes, at, Go.fromInt(0)) },
+    match buffers.sliceGet(at) {
+      Some(packet) -> if !network.isFrom(packet) { _ = sizes.sliceSet(at, Go.fromInt(0)) },
       None -> ()
     }
-    markOthers(network, buffers, sizes, count, at + 1)
+    network.markOthers(buffers, sizes, count, at + 1)
   }
 }
 
 // The address of the sender begins at byte 12. A packet too short to have one is from nowhere.
 Bool isFrom[Go](Network network, Go.Bytes packet) {
-  match (Go.bytesGet(packet, 12), Go.bytesGet(packet, 13)) {
+  match (packet.bytesGet(12), packet.bytesGet(13)) {
     (Some(first), Some(second)) ->
       Int.fromUInt8(first) == network.first && Int.fromUInt8(second) == network.second,
     else -> False

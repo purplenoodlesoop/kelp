@@ -186,7 +186,7 @@ class Eq<a> {
   Bool eq(a left, a right),
   /// Has a default.
   Bool neq(a left, a right) {
-    !Eq.eq(left, right)
+    !left.eq(right)
   }
 }
 
@@ -195,39 +195,39 @@ class Eq<a> {
 class Ord<a>[Eq<a>] {
   Ordering compare(a left, a right),
   Bool lt(a left, a right) {
-    match Ord.compare(left, right) {
+    match left.compare(right) {
       Less -> True,
       else -> False
     }
   },
   Bool le(a left, a right) {
-    match Ord.compare(left, right) {
+    match left.compare(right) {
       Greater -> False,
       else -> True
     }
   },
   Bool gt(a left, a right) {
-    match Ord.compare(left, right) {
+    match left.compare(right) {
       Greater -> True,
       else -> False
     }
   },
   Bool ge(a left, a right) {
-    match Ord.compare(left, right) {
+    match left.compare(right) {
       Less -> False,
       else -> True
     }
   },
   /// The smaller value, the first when they are equal.
   a min(a left, a right) {
-    match Ord.compare(left, right) {
+    match left.compare(right) {
       Greater -> right,
       else -> left
     }
   },
   /// The larger value, the first when they are equal.
   a max(a left, a right) {
-    match Ord.compare(left, right) {
+    match left.compare(right) {
       Less -> right,
       else -> left
     }
@@ -257,7 +257,7 @@ class Textual<a> {
 /// same seed; different seeds give unrelated hashes.
 class Hash<a>[Eq<a>] {
   /// For a value of several parts, the hash of one part is the seed of the next:
-  /// `Hash.hash(b, Hash.hash(a, seed))`.
+  /// `b.hash(a.hash(seed))`.
   Int hash(a value, Int seed)
 }
 
@@ -350,33 +350,33 @@ class Foldable<f> {
   b fold[r](f<a> items, b initial, b fn[r](b, a) step),
   /// Runs the action on each value.
   forEach[r](f<a> items, fn[r](a) action) {
-    Foldable.fold(items, (), (_, item) -> action(item))
+    items.fold((), (_, item) -> action(item))
   },
   /// Whether some value passes. Stops at the first that does; false when there are none.
   Bool any[r](f<a> items, Bool fn[r](a) test) {
-    match Foldable.forEach(items, (item) -> if test(item) { _Stop.stop(()) }) {
+    match items.forEach((item) -> if test(item) { _Stop.stop(()) }) {
       _Stop.stop(_) -> abort True,
       else -> False
     }
   },
   /// Whether every value passes. Stops at the first that does not; true when there are none.
   Bool all[r](f<a> items, Bool fn[r](a) test) {
-    !Foldable.any(items, (item) -> !test(item))
+    !items.any((item) -> !test(item))
   },
   /// The first value that passes.
   Option<a> find[r](f<a> items, Bool fn[r](a) test) {
-    match Foldable.forEach(items, (item) -> if test(item) { _Stop.stop(item) }) {
+    match items.forEach((item) -> if test(item) { _Stop.stop(item) }) {
       _Stop.stop(item) -> abort Some(item),
       else -> None
     }
   },
   /// The values added up, 0 when there are none.
   a sum[Num<a>](f<a> items) {
-    Foldable.fold(items, Num.fromInt(0), (total, item) -> total + item)
+    items.fold(Num.fromInt(0), (total, item) -> total + item)
   }
 }
 
-/// Turning a container of steps inside out: `Traversable.traverse(words, Int.parse)` is
+/// Turning a container of steps inside out: `words.traverse(Int.parse)` is
 /// `Some(numbers)` when every word is a number and `None` otherwise.
 class Traversable<t>[Functor<t>, Foldable<t>] {
   f<t<b>> traverse[Applicative<f>, r](t<a> items, f<b> fn[r](a) change)
@@ -1224,48 +1224,48 @@ instance Textual<Bool> {
 /// Decimal digits, with a `-` in front of a negative number.
 instance Textual<Int> {
   parse(text) { _read(_parseInt(text)) },
-  toText(value) { Show.show(value) }
+  toText(value) { value.show() }
 }
 
 instance Textual<Int8> {
   parse(text) { _within(text, -128, 127, _int8FromInt) },
-  toText(value) { Show.show(value) }
+  toText(value) { value.show() }
 }
 
 instance Textual<Int16> {
   parse(text) { _within(text, -32_768, 32_767, _int16FromInt) },
-  toText(value) { Show.show(value) }
+  toText(value) { value.show() }
 }
 
 instance Textual<Int32> {
   parse(text) { _within(text, -2_147_483_648, 2_147_483_647, _int32FromInt) },
-  toText(value) { Show.show(value) }
+  toText(value) { value.show() }
 }
 
 instance Textual<UInt8> {
   parse(text) { _within(text, 0, 255, _uint8FromInt) },
-  toText(value) { Show.show(value) }
+  toText(value) { value.show() }
 }
 
 instance Textual<UInt16> {
   parse(text) { _within(text, 0, 65_535, _uint16FromInt) },
-  toText(value) { Show.show(value) }
+  toText(value) { value.show() }
 }
 
 instance Textual<UInt32> {
   parse(text) { _within(text, 0, 4_294_967_295, _uint32FromInt) },
-  toText(value) { Show.show(value) }
+  toText(value) { value.show() }
 }
 
 instance Textual<UInt64> {
   parse(text) { _read(_parseUInt64(text)) },
-  toText(value) { Show.show(value) }
+  toText(value) { value.show() }
 }
 
 /// A decimal number like `1`, `-2.5` or `1e9`. One too large for a `Float` is `None`.
 instance Textual<Float> {
   parse(text) { _read(_parseFloat(text)) },
-  toText(value) { Show.show(value) }
+  toText(value) { value.show() }
 }
 
 Option<a> _read((a, Bool) parsed) {
@@ -1325,12 +1325,12 @@ instance Eq<NoCases> {
 // Fields are compared in order; an earlier variant is less than a later one.
 
 instance Ord<Record<label, fields>>[Ord<fields>] {
-  compare(left, right) { Ord.compare(left.fields, right.fields) }
+  compare(left, right) { left.fields.compare(right.fields) }
 }
 
 instance Ord<Field<label, t, rest>>[Ord<t>, Ord<rest>] {
   compare(left, right) {
-    _then(Ord.compare(left.value, right.value), () -> Ord.compare(left.rest, right.rest))
+    left.value.compare(right.value)._then(() -> left.rest.compare(right.rest))
   }
 }
 
@@ -1339,16 +1339,16 @@ instance Ord<NoFields> {
 }
 
 instance Ord<Variants<label, cases>>[Ord<cases>] {
-  compare(left, right) { Ord.compare(left.cases, right.cases) }
+  compare(left, right) { left.cases.compare(right.cases) }
 }
 
 instance Ord<Case<label, fields, rest>>[Ord<fields>, Ord<rest>] {
   compare(left, right) {
     match (left, right) {
-      (IsCase(x), IsCase(y)) -> Ord.compare(x, y),
+      (IsCase(x), IsCase(y)) -> x.compare(y),
       (IsCase(_), OtherCase(_)) -> Less,
       (OtherCase(_), IsCase(_)) -> Greater,
-      (OtherCase(x), OtherCase(y)) -> Ord.compare(x, y)
+      (OtherCase(x), OtherCase(y)) -> x.compare(y)
     }
   }
 }
@@ -1361,11 +1361,11 @@ instance Ord<NoCases> {
 // variants starts from the number of the variant.
 
 instance Hash<Record<label, fields>>[Hash<fields>] {
-  hash(value, seed) { Hash.hash(value.fields, seed) }
+  hash(value, seed) { value.fields.hash(seed) }
 }
 
 instance Hash<Field<label, t, rest>>[Hash<t>, Hash<rest>] {
-  hash(value, seed) { Hash.hash(value.rest, Hash.hash(value.value, seed)) }
+  hash(value, seed) { value.rest.hash(value.value.hash(seed)) }
 }
 
 instance Hash<NoFields> {
@@ -1373,7 +1373,7 @@ instance Hash<NoFields> {
 }
 
 instance Hash<Variants<label, cases>>[_HashCases<cases>] {
-  hash(value, seed) { _HashCases.hashCase(value.cases, 0, seed) }
+  hash(value, seed) { value.cases.hashCase(0, seed) }
 }
 
 class _HashCases<a>[Eq<a>] {
@@ -1383,8 +1383,8 @@ class _HashCases<a>[Eq<a>] {
 instance _HashCases<Case<label, fields, rest>>[Hash<fields>, _HashCases<rest>] {
   hashCase(value, number, seed) {
     match value {
-      IsCase(fields) -> Hash.hash(fields, _intHash(number, seed)),
-      OtherCase(rest) -> _HashCases.hashCase(rest, number + 1, seed)
+      IsCase(fields) -> fields.hash(_intHash(number, seed)),
+      OtherCase(rest) -> rest.hashCase(number + 1, seed)
     }
   }
 }
@@ -1396,12 +1396,12 @@ instance _HashCases<NoCases> {
 instance Show<Record<label, fields>>[Known<label>, _ShowFields<fields>] {
   show(value) {
     Label<label> label = Known.label()
-    _showProduct(label, value.fields)
+    label._showProduct(value.fields)
   }
 }
 
 instance Show<Variants<label, cases>>[Show<cases>] {
-  show(value) { Show.show(value.cases) }
+  show(value) { value.cases.show() }
 }
 
 instance Show<Case<label, fields, rest>>[Known<label>, _ShowFields<fields>, Show<rest>] {
@@ -1409,9 +1409,9 @@ instance Show<Case<label, fields, rest>>[Known<label>, _ShowFields<fields>, Show
     match value {
       IsCase(fields) -> {
         Label<label> label = Known.label()
-        _showProduct(label, fields)
+        label._showProduct(fields)
       },
-      OtherCase(rest) -> Show.show(rest)
+      OtherCase(rest) -> rest.show()
     }
   }
 }
@@ -1423,7 +1423,7 @@ instance Show<NoCases> {
 String _showProduct[_ShowFields<fields>](Label<label> label, fields fields) {
   match label.form {
     Bare -> label.name,
-    else -> label.name ++ "(" ++ _ShowFields.showAll(fields, "") ++ ")"
+    else -> label.name ++ "(" ++ fields.showAll("") ++ ")"
   }
 }
 
@@ -1439,7 +1439,7 @@ instance _ShowFields<Field<label, t, rest>>[Known<label>, Show<t>, _ShowFields<r
       Named -> label.name ++ " = ",
       else -> ""
     }
-    before ++ name ++ Show.show(fields.value) ++ _ShowFields.showAll(fields.rest, ", ")
+    before ++ name ++ fields.value.show() ++ fields.rest.showAll(", ")
   }
 }
 
@@ -1455,7 +1455,7 @@ instance Textual<Variants<label, cases>>[_NameCases<cases>] {
       None -> None
     }
   },
-  toText(value) { _NameCases.nameOf(value.cases) }
+  toText(value) { value.cases.nameOf() }
 }
 
 class _NameCases<cases> {
@@ -1471,7 +1471,7 @@ instance _NameCases<NoCases> {
 instance _NameCases<Case<label, fields, rest>>[Known<label>, _Fieldless<fields>, _NameCases<rest>] {
   named(name) {
     Label<label> label = Known.label()
-    if name == getOr(label.external, label.name) {
+    if name == label.external.getOr(label.name) {
       Some(IsCase(_Fieldless.nothing()))
     } else {
       match _NameCases.named(name) {
@@ -1484,9 +1484,9 @@ instance _NameCases<Case<label, fields, rest>>[Known<label>, _Fieldless<fields>,
     match value {
       IsCase(_) -> {
         Label<label> label = Known.label()
-        getOr(label.external, label.name)
+        label.external.getOr(label.name)
       },
-      OtherCase(rest) -> _NameCases.nameOf(rest)
+      OtherCase(rest) -> rest.nameOf()
     }
   }
 }
@@ -1517,7 +1517,7 @@ instance Ord<Option<a>>[Ord<a>] {
       (None, None) -> Equal,
       (None, Some(_)) -> Less,
       (Some(_), None) -> Greater,
-      (Some(x), Some(y)) -> Ord.compare(x, y)
+      (Some(x), Some(y)) -> x.compare(y)
     }
   }
 }
@@ -1525,7 +1525,7 @@ instance Ord<Option<a>>[Ord<a>] {
 instance Hash<Option<a>>[Hash<a>] {
   hash(value, seed) {
     match value {
-      Some(x) -> Hash.hash(x, _intHash(1, seed)),
+      Some(x) -> x.hash(_intHash(1, seed)),
       None -> _intHash(0, seed)
     }
   }
@@ -1534,7 +1534,7 @@ instance Hash<Option<a>>[Hash<a>] {
 instance Show<Option<a>>[Show<a>] {
   show(value) {
     match value {
-      Some(x) -> "Some(" ++ Show.show(x) ++ ")",
+      Some(x) -> "Some(" ++ x.show() ++ ")",
       None -> "None"
     }
   }
@@ -1598,7 +1598,7 @@ instance Foldable<Option> {
 instance Traversable<Option> {
   traverse(items, change) {
     match items {
-      Some(x) -> Functor.map(change(x), Some),
+      Some(x) -> change(x).map(Some),
       None -> Applicative.pure(None)
     }
   }
@@ -1617,10 +1617,10 @@ instance Eq<Result<e, a>>[Eq<e>, Eq<a>] {
 instance Ord<Result<e, a>>[Ord<e>, Ord<a>] {
   compare(left, right) {
     match (left, right) {
-      (Err(x), Err(y)) -> Ord.compare(x, y),
+      (Err(x), Err(y)) -> x.compare(y),
       (Err(_), Ok(_)) -> Less,
       (Ok(_), Err(_)) -> Greater,
-      (Ok(x), Ok(y)) -> Ord.compare(x, y)
+      (Ok(x), Ok(y)) -> x.compare(y)
     }
   }
 }
@@ -1628,8 +1628,8 @@ instance Ord<Result<e, a>>[Ord<e>, Ord<a>] {
 instance Hash<Result<e, a>>[Hash<e>, Hash<a>] {
   hash(value, seed) {
     match value {
-      Err(x) -> Hash.hash(x, _intHash(0, seed)),
-      Ok(x) -> Hash.hash(x, _intHash(1, seed))
+      Err(x) -> x.hash(_intHash(0, seed)),
+      Ok(x) -> x.hash(_intHash(1, seed))
     }
   }
 }
@@ -1637,8 +1637,8 @@ instance Hash<Result<e, a>>[Hash<e>, Hash<a>] {
 instance Show<Result<e, a>>[Show<e>, Show<a>] {
   show(value) {
     match value {
-      Ok(x) -> "Ok(" ++ Show.show(x) ++ ")",
-      Err(x) -> "Err(" ++ Show.show(x) ++ ")"
+      Ok(x) -> "Ok(" ++ x.show() ++ ")",
+      Err(x) -> "Err(" ++ x.show() ++ ")"
     }
   }
 }
@@ -1690,9 +1690,9 @@ instance Ord<Array<a>>[Ord<a>] {
 
 Ordering _arrayCompareFrom[Ord<a>](Array<a> left, Array<a> right, Int index) {
   if index >= _arrayLength(left) || index >= _arrayLength(right) {
-    Ord.compare(_arrayLength(left), _arrayLength(right))
+    _arrayLength(left).compare(_arrayLength(right))
   } else {
-    match Ord.compare(_arrayAt(left, index), _arrayAt(right, index)) {
+    match _arrayAt(left, index).compare(_arrayAt(right, index)) {
       Equal -> _arrayCompareFrom(left, right, index + 1),
       else order -> order
     }
@@ -1702,12 +1702,12 @@ Ordering _arrayCompareFrom[Ord<a>](Array<a> left, Array<a> right, Int index) {
 instance Hash<Array<a>>[Hash<a>] {
   hash(values, seed) {
     start = _intHash(_arrayLength(values), seed)
-    _arrayFold(values, start, (hash, value) -> Hash.hash(value, hash))
+    _arrayFold(values, start, (hash, value) -> value.hash(hash))
   }
 }
 
 instance Show<Array<a>>[Show<a>] {
-  show(values) { _arrayShow(values, (value) -> Show.show(value)) }
+  show(values) { _arrayShow(values, (value) -> value.show()) }
 }
 
 // Instances for pairs
@@ -1724,21 +1724,21 @@ instance Ord<(a, b)>[Ord<a>, Ord<b>] {
   compare(left, right) {
     (a1, b1) = left
     (a2, b2) = right
-    _then(Ord.compare(a1, a2), () -> Ord.compare(b1, b2))
+    a1.compare(a2)._then(() -> b1.compare(b2))
   }
 }
 
 instance Hash<(a, b)>[Hash<a>, Hash<b>] {
   hash(value, seed) {
     (a, b) = value
-    Hash.hash(b, Hash.hash(a, seed))
+    b.hash(a.hash(seed))
   }
 }
 
 instance Show<(a, b)>[Show<a>, Show<b>] {
   show(value) {
     (a, b) = value
-    "(" ++ Show.show(a) ++ ", " ++ Show.show(b) ++ ")"
+    "(" ++ a.show() ++ ", " ++ b.show() ++ ")"
   }
 }
 
@@ -1803,12 +1803,12 @@ f<Array<b>> _arrayTraverse[Applicative<f>, r](
   f<b> fn[r](a) change
 ) {
   if end - start == 1 {
-    Functor.map(change(_arrayAt(items, start)), (item) -> [item])
+    change(_arrayAt(items, start)).map((item) -> [item])
   } else {
     middle = start + (end - start) / 2
     left = _arrayTraverse(items, start, middle, change)
     right = _arrayTraverse(items, middle, end, change)
-    Applicative.apply(Functor.map(left, (first) -> (second) -> first ++ second), right)
+    left.map((first) -> (second) -> first ++ second).apply(right)
   }
 }
 

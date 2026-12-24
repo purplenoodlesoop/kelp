@@ -9,5 +9,5 @@ Marks<row> _of(row _, Each<Option, row> marks) {
 
 main[Go, Async]() {
   marks = _of(Row.row(), (id = Some(2), name = None))
-  Process.print("${marks} ${Marks.isSame(marks, marks)}")
+  Process.print("${marks} ${marks.isSame(marks)}")
 }

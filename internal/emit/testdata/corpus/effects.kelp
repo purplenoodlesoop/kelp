@@ -25,7 +25,7 @@ Int prog[Ask]() {
 Int logged[Ask, Log]() {
   Log.log("start")
   n = Ask.ask()
-  Log.log("got " ++ Show.show(n))
+  Log.log("got " ++ n.show())
   n
 }
 
@@ -52,14 +52,18 @@ Int count[Tick](Int n, Int acc) {
 }
 
 handlers[Test]() {
-  Test.assertEqual(21, match prog() { Ask.ask() -> 7 })
+  Test.assertEqual(21, match prog() {
+    Ask.ask() -> 7
+  })
   r = match prog() {
     Ask.ask() -> 1,
     else total -> total * 10
   }
   Test.assertEqual(30, r)
   // A clause performing the outer handler's effect.
-  nested = match (match prog() { Ask.ask() -> Ask.ask() + 1 }) {
+  nested = match (match prog() {
+    Ask.ask() -> Ask.ask() + 1
+  }) {
     Ask.ask() -> 10
   }
   Test.assertEqual(33, nested)
@@ -75,9 +79,15 @@ multipleEffects[Test]() {
 }
 
 aborts[Test]() {
-  Test.assertEqual(10, match check(-5) * 2 { Exc.raise(e) -> abort -e * 2 })
-  Test.assertEqual(7, match check(7) { Exc.raise(e) -> abort 0 })
-  Test.assertEqual(104, match depth(4) { Exc.raise(e) -> abort -1 })
+  Test.assertEqual(10, match check(-5) * 2 {
+    Exc.raise(e) -> abort -e * 2
+  })
+  Test.assertEqual(7, match check(7) {
+    Exc.raise(e) -> abort 0
+  })
+  Test.assertEqual(104, match depth(4) {
+    Exc.raise(e) -> abort -1
+  })
   // abort crossing an inner handler of another effect
   crossed = match askedCheck() + 100 {
     Exc.raise(e) -> abort e * 2
@@ -86,18 +96,22 @@ aborts[Test]() {
 }
 
 effectfulLambdas[Test]() {
-  xs = match Functor.map([1, 2, 3], (x) -> x + Ask.ask()) {
+  xs = match [1, 2, 3].map((x) -> x + Ask.ask()) {
     Ask.ask() -> 10
   }
   Test.assertEqual([11, 12, 13], xs)
-  total = match Foldable.fold([1, 2, 3], 0, (acc, x) -> acc + x * Tick.tick()) {
+  total = match [1, 2, 3].fold(0, (acc, x) -> acc + x * Tick.tick()) {
     Tick.tick() -> 2
   }
   Test.assertEqual(12, total)
   // A closure created under one handler, called under another.
   f = (y) -> y + Ask.ask()
-  Test.assertEqual(101, match f(1) { Ask.ask() -> 100 })
-  Test.assertEqual(201, match f(1) { Ask.ask() -> 200 })
+  Test.assertEqual(101, match f(1) {
+    Ask.ask() -> 100
+  })
+  Test.assertEqual(201, match f(1) {
+    Ask.ask() -> 200
+  })
 }
 
 stateAndFail[Test]() {
@@ -122,7 +136,9 @@ Int failing[Fail<String>](Bool b) {
 }
 
 loops[Test]() {
-  Test.assertEqual(100000, match count(100000, 0) { Tick.tick() -> 1 })
+  Test.assertEqual(100000, match count(100000, 0) {
+    Tick.tick() -> 1
+  })
 }
 
 // A handler for Test written by the user receives and ignores call sites.

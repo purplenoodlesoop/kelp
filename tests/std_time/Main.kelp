@@ -12,20 +12,20 @@ durations[Test]() {
   Test.assertEqual(Time.seconds(1), Time.milliseconds(1000))
   Test.assertEqual(Time.minutes(1), Time.seconds(60))
   Test.assertEqual(Time.hours(1), Time.minutes(60))
-  Test.assertEqual("0s", Show.show(Time.milliseconds(0)))
-  Test.assertEqual("1.5s", Show.show(Time.milliseconds(1500)))
-  Test.assertEqual("1m30s", Show.show(Time.seconds(90)))
-  Test.assertEqual("-1m30s", Show.show(Time.seconds(-90)))
-  Test.assertEqual("25h0m0s", Show.show(Time.hours(25)))
+  Test.assertEqual("0s", Time.milliseconds(0).show())
+  Test.assertEqual("1.5s", Time.milliseconds(1500).show())
+  Test.assertEqual("1m30s", Time.seconds(90).show())
+  Test.assertEqual("-1m30s", Time.seconds(-90).show())
+  Test.assertEqual("25h0m0s", Time.hours(25).show())
 }
 
 millisecondsAreCutTowardZero[Test]() {
-  Test.assertEqual(1500, Time.toMilliseconds(Time.milliseconds(1500)))
-  Test.assertEqual(-1500, Time.toMilliseconds(Time.milliseconds(-1500)))
-  half = Time.elapsed(at("1970-01-01T00:00:00Z"), at("1970-01-01T00:00:00.0005Z"))
-  Test.assertEqual(0, Time.toMilliseconds(half))
-  back = Time.elapsed(at("1970-01-01T00:00:00.0015Z"), at("1970-01-01T00:00:00Z"))
-  Test.assertEqual(-1, Time.toMilliseconds(back))
+  Test.assertEqual(1500, Time.milliseconds(1500).toMilliseconds())
+  Test.assertEqual(-1500, Time.milliseconds(-1500).toMilliseconds())
+  half = at("1970-01-01T00:00:00Z").elapsed(at("1970-01-01T00:00:00.0005Z"))
+  Test.assertEqual(0, half.toMilliseconds())
+  back = at("1970-01-01T00:00:00.0015Z").elapsed(at("1970-01-01T00:00:00Z"))
+  Test.assertEqual(-1, back.toMilliseconds())
 }
 
 tooLargeACountGivesTheLongest[Test]() {
@@ -36,19 +36,17 @@ tooLargeACountGivesTheLongest[Test]() {
     Time.hours(longest),
     Time.hours(3000000)
   ]
-  Foldable.forEach(all, (duration) ->
-    Test.assertEqual("2562047h47m16.854775807s", Show.show(duration))
-  )
-  Test.assertEqual("-2562047h47m16.854775808s", Show.show(Time.seconds(shortest)))
-  Test.assertEqual(9223372036854, Time.toMilliseconds(Time.hours(longest)))
+  all.forEach((duration) -> Test.assertEqual("2562047h47m16.854775807s", duration.show()))
+  Test.assertEqual("-2562047h47m16.854775808s", Time.seconds(shortest).show())
+  Test.assertEqual(9223372036854, Time.hours(longest).toMilliseconds())
 }
 
 durationsCompareAndHash[Test]() {
   Test.assert(Time.seconds(1) < Time.minutes(1))
   Test.assert(Time.seconds(-1) < Time.seconds(0))
-  Test.assertEqual(Time.minutes(2), Ord.max(Time.seconds(1), Time.minutes(2)))
+  Test.assertEqual(Time.minutes(2), Time.seconds(1).max(Time.minutes(2)))
   Test.assert(Time.seconds(1) != Time.seconds(2))
-  Test.assertEqual(Hash.hash(Time.seconds(60), 7), Hash.hash(Time.minutes(1), 7))
+  Test.assertEqual(Time.seconds(60).hash(7), Time.minutes(1).hash(7))
 }
 
 // The instant of a text that is one.
@@ -61,7 +59,7 @@ Instant at(String text) {
 
 // The same instant written in UTC.
 Option<String> utc(String text) {
-  Functor.map(Time.parse(text), Time.format)
+  Time.parse(text).map(Time.format)
 }
 
 parsingAndFormatting[Test]() {
@@ -76,7 +74,7 @@ parsingAndFormatting[Test]() {
   Test.assertEqual(Some("2026-12-22T16:30:00.12Z"), utc("2026-12-22T16:30:00.120Z"))
   // Digits after the ninth are dropped.
   Test.assertEqual(Some("2026-12-22T16:30:00.123456789Z"), utc("2026-12-22T16:30:00.1234567899Z"))
-  Test.assertEqual("2026-12-22T16:30:00Z", Show.show(at("2026-12-22T16:30:00Z")))
+  Test.assertEqual("2026-12-22T16:30:00Z", at("2026-12-22T16:30:00Z").show())
 }
 
 leapYears[Test]() {
@@ -85,12 +83,9 @@ leapYears[Test]() {
   Test.assertEqual(None, utc("2026-02-29T00:00:00Z"))
   Test.assertEqual(None, utc("1900-02-29T00:00:00Z"))
   day = Time.hours(24)
-  Test.assertEqual(at("2024-02-29T12:00:00Z"), Time.add(at("2024-02-28T12:00:00Z"), day))
-  Test.assertEqual(at("2026-03-01T12:00:00Z"), Time.add(at("2026-02-28T12:00:00Z"), day))
-  Test.assertEqual(
-    Time.hours(48),
-    Time.elapsed(at("2024-02-28T00:00:00Z"), at("2024-03-01T00:00:00Z"))
-  )
+  Test.assertEqual(at("2024-02-29T12:00:00Z"), at("2024-02-28T12:00:00Z").add(day))
+  Test.assertEqual(at("2026-03-01T12:00:00Z"), at("2026-02-28T12:00:00Z").add(day))
+  Test.assertEqual(Time.hours(48), at("2024-02-28T00:00:00Z").elapsed(at("2024-03-01T00:00:00Z")))
 }
 
 anythingElseIsNone[Test]() {
@@ -121,45 +116,45 @@ anythingElseIsNone[Test]() {
     "2026-12-22T16:30:00Z!",
     "tomorrow"
   ]
-  Test.assertEqual([], Array.filter(wrong, (text) -> Time.parse(text) != None))
+  Test.assertEqual([], wrong.filter((text) -> Time.parse(text) != None))
 }
 
 before1970[Test]() {
   eve = at("1969-12-31T23:59:59.5Z")
-  Test.assertEqual(-1, Time.toUnix(eve))
-  Test.assertEqual("1969-12-31T23:59:59Z", Time.format(Time.fromUnix(-1)))
-  Test.assertEqual(at("1970-01-01T00:00:00Z"), Time.add(eve, Time.milliseconds(500)))
-  Test.assertEqual(eve, Time.add(Time.fromUnix(0), Time.milliseconds(-500)))
-  Test.assertEqual("1900-01-01T00:00:00Z", Time.format(Time.fromUnix(-2208988800)))
+  Test.assertEqual(-1, eve.toUnix())
+  Test.assertEqual("1969-12-31T23:59:59Z", Time.fromUnix(-1).format())
+  Test.assertEqual(at("1970-01-01T00:00:00Z"), eve.add(Time.milliseconds(500)))
+  Test.assertEqual(eve, Time.fromUnix(0).add(Time.milliseconds(-500)))
+  Test.assertEqual("1900-01-01T00:00:00Z", Time.fromUnix(-2208988800).format())
   Test.assertEqual(Some("0000-01-01T00:00:00Z"), utc("0000-01-01T00:00:00Z"))
   Test.assertEqual(Some("9999-12-31T23:59:59Z"), utc("9999-12-31T23:59:59Z"))
 }
 
 unixSeconds[Test]() {
   Test.assertEqual(at("2026-12-22T16:30:00Z"), Time.fromUnix(1797957000))
-  Test.assertEqual(1797957000, Time.toUnix(at("2026-12-22T16:30:00.9Z")))
-  Test.assertEqual(longest, Time.toUnix(Time.fromUnix(longest)))
-  Test.assertEqual(shortest, Time.toUnix(Time.fromUnix(shortest)))
+  Test.assertEqual(1797957000, at("2026-12-22T16:30:00.9Z").toUnix())
+  Test.assertEqual(longest, Time.fromUnix(longest).toUnix())
+  Test.assertEqual(shortest, Time.fromUnix(shortest).toUnix())
 }
 
 addingCarries[Test]() {
   start = at("2026-12-22T16:30:00.75Z")
-  Test.assertEqual(at("2026-12-22T16:30:01.25Z"), Time.add(start, Time.milliseconds(500)))
-  Test.assertEqual(at("2026-12-22T16:29:59.75Z"), Time.add(start, Time.seconds(-1)))
-  Test.assertEqual(at("2026-12-22T16:29:59.5Z"), Time.add(start, Time.milliseconds(-1250)))
-  Test.assertEqual(start, Time.add(start, Time.seconds(0)))
+  Test.assertEqual(at("2026-12-22T16:30:01.25Z"), start.add(Time.milliseconds(500)))
+  Test.assertEqual(at("2026-12-22T16:29:59.75Z"), start.add(Time.seconds(-1)))
+  Test.assertEqual(at("2026-12-22T16:29:59.5Z"), start.add(Time.milliseconds(-1250)))
+  Test.assertEqual(start, start.add(Time.seconds(0)))
 }
 
 elapsedHasASign[Test]() {
   early = at("2026-12-22T16:30:00.75Z")
   late = at("2026-12-22T16:31:00.25Z")
-  Test.assertEqual(Time.milliseconds(59500), Time.elapsed(early, late))
-  Test.assertEqual(Time.milliseconds(-59500), Time.elapsed(late, early))
+  Test.assertEqual(Time.milliseconds(59500), early.elapsed(late))
+  Test.assertEqual(Time.milliseconds(-59500), late.elapsed(early))
   far = Time.fromUnix(longest)
   past = Time.fromUnix(shortest)
-  Test.assertEqual(Time.hours(longest), Time.elapsed(past, far))
-  Test.assertEqual(Time.hours(shortest), Time.elapsed(far, past))
-  Test.assertEqual(Time.seconds(1), Time.elapsed(Time.fromUnix(longest - 1), far))
+  Test.assertEqual(Time.hours(longest), past.elapsed(far))
+  Test.assertEqual(Time.hours(shortest), far.elapsed(past))
+  Test.assertEqual(Time.seconds(1), Time.fromUnix(longest - 1).elapsed(far))
 }
 
 instantsCompareAndHash[Test]() {
@@ -168,7 +163,7 @@ instantsCompareAndHash[Test]() {
   Test.assert(early < late)
   Test.assert(late < at("1970-01-01T00:00:00.000000001Z"))
   Test.assertEqual(at("1970-01-01T02:00:00+02:00"), late)
-  Test.assertEqual(Hash.hash(at("1970-01-01T02:00:00+02:00"), 7), Hash.hash(late, 7))
+  Test.assertEqual(at("1970-01-01T02:00:00+02:00").hash(7), late.hash(7))
 }
 
 String greeting[Clock]() {
@@ -176,8 +171,8 @@ String greeting[Clock]() {
 }
 
 aTestSaysWhatTimeItIs[Test]() {
-  Test.assertEqual("morning", Time.runClockFrom(at("2026-12-22T09:00:00Z"), greeting))
-  Test.assertEqual("afternoon", Time.runClockFrom(at("2026-12-22T12:00:00Z"), greeting))
+  Test.assertEqual("morning", at("2026-12-22T09:00:00Z").runClockFrom(greeting))
+  Test.assertEqual("afternoon", at("2026-12-22T12:00:00Z").runClockFrom(greeting))
 }
 
 // Says after how many seconds the work was done, trying again after a pause that doubles.
@@ -185,18 +180,18 @@ Int patiently[Clock](Int tries) {
   start = Clock.now()
   go = (Int left, Duration pause) -> if left > 0 {
     Clock.sleep(pause)
-    go(left - 1, Time.milliseconds(Time.toMilliseconds(pause) * 2))
+    go(left - 1, Time.milliseconds(pause.toMilliseconds() * 2))
   }
   go(tries, Time.hours(1))
-  Time.toMilliseconds(Time.elapsed(start, Clock.now())) / 1000
+  start.elapsed(Clock.now()).toMilliseconds() / 1000
 }
 
 aTestDoesNotWaitWhereTheProgramDoes[Test]() {
-  Test.assertEqual(7 * 3600, Time.runClockFrom(Time.fromUnix(0), () -> patiently(3)))
+  Test.assertEqual(7 * 3600, Time.fromUnix(0).runClockFrom(() -> patiently(3)))
 }
 
 theClockOfATestGoesOnlyForward[Test]() {
-  now = Time.runClockFrom(Time.fromUnix(5), () -> {
+  now = Time.fromUnix(5).runClockFrom(() -> {
     Clock.sleep(Time.seconds(-3))
     Clock.sleep(Time.seconds(0))
     Clock.now()
@@ -205,7 +200,7 @@ theClockOfATestGoesOnlyForward[Test]() {
 }
 
 theTasksOfATestShareItsClock[Test, Async]() {
-  now = Time.runClockFrom(Time.fromUnix(0), () -> {
+  now = Time.fromUnix(0).runClockFrom(() -> {
     _ = Task.all([1, 2, 3], 3, (seconds) -> Clock.sleep(Time.seconds(seconds)))
     Clock.now()
   })
@@ -214,7 +209,7 @@ theTasksOfATestShareItsClock[Test, Async]() {
 
 aLimitGoesByTheRealTime[Test, Async]() {
   ended = Task.timeout(Time.minutes(1), () ->
-    Time.runClockFrom(Time.fromUnix(0), () -> Clock.sleep(Time.hours(1)))
+    Time.fromUnix(0).runClockFrom(() -> Clock.sleep(Time.hours(1)))
   )
   Test.assertEqual(Some(()), ended)
 }
@@ -224,7 +219,7 @@ theSystemsClockWaits[Test, Go, Async]() {
     start = Clock.now()
     Clock.sleep(Time.milliseconds(30))
     Clock.sleep(Time.seconds(-1))
-    Time.elapsed(start, Clock.now())
+    start.elapsed(Clock.now())
   })
   Test.assert(took >= Time.milliseconds(25))
 }
@@ -239,6 +234,6 @@ theSystemsClock[Test, Go, Async]() {
     start = Clock.now()
     end = Clock.now()
     Test.assert(start > at("2026-01-01T00:00:00Z"))
-    Test.assert(Time.elapsed(start, end) < Time.minutes(1))
+    Test.assert(start.elapsed(end) < Time.minutes(1))
   })
 }

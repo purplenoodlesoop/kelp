@@ -15,33 +15,37 @@ type Rose(Point at, Array<Rose> children)
 
 Int size(Expr expr) {
   match expr {
-    Add(left, right) -> 1 + size(left) + size(right),
-    Neg(inner) -> 1 + size(inner),
+    Add(left, right) -> 1 + left.size() + right.size(),
+    Neg(inner) -> 1 + inner.size(),
     else -> 1
   }
 }
 
 Bool has(Expr expr, Bool fn(Expr) test) {
-  test(expr) || match expr {
-    Add(left, right) -> has(left, test) || has(right, test),
-    Neg(inner) -> has(inner, test),
-    else -> False
-  }
+  test(expr) ||
+    match expr {
+      Add(left, right) -> left.has(test) || right.has(test),
+      Neg(inner) -> inner.has(test),
+      else -> False
+    }
 }
 
 testTrue[Test]() {
-  Test.assertEqual(None, Property.counterexample((Expr expr) -> size(expr) > 0))
+  Test.assertEqual(None, Property.counterexample((Expr expr) -> expr.size() > 0))
   Test.assertEqual(None, Property.counterexample((Tree<Bool> tree) -> tree == tree))
-  Test.assertEqual(None, Property.counterexample((Rose rose) -> Show.show(rose) != ""))
-  Test.assertEqual(None, Property.counterexample(((Int, Bool, Color) triple) -> Ord.compare(triple, triple) == Equal))
+  Test.assertEqual(None, Property.counterexample((Rose rose) -> rose.show() != ""))
+  Test.assertEqual(
+    None,
+    Property.counterexample(((Int, Bool, Color) triple) -> triple.compare(triple) == Equal)
+  )
 }
 
 testEveryVariant[Test]() {
   Test.assert(Property.counterexample((Color color) -> color != Red) != None)
   Test.assert(Property.counterexample((Color color) -> color != Green) != None)
   Test.assert(Property.counterexample((Color color) -> color != Blue) != None)
-  Test.assert(Property.counterexample((Expr expr) -> size(expr) < 6) != None)
-  Test.assert(Property.counterexample((Expr expr) -> !has(expr, (e) -> e == Paint(Blue))) != None)
+  Test.assert(Property.counterexample((Expr expr) -> expr.size() < 6) != None)
+  Test.assert(Property.counterexample((Expr expr) -> !expr.has((e) -> e == Paint(Blue))) != None)
 }
 
 testShrinks[Test]() {

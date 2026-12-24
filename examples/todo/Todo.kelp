@@ -17,9 +17,9 @@ type TaskError = NoSuchTask(Int) | AlreadyDone(Int) | EmptyTitle
   Instant now,
   Option<Date> due
 ) {
-  trimmed = String.trim(title)
-  if String.isEmpty(trimmed) { fail(EmptyTitle) }
-  highest = Foldable.fold(tasks, 0, (highest, task) -> Ord.max(highest, task.id))
+  trimmed = title.trim()
+  if trimmed.isEmpty() { fail(EmptyTitle) }
+  highest = tasks.fold(0, (highest, task) -> highest.max(task.id))
   task = Task(id = highest + 1, title = trimmed, created = now, due, completed = None)
   (tasks ++ [task], task)
 }
@@ -27,24 +27,24 @@ type TaskError = NoSuchTask(Int) | AlreadyDone(Int) | EmptyTitle
 /// Marks a task as done now.
 (Array<Task>, Task) complete[Fail<TaskError>](Array<Task> tasks, Int id, Instant now) {
   task = find(tasks, id)
-  if !isOpen(task) { fail(AlreadyDone(id)) }
+  if !task.isOpen() { fail(AlreadyDone(id)) }
   done = Task(...task, completed = Some(now))
-  (Functor.map(tasks, (other) -> if other.id == id { done } else { other }), done)
+  (tasks.map((other) -> if other.id == id { done } else { other }), done)
 }
 
 (Array<Task>, Task) remove[Fail<TaskError>](Array<Task> tasks, Int id) {
   task = find(tasks, id)
-  (Array.filter(tasks, (other) -> other.id != id), task)
+  (tasks.filter((other) -> other.id != id), task)
 }
 
 /// Without the tasks that are done, and how many those were.
 (Array<Task>, Int) clearDone(Array<Task> tasks) {
-  open = Array.filter(tasks, isOpen)
-  (open, Array.length(tasks) - Array.length(open))
+  open = tasks.filter(isOpen)
+  (open, tasks.length() - open.length())
 }
 
 Task find[Fail<TaskError>](Array<Task> tasks, Int id) {
-  Foldable.find(tasks, (task) -> task.id == id) |> orFail(NoSuchTask(id))
+  tasks.find((task) -> task.id == id).orFail(NoSuchTask(id))
 }
 
 Bool isOpen(Task task) {
@@ -53,13 +53,13 @@ Bool isOpen(Task task) {
 
 /// Still open after the day it was due.
 Bool isOverdue(Task task, Date today) {
-  isOpen(task) && Foldable.any(task.due, (due) -> due < today)
+  task.isOpen() && task.due.any((due) -> due < today)
 }
 
 /// Open tasks first, then by due day with those without one last, then by number.
 Array<Task> ordered(Array<Task> tasks) {
   // `False` comes before `True`, and `None` before every `Some`.
-  Array.sort(tasks, (task) -> (!isOpen(task), task.due == None, task.due, task.id))
+  tasks.sort((task) -> (!task.isOpen(), task.due == None, task.due, task.id))
 }
 
 /// How many tasks there are of each kind.
@@ -67,9 +67,9 @@ type Counts(Int open, Int overdue, Int done)
 
 Counts count(Array<Task> tasks, Date today) {
   Counts(
-    open = Array.count(tasks, isOpen),
-    overdue = Array.count(tasks, (task) -> isOverdue(task, today)),
-    done = Array.count(tasks, (task) -> !isOpen(task))
+    open = tasks.count(isOpen),
+    overdue = tasks.count((task) -> task.isOverdue(today)),
+    done = tasks.count((task) -> !task.isOpen())
   )
 }
 

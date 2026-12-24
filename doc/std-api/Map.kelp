@@ -38,7 +38,7 @@ Map<k, v> insert[Hash<k>](Map<k, v> map, k key, v value)
 Map<k, v> remove[Hash<k>](Map<k, v> map, k key)
 
 /// Changes the value of one key. The function receives `None` when the key is missing, and
-/// returning `None` removes it: `Map.update(counts, word, (n) -> Some(getOr(n, 0) + 1))`.
+/// returning `None` removes it: `counts.update(word, (n) -> Some(n.getOr(0) + 1))`.
 Map<k, v> update[Hash<k>, r](Map<k, v> map, k key, Option<v> fn[r](Option<v>) change)
 
 /// The entries that pass, in order.

@@ -6,23 +6,23 @@ Int length(Array<a> items)
 
 /// Whether there are no items.
 Bool isEmpty(Array<a> items) {
-  length(items) == 0
+  items.length() == 0
 }
 
 /// The item at a position, `None` when it is out of range. Constant time.
 Option<a> get(Array<a> items, Int index) {
-  if index >= 0 && index < length(items) { Some(_at(items, index)) } else { None }
+  if index >= 0 && index < items.length() { Some(items._at(index)) } else { None }
 }
 
 /// The last item, `None` when there are none. Match `[first, ...]` for the first.
 Option<a> last(Array<a> items) {
-  get(items, length(items) - 1)
+  items.get(items.length() - 1)
 }
 
 /// The array with one item replaced, `None` when the position is out of range. Copies the array
 /// unless nothing else uses it.
 Option<Array<a>> set(Array<a> items, Int index, a value) {
-  if index >= 0 && index < length(items) { Some(_replace(items, index, value)) } else { None }
+  if index >= 0 && index < items.length() { Some(items._replace(index, value)) } else { None }
 }
 
 /// The items from `start` up to but not including `end`. Positions out of range are cut to the
@@ -31,17 +31,17 @@ Array<a> slice(Array<a> items, Int start, Int end)
 
 /// Whether an item equals the value. Looks at every item; use a `Set` for repeated lookups.
 Bool contains[Eq<a>](Array<a> items, a value) {
-  Foldable.any(items, (item) -> item == value)
+  items.any((item) -> item == value)
 }
 
 /// The position of the first item that passes, `None` when none does.
 Option<Int> findIndex[r](Array<a> items, Bool fn[r](a) test) {
-  _findIndexFrom(items, 0, test)
+  items._findIndexFrom(0, test)
 }
 
 /// The number of items that pass.
 Int count[r](Array<a> items, Bool fn[r](a) test) {
-  Foldable.fold(items, 0, (n, item) -> if test(item) { n + 1 } else { n })
+  items.fold(0, (n, item) -> if test(item) { n + 1 } else { n })
 }
 
 /// The items that pass, in order.
@@ -49,8 +49,7 @@ Array<a> filter[r](Array<a> items, Bool fn[r](a) keep)
 
 /// Changes each item and keeps the results that are `Some`.
 Array<b> filterMap[r](Array<a> items, Option<b> fn[r](a) change) {
-  _filterMap(
-    items,
+  items._filterMap(
     change,
     (result) -> match result {
       Some(_) -> True,
@@ -65,48 +64,48 @@ Array<b> filterMap[r](Array<a> items, Option<b> fn[r](a) change) {
 
 /// The items in the opposite order.
 Array<a> reverse(Array<a> items) {
-  end = length(items) - 1
-  _build(length(items), (index) -> _at(items, end - index))
+  end = items.length() - 1
+  _build(items.length(), (index) -> items._at(end - index))
 }
 
 /// The items from the smallest key to the largest. Items with equal keys keep their order, and a
 /// tuple as key sorts by its parts in turn. `Descending` turns the order of a key around.
 Array<a> sort[Ord<k>, r](Array<a> items, k fn[r](a) key) {
-  _sort(items, Functor.map(items, key), _compare)
+  items._sort(items.map(key), _compare)
 }
 
 /// A key that sorts from the largest to the smallest, alone or as a part of a tuple:
-/// `Array.sort(users, (user) -> (Descending(user.city), user.name))`.
+/// `users.sort((user) -> (Descending(user.city), user.name))`.
 type Descending<k>(k)
 
 /// The item with the smallest key, the first of several, `None` when there are no items.
 Option<a> minimum[Ord<k>, r](Array<a> items, k fn[r](a) key) {
-  _best(items, key, (new, best) -> _isLess(new, best))
+  items._best(key, (new, best) -> _isLess(new, best))
 }
 
 /// The item with the largest key, the first of several, `None` when there are no items.
 Option<a> maximum[Ord<k>, r](Array<a> items, k fn[r](a) key) {
-  _best(items, key, (new, best) -> _isLess(best, new))
+  items._best(key, (new, best) -> _isLess(best, new))
 }
 
 /// Pairs items by position. The longer array's remaining items are left out.
 Array<(a, b)> zip(Array<a> left, Array<b> right) {
-  _build(Ord.min(length(left), length(right)), (index) -> (_at(left, index), _at(right, index)))
+  _build(left.length().min(right.length()), (index) -> (left._at(index), right._at(index)))
 }
 
 /// Each item with its position before it.
 Array<(Int, a)> indexed(Array<a> items) {
-  _build(length(items), (index) -> (index, _at(items, index)))
+  _build(items.length(), (index) -> (index, items._at(index)))
 }
 
 /// Groups of `size` items in order; the last may be shorter. A size below 1 counts as 1.
 Array<Array<a>> chunk(Array<a> items, Int size) {
-  if isEmpty(items) {
+  if items.isEmpty() {
     []
   } else {
-    step = Ord.max(size, 1)
-    count = (length(items) - 1) / step + 1
-    _build(count, (index) -> slice(items, index * step, index * step + step))
+    step = size.max(1)
+    count = (items.length() - 1) / step + 1
+    _build(count, (index) -> items.slice(index * step, index * step + step))
   }
 }
 
@@ -117,11 +116,11 @@ Array<Int> range(Int start, Int end) {
 
 /// The value `count` times, none when the count is below 1.
 Array<a> repeat(a value, Int count) {
-  _build(Ord.max(count, 0), (_) -> value)
+  _build(count.max(0), (_) -> value)
 }
 
 Int _compare[Ord<k>](k left, k right) {
-  match Ord.compare(left, right) {
+  match left.compare(right) {
     Less -> -1,
     Equal -> 0,
     Greater -> 1
@@ -130,28 +129,28 @@ Int _compare[Ord<k>](k left, k right) {
 
 // By `compare` and not `<`, which is false for NaN: `compare` puts it last.
 Bool _isLess[Ord<k>](k left, k right) {
-  match Ord.compare(left, right) {
+  match left.compare(right) {
     Less -> True,
     else -> False
   }
 }
 
 Option<Int> _findIndexFrom[r](Array<a> items, Int index, Bool fn[r](a) test) {
-  if index >= length(items) {
+  if index >= items.length() {
     None
-  } else if test(_at(items, index)) {
+  } else if test(items._at(index)) {
     Some(index)
   } else {
-    _findIndexFrom(items, index + 1, test)
+    items._findIndexFrom(index + 1, test)
   }
 }
 
 Option<a> _best[r](Array<a> items, k fn[r](a) key, Bool fn(k, k) isBetter) {
-  if isEmpty(items) {
+  if items.isEmpty() {
     None
   } else {
-    first = _at(items, 0)
-    Some(_bestFrom(items, 1, first, key(first), key, isBetter))
+    first = items._at(0)
+    Some(items._bestFrom(1, first, key(first), key, isBetter))
   }
 }
 
@@ -163,15 +162,15 @@ a _bestFrom[r](
   k fn[r](a) key,
   Bool fn(k, k) isBetter
 ) {
-  if index >= length(items) {
+  if index >= items.length() {
     best
   } else {
-    item = _at(items, index)
+    item = items._at(index)
     itemKey = key(item)
     if isBetter(itemKey, bestKey) {
-      _bestFrom(items, index + 1, item, itemKey, key, isBetter)
+      items._bestFrom(index + 1, item, itemKey, key, isBetter)
     } else {
-      _bestFrom(items, index + 1, best, bestKey, key, isBetter)
+      items._bestFrom(index + 1, best, bestKey, key, isBetter)
     }
   }
 }
@@ -180,7 +179,7 @@ instance Ord<Descending<k>>[Ord<k>] {
   compare(left, right) {
     Descending(first) = left
     Descending(second) = right
-    Ord.compare(second, first)
+    second.compare(first)
   }
 }
 

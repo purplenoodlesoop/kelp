@@ -16,7 +16,7 @@ Option<InterfaceName> parse(String text) {
 }
 
 String format(InterfaceName name) {
-  Textual.toText(name)
+  name.toText()
 }
 
 instance Eq<InterfaceName>
@@ -31,9 +31,9 @@ instance Show<InterfaceName> {
 
 instance Textual<InterfaceName> {
   parse(text) {
-    bytes = Bytes.toArray(Bytes.fromString(text))
-    length = Array.length(bytes)
-    isUsable = Foldable.all(bytes, (byte) -> !Array.contains(_forbidden, byte))
+    bytes = Bytes.fromString(text).toArray()
+    length = bytes.length()
+    isUsable = bytes.all((byte) -> !_forbidden.contains(byte))
     if length > 0 && length < 16 && isUsable && text != "." && text != ".." {
       Some(InterfaceName(text))
     } else {

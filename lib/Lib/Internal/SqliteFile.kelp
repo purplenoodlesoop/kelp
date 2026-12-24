@@ -65,7 +65,7 @@ Int change[Go, Async, Fail<FileError>](File file, Option<Transaction> within, Sq
     Some(Transaction(own)) -> own.ExecContext,
     None -> database.ExecContext
   }
-  (text, values) = Sql.prepared(statement)
+  (text, values) = statement.prepared()
   _failing(() -> {
     result = run(text, _values(values))
     result.RowsAffected()
@@ -82,13 +82,13 @@ Array<Array<Cell>> read[Go, Async, Fail<FileError>](
     Some(Transaction(own)) -> own.QueryContext,
     None -> database.QueryContext
   }
-  (text, values) = Sql.prepared(statement)
+  (text, values) = statement.prepared()
   _failing(() -> using(() -> run(text, _values(values)), (rows) -> rows.Close(), _rows))
 }
 
 // The path as part of a URI.
 String _escaped(String path) {
-  String.join(Functor.map(String.split(path, "/"), Url.PathEscape), "/")
+  String.join(path.split("/").map(Url.PathEscape), "/")
 }
 
 File _opened[Go, Async, Fail<FileError>](String address) {
@@ -109,7 +109,7 @@ File _opened[Go, Async, Fail<FileError>](String address) {
 }
 
 Go.Slice<Go.Any> _values[Go](Array<Cell> cells) {
-  Go.arrayToSlice(Functor.map(cells, (cell) -> match cell {
+  Go.arrayToSlice(cells.map((cell) -> match cell {
     NullCell -> Go.any(Go.nil),
     IntCell(number) -> Go.any(number),
     FloatCell(number) -> Go.any(number),
@@ -119,8 +119,8 @@ Go.Slice<Go.Any> _values[Go](Array<Cell> cells) {
 }
 
 Array<Array<Cell>> _rows[Go, Fail<Go.Error>](Go.Ptr<Database.Rows> rows) {
-  width = Array.length(Go.sliceToArray(rows.Columns()))
-  found = Go.sliceToArray(_scanned(rows, width, Go.arrayToSlice([])))
+  width = rows.Columns().sliceToArray().length()
+  found = _scanned(rows, width, Go.arrayToSlice([])).sliceToArray()
   rows.Err()
   found
 }
@@ -131,11 +131,11 @@ Go.Slice<Array<Cell>> _scanned[Go, Fail<Go.Error>](
   Go.Slice<Array<Cell>> found
 ) {
   if rows.Next() {
-    cells = Functor.map(Array.range(0, width), (_) -> Go.ptr(Go.any(Go.nil)))
+    cells = Array.range(0, width).map((_) -> Go.any(Go.nil).ptr())
     scan = rows.Scan
-    scan(Go.arrayToSlice(Functor.map(cells, (cell) -> Go.any(cell))))
-    row = Functor.map(cells, (cell) -> _cell(Go.deref(cell)))
-    _scanned(rows, width, Go.sliceAppend(found, row))
+    scan(Go.arrayToSlice(cells.map((cell) -> Go.any(cell))))
+    row = cells.map((cell) -> _cell(cell.deref()))
+    _scanned(rows, width, found.sliceAppend(row))
   } else {
     found
   }
@@ -147,7 +147,7 @@ Cell _cell[Go](Go.Any value) {
     Int number -> IntCell(number),
     Float number -> FloatCell(number),
     String text -> TextCell(text),
-    Go.Bytes bytes -> BytesCell(Go.toBytes(bytes)),
+    Go.Bytes bytes -> BytesCell(bytes.toBytes()),
     Bool bool -> IntCell(if bool { 1 } else { 0 }),
     GoTime.Time time -> TextCell(time.Format(GoTime.RFC3339Nano)),
     else -> NullCell
@@ -162,7 +162,7 @@ a _failing[Go, Fail<FileError>, r](a fn[Fail<Go.Error>, r]() action) {
 }
 
 FileError _errorOf[Go](Go.Error error) {
-  message = Go.errorMessage(error)
+  message = error.errorMessage()
   match error {
     Go.Ptr<Driver.Error> own -> match own.Code() {
       // A foreign key, a primary key, a unique column and a row's number.
@@ -176,7 +176,7 @@ FileError _errorOf[Go](Go.Error error) {
 
 // `constraint failed: UNIQUE constraint failed: members.name, members.at (2067)`
 Array<String> _columnsIn(String message) {
-  last = Foldable.fold(String.split(message, "failed: "), "", (_, part) -> part)
-  (columns, _) = getOr(String.splitOnce(last, " ("), (last, ""))
-  String.split(columns, ", ")
+  last = message.split("failed: ").fold("", (_, part) -> part)
+  (columns, _) = last.splitOnce(" (").getOr((last, ""))
+  columns.split(", ")
 }

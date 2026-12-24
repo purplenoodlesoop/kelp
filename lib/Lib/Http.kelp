@@ -1,8 +1,8 @@
 /// HTTP: requests and responses, and asking servers, over Go's `net/http`. `Lib.Http.Server` answers.
 ///
 /// ```
-/// Forecast forecast = Http.ask(Http.get(url), Within(Time.seconds(10)))
-/// Http.tell(Http.post(url, Http.json(report)), Within(Time.seconds(10)))
+/// Forecast forecast = Http.get(url).ask(Within(Time.seconds(10)))
+/// Http.post(url, Http.json(report)).tell(Within(Time.seconds(10)))
 /// ```
 
 import Lib.Base64
@@ -112,7 +112,7 @@ type Kind = Success | Redirection | ClientError | ServerError
 
 /// The status with this number, `None` below 200 and above 999.
 Option<Status> status(Int number) {
-  match Map.get(_byNumber, number) {
+  match _byNumber.get(number) {
     Some(status) -> Some(status),
     None -> if number >= 200 && number <= 999 { Some(Unregistered(Code(number))) } else { None }
   }
@@ -122,7 +122,7 @@ Option<Status> status(Int number) {
 Int numberOf(Status status) {
   match status {
     Unregistered(Code(number)) -> number,
-    else -> match Map.get(_numbers, status) {
+    else -> match _numbers.get(status) {
       Some(number) -> number,
       None -> unreachable("${status} is not in the table")
     }
@@ -130,7 +130,7 @@ Int numberOf(Status status) {
 }
 
 Kind kindOf(Status status) {
-  match numberOf(status) / 100 {
+  match status.numberOf() / 100 {
     2 -> Success,
     3 -> Redirection,
     4 -> ClientError,
@@ -210,8 +210,7 @@ Array<(Int, Status)> _registered = [
 
 Map<Int, Status> _byNumber = Map.fromArray(_registered)
 
-Map<Status, Int> _numbers =
-  Map.fromArray(Functor.map(_registered, ((number, status)) -> (status, number)))
+Map<Status, Int> _numbers = Map.fromArray(_registered.map(((number, status)) -> (status, number)))
 
 // Messages
 
@@ -236,7 +235,7 @@ Response answer(Status status, Content content) {
 
 /// Sends the client on, with `Found`, `SeeOther` or another status of that kind.
 Response redirect(Status status, Url url) {
-  answer(status, nothing) |> with(location, url)
+  status.answer(nothing).with(location, url)
 }
 
 /// A request or a response, as far as its headers go.
@@ -267,21 +266,18 @@ opaque type Header<a>(String name, Option<a> fn(String) parse, String fn(a) form
 
 /// The message with this header, in place of one it had. What its content is stands in the content.
 m with[Message<m>](m message, Header<a> header, a value) {
-  Message.changed(
-    message,
-    Messages.replaced(Message.headers(message), header.name, header.format(value))
-  )
+  message.changed(message.headers().replaced(header.name, header.format(value)))
 }
 
 /// What a message says in a header, `None` when it lacks it or the value does not read. Values of
 /// one that was sent several times are joined with `, `.
 Option<a> valueOf[Message<m>](m message, Header<a> header) {
-  Messages.read(Message.headers(message), header.name) |> Monad.flatMap(header.parse)
+  message.headers().read(header.name).flatMap(header.parse)
 }
 
 /// Every header of a message, its name in lower case and its value as it was sent.
 Array<(String, String)> allHeaders[Message<m>](m message) {
-  Messages.fieldsOf(Message.headers(message))
+  message.headers().fieldsOf()
 }
 
 /// Who asks.
@@ -293,9 +289,8 @@ Header<Credentials> authorization =
 /// Which kinds of answer are wanted, the best first.
 Header<Array<MediaType>> accept = Header(
   name = "accept",
-  parse = (text) ->
-    Traversable.traverse(String.split(text, ","), (one) -> Textual.parse(String.trim(one))),
-  format = (kinds) -> String.join(Functor.map(kinds, Textual.toText), ", ")
+  parse = (text) -> text.split(",").traverse((one) -> Textual.parse(one.trim())),
+  format = (kinds) -> String.join(kinds.map(Textual.toText), ", ")
 )
 
 /// Of a message that arrives in parts. A `Content` says its own.
@@ -343,38 +338,40 @@ class OwnHeader<a> {
 
 instance OwnHeader<Header<a>>[Textual<a>] {
   named(name) {
-    isFit = Foldable.all(String.toArray(name), (letter) ->
-      letter >= 'a' && letter <= 'z' ||
-      letter >= 'A' && letter <= 'Z' ||
-      letter >= '0' && letter <= '9' ||
-      String.contains("!#$%&'*+-.^_`|~", String.fromArray([letter]))
-    )
+    isFit = name
+      .toArray()
+      .all((letter) ->
+        letter >= 'a' && letter <= 'z' ||
+        letter >= 'A' && letter <= 'Z' ||
+        letter >= '0' && letter <= '9' ||
+        "!#$%&'*+-.^_`|~".contains(String.fromArray([letter]))
+      )
     if name == "" || !isFit { unreachable("no header can have the name \"${name}\"") }
     _header(name)
   }
 }
 
 Header<a> _header[Textual<a>](String name) {
-  Header(name = String.toLower(name), parse = Textual.parse, format = Textual.toText)
+  Header(name = name.toLower(), parse = Textual.parse, format = Textual.toText)
 }
 
 Option<Credentials> _parseCredentials(String text) {
-  (scheme, rest) = getOr(String.splitOnce(text, " "), (text, ""))
-  match String.toLower(scheme) {
-    "bearer" -> Some(Bearer(token = secret(String.trim(rest)))),
-    "basic" -> Base64.decode(String.trim(rest))
-      |> Monad.flatMap(String.fromBytes)
-      |> Monad.flatMap((both) -> String.splitOnce(both, ":"))
-      |> Functor.map(((user, password)) -> Basic(user, password = secret(password))),
+  (scheme, rest) = text.splitOnce(" ").getOr((text, ""))
+  match scheme.toLower() {
+    "bearer" -> Some(Bearer(token = secret(rest.trim()))),
+    "basic" -> Base64.decode(rest.trim())
+      .flatMap(String.fromBytes)
+      .flatMap((both) -> both.splitOnce(":"))
+      .map(((user, password)) -> Basic(user, password = secret(password))),
     else -> None
   }
 }
 
 String _formatCredentials(Credentials credentials) {
   match credentials {
-    Bearer(token) -> "Bearer ${expose(token)}",
+    Bearer(token) -> "Bearer ${token.expose()}",
     Basic(user, password) ->
-      "Basic ${Base64.encode(Bytes.fromString("${user}:${expose(password)}"))}"
+      "Basic ${Base64.encode(Bytes.fromString("${user}:${password.expose()}"))}"
   }
 }
 
@@ -420,22 +417,22 @@ Content upload[Uploaded<a>](a form) {
 
 /// `upload` with other names.
 Content uploadWith[Uploaded<a>](a form, String fn(String) naming) {
-  parts = Uploaded.parts(form, naming)
+  parts = form.parts(naming)
   // It cannot be known beforehand to those who wrote the parts, so none of them holds it.
-  boundary = Hex.encode(Hash.sha256(Foldable.fold(parts, Empty.empty(), (all, (name, part)) ->
-    all ++ Bytes.fromString("${name} ${Bytes.length(part.bytes)} ") ++ part.bytes
+  boundary = Hex.encode(Hash.sha256(parts.fold(Empty.empty(), (all, (name, part)) ->
+    all ++ Bytes.fromString("${name} ${part.bytes.length()} ") ++ part.bytes
   )))
-  written = Functor.map(parts, ((name, part)) -> {
-    file = Functor.map(part.file, (file) -> "; filename=\"${_quoted(file)}\"")
-    kind = Functor.map(part.kind, (kind) -> "\r\nContent-Type: ${_quoted(Textual.toText(kind))}")
+  written = parts.map(((name, part)) -> {
+    file = part.file.map((file) -> "; filename=\"${_quoted(file)}\"")
+    kind = part.kind.map((kind) -> "\r\nContent-Type: ${_quoted(kind.toText())}")
     head =
       "--${boundary}\r\nContent-Disposition: form-data; name=\"${_quoted(name)}\"" ++
-      "${getOr(file, "")}${getOr(kind, "")}\r\n\r\n"
+      "${file.getOr("")}${kind.getOr("")}\r\n\r\n"
     Bytes.fromString(head) ++ part.bytes ++ Bytes.fromString("\r\n")
   })
   bytes(
     Messages.mediaTypeOf("multipart/form-data; boundary=${boundary}"),
-    Foldable.fold(written, Empty.empty(), (all, part) -> all ++ part) ++
+    written.fold(Empty.empty(), (all, part) -> all ++ part) ++
       Bytes.fromString("--${boundary}--\r\n")
   )
 }
@@ -450,7 +447,7 @@ class Uploaded<a> {
 opaque type FormPart(Option<String> file, Option<MediaType> kind, Bytes bytes)
 
 instance Uploaded<Record<label, fields>>[Uploaded<fields>] {
-  parts(value, naming) { Uploaded.parts(value.fields, naming) }
+  parts(value, naming) { value.fields.parts(naming) }
 }
 
 instance Uploaded<NoFields> {
@@ -460,9 +457,9 @@ instance Uploaded<NoFields> {
 instance Uploaded<Field<label, t, rest>>[Known<label>, UploadedValue<t>, Uploaded<rest>] {
   parts(value, naming) {
     Label<label> label = Known.label()
-    name = getOr(label.external, naming(label.name))
-    own = Functor.map(UploadedValue.parts(value.value), (part) -> (name, part))
-    own ++ Uploaded.parts(value.rest, naming)
+    name = label.external.getOr(naming(label.name))
+    own = value.value.parts().map((part) -> (name, part))
+    own ++ value.rest.parts(naming)
   }
 }
 
@@ -476,22 +473,22 @@ instance UploadedValue<Upload> {
 }
 
 instance UploadedValue<Option<a>>[UploadedValue<a>] {
-  parts(value) { Foldable.fold(value, [], (_, one) -> UploadedValue.parts(one)) }
+  parts(value) { value.fold([], (_, one) -> one.parts()) }
 }
 
 instance UploadedValue<Array<a>>[UploadedValue<a>] {
-  parts(value) { Monad.flatMap(value, (one) -> UploadedValue.parts(one)) }
+  parts(value) { value.flatMap((one) -> one.parts()) }
 }
 
 instance UploadedValue<AsText<label, a>>[Textual<a>] {
   parts(value) {
-    [FormPart(file = None, kind = None, bytes = Bytes.fromString(Textual.toText(value.value)))]
+    [FormPart(file = None, kind = None, bytes = Bytes.fromString(value.value.toText()))]
   }
 }
 
 // As browsers write a name between quotes.
 String _quoted(String text) {
-  String.replace(text, "\"", "%22") |> String.replace("\r", "%0D") |> String.replace("\n", "%0A")
+  text.replace("\"", "%22").replace("\r", "%0D").replace("\n", "%0A")
 }
 
 Content text(String words) {
@@ -503,7 +500,7 @@ Content bytes(MediaType kind, Bytes bytes) {
 }
 
 Bytes toBytes(Content content) {
-  Messages.bytesOf(content)
+  content.bytesOf()
 }
 
 /// `None` when it is not UTF-8.
@@ -513,7 +510,7 @@ Option<String> toText(Content content) {
 
 /// What the sender says the bytes are.
 Option<MediaType> mediaTypeOf(Content content) {
-  Messages.kindOf(content)
+  content.kindOf()
 }
 
 /// The value in a content of JSON.
@@ -551,7 +548,7 @@ effect Http {
 
 /// What a server answers in JSON.
 a ask[Http, FromJson<a>, Fail<HttpError>](Request request, Patience patience) {
-  askWith(request, patience, Json.defaults)
+  request.askWith(patience, Json.defaults)
 }
 
 /// `ask` with options for the answer. Those for what is sent stand in the request.
@@ -560,27 +557,27 @@ a askWith[Http, FromJson<a>, Fail<HttpError>](
   Patience patience,
   JsonOptions options
 ) {
-  wanting = match valueOf(request, accept) {
-    None -> with(request, accept, [_jsonType]),
+  wanting = match request.valueOf(accept) {
+    None -> request.with(accept, [_jsonType]),
     Some(_) -> request
   }
-  response = _successful(wanting, patience)
+  response = wanting._successful(patience)
   mapError((error) -> Unreadable(error), () -> decodeWith(response.content, options))
 }
 
 /// Asks for something, where all that the answer says is that it is done.
 tell[Http, Fail<HttpError>](Request request, Patience patience) {
-  _ = _successful(request, patience)
+  _ = request._successful(patience)
 }
 
 /// The answer to a request, whatever its status.
 Response fetch[Http, Fail<NoAnswer>](Request request, Patience patience) {
-  orRaise(Http.send(request, patience))
+  Http.send(request, patience).orRaise()
 }
 
 Response _successful[Http, Fail<HttpError>](Request request, Patience patience) {
-  response = mapError((why) -> Unanswered(why), () -> fetch(request, patience))
-  if kindOf(response.status) != Success { fail(Refused(response)) }
+  response = mapError((why) -> Unanswered(why), () -> request.fetch(patience))
+  if response.status.kindOf() != Success { fail(Refused(response)) }
   response
 }
 
@@ -588,8 +585,8 @@ Response _successful[Http, Fail<HttpError>](Request request, Patience patience) 
 String errorMessage(HttpError error) {
   match error {
     Unanswered(why) -> noAnswerMessage(why),
-    Refused(response) -> "the server answered ${numberOf(response.status)}",
-    Unreadable(why) -> "the answer does not read: ${Json.errorMessage(why)}"
+    Refused(response) -> "the server answered ${response.status.numberOf()}",
+    Unreadable(why) -> "the answer does not read: ${why.errorMessage()}"
   }
 }
 
@@ -635,9 +632,9 @@ ClientOptions usual = ClientOptions(
 /// Sends the requests of the action for real, over the proxy that `HTTPS_PROXY`, `HTTP_PROXY` and
 /// `NO_PROXY` name. Connections are kept for the next request and closed at the end.
 a run[Go, Async, r](ClientOptions options, a fn[Http, HttpStreams, r]() action) {
-  _withClient(options, (client) -> Task.scope(() -> match action() {
+  options._withClient((client) -> Task.scope(() -> match action() {
     Http.send(request, patience) ->
-      _patiently(patience, () -> _send(client, options.largest, request)),
+      patience._patiently(() -> _send(client, options.largest, request)),
     HttpStreams.open(request, upload, patience) -> _open(client, request, upload, patience)
   }))
 }
@@ -646,7 +643,7 @@ a run[Go, Async, r](ClientOptions options, a fn[Http, HttpStreams, r]() action) 
 
 /// The next part, as it arrives; `None` at the end.
 Option<Bytes> next[Async, Fail<NoAnswer>](Parts parts) {
-  Functor.map(Messages.receive(parts), orRaise)
+  parts.receive().map(orRaise)
 }
 
 /// Runs the action on each part that is left.
@@ -665,9 +662,9 @@ type Incoming(Status status, Headers headers, Parts parts)
 
 /// An answer with these parts, for tests.
 Incoming incoming[Async](Status status, Array<Bytes> parts) {
-  arriving = Chan.make(Array.length(parts))
-  Foldable.forEach(parts, (part) -> Chan.send(arriving, Ok(part)))
-  Chan.close(arriving)
+  arriving = Chan.make(parts.length())
+  parts.forEach((part) -> arriving.send(Ok(part)))
+  arriving.close()
   Incoming(status, headers = Messages.none, parts = Messages.partsOf(arriving))
 }
 
@@ -690,7 +687,7 @@ a download[HttpStreams, Async, Fail<NoAnswer>, r](
   Patience patience,
   a fn[Async, Fail<NoAnswer>, r](Incoming) action
 ) {
-  Task.scope(() -> action(orRaise(HttpStreams.open(request, None, patience))))
+  Task.scope(() -> action(HttpStreams.open(request, None, patience).orRaise()))
 }
 
 /// `download` for a request that sends its body in parts too. `upload` runs beside the action. What
@@ -704,12 +701,12 @@ a exchange[HttpStreams, Async, Fail<NoAnswer>, r](
   parts = Chan.make(0)
   Task.scope(() -> {
     Task.start(() -> {
-      upload((part) -> Chan.offer(parts, Some(part)))
-      Chan.send(parts, None)
+      upload((part) -> parts.offer(Some(part)))
+      parts.send(None)
     })
     finally(
-      () -> Chan.close(parts),
-      () -> Task.scope(() -> action(orRaise(HttpStreams.open(request, Some(parts), patience))))
+      () -> parts.close(),
+      () -> Task.scope(() -> action(HttpStreams.open(request, Some(parts), patience).orRaise()))
     )
   })
 }
@@ -723,14 +720,14 @@ Result<NoAnswer, a> _patiently[Async, r](
   match patience {
     AsLongAsItTakes -> try(action),
     Within(duration) ->
-      getOr(Task.timeout(duration, () -> try(action)), Err(TooSlow(patience = duration)))
+      Task.timeout(duration, () -> try(action)).getOr(Err(TooSlow(patience = duration)))
   }
 }
 
 // Go's own settings: HTTP/2 where the server has it, and limits on connecting. Each client has
 // connections of its own.
 a _withClient[Go, r](ClientOptions options, a fn[Go, r](Go.Ptr<GoHttp.Client>) action) {
-  transport = _transport(options)
+  transport = options._transport()
   client = Go.ptr(GoHttp.Client(
     Transport = transport,
     CheckRedirect = (request, before) -> _follow(options.redirects, request, before)
@@ -771,20 +768,18 @@ _follow[Go, Fail<Go.Error>](
   Go.Ptr<GoHttp.Request> request,
   Go.Slice<Go.Ptr<GoHttp.Request>> before
 ) {
-  count = Go.sliceLength(before)
+  count = before.sliceLength()
   if redirects <= 0 { fail(GoHttp.ErrUseLastResponse) }
   if count > redirects { fail(Errors.New("more than ${redirects} redirects")) }
-  match (Go.sliceGet(before, 0), Go.sliceGet(before, count - 1)) {
+  match (before.sliceGet(0), before.sliceGet(count - 1)) {
     (Some(first), Some(last)) -> {
       if last.URL.Scheme == "https" && request.URL.Scheme != "https" {
         fail(Errors.New("a redirect from https to ${request.URL.Scheme}"))
       }
       // Go keeps credentials for a subdomain, and never takes a header of the caller's own away.
       if request.URL.Host != first.URL.Host {
-        names = Go.mapKeys(Go.underlying(request.Header))
-        Foldable.forEach(names, (name) ->
-          if !Array.contains(_harmless, String.toLower(name)) { request.Header.Del(name) }
-        )
+        names = Go.underlying(request.Header).mapKeys()
+        names.forEach((name) -> if !_harmless.contains(name.toLower()) { request.Header.Del(name) })
       }
     },
     else -> unreachable("a redirect follows a request")
@@ -808,15 +803,15 @@ Response _send[Go, Async, Fail<NoAnswer>](
   Request request
 ) {
   orRaise(_asked(() -> using(
-    () -> client.Do(_outgoing(request, _whole(request))),
+    () -> client.Do(request._outgoing(request._whole())),
     // Nothing is lost when closing a body that was read fails.
     (response) -> { _ = try(() -> response.Body.Close()) },
     (response) -> {
       status = _statusOf(response)
       headers = _headersOf(response)
-      body = Go.toBytes(Io.ReadAll(Io.LimitReader(response.Body, largest + 1)))
-      if Bytes.length(body) > largest { fail(TooLarge(limit = largest)) }
-      kind = Monad.flatMap(Messages.read(headers, contentType.name), Textual.parse)
+      body = Io.ReadAll(Io.LimitReader(response.Body, largest + 1)).toBytes()
+      if body.length() > largest { fail(TooLarge(limit = largest)) }
+      kind = headers.read(contentType.name).flatMap(Textual.parse)
       Response(status, headers, content = Messages.contentOf(kind, body))
     }
   )))
@@ -838,21 +833,21 @@ Result<NoAnswer, a> _asked[Go, Async, r](a fn[Fail<Go.Error>, r]() action) {
 
 String _withoutAddress[Go](Go.Error error) {
   match error {
-    Go.Ptr<GoUrl.Error> asking -> Go.errorMessage(asking.Err),
-    else -> Go.errorMessage(error)
+    Go.Ptr<GoUrl.Error> asking -> asking.Err.errorMessage(),
+    else -> error.errorMessage()
   }
 }
 
 Status _statusOf[Go, Fail<NoAnswer>](Go.Ptr<GoHttp.Response> response) {
   number = response.StatusCode
-  orFail(status(number), BrokenOff(message = "an answer cannot have the status ${number}"))
+  status(number).orFail(BrokenOff(message = "an answer cannot have the status ${number}"))
 }
 
 // Where to go on is a whole address, whatever the server sent.
 Headers _headersOf[Go](Go.Ptr<GoHttp.Response> response) {
   headers = Messages.received(response.Header)
   match try(() -> response.Location().String()) {
-    Ok(whole) -> Messages.replaced(headers, location.name, whole),
+    Ok(whole) -> headers.replaced(location.name, whole),
     Err(_) -> headers
   }
 }
@@ -862,8 +857,8 @@ Go.Ptr<GoBytes.Reader> _whole[Go](Request request) {
 }
 
 Go.Ptr<GoHttp.Request> _outgoing[Go, Async, Fail<Go.Error>](Request request, Io.Reader body) {
-  method = String.toUpper(Show.show(request.method))
-  outgoing = GoHttp.NewRequestWithContext(method, Url.format(request.url), body)
+  method = request.method.show().toUpper()
+  outgoing = GoHttp.NewRequestWithContext(method, request.url.format(), body)
   Messages.send(outgoing.Header, request.headers, mediaTypeOf(request.content))
   outgoing
 }
@@ -880,25 +875,24 @@ Result<NoAnswer, Incoming> _open[Go, Async](
   arriving = Chan.make(0)
   Task.start(() -> finally(
     () -> {
-      Chan.close(begun)
-      Chan.close(arriving)
+      begun.close()
+      arriving.close()
     },
     () -> Task.race(
       () ->
-        match try(() -> _streamed(client, request, () -> _body(request, upload), begun, arriving)) {
+        match try(() -> _streamed(client, request, () -> request._body(upload), begun, arriving)) {
           Ok(_) -> (),
           // Whichever of the two is still waited for.
           Err(why) -> {
-            Chan.send(begun, Err(why))
-            Chan.send(arriving, Err(why))
+            begun.send(Err(why))
+            arriving.send(Err(why))
           }
         },
-      () -> { _ = Chan.receive(asking.Done()) }
+      () -> { _ = asking.Done().receive() }
     )
   ))
-  first = Chan.onReceive(begun, (answer) ->
-    getOr(answer, Err(BrokenOff(message = "the client has ended")))
-  )
+  first =
+    begun.onReceive((answer) -> answer.getOr(Err(BrokenOff(message = "the client has ended"))))
   match patience {
     AsLongAsItTakes -> Chan.select([first]),
     Within(duration) ->
@@ -914,32 +908,29 @@ _streamed[Go, Async, Fail<NoAnswer>](
   Chan<Result<NoAnswer, Bytes>> arriving
 ) {
   orRaise(_asked(() -> Task.scope(() -> using(
-    () -> client.Do(_outgoing(request, body())),
+    () -> client.Do(request._outgoing(body())),
     (response) -> { _ = try(() -> response.Body.Close()) },
     (response) -> {
-      Chan.send(
-        begun,
-        Ok(Incoming(
-          status = _statusOf(response),
-          headers = _headersOf(response),
-          parts = Messages.partsOf(arriving)
-        ))
-      )
+      begun.send(Ok(Incoming(
+        status = _statusOf(response),
+        headers = _headersOf(response),
+        parts = Messages.partsOf(arriving)
+      )))
       Messages.handOver(response.Body, arriving)
-      Chan.close(arriving)
+      arriving.close()
     }
   ))))
 }
 
 Io.Reader _body[Go, Async](Request request, Option<Chan<Option<Bytes>>> upload) {
   match upload {
-    None -> Io.MultiReader(_whole(request)),
+    None -> Io.MultiReader(request._whole()),
     Some(parts) -> {
       (reader, writer) = Io.Pipe()
       // Ends whatever waits for the pipe, in here and in Go, when this task ends.
       _ = Context.AfterFunc(() -> _cutShort(writer))
       Task.start(() -> _upload(parts, writer))
-      all = Io.MultiReader(_whole(request), reader)
+      all = Io.MultiReader(request._whole(), reader)
       Io.ReadCloser(Read = all.Read, Close = reader.Close)
     }
   }
@@ -953,12 +944,12 @@ _cutShort[Go](Go.Ptr<Io.PipeWriter> writer) {
 // Passes the parts on until their end, or until the server takes no more. Without an end the body is
 // no whole one, and the server must not take it for that.
 _upload[Go, Async](Chan<Option<Bytes>> parts, Go.Ptr<Io.PipeWriter> writer) {
-  match Chan.receive(parts) {
+  match parts.receive() {
     Some(None) -> { _ = try(() -> writer.Close()) },
     None -> _cutShort(writer),
     Some(Some(part)) -> match try(() -> writer.Write(Go.fromBytes(part))) {
       Ok(_) -> _upload(parts, writer),
-      Err(_) -> Chan.close(parts)
+      Err(_) -> parts.close()
     }
   }
 }

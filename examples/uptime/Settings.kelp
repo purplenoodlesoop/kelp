@@ -28,7 +28,7 @@ Settings read[Fail<SettingsError>, r](Option<String> fn[r](String) variable) {
       "an address and a port",
       Ip.parseEndpoint
     ),
-    file = getOr(variable("UPTIME_FILE"), "uptime.json"),
+    file = variable("UPTIME_FILE").getOr("uptime.json"),
     checks = setting(variable, "UPTIME_CHECKS", "8", "a number from 1", positive),
     timeout = Time.seconds(
       setting(variable, "UPTIME_TIMEOUT", "10", "a number of seconds from 1", positive)
@@ -43,8 +43,8 @@ a setting[Fail<SettingsError>, r](
   String expected,
   Option<a> fn(String) parse
 ) {
-  value = getOr(variable(name), default)
-  parse(value) |> orFail(SettingsError(variable = name, value, expected))
+  value = variable(name).getOr(default)
+  parse(value).orFail(SettingsError(variable = name, value, expected))
 }
 
 Option<Int> positive(String text) {

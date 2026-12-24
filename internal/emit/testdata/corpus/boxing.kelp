@@ -8,7 +8,7 @@ class Zip<f> {
   f<(a, b)> zip(f<a> left, f<b> right),
   (f<a>, f<b>) unzip(f<(a, b)> both),
   f<b> zipWith[r](f<a> left, f<a> right, b fn[r](a, a) join) {
-    Zip.zipWith(left, right, join)
+    left.zipWith(right, join)
   }
 }
 
@@ -41,37 +41,35 @@ class Folding<f> {
 }
 
 instance Folding<Array> {
-  total(values) { Foldable.fold(values, 0, (acc, x) -> acc + x) },
-  has(values, wanted) { Foldable.fold(values, False, (acc, x) -> acc || x == wanted) },
-  best(values, start) {
-    Show.show(Foldable.fold(values, start, (acc, x) -> if x > acc { x } else { acc }))
-  },
-  spread(values, make) { Functor.map(values, make) }
+  total(values) { values.fold(0, (acc, x) -> acc + x) },
+  has(values, wanted) { values.fold(False, (acc, x) -> acc || x == wanted) },
+  best(values, start) { values.fold(start, (acc, x) -> if x > acc { x } else { acc }).show() },
+  spread(values, make) { values.map(make) }
 }
 
 // Through dictionaries.
 f<(Int, String)> pairs[Zip<f>](f<Int> ns, f<String> ss) {
-  Zip.zip(ns, ss)
+  ns.zip(ss)
 }
 
 (f<Int>, f<String>) apart[Zip<f>](f<(Int, String)> both) {
-  Zip.unzip(both)
+  both.unzip()
 }
 
 f<Int> added[Zip<f>](f<Int> a, f<Int> b) {
-  Zip.zipWith(a, b, (x, y) -> x * 10 + y)
+  a.zipWith(b, (x, y) -> x * 10 + y)
 }
 
 String summary[Folding<f>](f<Int> values) {
-  Show.show(Folding.total(values)) ++ " " ++ Show.show(Folding.has(values, 2)) ++ " " ++ Folding.best(values, 0)
+  values.total().show() ++ " " ++ values.has(2).show() ++ " " ++ values.best(0)
 }
 
 Bool hasPair[Folding<f>](f<(Int, String)> values) {
-  Folding.has(values, (2, "b"))
+  values.has((2, "b"))
 }
 
 f<Option<Int>> spreadOut[Folding<f>](f<Int> values) {
-  Folding.spread(values, (x) -> if x > 1 { Some(x) } else { None })
+  values.spread((x) -> if x > 1 { Some(x) } else { None })
 }
 
 f<Int> applied[Applicative<f>](f<Int> values) {
@@ -79,13 +77,13 @@ f<Int> applied[Applicative<f>](f<Int> values) {
 }
 
 f<Int> composed[Applicative<f>](f<Int fn(Int)> fns, f<Int> values) {
-  Applicative.apply(fns, values)
+  fns.apply(values)
 }
 
 type Tree<f>(Int label, f<Tree<f>> children)
 
 Int treeSize(Tree<Array> t) {
-  Foldable.fold(t.children, 1, (n, child) -> n + treeSize(child))
+  t.children.fold(1, (n, child) -> n + child.treeSize())
 }
 
 type Runner(Int fn(Int) run, String name)
@@ -124,12 +122,12 @@ methods[Test]() {
   Test.assertEqual(Some((1, "a")), pairs(Some(1), Some("a")))
   Test.assertEqual((Some(1), Some("a")), apart(Some((1, "a"))))
   Test.assertEqual(Some(12), added(Some(1), Some(2)))
-  Test.assertEqual(Some((1, "a")), Zip.zip(Some(1), Some("a")))
+  Test.assertEqual(Some((1, "a")), Some(1).zip(Some("a")))
   Test.assertEqual("6 True 3", summary([1, 2, 3]))
   Test.assert(hasPair([(1, "a"), (2, "b")]))
-  Test.assertEqual(6, Folding.total([1, 2, 3]))
+  Test.assertEqual(6, [1, 2, 3].total())
   Test.assertEqual([None, Some(2)], spreadOut([1, 2]))
-  Test.assertEqual([Some(1)], Folding.spread([1], (x) -> Some(x)))
+  Test.assertEqual([Some(1)], [1].spread((x) -> Some(x)))
 }
 
 functionsInside[Test]() {
@@ -143,7 +141,7 @@ functionsInside[Test]() {
 higherKindedData[Test]() {
   leaf = Tree(label = 1, children = [])
   t = Tree(label = 2, children = [leaf, Tree(...leaf, children = [leaf])])
-  Test.assertEqual(4, treeSize(t))
+  Test.assertEqual(4, t.treeSize())
   Test.assertEqual(2, t.label)
 }
 
@@ -152,9 +150,13 @@ pureWhereEffectful[Test]() {
   Test.assertEqual(8, twice(r.run, 2))
   Test.assertEqual(8, twice(double, 2))
   Test.assertEqual(7, twice(keep((x) -> x * 2 + 1), 1))
-  Test.assertEqual([2, 4], Functor.map([1, 2], r.run))
+  Test.assertEqual([2, 4], [1, 2].map(r.run))
   Test.assertEqual(5, pick(True)(4))
   Test.assertEqual(8, pick(False)(4))
-  Test.assertEqual(12, match runLater() { Ask.ask() -> 11 })
-  Test.assertEqual(102, match twice((x) -> x + Ask.ask(), 2) { Ask.ask() -> 50 })
+  Test.assertEqual(12, match runLater() {
+    Ask.ask() -> 11
+  })
+  Test.assertEqual(102, match twice((x) -> x + Ask.ask(), 2) {
+    Ask.ask() -> 50
+  })
 }

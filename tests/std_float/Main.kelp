@@ -4,7 +4,7 @@ import Std.Float
 
 nanEqualsNothing[Test]() {
   Test.assert(Float.nan != Float.nan)
-  Test.assert(Fractional.isNaN(Float.nan))
+  Test.assert(Float.nan.isNaN())
   Test.assert(!(Float.nan < Float.infinity))
   Test.assert(!(Float.nan > Float.infinity))
 }
@@ -13,7 +13,7 @@ infinityIsBeyondEveryNumber[Test]() {
   Test.assert(Float.infinity > 1.7976931348623157e308)
   Test.assert(-Float.infinity < -1.7976931348623157e308)
   Test.assert(Float.infinity == Float.infinity)
-  Test.assert(!Fractional.isNaN(Float.infinity))
+  Test.assert(!Float.infinity.isNaN())
 }
 
 parseDecimal[Test]() {
@@ -31,14 +31,14 @@ parseDecimal[Test]() {
 
 parseKeepsTheSignOfZero[Test]() {
   match Float.parse("-0.0") {
-    Some(zero) -> Test.assertEqual("-0.0", Show.show(zero)),
+    Some(zero) -> Test.assertEqual("-0.0", zero.show()),
     None -> Test.assert(False)
   }
 }
 
 parseReadsWhatShowWrites[Test]() {
   Array<Float> numbers = [0.1, -2.5, 1e21, 1e-7, 123456789.125, 4.9e-324]
-  Foldable.forEach(numbers, (n) -> Test.assertEqual(Some(n), Float.parse(Show.show(n))))
+  numbers.forEach((n) -> Test.assertEqual(Some(n), Float.parse(n.show())))
 }
 
 parseRejectsTheRest[Test]() {
@@ -69,7 +69,7 @@ parseRejectsTheRest[Test]() {
     "-1e999",
     "１"
   ]
-  Foldable.forEach(bad, (text) -> Test.assertEqual((text, None), (text, Float.parse(text))))
+  bad.forEach((text) -> Test.assertEqual((text, None), (text, Float.parse(text))))
 }
 
 fromIntIsTheNearest[Test]() {
@@ -85,12 +85,12 @@ truncateTowardZero[Test]() {
   Test.assertEqual(Some(-2), Float.truncate(-2.9))
   Test.assertEqual(Some(0), Float.truncate(-0.0))
   Test.assertEqual(Some(0), Float.truncate(-0.9))
-  Test.assertEqual(Some(3), Float.truncate(Fractional.round(2.5)))
+  Test.assertEqual(Some(3), Fractional.round(2.5).truncate())
 }
 
 truncateWhatDoesNotFit[Test]() {
-  Test.assertEqual(None, Float.truncate(Float.nan))
-  Test.assertEqual(None, Float.truncate(Float.infinity))
+  Test.assertEqual(None, Float.nan.truncate())
+  Test.assertEqual(None, Float.infinity.truncate())
   Test.assertEqual(None, Float.truncate(-Float.infinity))
   Test.assertEqual(None, Float.truncate(9223372036854775808.0))
   Test.assertEqual(None, Float.truncate(-9223372036854777856.0))
@@ -124,8 +124,8 @@ formatBelowZeroDecimals[Test]() {
 }
 
 formatWhatIsNotANumber[Test]() {
-  Test.assertEqual("NaN", Float.format(Float.nan, 2))
-  Test.assertEqual("Infinity", Float.format(Float.infinity, 2))
+  Test.assertEqual("NaN", Float.nan.format(2))
+  Test.assertEqual("Infinity", Float.infinity.format(2))
   Test.assertEqual("-Infinity", Float.format(-Float.infinity, 0))
 }
 

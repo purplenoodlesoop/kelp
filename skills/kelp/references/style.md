@@ -12,11 +12,11 @@ When `None` means nothing special, there is a function that says so:
 
 | `None` means | Write |
 |---|---|
-| nothing happens | `Foldable.forEach(option, action)` |
+| nothing happens | `option.forEach(action)` |
 | `None` again | `Functor.map`, `Monad.flatMap` |
-| a default | `getOr(option, fallback)` |
-| a failure | `orFail(option, error)` |
-| `False` | `Foldable.any(option, test)`, or `option != None` |
+| a default | `option.getOr(fallback)` |
+| a failure | `option.orFail(error)` |
+| `False` | `option.any(test)`, or `option != None` |
 
 ```text
 match process.Process {
@@ -26,7 +26,7 @@ match process.Process {
 ```
 
 ```kelp from=lib/Lib/Internal/Processes.kelp
-  Foldable.forEach(process.Process, (running) -> Syscall.Kill(-running.Pid, signal))
+  process.Process.forEach((running) -> Syscall.Kill(-running.Pid, signal))
 ```
 
 Match all the same where that would put a lambda inside a lambda, and where the
@@ -38,7 +38,7 @@ Options at once are one match on a tuple, `match (first, second) { (Some(a), Som
 
 `try` is for code that looks at both outcomes. To turn one error into the next
 layer's, use `mapError`; in `main`, an arm for each error. An effect's operation gives a
-`Result`: `orRaise(result)` makes it a failure again, `toOption(result)` forgets why. An
+`Result`: `result.orRaise()` makes it a failure again, `result.toOption()` forgets why. An
 error type has an `errorMessage`, one line for people. A type that is only a text,
 `StoreError(String message)`, says nothing a caller can act on.
 
@@ -50,7 +50,7 @@ match try(action) {
 ```
 
 ```kelp from=lib/Lib/LocalSocket.kelp
-  mapError((error) -> SocketFailed(message = Go.errorMessage(error)), action)
+  mapError((error) -> SocketFailed(message = error.errorMessage()), action)
 ```
 
 Check first and go on flat: `if !isOpen(task) { fail(AlreadyDone(id)) }` is a step, and
@@ -66,11 +66,11 @@ Array.filter(fields, (field) -> {
 ```
 
 ```kelp from=lib/Lib/Protobuf.kelp
-  Array.filter(fields, ((other, _)) -> other == number)
+  fields.filter(((other, _)) -> other == number)
 ```
 
 A parameter that is not used is `_`. A lambda that only passes its argument on is the
-function itself: `Functor.map(change(x), Some)`, not `(y) -> Some(y)`.
+function itself: `change(x).map(Some)`, not `(y) -> Some(y)`.
 
 ### Text is written as it will read
 
@@ -114,7 +114,7 @@ day = match task.due {
 ```
 
 ```kelp from=examples/todo/App.kelp
-  day = task.due |> Functor.map(Time.formatDate) |> getOr(String.repeat(" ", 10))
+  day = task.due.map(Time.formatDate).getOr(" ".repeat(10))
 ```
 
 A call in a call in a call is neither: name the inner one.
@@ -135,7 +135,7 @@ using(() -> (), (_) -> Connections.close(transport), (_) -> action(client))
 ### `_ =` says that ignoring this is on purpose
 
 `_ = try(() -> stream.Close())` is news: the error does not matter here. It is for effects
-only: `Map.insert(ages, name, 41)` gives a new map and changes none, so dropping it does
+only: `ages.insert(name, 41)` gives a new map and changes none, so dropping it does
 nothing. If nearly every caller of a function writes `_ =`, it should return nothing, as
 `Chan.send` and `Task.start` do; `Chan.offer` and `Task.spawn` are for a caller that uses
 the answer.
@@ -147,7 +147,7 @@ each of them says what is new and not how a record is rebuilt:
 
 ```kelp from=examples/uptime/Monitor.kelp
 Monitor put(Monitor monitor, Watched watched) {
-  Monitor(...monitor, watched = Map.insert(monitor.watched, watched.report.site.id, watched))
+  Monitor(...monitor, watched = monitor.watched.insert(watched.report.site.id, watched))
 }
 ```
 

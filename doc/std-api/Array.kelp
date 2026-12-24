@@ -44,7 +44,7 @@ Array<a> reverse(Array<a> items)
 Array<a> sort[Ord<k>, r](Array<a> items, k fn[r](a) key)
 
 /// A key that sorts from the largest to the smallest, alone or as a part of a tuple:
-/// `Array.sort(users, (user) -> (Descending(user.city), user.name))`.
+/// `users.sort((user) -> (Descending(user.city), user.name))`.
 type Descending<k>(k)
 
 /// The item with the smallest key, the first of several, `None` when there are no items.

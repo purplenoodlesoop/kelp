@@ -35,11 +35,11 @@ tooLarge[Test]() {
 whatIsNotFinite[Test]() {
   Test.assertEqual(Float.infinity, back(Float32.fromFloat(Float.infinity)))
   Test.assertEqual(-Float.infinity, back(Float32.fromFloat(-Float.infinity)))
-  Test.assert(Fractional.isNaN(back(Float32.fromFloat(Float.nan))))
+  Test.assert(back(Float32.fromFloat(Float.nan)).isNaN())
 }
 
 negativeZeroKeepsItsSign[Test]() {
-  Test.assertEqual("-0.0", Show.show(back(Float32.fromFloat(-0.0))))
+  Test.assertEqual("-0.0", back(Float32.fromFloat(-0.0)).show())
 }
 
 fromFloat32IsTheSameNumber[Test]() {

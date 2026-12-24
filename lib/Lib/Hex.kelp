@@ -1,15 +1,14 @@
 /// Bytes as hexadecimal text, over Go's `encoding/hex`.
 
 import Std.Bytes (Bytes)
-import Std.Go
 import go "encoding/hex" as Hex
 
 /// Two lower-case digits for each byte.
 String encode(Bytes bytes) {
-  Hex.EncodeToString(Bytes.toArray(bytes))
+  Hex.EncodeToString(bytes.toArray())
 }
 
 /// The bytes of digits in either case, `None` when a character is no digit or their number is odd.
 Option<Bytes> decode(String text) {
-  toOption(try(() -> Go.toBytes(Hex.DecodeString(text))))
+  try(() -> Hex.DecodeString(text).toBytes()).toOption()
 }

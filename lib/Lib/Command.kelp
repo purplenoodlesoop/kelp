@@ -92,14 +92,14 @@ Bytes outputOf[Commands, Fail<CommandError>](Command command) {
 /// a program that a person is to see.
 a run[Go, Async, r](a fn[Commands, r]() action) {
   match action() {
-    Commands.run(command) -> try(() -> _run(command))
+    Commands.run(command) -> try(() -> command._run())
   }
 }
 
 /// One line for people: `ssh-keygen failed with status 255: no such file`.
 String errorMessage(CommandError error) {
   match error {
-    CommandWithoutOutput(why) -> noOutputMessage(why),
+    CommandWithoutOutput(why) -> why.noOutputMessage(),
     CommandFailed(program, status, errors = "") -> "${program} failed with status ${status}",
     CommandFailed(program, status, errors) -> "${program} failed with status ${status}: ${errors}"
   }
@@ -115,7 +115,7 @@ String noOutputMessage(NoOutput why) {
 
 /// `errorMessage` of a program that did not come to an end of its own.
 String unfinishedMessage(Unfinished why) {
-  Processes.describe(why)
+  why.describe()
 }
 
 Int _mostErrors = 64 * 1024
@@ -126,9 +126,9 @@ type _Written(Bytes output, Bytes errors, Bool isTooLong)
 Output _run[Go, Async, Fail<NoOutput>](Command command) {
   Command(program, limit, ...) = command
   start = _Written(output = Empty.empty(), errors = Empty.empty(), isTooLong = False)
-  (ended, written) = runState(start, () -> try(() -> Processes.run(program, _process(command))))
+  (ended, written) = runState(start, () -> try(() -> Processes.run(program, command._process())))
   if written.isTooLong { fail(CommandTooLong(program, limit)) }
-  status = mapError(CommandUnfinished, () -> orRaise(ended))
+  status = mapError(CommandUnfinished, () -> ended.orRaise())
   Output(status, output = written.output, errors = written.errors)
 }
 
@@ -136,14 +136,14 @@ Go.Ptr<Exec.Cmd> _process[Go, Async, State<_Written>](Command command) {
   Command(program, arguments, input, environment, folder, limit) = command
   prepare = Exec.CommandContext
   process = prepare(program, Go.arrayToSlice(arguments))
-  variables = Functor.map(Map.toArray(environment), ((name, value)) -> "${name}=${value}")
+  variables = environment.toArray().map(((name, value)) -> "${name}=${value}")
   Go.update(process, (
     Stdin = GoBytes.NewReader(Go.fromBytes(input)),
-    Stdout = _writer(process, (written, bytes) -> _withOutput(written, bytes, limit)),
+    Stdout = _writer(process, (written, bytes) -> written._withOutput(bytes, limit)),
     Stderr = _writer(process, _withErrors),
-    Dir = getOr(folder, ""),
+    Dir = folder.getOr(""),
     // The last of two with one name counts.
-    Env = Go.arrayToSlice(Go.sliceToArray(Os.Environ()) ++ variables),
+    Env = Go.arrayToSlice(Os.Environ().sliceToArray() ++ variables),
     // A session of its own is a group of its own, and has no terminal where it could ask.
     SysProcAttr = Go.ptr(Syscall.SysProcAttr(Setsid = True))
   ))
@@ -156,34 +156,34 @@ Io.Writer _writer[Go, State<_Written>](
   Option<_Written> fn(_Written, Bytes) add
 ) {
   Io.Writer(Write = (written) -> {
-    bytes = Go.toBytes(written)
+    bytes = written.toBytes()
     fits = State.modify((before) -> match add(before, bytes) {
       Some(more) -> (True, more),
       None -> (False, _Written(...before, isTooLong = True))
     })
     if !fits { Processes.signal(process, Syscall.SIGKILL) }
-    Bytes.length(bytes)
+    bytes.length()
   })
 }
 
 Option<_Written> _withOutput(_Written written, Bytes bytes, Int limit) {
   output = written.output ++ bytes
-  if Bytes.length(output) > limit { None } else { Some(_Written(...written, output)) }
+  if output.length() > limit { None } else { Some(_Written(...written, output)) }
 }
 
 Option<_Written> _withErrors(_Written written, Bytes bytes) {
   errors = written.errors ++ bytes
-  length = Bytes.length(errors)
-  Some(_Written(...written, errors = Bytes.slice(errors, Ord.max(length - _mostErrors, 0), length)))
+  length = errors.length()
+  Some(_Written(...written, errors = errors.slice(Ord.max(length - _mostErrors, 0), length)))
 }
 
 // What a person needs to see of why a program failed.
 String _lastLines(Bytes errors) {
-  lines = Array.filter(String.lines(_text(errors)), (line) -> !String.isEmpty(String.trim(line)))
-  count = Array.length(lines)
-  String.join(Array.slice(lines, Ord.max(count - 5, 0), count), "\n")
+  lines = _text(errors).lines().filter((line) -> !line.trim().isEmpty())
+  count = lines.length()
+  String.join(lines.slice(Ord.max(count - 5, 0), count), "\n")
 }
 
 String _text(Bytes bytes) {
-  Go.pure("reads a copy of immutable bytes", () -> Go.bytesToString(Go.fromBytes(bytes)))
+  Go.pure("reads a copy of immutable bytes", () -> Go.fromBytes(bytes).bytesToString())
 }

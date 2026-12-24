@@ -13,7 +13,7 @@ opaque type PublicKey(Bytes bytes)
 
 /// The key that a seed stands for.
 PrivateKey fromSeed(Key seed) {
-  PrivateKey(seed = Key.toBytes(seed))
+  PrivateKey(seed = seed.toBytes())
 }
 
 /// The key as its file holds it: the 32 bytes of the seed.
@@ -23,7 +23,7 @@ Secret<Bytes> privateToBytes(PrivateKey key) {
 
 /// `None` unless there are 32 bytes.
 Option<PublicKey> parse(Bytes bytes) {
-  if Bytes.length(bytes) == 32 { Some(PublicKey(bytes)) } else { None }
+  if bytes.length() == 32 { Some(PublicKey(bytes)) } else { None }
 }
 
 Bytes toBytes(PublicKey key) {
@@ -32,20 +32,20 @@ Bytes toBytes(PublicKey key) {
 
 PublicKey publicOf(PrivateKey key) {
   Go.pure("computed from a copy of the seed", () -> {
-    both = Go.toBytes(Go.underlying(Ed25519.NewKeyFromSeed(Go.fromBytes(expose(key.seed)))))
-    PublicKey(bytes = Bytes.slice(both, 32, 64))
+    both = Go.underlying(Ed25519.NewKeyFromSeed(Go.fromBytes(key.seed.expose()))).toBytes()
+    PublicKey(bytes = both.slice(32, 64))
   })
 }
 
 /// The signature of the message, 64 bytes, the same every time.
 Bytes sign(PrivateKey key, Bytes message) {
-  seed = Bytes.toArray(expose(key.seed))
-  Go.toBytes(Ed25519.Sign(Ed25519.NewKeyFromSeed(seed), Bytes.toArray(message)))
+  seed = key.seed.expose().toArray()
+  Ed25519.Sign(Ed25519.NewKeyFromSeed(seed), message.toArray()).toBytes()
 }
 
 /// Whether the signature is the key's for this message.
 Bool isSigned(PublicKey key, Bytes message, Bytes signature) {
-  Ed25519.Verify(Go.fromBytes(key.bytes), Bytes.toArray(message), Bytes.toArray(signature))
+  Ed25519.Verify(Go.fromBytes(key.bytes), message.toArray(), signature.toArray())
 }
 
 instance Eq<PublicKey>

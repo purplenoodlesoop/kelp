@@ -10,7 +10,7 @@ effect UsersRepository {
 
 /// Gives a user another name. Fails when there is none with that id.
 User rename[UsersRepository, Fail<String>](String id, String name) {
-  user = UsersRepository.find(id) |> orFail("no user with id ${id}")
+  user = UsersRepository.find(id).orFail("no user with id ${id}")
   renamed = User(...user, name)
   UsersRepository.save(renamed)
   renamed

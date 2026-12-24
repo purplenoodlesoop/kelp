@@ -24,7 +24,7 @@ a bound(Result<Never, a> r) {
 
 String outcome(Outcome<Never> o) {
   text = match o {
-    Done(count) -> Show.show(count),
+    Done(count) -> count.show(),
     Skipped -> "skipped"
   }
   text ++ "."
@@ -32,7 +32,7 @@ String outcome(Outcome<Never> o) {
 
 String emptyInside((Option<Never>, Int) both) {
   match both {
-    (None, n) -> Show.show(n)
+    (None, n) -> n.show()
   }
 }
 
@@ -69,7 +69,7 @@ lacksVariants[Test]() {
   Test.assertEqual(5, certain(always()))
   Test.assertEqual(5, bound(always()))
   Test.assertEqual("x", bound(Ok("x")))
-  Test.assertEqual("4.", outcome(Done(count = 4)))
+  Test.assertEqual("4.", Done(count = 4).outcome())
   Test.assertEqual("skipped.", outcome(Skipped))
   Test.assertEqual("7", emptyInside((None, 7)))
   Test.assertEqual(Ok(5), widen(always()))
@@ -82,9 +82,12 @@ pointers[Test]() {
 }
 
 inLambdas[Test]() {
-  Test.assertEqual([1, 2], Functor.map([Ok(1), Ok(2)], (r) -> certain(r)))
-  Test.assertEqual([1, 2], Functor.map([Ok(1), Ok(2)], (r) -> bound(r)))
-  Test.assertEqual(None, Functor.map(nothing(), (n) -> absurd(n)) |> (o) -> if o == Some(1) { Some(1) } else { None })
+  Test.assertEqual([1, 2], [Ok(1), Ok(2)].map((r) -> certain(r)))
+  Test.assertEqual([1, 2], [Ok(1), Ok(2)].map((r) -> bound(r)))
+  Test.assertEqual(
+    None,
+    ((o) -> if o == Some(1) { Some(1) } else { None })(nothing().map((n) -> absurd(n)))
+  )
 }
 
 Option<Never> nothing() {
@@ -98,7 +101,7 @@ nothingFails[Test]() {
   Test.assertEqual(Ok(1), sure)
   Test.assertEqual("Ok(1)", "${sure}")
   Test.assert(try(() -> 1) < Ok(2))
-  Test.assertEqual(Hash.hash(sure, 3), Hash.hash(try(() -> 1), 3))
+  Test.assertEqual(sure.hash(3), try(() -> 1).hash(3))
   Test.assertEqual("Ok(Ok(1))", "${try(() -> try(() -> 1))}")
   Ok(one) = sure
   Test.assertEqual(1, one)

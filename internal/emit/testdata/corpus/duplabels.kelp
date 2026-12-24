@@ -2,7 +2,6 @@
 // reaches the label whose name and type arguments match, whatever the
 // order of the handlers.
 
-import Std.Array
 import Std.String
 
 Int code[Fail<Int>, Fail<String>](Int n) {
@@ -16,7 +15,7 @@ String both[State<Int>, State<String>]() {
   State.update((String old) -> s ++ "!")
   Int m = State.get()
   String t = State.get()
-  Show.show(m) ++ t
+  m.show() ++ t
 }
 
 innerTryCatchesItsOwnLabel[Test]() {
@@ -102,7 +101,7 @@ literalStates[Test]() {
   }))
   Test.assertEqual("((1.5, 7), 1.5)", "${outer}")
   // The type that is stated after the call decides.
-  seven = Array.length([1, 2])
+  seven = [1, 2].length()
   named = runState("a", () -> runState(seven, () -> {
     String s = State.get()
     Int n = State.get()
@@ -113,12 +112,12 @@ literalStates[Test]() {
 
 // The arm takes the String, so try gets the Int.
 anArmTakesOneOfTwo[Test]() {
-  results = Functor.map([0, 1, 5], (n) -> try(() -> match code(n) {
+  results = [0, 1, 5].map((n) -> try(() -> match code(n) {
     Fail.raise(text) -> abort textSize(text) + 70
   }))
   Test.assertEqual([Err(-1), Ok(73), Ok(5)], results)
 }
 
 Int textSize(String text) {
-  Array.length(String.toArray(text))
+  text.toArray().length()
 }

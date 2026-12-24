@@ -69,28 +69,27 @@ type _WirePeer(
 
 _WirePeer _toWirePeer(Peer message) {
   _WirePeer(
-    address = Textual.toText(message.address),
-    endpoint = Protobuf.orMissing(Functor.map(message.endpoint, (value) -> Textual.toText(value))),
+    address = message.address.toText(),
+    endpoint = Protobuf.orMissing(message.endpoint.map((value) -> value.toText())),
     key = Binary.toBytes(message.key),
-    oldKey = Protobuf.orMissing(Functor.map(message.oldKey, (value) -> Binary.toBytes(value))),
+    oldKey = Protobuf.orMissing(message.oldKey.map((value) -> Binary.toBytes(value))),
     port = Protobuf.ofUInt16(message.port),
-    otherPort =
-      Protobuf.orMissing(Functor.map(message.otherPort, (value) -> Protobuf.ofUInt16(value))),
-    joined = Time.toUnix(message.joined),
-    left = Protobuf.orMissing(Functor.map(message.left, (value) -> Protobuf.secondsOf(value))),
-    routes = Functor.map(message.routes, (value) -> Textual.toText(value)),
-    keys = Functor.map(message.keys, (value) -> Binary.toBytes(value)),
-    born = Some(Textual.toText(message.born)),
-    level = Functor.map(message.level, (value) -> Protobuf.ofUInt8(value)),
+    otherPort = Protobuf.orMissing(message.otherPort.map((value) -> Protobuf.ofUInt16(value))),
+    joined = message.joined.toUnix(),
+    left = Protobuf.orMissing(message.left.map((value) -> Protobuf.secondsOf(value))),
+    routes = message.routes.map((value) -> value.toText()),
+    keys = message.keys.map((value) -> Binary.toBytes(value)),
+    born = Some(message.born.toText()),
+    level = message.level.map((value) -> Protobuf.ofUInt8(value)),
     note = message.note,
-    contact = Functor.map(message.contact, (choice) -> match choice {
-      Reach(reach) -> _WireReach(reach = Textual.toText(reach)),
+    contact = message.contact.map((choice) -> match choice {
+      Reach(reach) -> _WireReach(reach = reach.toText()),
       Number(number) -> _WireNumber(number = number),
       SignedBy(signedBy) -> _WireSignedBy(signedBy = Binary.toBytes(signedBy))
     }),
     plain = message.plain,
-    only = Functor.map(message.only, (choice) -> match choice {
-      Only(prefix) -> _WireOnly(prefix = Textual.toText(prefix))
+    only = message.only.map((choice) -> match choice {
+      Only(prefix) -> _WireOnly(prefix = prefix.toText())
     })
   )
 }
@@ -98,47 +97,42 @@ _WirePeer _toWirePeer(Peer message) {
 Peer _ofWirePeer[Fail<ProtobufError>](_WirePeer wire) {
   Peer(
     address = Protobuf.textOf("Peer.address", Protobuf.required("Peer.address", wire.address)),
-    endpoint = Functor.map(Protobuf.present(wire.endpoint), (value) ->
-      Protobuf.textOf("Peer.endpoint", value)
-    ),
+    endpoint =
+      Protobuf.present(wire.endpoint).map((value) -> Protobuf.textOf("Peer.endpoint", value)),
     key = Protobuf.binaryOf("Peer.key", Protobuf.required("Peer.key", wire.key)),
-    oldKey = Functor.map(Protobuf.present(wire.oldKey), (value) ->
-      Protobuf.binaryOf("Peer.old_key", value)
-    ),
+    oldKey = Protobuf.present(wire.oldKey).map((value) -> Protobuf.binaryOf("Peer.old_key", value)),
     port = Protobuf.uint16Of("Peer.port", Protobuf.required("Peer.port", wire.port)),
-    otherPort = Functor.map(Protobuf.present(wire.otherPort), (value) ->
-      Protobuf.uint16Of("Peer.other_port", value)
-    ),
+    otherPort =
+      Protobuf.present(wire.otherPort).map((value) -> Protobuf.uint16Of("Peer.other_port", value)),
     joined = Time.fromUnix(Protobuf.required("Peer.joined", wire.joined)),
-    left =
-      Functor.map(Protobuf.present(wire.left), (value) -> Protobuf.instantOf("Peer.left", value)),
-    routes = Functor.map(wire.routes, (value) -> Protobuf.textOf("Peer.routes", value)),
-    keys = Functor.map(wire.keys, (value) -> Protobuf.binaryOf("Peer.keys", value)),
+    left = Protobuf.present(wire.left).map((value) -> Protobuf.instantOf("Peer.left", value)),
+    routes = wire.routes.map((value) -> Protobuf.textOf("Peer.routes", value)),
+    keys = wire.keys.map((value) -> Protobuf.binaryOf("Peer.keys", value)),
     born = Protobuf.textOf("Peer.born", Protobuf.there("Peer.born", wire.born)),
-    level = Functor.map(wire.level, (value) -> Protobuf.uint8Of("Peer.level", value)),
+    level = wire.level.map((value) -> Protobuf.uint8Of("Peer.level", value)),
     note = wire.note,
-    contact = Functor.map(wire.contact, (choice) -> match choice {
+    contact = wire.contact.map((choice) -> match choice {
       _WireReach(reach) -> Reach(reach = Protobuf.textOf("Peer.reach", reach)),
       _WireNumber(number) -> Number(number = number),
       _WireSignedBy(signedBy) -> SignedBy(signedBy = Protobuf.binaryOf("Peer.signed_by", signedBy))
     }),
     plain = wire.plain,
-    only = Functor.map(wire.only, (choice) -> match choice {
+    only = wire.only.map((choice) -> match choice {
       _WireOnly(prefix) -> Only(prefix = Protobuf.textOf("Peer.prefix", prefix))
     })
   )
 }
 
 instance Protobuf.Message<Peer> {
-  toBytes(message) { Protobuf.encode(_toWirePeer(message)) },
+  toBytes(message) { Protobuf.encode(message._toWirePeer()) },
   fromBytes(bytes) { _ofWirePeer(Protobuf.decode(bytes)) }
 }
 
 instance Value<Peer> {
-  toWire(message, encoding) { Value.toWire(_toWirePeer(message), encoding) },
+  toWire(message, encoding) { message._toWirePeer().toWire(encoding) },
   fromWire(wire, encoding, depth) { _ofWirePeer(Value.fromWire(wire, encoding, depth)) },
   kind(encoding) { Protobuf.messageKind() },
-  toFields(message, format) { Value.toFields(_toWirePeer(message), format) },
+  toFields(message, format) { message._toWirePeer().toFields(format) },
   fromFields(fields, format, depth) { _ofWirePeer(Value.fromFields(fields, format, depth)) }
 }
 
@@ -175,12 +169,10 @@ _WireNetwork _toWireNetwork(Network message) {
     peers = message.peers,
     byName = message.byName,
     kind = message.kind,
-    ports = Map.fromArray(Functor.map(Map.toArray(message.ports), ((key, value)) ->
-      (Textual.toText(key), Protobuf.ofUInt16(value))
-    )),
-    keys = Map.fromArray(
-      Functor.map(Map.toArray(message.keys), ((key, value)) -> (key, Binary.toBytes(value)))
-    )
+    ports = Map.fromArray(
+      message.ports.toArray().map(((key, value)) -> (key.toText(), Protobuf.ofUInt16(value)))
+    ),
+    keys = Map.fromArray(message.keys.toArray().map(((key, value)) -> (key, Binary.toBytes(value))))
   )
 }
 
@@ -190,25 +182,32 @@ Network _ofWireNetwork[Fail<ProtobufError>](_WireNetwork wire) {
     peers = wire.peers,
     byName = wire.byName,
     kind = wire.kind,
-    ports = Map.fromArray(Functor.map(Map.toArray(wire.ports), ((key, value)) ->
-      (Protobuf.textOf("Network.ports.key", key), Protobuf.uint16Of("Network.ports.value", value))
-    )),
-    keys = Map.fromArray(Functor.map(Map.toArray(wire.keys), ((key, value)) ->
-      (key, Protobuf.binaryOf("Network.keys.value", value))
-    ))
+    ports = Map.fromArray(
+      wire.ports
+        .toArray()
+        .map(((key, value)) -> (
+          Protobuf.textOf("Network.ports.key", key),
+          Protobuf.uint16Of("Network.ports.value", value)
+        ))
+    ),
+    keys = Map.fromArray(
+      wire.keys
+        .toArray()
+        .map(((key, value)) -> (key, Protobuf.binaryOf("Network.keys.value", value)))
+    )
   )
 }
 
 instance Protobuf.Message<Network> {
-  toBytes(message) { Protobuf.encode(_toWireNetwork(message)) },
+  toBytes(message) { Protobuf.encode(message._toWireNetwork()) },
   fromBytes(bytes) { _ofWireNetwork(Protobuf.decode(bytes)) }
 }
 
 instance Value<Network> {
-  toWire(message, encoding) { Value.toWire(_toWireNetwork(message), encoding) },
+  toWire(message, encoding) { message._toWireNetwork().toWire(encoding) },
   fromWire(wire, encoding, depth) { _ofWireNetwork(Value.fromWire(wire, encoding, depth)) },
   kind(encoding) { Protobuf.messageKind() },
-  toFields(message, format) { Value.toFields(_toWireNetwork(message), format) },
+  toFields(message, format) { message._toWireNetwork().toFields(format) },
   fromFields(fields, format, depth) { _ofWireNetwork(Value.fromFields(fields, format, depth)) }
 }
 

@@ -10,12 +10,12 @@ a maximumOf[Bounded<a>](a like) {
 }
 
 String limits[Bounded<a>, Show<a>](a like) {
-  Show.show(minimumOf(like)) ++ " " ++ Show.show(maximumOf(like))
+  minimumOf(like).show() ++ " " ++ maximumOf(like).show()
 }
 
 // Every operation, through a dictionary.
 Array<a> all[Integral<a>](a x, a y) {
-  [x + y, x - y, x * y, x / y, x % y, -x, Num.abs(x), Num.sign(x)]
+  [x + y, x - y, x * y, x / y, x % y, -x, x.abs(), x.sign()]
 }
 
 a quarter[Fractional<a>](a x) {
@@ -43,7 +43,7 @@ wrapping[Test]() {
   Test.assertEqual(-128, -b)
   Test.assertEqual(-128, b / -1)
   Test.assertEqual(0, b % -1)
-  Test.assertEqual(-128, Num.abs(b))
+  Test.assertEqual(-128, b.abs())
   Int16 c = 32767
   Test.assertEqual(-32768, c + 1)
   UInt8 d = 255
@@ -76,21 +76,21 @@ division[Test]() {
 comparing[Test]() {
   UInt64 big = 18446744073709551615
   Test.assert(big > 1)
-  Test.assertEqual(Greater, Ord.compare(big, 9223372036854775808))
+  Test.assertEqual(Greater, big.compare(9223372036854775808))
   Int8 small = -1
   Test.assert(small < 0 && small <= -1 && small != 0)
 }
 
 showing[Test]() {
   UInt64 a = 18446744073709551615
-  Test.assertEqual("18446744073709551615", Show.show(a))
+  Test.assertEqual("18446744073709551615", a.show())
   Int8 b = -128
-  Test.assertEqual("-128", Show.show(b))
+  Test.assertEqual("-128", b.show())
   Float32 c = 0.1
-  Test.assertEqual("0.1", Show.show(c))
+  Test.assertEqual("0.1", c.show())
   Float32 d = 16777216
-  Test.assertEqual("1.6777216e7", Show.show(d))
-  Test.assertEqual("[1, 2]", Show.show([c / c, c / c * 2] |> Functor.map((x) -> if x > 1.0 { 2 } else { 1 })))
+  Test.assertEqual("1.6777216e7", d.show())
+  Test.assertEqual("[1, 2]", [c / c, c / c * 2].map((x) -> if x > 1.0 { 2 } else { 1 }).show())
 }
 
 bounds[Test]() {
@@ -128,7 +128,7 @@ throughDictionaries[Test]() {
 
 fractions[Test]() {
   Float32 third = 1 / 3
-  Test.assertEqual("0.33333334", Show.show(third))
+  Test.assertEqual("0.33333334", third.show())
   Test.assertEqual(1.5, quarter(2.0))
   Float32 half = 0.5
   Test.assertEqual(1.125, quarter(half))
@@ -138,14 +138,14 @@ fractions[Test]() {
   Test.assertEqual(3.0, Fractional.round(2.5))
   Test.assertEqual(3.0, Fractional.squareRoot(9.0))
   Test.assertEqual(8.0, Fractional.power(2.0, 3.0))
-  Test.assert(Fractional.isNaN(Fractional.squareRoot(-1.0)))
-  Test.assert(!Fractional.isNaN(half))
+  Test.assert(Fractional.squareRoot(-1.0).isNaN())
+  Test.assert(!half.isNaN())
   Float32 nan = half * 0 / 0
-  Test.assert(Fractional.isNaN(nan) && nan != nan && !(nan < half))
-  Test.assertEqual(Greater, Ord.compare(nan, half))
+  Test.assert(nan.isNaN() && nan != nan && !(nan < half))
+  Test.assertEqual(Greater, nan.compare(half))
   // Rounded once from the text, not through Float.
   Float32 near = 1.00000017881393432617187499
-  Test.assertEqual("1.0000001", Show.show(near))
+  Test.assertEqual("1.0000001", near.show())
   Test.assertEqual(2.5, 1 + 1.5)
 }
 
@@ -162,5 +162,5 @@ inData[Test]() {
   p = Pixel(red = 1, green = 2, blue = 255, tag = 4000000000, alpha = 0.5)
   q = Pixel(...p, blue = p.blue + 1)
   Test.assertEqual(Pixel(red = 1, green = 2, blue = 0, tag = 4000000000, alpha = 0.5), q)
-  Test.assertEqual([3, 3], Functor.map([p.red, p.red], (n) -> n + 2))
+  Test.assertEqual([3, 3], [p.red, p.red].map((n) -> n + 2))
 }

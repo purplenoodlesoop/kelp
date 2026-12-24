@@ -20,7 +20,7 @@ instance Value<Level> {
     })
   },
   fromWire(wire, encoding, depth) {
-    match Protobuf.enumFromWire(wire) {
+    match wire.enumFromWire() {
       0 -> LevelLow,
       10 -> LevelHigh,
       -1 -> LevelNegative,

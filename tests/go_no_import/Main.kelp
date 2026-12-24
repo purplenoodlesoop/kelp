@@ -5,7 +5,7 @@ import Std.Go
 type Source = Go.Interface<(Go.Int fn[Go, Fail<Go.Error>](Go.Bytes) Read)>
 
 Source ones() {
-  (Read = (buffer) -> Go.bytesLength(buffer))
+  (Read = (buffer) -> buffer.bytesLength())
 }
 
 Source twice(Source source) {

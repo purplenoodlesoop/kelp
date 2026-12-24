@@ -24,32 +24,26 @@ class Runner<f> {
 }
 
 Int code[Go, Fail<Array<String>>, Fail<Go.Slice<String>>](Int n) {
-  if n == 0 {
-    fail(["array"])
-  } else if n == 1 {
-    fail(Go.arrayToSlice(["slice"]))
-  } else {
-    n
-  }
+  if n == 0 { fail(["array"]) } else if n == 1 { fail(Go.arrayToSlice(["slice"])) } else { n }
 }
 
 String name[Go](Int n) {
   f = (k) -> code(k)
   outer = try(() -> try(() -> f(n)))
   match outer {
-    Err(slice) -> "outer " ++ Show.show(Array.length(Go.sliceToArray(slice))),
-    Ok(Err(array)) -> "inner " ++ getOr(Array.get(array, 0), "none"),
-    Ok(Ok(k)) -> Show.show(k)
+    Err(slice) -> "outer " ++ slice.sliceToArray().length().show(),
+    Ok(Err(array)) -> "inner " ++ Array.get(array, 0).getOr("none"),
+    Ok(Ok(k)) -> k.show()
   }
 }
 
 // The handlers the other way round, and no function value.
 String swapped[Go](Int n) {
   match (match code(n) {
-    Fail.raise(slice) -> abort "inner " ++ Show.show(Array.length(Go.sliceToArray(slice))),
-    else k -> Show.show(k)
+    Fail.raise(slice) -> abort "inner " ++ slice.sliceToArray().length().show(),
+    else k -> k.show()
   }) {
-    Fail.raise(array) -> abort "outer " ++ getOr(Array.get(array, 0), "none") ++ ""
+    Fail.raise(array) -> abort "outer " ++ Array.get(array, 0).getOr("none") ++ ""
   }
 }
 
@@ -80,7 +74,7 @@ instance Runner<Task> {
 }
 
 Result<e, Int> runAny[Runner<f>](f<e> job) {
-  Runner.attempt(job)
+  job.attempt()
 }
 
 Bool pooled[Pool]() {
@@ -97,7 +91,7 @@ Result<e, Int> runJob(Job<e, Int> job) {
 }
 
 Result<Array<e>, Int> runNested(Job<Array<e>, Int> job) {
-  runJob(job)
+  job.runJob()
 }
 
 Result<e, a> attemptTwice(Job<e, a> job) {
@@ -127,19 +121,19 @@ functionTypes[Go, Test]() {
   f = (first) -> ways(first)
   Result<Int fn[Go](), Result<Int fn(), Int>> r = try(() -> try(() -> f(True)))
   Test.assertEqual("inner 1", match r {
-    Ok(Err(g)) -> "inner " ++ Show.show(g()),
+    Ok(Err(g)) -> "inner " ++ g().show(),
     else -> "wrong"
   })
   Result<Int fn[Go](), Result<Int fn(), Int>> q = try(() -> try(() -> f(False)))
   Test.assertEqual("outer 2", match q {
-    Err(g) -> "outer " ++ Show.show(g()),
+    Err(g) -> "outer " ++ g().show(),
     else -> "wrong"
   })
 }
 
 classesAndOperations[Test]() {
-  Test.assertEqual(Err("x"), runAny(Task(run = () -> fail("x"))))
-  Test.assertEqual(Ok(4), Runner.attempt(narrow(Task(run = () -> 4))))
+  Test.assertEqual(Err("x"), Task(run = () -> fail("x")).runAny())
+  Test.assertEqual(Ok(4), Task(run = () -> 4).narrow().attempt())
   Test.assert(match pooled() {
     Pool.submit(value, work) -> match try(work) {
       Err(_) -> True,
@@ -155,16 +149,16 @@ Task<String> narrow(Task<String> t) {
 genericHandlers[Go, Test]() {
   Test.assertEqual("slice 1", described(both(() -> code(1))))
   Test.assertEqual("array", described(both(() -> code(0))))
-  Test.assertEqual(Err("no"), runJob(Job(run = () -> fail("no"))))
-  Test.assertEqual(Err(["no"]), runNested(Job(run = () -> fail(["no"]))))
-  Test.assertEqual(Err(3), attemptTwice(Job(run = () -> fail(3))))
+  Test.assertEqual(Err("no"), Job(run = () -> fail("no")).runJob())
+  Test.assertEqual(Err(["no"]), Job(run = () -> fail(["no"])).runNested())
+  Test.assertEqual(Err(3), Job(run = () -> fail(3)).attemptTwice())
 }
 
 String described[Go](Result<Array<String>, Result<Go.Slice<String>, Int>> r) {
   match r {
-    Err(array) -> getOr(Array.get(array, 0), "none"),
-    Ok(Err(slice)) -> "slice " ++ Show.show(Array.length(Go.sliceToArray(slice))),
-    Ok(Ok(n)) -> Show.show(n)
+    Err(array) -> array.get(0).getOr("none"),
+    Ok(Err(slice)) -> "slice " ++ slice.sliceToArray().length().show(),
+    Ok(Ok(n)) -> n.show()
   }
 }
 

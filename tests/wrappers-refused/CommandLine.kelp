@@ -14,11 +14,11 @@ Command<Serve> misspelled = Flags.commandWith("serve", "Serve.", same, (serve) -
 )
 
 Command<Serve> text = Flags.commandWith("serve", "Serve.", same, (serve) ->
-  (...serve, port = Flags.about("Where to listen") |> Flags.or("eighty"))
+  (...serve, port = Flags.about("Where to listen").or("eighty"))
 )
 
 Command<Serve> optional = Flags.commandWith("serve", "Serve.", same, (serve) ->
-  (...serve, address = Flags.about("On this address alone") |> Flags.or(None))
+  (...serve, address = Flags.about("On this address alone").or(None))
 )
 
 // The help of another type, in a command and in the type's own instance.

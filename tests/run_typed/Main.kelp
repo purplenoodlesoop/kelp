@@ -16,14 +16,14 @@ instance Container<Pair> {
 }
 
 main[Go]() {
-  say(Api.reveal(Api.token("secret")))
-  say(Show.show(Api.depth(Deeper(Deeper(Flat(((1, 2), (3, 4))))))))
+  say(Api.token("secret").reveal())
+  say(Deeper(Deeper(Flat(((1, 2), (3, 4))))).depth().show())
   w = Wide(a = "a", b = "b", c = "c", d = "d", e = "e", n = 1)
-  say(Show.show(Wide(...w, n = w.n + 1).n))
+  say(Wide(...w, n = w.n + 1).n.show())
   say(Api.sum(Some(2), Some(0.5)))
   say(Api.sum(Pair(left = 1, right = 2), Pair(left = 0.5, right = 0.25)))
-  zipped = Container.zip(Pair(left = 1, right = 2), Pair(left = "x", right = "y"))
-  say(Show.show(zipped.right))
+  zipped = Pair(left = 1, right = 2).zip(Pair(left = "x", right = "y"))
+  say(zipped.right.show())
   say(match asked() {
     Ask.ask() -> 41,
     Ask.ask() -> "!"

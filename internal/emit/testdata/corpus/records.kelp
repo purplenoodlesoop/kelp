@@ -13,18 +13,18 @@ User older(User u) {
 }
 
 String summary(User u) {
-  u.name ++ ":" ++ Show.show(u.age)
+  u.name ++ ":" ++ u.age.show()
 }
 
 closedRecords[Test]() {
   u = User(name = "Ann", age = 41)
-  Test.assertEqual(42, older(u).age)
+  Test.assertEqual(42, u.older().age)
   Test.assertEqual("Ann", u.name)
   User(name, age) = u
   Test.assertEqual("Ann", name)
   Test.assertEqual(41, age)
-  Test.assertEqual(User(name = "Ann", age = 42), older(u))
-  Test.assertEqual("Ann:41", summary(u))
+  Test.assertEqual(User(name = "Ann", age = 42), u.older())
+  Test.assertEqual("Ann:41", u.summary())
 }
 
 conversions[Test]() {
@@ -76,6 +76,6 @@ largeProducts[Test]() {
   v = Wide(...w, n = w.n + 1, a = "z")
   Test.assertEqual("a", w.a)
   Test.assertEqual(1, w.n)
-  Test.assertEqual("z2", v.a ++ Show.show(v.n))
+  Test.assertEqual("z2", v.a ++ v.n.show())
   Test.assertEqual(Wide(...w, a = "z", n = 2), v)
 }

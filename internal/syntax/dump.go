@@ -78,7 +78,7 @@ func (d *dumper) value(v reflect.Value, ind int) {
 	var kids []child
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
-		if f.Anonymous || !f.IsExported() {
+		if f.Anonymous || !f.IsExported() || f.Name == "Pipes" { // they are in the tree already
 			continue
 		}
 		fv := v.Field(i)

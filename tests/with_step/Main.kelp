@@ -26,7 +26,7 @@ String _nested[Trail]() {
 
 /// In a lambda, an arm and a branch, which need their braces for it.
 String _places[Trail](Option<String> given) {
-  texts = Functor.map(["x", "y"], (text) -> {
+  texts = ["x", "y"].map((text) -> {
     with name = Scope.lent(text)
     "<${name}>"
   })
@@ -35,7 +35,7 @@ String _places[Trail](Option<String> given) {
       with Scope.entered(text)
       "${texts}"
     },
-    None -> if Array.length(texts) > 1 {
+    None -> if texts.length() > 1 {
       with name = Scope.lent("else")
       name
     } else {
@@ -56,7 +56,7 @@ Int with(Int n, Int fn(Int) change) {
 Result<String, Int> _fails[Trail]() {
   with try()
   with name = Scope.lent("e")
-  if String.length(name) > 0 { Fail.raise("no ${name}") } else { 1 }
+  if name.length() > 0 { Fail.raise("no ${name}") } else { 1 }
 }
 
 main[Go, Async]() {
@@ -76,7 +76,7 @@ main[Go, Async]() {
 theBlockHasTheValueOfTheCall[Test]() {
   with (value, trail) = _held()
   Test.assertEqual("value", value)
-  Test.assertEqual(8, Array.length(trail))
+  Test.assertEqual(8, trail.length())
 }
 
 a _held[r](a fn[r]((String, Array<String>)) use) {

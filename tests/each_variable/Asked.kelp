@@ -28,12 +28,12 @@ String run() {
   (text, last) = runState((digest = Some("x"), since = Some("2")), () -> {
     (inner, other) = runState((digest = Some("other")), () -> {
       State.update((_) -> (digest = Some("y"), since = None))
-      after = _after(row, () -> State.update((_) -> (digest = Some("changed"))))
+      after = row._after(() -> State.update((_) -> (digest = Some("changed"))))
       show(after)
     })
     Held<Asked> change =
       Held(change = () -> State.update((_) -> (digest = Some("z"), since = Some("9"))))
-    "${inner}, ${other}, ${_held(change, show)}, ${_inside(row, (digest = None, since = Some("5")), show)}"
+    "${inner}, ${other}, ${change._held(show)}, ${row._inside((digest = None, since = Some("5")), show)}"
   })
   "${text}, ${last}"
 }

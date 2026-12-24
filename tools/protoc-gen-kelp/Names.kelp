@@ -1,25 +1,22 @@
 /// Names in Kelp for names in a `.proto`.
 
 import Std.Array
-import Std.Char
 import Std.Set (Set)
 import Std.String
 
 /// `issued_unix` as the name of a field, `issuedUnix`. A keyword gets a `_` at its end.
 String field(String name) {
   text = _lowerFirst(typeName(name))
-  if Array.contains(_keywords, text) { text ++ "_" } else { text }
+  if _keywords.contains(text) { text ++ "_" } else { text }
 }
 
 /// `certificate_kind`, `CERTIFICATE_KIND` or `CertificateKind` as the name of a type or variant.
 String typeName(String name) {
-  parts = Array.filter(String.split(name, "_"), (part) -> part != "")
-  words = Functor.map(parts, (part) ->
-    _upperFirst(if _isUpper(part) { String.toLower(part) } else { part })
-  )
+  parts = name.split("_").filter((part) -> part != "")
+  words = parts.map((part) -> _upperFirst(if _isUpper(part) { part.toLower() } else { part }))
   text = String.join(words, "")
-  match String.get(text, 0) {
-    Some(first) if Char.isUpper(first) -> text,
+  match text.get(0) {
+    Some(first) if first.isUpper() -> text,
     else -> "N" ++ text
   }
 }
@@ -27,13 +24,12 @@ String typeName(String name) {
 /// The value of an enum without the enum's own name, which often begins it: `USER` for
 /// `CERTIFICATE_KIND_USER` of `CertificateKind`.
 String enumValue(String enum, String value) {
-  withoutLines = (String name) -> String.toLower(String.replace(name, "_", ""))
-  prefixes = Array.filter(Array.range(1, String.length(value)), (length) ->
-    withoutLines(String.slice(value, 0, length)) == withoutLines(enum) &&
-    String.get(value, length - 1) == Some('_')
+  withoutLines = (String name) -> name.replace("_", "").toLower()
+  prefixes = Array.range(1, value.length()).filter((length) ->
+    withoutLines(value.slice(0, length)) == withoutLines(enum) && value.get(length - 1) == Some('_')
   )
-  match Array.last(prefixes) {
-    Some(length) -> String.slice(value, length, String.length(value)),
+  match prefixes.last() {
+    Some(length) -> value.slice(length, value.length()),
     None -> value
   }
 }
@@ -41,9 +37,9 @@ String enumValue(String enum, String value) {
 /// The first of the names that is free, and the last of them with as many `_` as it takes when none
 /// is.
 String free(Set<String> taken, Array<String> names) {
-  match Foldable.find(names, (name) -> !Set.contains(taken, name)) {
+  match names.find((name) -> !taken.contains(name)) {
     Some(name) -> name,
-    None -> _lengthened(taken, getOr(Array.last(names), "N"))
+    None -> _lengthened(taken, names.last().getOr("N"))
   }
 }
 
@@ -118,17 +114,17 @@ Array<String> _keywords = [
 ]
 
 String _lengthened(Set<String> taken, String name) {
-  if Set.contains(taken, name) { _lengthened(taken, name ++ "_") } else { name }
+  if taken.contains(name) { _lengthened(taken, name ++ "_") } else { name }
 }
 
 String _upperFirst(String text) {
-  String.toUpper(String.slice(text, 0, 1)) ++ String.slice(text, 1, String.length(text))
+  text.slice(0, 1).toUpper() ++ text.slice(1, text.length())
 }
 
 String _lowerFirst(String text) {
-  String.toLower(String.slice(text, 0, 1)) ++ String.slice(text, 1, String.length(text))
+  text.slice(0, 1).toLower() ++ text.slice(1, text.length())
 }
 
 Bool _isUpper(String text) {
-  text == String.toUpper(text)
+  text == text.toUpper()
 }

@@ -40,11 +40,12 @@ updatesFromTasks[Async, Test]() {
 // Every task takes numbers of its own.
 modifyGivesEachNumberOnce[Async, Test]() {
   (taken, next) = runState(0, () -> Task.all(numbers(8), 8, (_) -> {
-    take = (k, sum) -> if k == 0 { sum } else { take(k - 1, sum + State.modify((Int n) -> (n, n + 1))) }
+    take = (k, sum) ->
+      if k == 0 { sum } else { take(k - 1, sum + State.modify((Int n) -> (n, n + 1))) }
     take(200, 0)
   }))
   Test.assertEqual(1600, next)
-  Test.assertEqual(1599 * 800, Foldable.fold(taken, 0, (a, b) -> a + b))
+  Test.assertEqual(1599 * 800, taken.fold(0, (a, b) -> a + b))
 }
 
 // The arms of a handler share the state they keep.
@@ -68,17 +69,17 @@ stateBehindArms[Async, Test]() {
 
 // Two levels: the arms of Counter perform Users, whose arms perform State.
 stateBehindTwoHandlers[Async, Test]() {
-  (_, count) = runState(0, () -> match (match times(8, () -> repeat(100, () -> {
-    _ = Counter.next()
-  })) {
-    Counter.next() -> {
-      Users.add(2)
-      Users.find(1)
+  (_, count) = runState(0, () ->
+    match (match times(8, () -> repeat(100, () -> { _ = Counter.next() })) {
+      Counter.next() -> {
+        Users.add(2)
+        Users.find(1)
+      }
+    }) {
+      Users.find(id) -> id,
+      Users.add(id) -> State.update((n) -> n + id)
     }
-  }) {
-    Users.find(id) -> id,
-    Users.add(id) -> State.update((n) -> n + id)
-  })
+  )
   Test.assertEqual(1600, count)
 }
 
@@ -91,8 +92,8 @@ Two<a> bump[Async](a start, a fn(a) change) {
 genericState[Async, Test]() {
   two = bump(0, (n) -> n + 1)
   Test.assertEqual(200, two.second)
-  words = bump(["a"], (w) -> if Array.length(w) < 10 { w ++ ["b"] } else { w })
-  Test.assertEqual(10, Array.length(words.second))
+  words = bump(["a"], (w) -> if w.length() < 10 { w ++ ["b"] } else { w })
+  Test.assertEqual(10, words.second.length())
 }
 
 severalStates[Async, Test]() {
@@ -102,7 +103,7 @@ severalStates[Async, Test]() {
   }))))
   Test.assertEqual(160, total)
   Test.assertEqual(numbers(160), numbers(total))
-  Test.assertEqual(160, Array.length(letters(words)))
+  Test.assertEqual(160, letters(words).length())
 }
 
 // The number of characters is not in the library yet: compare with a text
@@ -127,7 +128,8 @@ sharedWithTheParent[Async, Test]() {
 
 // Go calls the function from many goroutines at once.
 fromGoroutines[Go, Test]() {
-  (_, total) = runState(0, () -> Help.Each(16, (i) -> repeat(100, () -> State.update((n) -> n + i))))
+  (_, total) =
+    runState(0, () -> Help.Each(16, (i) -> repeat(100, () -> State.update((n) -> n + i))))
   Test.assertEqual(12000, total)
 }
 
@@ -143,7 +145,10 @@ armsFromGoroutines[Go, Test]() {
 crashInUpdate[Async, Test]() {
   (_, value) = runState(5, () -> {
     r = Task.attempt(() -> State.update((n) -> n / 0))
-    Test.assertEqual(True, match r { Err(_) -> True, Ok(_) -> False })
+    Test.assertEqual(True, match r {
+      Err(_) -> True,
+      Ok(_) -> False
+    })
   })
   Test.assertEqual(5, value)
 }

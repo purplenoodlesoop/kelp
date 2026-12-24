@@ -10,7 +10,7 @@ small[Test]() {
 }
 
 shortArrays[Test]() {
-  Test.forAll((Array<Int> items) -> Test.assert(Array.length(items) < 3))
+  Test.forAll((Array<Int> items) -> Test.assert(items.length() < 3))
 }
 
 noSeven[Test]() {
@@ -65,18 +65,15 @@ shapes[Test]() {
 }
 
 lists[Test]() {
-  Test.forAll((Array<Shape> shapes) -> Test.assert(Array.length(shapes) < 2))
+  Test.forAll((Array<Shape> shapes) -> Test.assert(shapes.length() < 2))
 }
 
 maps[Test]() {
-  Test.forAll((Map.Map<Int, Int> map) -> Test.assert(Map.length(map) < 2))
+  Test.forAll((Map.Map<Int, Int> map) -> Test.assert(map.length() < 2))
 }
 
 generated[Test]() {
-  Test.forAllOf(
-    Test.arrayOf(Test.between(100, 200)),
-    (items) -> Test.assert(Array.length(items) < 3)
-  )
+  Test.between(100, 200).arrayOf().forAllOf((items) -> Test.assert(items.length() < 3))
 }
 
 passes[Test]() {

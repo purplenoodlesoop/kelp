@@ -27,7 +27,7 @@ String constant() {
 
 // Nothing gives these an effect, so they are pure.
 String unstated() {
-  Name.name(() -> constant) ++ Name.name([constant, () -> "b"] |> Foldable.fold(constant, (_, f) -> f))
+  Name.name(() -> constant) ++ Name.name([constant, () -> "b"].fold(constant, (_, f) -> f))
 }
 
 String unary(Int fn(String) f) {

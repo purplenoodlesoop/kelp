@@ -31,13 +31,13 @@ Identity selfSigned[Go](String name, Instant now, Duration lifetime) {
         SerialNumber = _serial(),
         Subject = Pkix.Name(CommonName = name),
         NotBefore = _goTime(now),
-        NotAfter = _goTime(Time.add(now, lifetime)),
+        NotAfter = _goTime(now.add(lifetime)),
         SignatureAlgorithm = X509.ECDSAWithSHA256
       ))
       der =
         X509.CreateCertificate(Rand.Reader, template, template, Go.any(key.Public()), Go.any(key))
       Identity(
-        certificate = Certificate(der = Go.toBytes(der)),
+        certificate = Certificate(der = der.toBytes()),
         privateKey = secret(_block("PRIVATE KEY", X509.MarshalPKCS8PrivateKey(Go.any(key))))
       )
     }
@@ -52,7 +52,7 @@ Option<Certificate> parse(String pem) {
 
 /// The text of its PEM file.
 String format(Certificate certificate) {
-  Textual.toText(certificate)
+  certificate.toText()
 }
 
 /// The certificate in DER, `None` when the bytes are none.
@@ -71,7 +71,7 @@ Bytes toDer(Certificate certificate) {
 /// The certificate in DER.
 instance Binary<Certificate> {
   fromBytes(der) { fromDer(der) },
-  toBytes(certificate) { toDer(certificate) }
+  toBytes(certificate) { certificate.toDer() }
 }
 
 instance Eq<Certificate>
@@ -98,7 +98,7 @@ Option<Certificate> _read[Go, Fail<Go.Error>](Go.Bytes text) {
   match Go.optional(Pem.Decode(text)) {
     (Some(block), rest) -> if block.Type == "CERTIFICATE" {
       _ = X509.ParseCertificate(block.Bytes)
-      Some(Certificate(der = Go.toBytes(block.Bytes)))
+      Some(Certificate(der = block.Bytes.toBytes()))
     } else {
       match rest {
         Some(more) -> _read(more),
@@ -110,7 +110,7 @@ Option<Certificate> _read[Go, Fail<Go.Error>](Go.Bytes text) {
 }
 
 String _block[Go](String kind, Go.Bytes content) {
-  Go.bytesToString(Pem.EncodeToMemory(Go.ptr(Pem.Block(Type = kind, Bytes = content))))
+  Pem.EncodeToMemory(Go.ptr(Pem.Block(Type = kind, Bytes = content))).bytesToString()
 }
 
 // 63 random bits: a serial number is positive and must not repeat.
@@ -119,5 +119,5 @@ Go.Ptr<Big.Int> _serial[Go, Fail<Go.Error>]() {
 }
 
 GoTime.Time _goTime[Go](Instant instant) {
-  GoTime.Unix(Time.toUnix(instant), 0)
+  GoTime.Unix(instant.toUnix(), 0)
 }

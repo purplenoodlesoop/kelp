@@ -12,8 +12,8 @@ import go "example.org/wrappers/peer" as Peer
 Instant start = Time.fromUnix(1_700_000_000)
 
 String described[Go](Identity made) {
-  match Peer.Describe(Certificate.format(made.certificate), expose(made.privateKey)) {
-    Fail.raise(error) -> abort Go.errorMessage(error),
+  match Peer.Describe(made.certificate.format(), made.privateKey.expose()) {
+    Fail.raise(error) -> abort error.errorMessage(),
     else text -> text
   }
 }
@@ -34,22 +34,22 @@ aNewCertificateHasNothingButItsName[Test, Go]() {
 
 aCertificateIsReadBack[Test, Go]() {
   made = Certificate.selfSigned("x", start, Time.hours(1))
-  text = Certificate.format(made.certificate)
+  text = made.certificate.format()
   Test.assertEqual(Some(made.certificate), Certificate.parse(text))
   // The key may be in the same file, and more certificates after the first.
   Test.assertEqual(
     Some(made.certificate),
-    Certificate.parse(expose(made.privateKey) ++ text ++ openSsl)
+    Certificate.parse(made.privateKey.expose() ++ text ++ openSsl)
   )
 }
 
 whatIsNoCertificateIsNone[Test, Go]() {
   made = Certificate.selfSigned("x", start, Time.hours(1))
-  text = Certificate.format(made.certificate)
+  text = made.certificate.format()
   Test.assertEqual(None, Certificate.parse(""))
   Test.assertEqual(None, Certificate.parse("island"))
-  Test.assertEqual(None, Certificate.parse(expose(made.privateKey)))
-  Test.assertEqual(None, Certificate.parse(String.slice(text, 0, 300)))
+  Test.assertEqual(None, Certificate.parse(made.privateKey.expose()))
+  Test.assertEqual(None, Certificate.parse(text.slice(0, 300)))
   Test.assertEqual(
     None,
     Certificate.parse("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n")
@@ -57,17 +57,13 @@ whatIsNoCertificateIsNone[Test, Go]() {
 }
 
 openSslsCertificateIsRead[Test]() {
-  fingerprint = Functor.map(Certificate.parse(openSsl), (certificate) ->
-    Hex.encode(Hash.sha256(Certificate.toDer(certificate)))
-  )
+  fingerprint =
+    Certificate.parse(openSsl).map((certificate) -> Hex.encode(Hash.sha256(certificate.toDer())))
   Test.assertEqual(
     Some("d86313b75be18ea630818b014fc978da7f57b83897ca3e5de748087903de3260"),
     fingerprint
   )
-  Test.assertEqual(
-    Some(openSsl ++ "\n"),
-    Functor.map(Certificate.parse(openSsl), Certificate.format)
-  )
+  Test.assertEqual(Some(openSsl ++ "\n"), Certificate.parse(openSsl).map(Certificate.format))
 }
 
 // Made with OpenSSL 3.5 in C, for 3,650 days, without extensions.
@@ -84,6 +80,6 @@ String openSsl = """
 
 onlyACertificateIsRead[Test, Go]() {
   made = Certificate.selfSigned("a", Time.fromUnix(1_800_000_000), Time.hours(1)).certificate
-  Test.assert(Certificate.fromDer(Certificate.toDer(made)) == Some(made))
+  Test.assert(Certificate.fromDer(made.toDer()) == Some(made))
   Test.assert(Certificate.fromDer(Bytes.fromArray([1, 2, 3])) == None)
 }

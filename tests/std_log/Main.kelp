@@ -6,7 +6,7 @@ import Std.Log (Log, LogLevel)
 (a, Array<(LogLevel, String)>) logged[r](a fn[Log, r]() action) {
   runState([], () -> match action() {
     Log.write(level, message, values) ->
-      State.update((entries) -> entries ++ [(level, message ++ Show.show(Array.length(values)))])
+      State.update((entries) -> entries ++ [(level, message ++ values.length().show())])
   })
 }
 

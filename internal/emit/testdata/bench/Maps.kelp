@@ -5,29 +5,27 @@ import Std.SortedMap
 
 // Building by repeated insertion.
 Map<Int, Int> build(Array<Int> keys) {
-  Foldable.fold(keys, Empty.empty(), (map, key) -> Map.insert(map, key, key))
+  keys.fold(Empty.empty(), (map, key) -> map.insert(key, key))
 }
 
 Map<Int, Int> buildAtOnce(Array<Int> keys) {
-  Map.fromArray(Functor.map(keys, (key) -> (key, key)))
+  Map.fromArray(keys.map((key) -> (key, key)))
 }
 
 Map<String, Int> count(Array<String> words) {
-  Foldable.fold(words, Empty.empty(), (counts, word) ->
-    Map.update(counts, word, (n) -> Some(getOr(n, 0) + 1))
-  )
+  words.fold(Empty.empty(), (counts, word) -> counts.update(word, (n) -> Some(n.getOr(0) + 1)))
 }
 
 Int lookUp(Map<Int, Int> map, Array<Int> keys) {
-  Foldable.fold(keys, 0, (sum, key) -> sum + getOr(Map.get(map, key), 0))
+  keys.fold(0, (sum, key) -> sum + map.get(key).getOr(0))
 }
 
 Int sortedBuildAndLookUp(Array<Int> keys) {
-  map = Foldable.fold(keys, Empty.empty(), (map, key) -> SortedMap.insert(map, key, key))
-  Foldable.fold(keys, 0, (sum, key) -> sum + getOr(SortedMap.get(map, key), 0))
+  map = keys.fold(Empty.empty(), (map, key) -> map.insert(key, key))
+  keys.fold(0, (sum, key) -> sum + SortedMap.get(map, key).getOr(0))
 }
 
 Int sortedAtOnce(Array<Int> keys) {
-  map = SortedMap.fromArray(Functor.map(keys, (key) -> (key, key)))
-  Foldable.fold(map, 0, (sum, value) -> sum + value)
+  map = SortedMap.fromArray(keys.map((key) -> (key, key)))
+  map.fold(0, (sum, value) -> sum + value)
 }

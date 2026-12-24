@@ -13,25 +13,25 @@ type Edge(
 )
 
 enroll[State<Edge>](Int device, Int at) {
-  State.update((edge) -> Edge(...edge, enrolled = Map.insert(edge.enrolled, device, at)))
+  State.update((edge) -> Edge(...edge, enrolled = edge.enrolled.insert(device, at)))
 }
 
 forget[State<Edge>](Int device) {
-  State.update((edge) -> Edge(...edge, enrolled = Map.remove(edge.enrolled, device)))
+  State.update((edge) -> Edge(...edge, enrolled = edge.enrolled.remove(device)))
 }
 
 Int attempt[State<Edge>](Int source) {
   Edge(attempts, ...) = State.get()
-  count = getOr(Map.get(attempts, source), 0) + 1
+  count = attempts.get(source).getOr(0) + 1
   State.update((edge) ->
-    Edge(...edge, attempts = Map.insert(attempts, source, count), events = edge.events + 1)
+    Edge(...edge, attempts = attempts.insert(source, count), events = edge.events + 1)
   )
   count
 }
 
 publish[State<Edge>](Int slot, Int version) {
   State.update((edge) ->
-    Edge(...edge, rosters = getOr(Array.set(edge.rosters, slot, version), edge.rosters))
+    Edge(...edge, rosters = edge.rosters.set(slot, version).getOr(edge.rosters))
   )
 }
 
@@ -41,7 +41,7 @@ Int handle[State<Edge>](Int request) {
   publish(request % 16, request)
   if request % 8 == 0 { forget((request + 500) % 1000) }
   Edge now = State.get()
-  count + Map.length(now.enrolled)
+  count + now.enrolled.length()
 }
 
 Int serveFrom[State<Edge>](Int request, Int answers) {

@@ -27,7 +27,7 @@ import go "time" as GoTime
 
 export import Lib.Internal.Server (Listen)
 
-/// Who calls, and with which headers: `Http.valueOf(call, header)` reads one.
+/// Who calls, and with which headers: `call.valueOf(header)` reads one.
 type Call(Caller caller, Headers headers)
 
 instance Web.Message<Call> {
@@ -160,7 +160,7 @@ Route<r> bidiStreaming[Message<q>, Described<q>, Message<a>, Described<a>](
 Route<r> _route(String path, Schema<q> asked, Schema<a> given, _Answer<r> answer) {
   Route(
     path,
-    forms = () -> _Forms(request = JsonForm.of(asked), response = JsonForm.of(given)),
+    forms = () -> _Forms(request = asked.of(), response = given.of()),
     refusal = (error) -> RpcError(status = InvalidArgument, message = Protobuf.errorMessage(error)),
     answer
   )
@@ -168,7 +168,7 @@ Route<r> _route(String path, Schema<q> asked, Schema<a> given, _Answer<r> answer
 
 /// The route with its own answer to a message that cannot be read. Without it the caller gets
 /// `InvalidArgument` and the name of the field, which says too much where every refusal has to be
-/// the same: `Server.unary(joining, join) |> Server.refusing((_) -> refused)`.
+/// the same: `Server.unary(joining, join).refusing((_) -> refused)`.
 Route<r> refusing(Route<r> route, RpcError fn(ProtobufError) refusal) {
   Route(...route, refusal)
 }
@@ -179,7 +179,7 @@ forEach[Calling, Message<a>, r](Incoming<a> incoming, fn[Fail<RpcError>, r](a) a
   match incoming.next() {
     Some(message) -> {
       action(_decoded(message, incoming.refusal))
-      forEach(incoming, action)
+      incoming.forEach(action)
     },
     None -> ()
   }
@@ -228,9 +228,8 @@ b serve[Calling, r](
     grace = limits.grace
   )
   mux = Http.NewServeMux()
-  Foldable.forEach(routes, (route) -> mux.Handle(route.path, _answered(limits, route)))
-  Shared.failing(() -> Server.serve(
-    settings,
+  routes.forEach((route) -> mux.Handle(route.path, limits._answered(route)))
+  Shared.failing(() -> settings.serve(
     (writer, request) -> mux.ServeHTTP(writer, request),
     (bound) -> action(_addressOf(bound))
   ))
@@ -238,8 +237,7 @@ b serve[Calling, r](
 
 Address _addressOf(Listen bound) {
   match bound {
-    Plain(endpoint) | Tls(endpoint, ...) ->
-      Host(host = Ip.format(endpoint.ip), port = endpoint.port),
+    Plain(endpoint) | Tls(endpoint, ...) -> Host(host = endpoint.ip.format(), port = endpoint.port),
     UnixSocket(path, ...) -> Socket(path)
   }
 }
@@ -273,47 +271,40 @@ Http.Handler _answered[Go, r](Limits limits, Route<r> route) {
     options
   )
   match route.answer {
-    _One(answer) -> _oneToOne(answering, answer),
-    _Many(answer) -> _oneToMany(answering, answer),
-    _Gathered(answer) -> _manyToOne(answering, answer),
-    _Both(answer) -> _manyToMany(answering, answer)
+    _One(answer) -> answering._oneToOne(answer),
+    _Many(answer) -> answering._oneToMany(answer),
+    _Gathered(answer) -> answering._manyToOne(answer),
+    _Both(answer) -> answering._manyToMany(answer)
   }
 }
 
 Http.Handler _oneToOne[Go, r](_Answering own, Bytes fn[Calling, r](_Refusal, Call, Bytes) answer) {
-  _whole(
-    own.limits,
-    Connect.NewUnaryHandlerSimple(
-      own.path,
-      (Context.Context context, Go.Ptr<GoBytes.Buffer> request) ->
-        _isolated(own.path, context, () ->
-          Shared.buffer(answer(own.refusal, _call(), own.incoming(Go.toBytes(request.Bytes()))))
-        ),
-      own.options
-    )
-  )
+  own.limits._whole(Connect.NewUnaryHandlerSimple(
+    own.path,
+    (Context.Context context, Go.Ptr<GoBytes.Buffer> request) -> _isolated(own.path, context, () ->
+      Shared.buffer(answer(own.refusal, _call(), own.incoming(request.Bytes().toBytes())))
+    ),
+    own.options
+  ))
 }
 
 Http.Handler _oneToMany[Go, r](
   _Answering own,
   fn[Calling, r](_Refusal, Call, Bytes, fn[Calling](Bytes)) answer
 ) {
-  _whole(
-    own.limits,
-    Connect.NewServerStreamHandlerSimple(
-      own.path,
-      (
-        Context.Context context,
-        Go.Ptr<GoBytes.Buffer> request,
-        Go.Ptr<Connect.ServerStream<GoBytes.Buffer>> stream
-      ) -> _isolated(own.path, context, () -> {
-        send = (Bytes message) -> _sendBack(() -> stream.Send(Shared.buffer(message)))
-        message = own.incoming(Go.toBytes(request.Bytes()))
-        answer(own.refusal, _call(), message, send)
-      }),
-      own.options
-    )
-  )
+  own.limits._whole(Connect.NewServerStreamHandlerSimple(
+    own.path,
+    (
+      Context.Context context,
+      Go.Ptr<GoBytes.Buffer> request,
+      Go.Ptr<Connect.ServerStream<GoBytes.Buffer>> stream
+    ) -> _isolated(own.path, context, () -> {
+      send = (Bytes message) -> _sendBack(() -> stream.Send(Shared.buffer(message)))
+      message = own.incoming(request.Bytes().toBytes())
+      answer(own.refusal, _call(), message, send)
+    }),
+    own.options
+  ))
 }
 
 Http.Handler _manyToOne[Go, r](
@@ -324,7 +315,7 @@ Http.Handler _manyToOne[Go, r](
     own.path,
     (Context.Context context, Go.Ptr<Connect.ClientStream<GoBytes.Buffer>> stream) ->
       _isolated(own.path, context, () -> _reading(stream.Conn(), endBody, (next) -> {
-        receive = () -> Functor.map(next(), own.incoming)
+        receive = () -> next().map(own.incoming)
         Shared.buffer(answer(own.refusal, _call(), receive))
       })),
     own.options
@@ -339,7 +330,7 @@ Http.Handler _manyToMany[Go, r](
     own.path,
     (Context.Context context, Go.Ptr<Connect.BidiStream<GoBytes.Buffer, GoBytes.Buffer>> stream) ->
       _isolated(own.path, context, () -> _reading(stream.Conn(), endBody, (next) -> {
-        receive = () -> Functor.map(next(), own.incoming)
+        receive = () -> next().map(own.incoming)
         send = (Bytes message) -> _sendBack(() -> stream.Send(Shared.buffer(message)))
         answer(own.refusal, _call(), receive, send)
       })),
@@ -383,7 +374,7 @@ Http.Handler _piped[Go, r](Go.Ptr<Connect.Handler> fn[Go, r](fn[Go]()) handler) 
       () -> {
         _closed(() -> Http.NewResponseController(writer).Flush())
         Server.endReading(writer, request)
-        Task.await(copying)
+        copying.await()
       },
       () -> handler(() -> _closed(() -> reader.Close())).ServeHTTP(writer, request)
     )
@@ -406,7 +397,7 @@ a _reading[Calling, r](
   Task.scope(() -> using(
     () -> Task.spawn(() -> _read(stream, messages)),
     (_) -> {
-      Chan.close(messages)
+      messages.close()
       endBody()
     },
     (_) -> answer(() -> _nextOf(messages))
@@ -414,7 +405,7 @@ a _reading[Calling, r](
 }
 
 Option<Bytes> _nextOf[Async, Fail<RpcError>](Chan<Result<RpcError, Bytes>> messages) {
-  match Chan.receive(messages) {
+  match messages.receive() {
     None -> None,
     Some(Ok(bytes)) -> Some(bytes),
     Some(Err(error)) -> fail(error)
@@ -425,12 +416,12 @@ _read[Go, Async](Connect.StreamingHandlerConn stream, Chan<Result<RpcError, Byte
   buffer = Shared.buffer(Empty.empty())
   match try(() -> stream.Receive(buffer)) {
     Ok(_) -> {
-      Chan.send(messages, Ok(Go.toBytes(buffer.Bytes())))
+      messages.send(Ok(buffer.Bytes().toBytes()))
       _read(stream, messages)
     },
     Err(error) -> {
-      if !Errors.Is(error, Io.EOF) { Chan.send(messages, Err(_callerErrorOf(error))) }
-      Chan.close(messages)
+      if !Errors.Is(error, Io.EOF) { messages.send(Err(_callerErrorOf(error))) }
+      messages.close()
     }
   }
 }
@@ -493,7 +484,7 @@ a _withoutCrash[Go, Async, Fail<Go.Error>](String path, a fn[Go, Async, Fail<Go.
     Err(error) -> if _isForCaller(error) {
       fail(error)
     } else {
-      _logCrash(path, Go.errorMessage(error))
+      _logCrash(path, error.errorMessage())
       _refuse(RpcError(status = Internal, message = "internal error"))
     }
   }
@@ -502,7 +493,7 @@ a _withoutCrash[Go, Async, Fail<Go.Error>](String path, a fn[Go, Async, Fail<Go.
 // What `_refuse` made, or the end of the call's context.
 Bool _isForCaller[Go](Go.Error error) {
   // Any error of connect's will do as the place for the one that is found.
-  found = Go.ptr(Connect.NewError(Connect.CodeUnknown, error))
+  found = Connect.NewError(Connect.CodeUnknown, error).ptr()
   Errors.As(error, Go.any(found)) ||
     Errors.Is(error, Context.Canceled) ||
     Errors.Is(error, Context.DeadlineExceeded)
@@ -535,14 +526,14 @@ Byte _binaryMark = 0
 Byte _jsonMark = 1
 
 Go.Bytes _marked[Go](Byte mark, Go.Bytes content) {
-  Go.fromBytes(Bytes.fromArray([mark]) ++ Go.toBytes(content))
+  Go.fromBytes(Bytes.fromArray([mark]) ++ content.toBytes())
 }
 
 // A message that came in, in the binary form.
 Bytes _unmarked[Go, Fail<RpcError>](_Forms fn[Go]() forms, _Refusal refusal, Bytes marked) {
-  content = Bytes.slice(marked, 1, Bytes.length(marked))
-  if Bytes.get(marked, 0) == Some(_jsonMark) {
-    mapError(refusal, () -> JsonForm.read(forms().request, Go.bytesToString(Go.fromBytes(content))))
+  content = marked.slice(1, marked.length())
+  if marked.get(0) == Some(_jsonMark) {
+    mapError(refusal, () -> forms().request.read(Go.fromBytes(content).bytesToString()))
   } else {
     content
   }
@@ -551,8 +542,7 @@ Bytes _unmarked[Go, Fail<RpcError>](_Forms fn[Go]() forms, _Refusal refusal, Byt
 Connect.Codec _json[Go](String name, _Forms fn[Go]() forms) {
   Shared.codec(
     name,
-    (bytes) ->
-      _orError(() -> Go.stringToBytes(JsonForm.write(forms().response, Go.toBytes(bytes)))),
+    (bytes) -> _orError(() -> Go.stringToBytes(forms().response.write(bytes.toBytes()))),
     // Read by the answer, so that the route decides what a wrong one gets.
     (text) -> _marked(_jsonMark, text)
   )

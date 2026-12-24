@@ -9,10 +9,10 @@ IntList build(Int n, IntList acc) {
 Int sum(IntList xs, Int acc) {
   match xs {
     Nil -> acc,
-    Cons(head = x, tail = rest) -> sum(rest, acc + x)
+    Cons(head = x, tail = rest) -> rest.sum(acc + x)
   }
 }
 
 Int listBench(Int n) {
-  sum(build(n, Nil), 0)
+  build(n, Nil).sum(0)
 }

@@ -6,11 +6,9 @@ class Container<f> {
 }
 
 instance Container<Array> {
-  describeAll(values) {
-    Foldable.fold(values, "", (acc, x) -> acc ++ Show.show(x))
-  }
+  describeAll(values) { values.fold("", (acc, x) -> acc ++ x.show()) }
 }
 
 ownConstraint[Test]() {
-  Test.assertEqual("1212", Container.describeAll([1, 2]) ++ Container.describeAll([1, 2]))
+  Test.assertEqual("1212", [1, 2].describeAll() ++ [1, 2].describeAll())
 }

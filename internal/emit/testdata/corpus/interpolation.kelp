@@ -1,7 +1,5 @@
 // String interpolation: a String as it is, anything else through Show.
 
-import Std.Array
-
 type Point(Int x, Int y)
 
 instance Show<Point> {
@@ -21,7 +19,10 @@ parts[Test]() {
   Test.assertEqual("hello Ann!", "hello ${name}!")
   Test.assertEqual("Ann", "${name}")
   Test.assertEqual("AnnAnn", "${name}${name}")
-  Test.assertEqual("1 2.5 True () 'c' [1, 2] Some(\"q\")", "${1} ${2.5} ${1 < 2} ${()} ${'c'} ${[1, 2]} ${Some("q")}")
+  Test.assertEqual(
+    "1 2.5 True () 'c' [1, 2] Some(\"q\")",
+    "${1} ${2.5} ${1 < 2} ${()} ${'c'} ${[1, 2]} ${Some("q")}"
+  )
   Test.assertEqual("at <1, 2>", "at ${Point(x = 1, y = 2)}")
   Test.assertEqual("3 is odd", "${1 + 2} is ${if 3 % 2 == 0 { "even" } else { "odd" }}")
 }
@@ -29,10 +30,13 @@ parts[Test]() {
 nesting[Test]() {
   name = "Ann"
   Test.assertEqual("a b Ann c d", "a ${"b ${name} c"} d")
-  Test.assertEqual("n = 6", "n = ${{
-    n = 5
-    n + 1
-  }}")
+  Test.assertEqual(
+    "n = 6",
+    "n = ${{
+      n = 5
+      n + 1
+    }}"
+  )
   Test.assertEqual("{} } $" ++ "{ $ $5", "{} } \${ $ $5")
   Test.assertEqual("Ann}", "${(first = name, second = "}").first}}")
 }
@@ -57,7 +61,7 @@ severalLines[Test]() {
 }
 
 order[Test]() {
-  (text, seen) = runState([], () -> match "${Ask.ask(1)} ${Array.length([Ask.ask(2)])} ${Ask.ask(3)}" {
+  (text, seen) = runState([], () -> match "${Ask.ask(1)} ${[Ask.ask(2)].length()} ${Ask.ask(3)}" {
     Ask.ask(n) -> {
       State.update((xs) -> xs ++ [n])
       "a${n}"
@@ -68,7 +72,7 @@ order[Test]() {
 }
 
 showIsSource[Test]() {
-  Test.assertEqual("\"\\\${x} $\"", Show.show("\${x} $"))
+  Test.assertEqual("\"\\\${x} $\"", "\${x} $".show())
 }
 
 type Reader(String fn[Fail<String>]() read)
@@ -79,7 +83,10 @@ type Problem(String code)
 // failures of another function: a String goes in as it is all the same.
 typesKnownLater[Test]() {
   reader = Reader(read = () -> fail("broke"))
-  Test.assertEqual(Err("it broke"), try(() -> mapError((problem) -> "it ${problem}", () -> reader.read())))
+  Test.assertEqual(
+    Err("it broke"),
+    try(() -> mapError((problem) -> "it ${problem}", () -> reader.read()))
+  )
   say = (part) -> "<${part}>"
   Test.assertEqual("<a>", say("a"))
   show = (part) -> "<${part}>"

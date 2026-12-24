@@ -32,16 +32,16 @@ divideAndRemainder[Test]() {
   Int16 low = Bounded.minimum()
   Test.assertEqual(some(-3), Int16.divide(-seven, 2))
   Test.assertEqual(some(-1), Int16.remainder(-seven, 2))
-  Test.assertEqual(None, Int16.divide(seven, 0))
-  Test.assertEqual(None, Int16.remainder(seven, 0))
-  Test.assertEqual(Some(low), Int16.divide(low, -1))
-  Test.assertEqual(some(0), Int16.remainder(low, -1))
+  Test.assertEqual(None, seven.divide(0))
+  Test.assertEqual(None, seven.remainder(0))
+  Test.assertEqual(Some(low), low.divide(-1))
+  Test.assertEqual(some(0), low.remainder(-1))
 }
 
 hashAsTheSameInt[Test]() {
   Int16 high = Bounded.maximum()
-  Test.assertEqual(Hash.hash(Int.fromInt16(high), 1), Hash.hash(high, 1))
-  Test.assert(Hash.hash(high, 1) != Hash.hash(high, 2))
+  Test.assertEqual(Int.fromInt16(high).hash(1), high.hash(1))
+  Test.assert(high.hash(1) != high.hash(2))
 }
 
 whatAlwaysFitsStaysTheSame[Test]() {

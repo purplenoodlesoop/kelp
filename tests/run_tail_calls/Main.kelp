@@ -16,9 +16,9 @@ Int count[State<Int>](Int n) {
 }
 
 main[Go]() {
-  say(Show.show(isEven(40000000)))
+  say(isEven(40000000).show())
   (n, _) = runState(0, () -> count(40000000))
-  say(Show.show(n))
+  say(n.show())
 }
 
 say[Go](String line) {

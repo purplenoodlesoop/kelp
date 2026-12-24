@@ -2,12 +2,18 @@
 import Shapes (Shape, Named, Counter)
 
 String names[Named<a>](Array<a> xs) {
-  Foldable.fold(xs, "", (acc, x) -> acc ++ Named.name(x) ++ " ")
+  xs.fold("", (acc, x) -> acc ++ x.name() ++ " ")
 }
 
 acrossModules[Test]() {
-  Test.assertEqual(4.0, Shapes.area(Square(2.0)))
+  Test.assertEqual(4.0, Square(2.0).area())
   Test.assertEqual("circle square ", names([Circle(1.0), Square(1.0)]))
-  Test.assertEqual(3, match Shapes.twoBumps() { Counter.bump() -> 1 } + 1)
+  Test.assertEqual(
+    3,
+    match Shapes.twoBumps() {
+      Counter.bump() -> 1
+    } +
+      1
+  )
   Test.assertEqual(Circle(2.0), Circle(2.0))
 }

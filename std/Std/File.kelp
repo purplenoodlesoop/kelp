@@ -42,7 +42,7 @@ write[Go, Fail<FileError>](String path, String text) {
 
 /// Makes the bytes the whole content of the file, creating it when it is missing.
 writeBytes[Go, Fail<FileError>](String path, Bytes bytes) {
-  (status, message) = _writeBytes(path, Bytes.toArray(bytes))
+  (status, message) = _writeBytes(path, bytes.toArray())
   _check(path, status, message)
 }
 
@@ -59,7 +59,7 @@ replace[Go, Fail<FileError>](String path, String text) {
 /// as `replace` does, creating it when it is missing. No other user can read the bytes at any
 /// moment, also where the file was there and open to others. For keys and other secrets.
 writePrivate[Go, Fail<FileError>](String path, Bytes bytes) {
-  (status, message) = _writePrivate(path, Bytes.toArray(bytes))
+  (status, message) = _writePrivate(path, bytes.toArray())
   _check(path, status, message)
 }
 
@@ -85,7 +85,7 @@ Option<FileInfo> info[Go, Fail<FileError>](String path) {
     // The native writes the time as text, since only Std.Time makes an instant
     // and it has no way to take nanoseconds. The text carries them for every
     // year from 0 to 9999.
-    Some(FileInfo(isFolder, size, modified = getOr(Time.parse(modified), Time.fromUnix(seconds))))
+    Some(FileInfo(isFolder, size, modified = Time.parse(modified).getOr(Time.fromUnix(seconds))))
   } else {
     None
   }

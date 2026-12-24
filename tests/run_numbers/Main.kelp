@@ -13,8 +13,8 @@ main[Go]() {
   say("${name}: ${Shapes.frame.String()}, ten: ${(Shapes.frame * 10).String()}")
   wait = Time.Duration(1500) * Time.Millisecond
   say("${wait.String()} ${if wait > Time.Second { "long" } else { "short" }}")
-  say("${Shapes.describe(Letter('é'))}, ${Shapes.describe(Letter('\n'))}")
-  say("${Shapes.describe(Code(Math.MaxUint64))}, ${Shapes.describe(Code(7))}")
+  say("${Letter('é').describe()}, ${Letter('\n').describe()}")
+  say("${Code(Math.MaxUint64).describe()}, ${Code(7).describe()}")
   say(Strings.Map((c) -> if c < 'a' { '_' } else { c }, "Kelp Lang"))
   say("""
     {"name": "${name}", "size": ${[1, 2]}}

@@ -15,7 +15,7 @@ class Container<f> {
 }
 
 instance Container<Option> {
-  total(values) { getOr(values, 0) },
+  total(values) { values.getOr(0) },
   zip(left, right) {
     match (left, right) {
       (Some(x), Some(y)) -> Some((x, y)),
@@ -40,13 +40,13 @@ String reveal(Token t) {
 Int depth(Nested<a> n) {
   match n {
     Flat(_) -> 0,
-    Deeper(m) -> 1 + depth(m)
+    Deeper(m) -> 1 + m.depth()
   }
 }
 
 String sum[Container<f>](f<Int> left, f<Float> right) {
-  match Some(Container.total(left)) {
-    Some(n) -> Show.show(n) ++ " " ++ Show.show(Container.total(right)),
+  match Some(left.total()) {
+    Some(n) -> n.show() ++ " " ++ right.total().show(),
     None -> ""
   }
 }

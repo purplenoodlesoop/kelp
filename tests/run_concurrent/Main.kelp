@@ -19,7 +19,7 @@ main[Go, Async]() {
   (total, count) = runState(0, () -> match Task.scope(() -> {
     a = Task.spawn(() -> load(1))
     b = Task.spawn(() -> load(2))
-    Task.await(a) + Task.await(b)
+    a.await() + b.await()
   }) {
     Users.find(id) -> {
       State.update((n) -> n + 1)
@@ -28,16 +28,16 @@ main[Go, Async]() {
     }
   })
   print(Show.show((total, count)))
-  print(Show.show(Task.all([1, 2, 3, 4, 5], 2, (n) -> n * n)))
+  print(Task.all([1, 2, 3, 4, 5], 2, (n) -> n * n).show())
   slow = Task.timeout(Time.milliseconds(5), () -> {
     Task.sleep(Time.seconds(10))
     1
   })
-  print(Show.show(slow))
+  print(slow.show())
   failed = try(() -> Task.scope(() -> {
     t = Task.spawn(() -> if True { fail("no") } else { 1 })
     Task.sleep(Time.seconds(10))
-    Task.await(t)
+    t.await()
   }))
   print(match failed {
     Ok(_) -> "ok",
@@ -51,13 +51,13 @@ main[Go, Async]() {
   channel = Chan.make(0)
   got = Task.scope(() -> {
     Task.start(() -> {
-      Chan.send(channel, "x")
-      Chan.send(channel, "y")
-      Chan.close(channel)
+      channel.send("x")
+      channel.send("y")
+      channel.close()
     })
-    (Chan.receive(channel), Chan.receive(channel), Chan.receive(channel))
+    (channel.receive(), channel.receive(), channel.receive())
   })
   (x, y, z) = got
-  print(Show.show([x, y, z]))
-  using(() -> 1, (_) -> print("released"), (n) -> print(Show.show(n)))
+  print([x, y, z].show())
+  using(() -> 1, (_) -> print("released"), (n) -> print(n.show()))
 }

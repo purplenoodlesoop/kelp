@@ -19,7 +19,7 @@ type PhraseError =
 Secret<String> format(Key secret) {
   words = Go.sure("32 bytes have a phrase", () ->
     Go.pure("made from a copy of the bytes and the constant word list", () ->
-      Bip39.NewMnemonic(Go.fromBytes(expose(Key.toBytes(secret))))
+      Bip39.NewMnemonic(Go.fromBytes(secret.toBytes().expose()))
     )
   )
   Prelude.secret(words)
@@ -27,15 +27,15 @@ Secret<String> format(Key secret) {
 
 /// The secret behind the words, in any case and with any white space between them.
 Key parse[Fail<PhraseError>](Secret<String> text) {
-  words = String.words(String.toLower(expose(text)))
-  if Array.length(words) != 24 { fail(WrongLength(words = Array.length(words))) }
-  Foldable.forEach(words, (word) -> if !_isListed(word) { fail(UnknownWord(word)) })
+  words = text.expose().toLower().words()
+  if words.length() != 24 { fail(WrongLength(words = words.length())) }
+  words.forEach((word) -> if !_isListed(word) { fail(UnknownWord(word)) })
   read = try(() -> Go.pure("read from immutable text and the constant word list", () ->
-    Go.toBytes(Bip39.MnemonicToByteArray(String.join(words, " ")))
+    Bip39.MnemonicToByteArray(String.join(words, " ")).toBytes()
   ))
   match read {
     // The checksum follows the secret.
-    Ok(bytes) -> orFail(Key.fromBytes(secret(Bytes.slice(bytes, 0, 32))), WrongChecksum),
+    Ok(bytes) -> Key.fromBytes(secret(bytes.slice(0, 32))).orFail(WrongChecksum),
     Err(_) -> fail(WrongChecksum)
   }
 }

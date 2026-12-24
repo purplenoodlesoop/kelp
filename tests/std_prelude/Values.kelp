@@ -7,9 +7,7 @@ type Tree<a>(a value, Array<Tree<a>> children)
 instance Foldable<Tree> {
   fold(tree, initial, step) {
     Tree(value, children) = tree
-    Foldable.fold(children, step(initial, value), (result, child) ->
-      Foldable.fold(child, result, step)
-    )
+    children.fold(step(initial, value), (result, child) -> child.fold(result, step))
   }
 }
 
@@ -33,10 +31,10 @@ failing[Test]() {
 }
 
 orFailAndGetOr[Test]() {
-  Test.assertEqual(Ok(1), try(() -> Some(1) |> orFail("none")))
+  Test.assertEqual(Ok(1), try(() -> Some(1).orFail("none")))
   Result<String, Int> failed = try(() -> orFail(None, "none"))
   Test.assertEqual(Err("none"), failed)
-  Test.assertEqual(1, getOr(Some(1), 2))
+  Test.assertEqual(1, Some(1).getOr(2))
   Test.assertEqual(2, getOr(None, 2))
 }
 
@@ -76,7 +74,7 @@ usingReleasesAfterUse[Test]() {
       Trace.note("acquire")
       7
     },
-    (n) -> Trace.note("release " ++ Show.show(n)),
+    (n) -> Trace.note("release " ++ n.show()),
     (n) -> {
       Trace.note("use")
       n + 1
@@ -113,37 +111,37 @@ usingWithAFailingRelease[Test]() {
 }
 
 lazyValues[Test]() {
-  value = lazy(() -> Foldable.sum(Array.range(0, 10)))
-  Test.assertEqual(45, force(value))
-  Test.assertEqual(45, force(value))
+  value = lazy(() -> Array.range(0, 10).sum())
+  Test.assertEqual(45, value.force())
+  Test.assertEqual(45, value.force())
   // Never needed, so never computed.
-  crash = lazy(() -> 1 / Foldable.sum([1, -1]))
-  Test.assertEqual(1, if force(value) == 45 { 1 } else { force(crash) })
+  crash = lazy(() -> 1 / [1, -1].sum())
+  Test.assertEqual(1, if value.force() == 45 { 1 } else { crash.force() })
 }
 
 secretsDoNotPrint[Test]() {
   token = secret("hunter2")
-  Test.assertEqual("***", Show.show(token))
-  Test.assertEqual("[***]", Show.show([token]))
-  Test.assertEqual("hunter2", expose(token))
+  Test.assertEqual("***", token.show())
+  Test.assertEqual("[***]", [token].show())
+  Test.assertEqual("hunter2", token.expose())
 }
 
 numbers[Test]() {
   Int32 small = Bounded.maximum()
-  Test.assertEqual("2147483647", Show.show(small))
+  Test.assertEqual("2147483647", small.show())
   Int smallest = Bounded.minimum()
-  Test.assertEqual(smallest, Num.abs(smallest))
+  Test.assertEqual(smallest, smallest.abs())
   Test.assertEqual((1, 0, -1), (Num.sign(7), Num.sign(0), Num.sign(-7)))
   Test.assertEqual(-1, -7 % 3)
 }
 
 fractions[Test]() {
-  each = (Float fn(Float) change) -> Functor.map([2.5, -2.5, 2.4], change)
-  Test.assertEqual([2.0, -3.0, 2.0], each((x) -> Fractional.floor(x)))
-  Test.assertEqual([3.0, -2.0, 3.0], each((x) -> Fractional.ceiling(x)))
-  Test.assertEqual([3.0, -3.0, 2.0], each((x) -> Fractional.round(x)))
+  each = (Float fn(Float) change) -> [2.5, -2.5, 2.4].map(change)
+  Test.assertEqual([2.0, -3.0, 2.0], each((x) -> x.floor()))
+  Test.assertEqual([3.0, -2.0, 3.0], each((x) -> x.ceiling()))
+  Test.assertEqual([3.0, -3.0, 2.0], each((x) -> x.round()))
   Test.assertEqual(3.0, Fractional.squareRoot(9.0))
-  Test.assert(Fractional.isNaN(Fractional.squareRoot(-1.0)))
+  Test.assert(Fractional.squareRoot(-1.0).isNaN())
   Test.assertEqual(1024.0, Fractional.power(2.0, 10.0))
   Test.assert(!Fractional.isNaN(1.0 / 0.0))
 }
@@ -151,62 +149,59 @@ fractions[Test]() {
 nanIsLastInOrder[Test]() {
   nan = 0.0 / 0.0
   Test.assert(!(nan == nan) && !(nan < 1.0) && !(1.0 < nan))
-  Test.assertEqual(1.0, Ord.min(nan, 1.0))
-  Test.assert(Fractional.isNaN(Ord.max(1.0, nan)))
+  Test.assertEqual(1.0, nan.min(1.0))
+  Test.assert(Ord.max(1.0, nan).isNaN())
 }
 
 showsAreLiterals[Test]() {
   Test.assertEqual("1e21", Show.show(1e21))
   Test.assertEqual("1.5e-7", Show.show(0.00000015))
-  Test.assertEqual("[Some(\"a\"), None]", Show.show([Some("a"), None]))
+  Test.assertEqual("[Some(\"a\"), None]", [Some("a"), None].show())
   Array<Int> none = []
-  Test.assertEqual("[]", Show.show(none))
+  Test.assertEqual("[]", none.show())
   Test.assertEqual("(1, True)", Show.show((1, True)))
   Result<String, ()> done = Ok(())
-  Test.assertEqual("Ok(())", Show.show(done))
+  Test.assertEqual("Ok(())", done.show())
 }
 
 minAndMaxTakeTheFirstOfEquals[Test]() {
-  Test.assertEqual("-0.0", Show.show(Ord.min(-0.0, 0.0)))
-  Test.assertEqual("-0.0", Show.show(Ord.max(-0.0, 0.0)))
+  Test.assertEqual("-0.0", Ord.min(-0.0, 0.0).show())
+  Test.assertEqual("-0.0", Ord.max(-0.0, 0.0).show())
 }
 
 traverseStopsNothingAndKeepsOrder[Test]() {
-  (result, events) = traced(() -> Traversable.traverse([1, 2, 3], (n) -> {
-    Trace.note(Show.show(n))
+  (result, events) = traced(() -> [1, 2, 3].traverse((n) -> {
+    Trace.note(n.show())
     if n == 2 { None } else { Some(n) }
   }))
   Test.assertEqual(None, result)
   Test.assertEqual(["1", "2", "3"], events)
-  Test.assertEqual(
-    [[1, 3], [1, 4], [2, 3], [2, 4]],
-    Traversable.traverse([1, 3], (n) -> [n, n + 1])
-  )
-  Result<String, Array<Int>> failed = Traversable.traverse(["b", "c"], (text) -> Err(text))
+  Test.assertEqual([[1, 3], [1, 4], [2, 3], [2, 4]], [1, 3].traverse((n) -> [n, n + 1]))
+  Result<String, Array<Int>> failed = ["b", "c"].traverse((text) -> Err(text))
   Test.assertEqual(Err("b"), failed)
 }
 
 foldingAMillionItems[Test]() {
   many = Array.range(0, 1000000)
-  Test.assertEqual(499999500000, Foldable.sum(many))
-  Test.assertEqual(Some(999999), Foldable.find(many, (n) -> n == 999999))
-  Test.assert(Foldable.all(many, (n) -> n >= 0))
+  Test.assertEqual(499999500000, many.sum())
+  Test.assertEqual(Some(999999), many.find((n) -> n == 999999))
+  Test.assert(many.all((n) -> n >= 0))
 }
 
 traversingManyItems[Test]() {
   many = Array.range(0, 10000)
-  Test.assertEqual(Some(many), Traversable.traverse(many, (n) -> Some(n)))
+  Test.assertEqual(Some(many), many.traverse((n) -> Some(n)))
 }
 
 orRaiseUndoesTry[Test]() {
-  Result<String, Int> passed = try(() -> orRaise(Ok(1)))
+  Result<String, Int> passed = try(() -> Ok(1).orRaise())
   Test.assertEqual(Ok(1), passed)
-  Result<String, Int> failed = try(() -> orRaise(Err("no")))
+  Result<String, Int> failed = try(() -> Err("no").orRaise())
   Test.assertEqual(Err("no"), failed)
 }
 
 toOptionForgetsTheError[Test]() {
   Result<String, Int> good = Ok(1)
   Result<String, Int> bad = Err("no")
-  Test.assertEqual((Some(1), None), (toOption(good), toOption(bad)))
+  Test.assertEqual((Some(1), None), (good.toOption(), bad.toOption()))
 }

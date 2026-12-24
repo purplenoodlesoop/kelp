@@ -1,6 +1,5 @@
 /// Programs that end together with all that they started, for `Lib.Command` and `Lib.Terminal`.
 
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.File
 import Std.Go
@@ -47,7 +46,7 @@ Int run[Go, Async, Fail<Unfinished>](String program, Go.Ptr<Exec.Cmd> process) {
       WaitDelay = _patience
     ))
     finally(
-      () -> Foldable.forEach(State.get(), (deadline) -> _awaitEnd(process, deadline)),
+      () -> State.get().forEach((deadline) -> _awaitEnd(process, deadline)),
       () -> try(() -> process.Run())
     )
   })
@@ -64,7 +63,7 @@ Int run[Go, Async, Fail<Unfinished>](String program, Go.Ptr<Exec.Cmd> process) {
 _requireFolder[Go, Fail<Unfinished>](String program, String folder) {
   if folder != "" {
     mapError(
-      (error) -> CommandNotStarted(program, message = "its folder: ${Go.errorMessage(error)}"),
+      (error) -> CommandNotStarted(program, message = "its folder: ${error.errorMessage()}"),
       () -> { _ = Os.Stat(folder) }
     )
   }
@@ -89,14 +88,14 @@ signal[Go](Go.Ptr<Exec.Cmd> process, Syscall.Signal signal) {
 }
 
 _send[Go, Fail<Go.Error>](Go.Ptr<Exec.Cmd> process, Syscall.Signal signal) {
-  Foldable.forEach(process.Process, (running) -> Syscall.Kill(-running.Pid, signal))
+  process.Process.forEach((running) -> Syscall.Kill(-running.Pid, signal))
 }
 
 // The program itself is gone, and those that it started may still be ending. After the deadline they
 // are killed. One that the system cannot kill, since it waits for a disk, is not waited for.
 _awaitEnd[Go](Go.Ptr<Exec.Cmd> process, GoTime.Time deadline) {
   // Nothing is sent: the signal 0 asks whether anybody is there.
-  isThere = toOption(try(() -> _send(process, 0))) != None && !_isDead(process)
+  isThere = try(() -> _send(process, 0)).toOption() != None && !_isDead(process)
   late = GoTime.Since(deadline)
   if isThere && late < GoTime.Second {
     if late > 0 { signal(process, Syscall.SIGKILL) }
@@ -109,22 +108,22 @@ _awaitEnd[Go](Go.Ptr<Exec.Cmd> process, GoTime.Time deadline) {
 // first process, and in a container that one may never ask, so a signal still finds them. Linux tells
 // it in `/proc`. Where there is none, the first process asks.
 Bool _isDead[Go](Go.Ptr<Exec.Cmd> process) {
-  group = Functor.map(process.Process, (running) -> "${running.Pid}")
-  names = getOr(toOption(try(() -> File.list("/proc"))), [])
-  states = Array.filterMap(names, (name) ->
-    match Functor.map(try(() -> File.readBytes("/proc/${name}/stat")), _stateAndGroup) {
+  group = process.Process.map((running) -> "${running.Pid}")
+  names = try(() -> File.list("/proc")).toOption().getOr([])
+  states = names.filterMap((name) ->
+    match try(() -> File.readBytes("/proc/${name}/stat")).map(_stateAndGroup) {
       Ok(Some((state, of))) if Some(of) == group -> Some(state),
       else -> None
     }
   )
-  states != [] && Foldable.all(states, (state) -> state == "Z" || state == "X")
+  states != [] && states.all((state) -> state == "Z" || state == "X")
 }
 
 // `22 (sh) Z 1 21 ...`: the number, the name, the state, the parent and the group. The name may hold
 // anything, brackets too.
 Option<(String, String)> _stateAndGroup[Go](Bytes stat) {
-  parts = String.split(Go.bytesToString(Go.fromBytes(stat)), ") ")
-  match String.words(getOr(Array.last(parts), "")) {
+  parts = Go.fromBytes(stat).bytesToString().split(") ")
+  match parts.last().getOr("").words() {
     [state, _, group, ...] -> Some((state, group)),
     else -> None
   }
@@ -134,7 +133,7 @@ Option<(String, String)> _stateAndGroup[Go](Bytes stat) {
 Int _statusOf[Go, Fail<Unfinished>](String program, Go.Error error) {
   match error {
     Go.Ptr<Exec.ExitError> ended -> if _wasKilled(error) {
-      signal = getOr(String.stripPrefix(ended.Error(), "signal: "), ended.Error())
+      signal = ended.Error().stripPrefix("signal: ").getOr(ended.Error())
       fail(CommandKilled(program, signal))
     } else {
       ended.ExitCode()
@@ -145,7 +144,7 @@ Int _statusOf[Go, Fail<Unfinished>](String program, Go.Error error) {
     } else if _isMissing(error) {
       fail(CommandNotFound(program))
     } else {
-      fail(CommandNotStarted(program, message = Go.errorMessage(error)))
+      fail(CommandNotStarted(program, message = error.errorMessage()))
     }
   }
 }

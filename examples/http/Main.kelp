@@ -11,12 +11,12 @@ import go "net/http" as Http
 import go "github.com/google/uuid" as Uuid
 
 main[Go]() {
-  address = ":${getOr(Process.variable("PORT"), "8080")}"
+  address = ":${Process.variable("PORT").getOr("8080")}"
   mux = Http.NewServeMux()
   mux.HandleFunc("/", answer)
   Process.print("listening on ${address}")
   match Http.ListenAndServe(address, mux) {
-    Fail.raise(error) -> abort Process.print("server stopped: ${Go.errorMessage(error)}")
+    Fail.raise(error) -> abort Process.print("server stopped: ${error.errorMessage()}")
   }
 }
 
@@ -27,7 +27,7 @@ answer[Go](Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
   body = "hello from Kelp\npath: %s\nrequest id: %s\n"
   match Fmt.Fprintf(writer, body, request.URL.Path, id) {
     Fail.raise(error) ->
-      abort Process.print("writing the response failed: ${Go.errorMessage(error)}"),
+      abort Process.print("writing the response failed: ${error.errorMessage()}"),
     else -> ()
   }
 }

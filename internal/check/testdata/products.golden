@@ -196,63 +196,59 @@ Bad.kelp:82:7: error[E0315]: User is not a function: its fields are given by nam
 82 |   f = User
    |       ^~~~
     note: write a lambda, `(id, name) -> User(id, name)`
-Bad.kelp:87:3: error[E0315]: the fields of User are named, so each is given by name when building
-87 |   id |> User(name = "x")
-   |   ^~
-    note: write `id = ...`; the fields are id, name
-Bad.kelp:91:5: error[E0308]: the type Shape has no field radius
-91 |   s.radius
+Bad.kelp:87:5: error[E0308]: the type Shape has no field radius
+87 |   s.radius
    |     ^~~~~~
     note: fields can be read only of a type with one variant, and this is one of Round, Flat: use a match
-Bad.kelp:95:5: error[E0308]: the type Email has no field text
-95 |   e.text
+Bad.kelp:91:5: error[E0308]: the type Email has no field text
+91 |   e.text
    |     ^~~~
     note: its field has no name; match it, as in Email(value) = ...
-Bad.kelp:99:3: error[E0314]: the field name of User is not matched
-99 |   User(id) = user
+Bad.kelp:95:3: error[E0314]: the field name of User is not matched
+95 |   User(id) = user
    |   ^~~~~~~~
     note: `...` at the end skips the fields that are not mentioned
     fix: skip the other fields
-Bad.kelp:104:12: error[E0308]: User has no field nam
-104 |   User(id, nam, ...) = user
+Bad.kelp:100:12: error[E0308]: User has no field nam
+100 |   User(id, nam, ...) = user
     |            ^~~
     note: a bare name stands for the field of that name; the fields of User are id, name
     fix: write name = nam
-Bad.kelp:109:10: error[E0308]: Circle has no field r
-109 |   Circle(r) = c
+Bad.kelp:105:10: error[E0308]: Circle has no field r
+105 |   Circle(r) = c
     |          ^
     note: a bare name stands for the field of that name; the fields of Circle are radius
     fix: write radius = r
-Bad.kelp:115:10: error[E0315]: the fields of User are named, so each is given by name when matching
-115 |     User("1", "x") -> "",
+Bad.kelp:111:10: error[E0315]: the fields of User are named, so each is given by name when matching
+111 |     User("1", "x") -> "",
     |          ^~~
     note: write User(id = "1", name = "x")
     fix: name the fields
-Bad.kelp:121:16: error[E0311]: the field id is given twice
-121 |   User(id = a, id = b, ...) = user
+Bad.kelp:117:16: error[E0311]: the field id is given twice
+117 |   User(id = a, id = b, ...) = user
     |                ^~
-Bad.kelp:121:8: note: first occurrence
-Bad.kelp:126:9: error[E0315]: the field of Email has no name
-126 |   Email(text = t) = e
+Bad.kelp:117:8: note: first occurrence
+Bad.kelp:122:9: error[E0315]: the field of Email has no name
+122 |   Email(text = t) = e
     |         ^~~~
     note: match it by position, as in Email(x)
-Bad.kelp:131:3: error[E0300]: type mismatch: expected User, found an anonymous record pattern
-131 |   (id = a, ...) = user
+Bad.kelp:127:3: error[E0300]: type mismatch: expected User, found an anonymous record pattern
+127 |   (id = a, ...) = user
     |   ^~~~~~~~~~~~~
     note: a declared type is matched with its name, as in User(...)
-Bad.kelp:136:3: error[E0314]: the field y of (Int x, Int y) is not matched
-136 |   (x = a) = p
+Bad.kelp:132:3: error[E0314]: the field y of (Int x, Int y) is not matched
+132 |   (x = a) = p
     |   ^~~~~~~
     note: `...` at the end skips the fields that are not mentioned
     fix: skip the other fields
-Bad.kelp:141:4: error[E0308]: (Int x, Int y) has no field z
-141 |   (z = a, ...) = p
+Bad.kelp:137:4: error[E0308]: (Int x, Int y) has no field z
+137 |   (z = a, ...) = p
     |    ^
     note: its fields: x, y
-Bad.kelp:146:3: error[E0452]: the type (Int, Int) has 2 elements, but the pattern has 3
-146 |   (a, b, c, ...) = p
+Bad.kelp:142:3: error[E0452]: the type (Int, Int) has 2 elements, but the pattern has 3
+142 |   (a, b, c, ...) = p
     |   ^~~~~~~~~~~~~~
-Bad.kelp:151:15: error[E0311]: the field x is given twice
-151 |   p = (x = 1, x = 2)
+Bad.kelp:147:15: error[E0311]: the field x is given twice
+147 |   p = (x = 1, x = 2)
     |               ^
-Bad.kelp:151:8: note: first occurrence
+Bad.kelp:147:8: note: first occurrence

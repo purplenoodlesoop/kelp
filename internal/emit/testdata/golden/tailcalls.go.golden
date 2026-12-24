@@ -573,8 +573,8 @@ func V_collectMore(n_50 int64, acc_51 []func() int64) []func() int64 {
 }
 
 func V_itself(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assertEqual(any(V_rounds()), any(V_count(V_rounds(), int64(0))), rt.Sp("Main.kelp", 3134, 140, 3, 3176, 140, 45))
-	_ = TH_0.O_assertEqual(any(V_rounds()), any(V_local(V_rounds())), rt.Sp("Main.kelp", 3179, 141, 3, 3218, 141, 42))
+	_ = TH_0.O_assertEqual(any(V_rounds()), any(V_count(V_rounds(), int64(0))), rt.Sp("Main.kelp", 3122, 136, 3, 3164, 136, 45))
+	_ = TH_0.O_assertEqual(any(V_rounds()), any(V_local(V_rounds())), rt.Sp("Main.kelp", 3167, 137, 3, 3206, 137, 42))
 	T_90 := any(V_rounds())
 	var T_84 int64
 	T_85 := rt.Enter()
@@ -587,13 +587,13 @@ func V_itself(TH_0 *rt.H_Test) struct{} {
 	T_84 = rt.Within(T_85, func() int64 {
 		return V_localEffect(T_88, V_rounds())
 	})
-	_ = TH_0.O_assertEqual(T_90, any(T_84), rt.Sp("Main.kelp", 3221, 142, 3, 3293, 142, 75))
-	return TH_0.O_assertEqual(any(int64(120)), any(V_localFact(int64(5))), rt.Sp("Main.kelp", 3296, 143, 3, 3331, 143, 38))
+	_ = TH_0.O_assertEqual(T_90, any(T_84), rt.Sp("Main.kelp", 3209, 138, 3, 3287, 140, 5))
+	return TH_0.O_assertEqual(any(int64(120)), any(V_localFact(int64(5))), rt.Sp("Main.kelp", 3290, 141, 3, 3325, 141, 38))
 }
 
 func V_eachOther(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assert(V_isEven(V_rounds()), rt.Sp("Main.kelp", 3357, 147, 3, 3384, 147, 30))
-	_ = TH_0.O_assert(!V_isOdd(V_rounds()), rt.Sp("Main.kelp", 3387, 148, 3, 3414, 148, 30))
+	_ = TH_0.O_assert(V_isEven(V_rounds()), rt.Sp("Main.kelp", 3351, 145, 3, 3378, 145, 30))
+	_ = TH_0.O_assert(!V_isOdd(V_rounds()), rt.Sp("Main.kelp", 3381, 146, 3, 3408, 146, 30))
 	var T_92 string
 	T_93 := rt.Enter()
 	T_96 := &H_Tick{
@@ -605,7 +605,7 @@ func V_eachOther(TH_0 *rt.H_Test) struct{} {
 	T_92 = rt.Within(T_93, func() string {
 		return V_red(T_96, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0div(V_rounds(), int64(4)), int64(3)))
 	})
-	_ = TH_0.O_assertEqual(any("red"), any(T_92), rt.Sp("Main.kelp", 3417, 149, 3, 3488, 149, 74))
+	_ = TH_0.O_assertEqual(any("red"), any(T_92), rt.Sp("Main.kelp", 3411, 147, 3, 3488, 149, 5))
 	var T_98 string
 	T_99 := rt.Enter()
 	T_102 := &H_Tick{
@@ -617,7 +617,7 @@ func V_eachOther(TH_0 *rt.H_Test) struct{} {
 	T_98 = rt.Within(T_99, func() string {
 		return V_green(T_102, int64(0), "x")
 	})
-	_ = TH_0.O_assertEqual(any("greenx"), any(T_98), rt.Sp("Main.kelp", 3491, 150, 3, 3559, 150, 71))
+	_ = TH_0.O_assertEqual(any("greenx"), any(T_98), rt.Sp("Main.kelp", 3491, 150, 3, 3565, 152, 5))
 	var T_104 string
 	T_105 := rt.Enter()
 	T_108 := &H_Tick{
@@ -632,29 +632,29 @@ func V_eachOther(TH_0 *rt.H_Test) struct{} {
 			F1 string
 		}{int64(0), "y"})
 	})
-	return TH_0.O_assertEqual(any("bluey"), any(T_104), rt.Sp("Main.kelp", 3562, 151, 3, 3630, 151, 71))
+	return TH_0.O_assertEqual(any("bluey"), any(T_104), rt.Sp("Main.kelp", 3568, 153, 3, 3642, 155, 5))
 }
 
 func V_generic(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assertEqual(any(int64(0)), any(V_swap[int64, string](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0String, int64(1), "a", V_rounds())), rt.Sp("Main.kelp", 3654, 155, 3, 3695, 155, 44))
-	return TH_0.O_assertEqual(any(int64(1)), any(V_ping[int64](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, int64(1), V_rounds())), rt.Sp("Main.kelp", 3698, 156, 3, 3734, 156, 39))
+	_ = TH_0.O_assertEqual(any(int64(0)), any(V_swap[int64, string](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0String, int64(1), "a", V_rounds())), rt.Sp("Main.kelp", 3666, 159, 3, 3707, 159, 44))
+	return TH_0.O_assertEqual(any(int64(1)), any(V_ping[int64](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, int64(1), V_rounds())), rt.Sp("Main.kelp", 3710, 160, 3, 3746, 160, 39))
 }
 
 func V_operators(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assert(V_allSmall(V_rounds()), rt.Sp("Main.kelp", 3760, 160, 3, 3789, 160, 32))
-	return TH_0.O_assert(!V_allSmall(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(V_rounds(), int64(1))), rt.Sp("Main.kelp", 3792, 161, 3, 3826, 161, 37))
+	_ = TH_0.O_assert(V_allSmall(V_rounds()), rt.Sp("Main.kelp", 3772, 164, 3, 3801, 164, 32))
+	return TH_0.O_assert(!V_allSmall(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(V_rounds(), int64(1))), rt.Sp("Main.kelp", 3804, 165, 3, 3838, 165, 37))
 }
 
 func V_handlers(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assertEqual(any(int64(0)), any(V_retry(int64(6000000))), rt.Sp("Main.kelp", 3851, 165, 3, 3886, 165, 38))
-	return TH_0.O_assertEqual(any(int64(1)), any(V_waiting(V_rounds())), rt.Sp("Main.kelp", 3889, 166, 3, 3925, 166, 39))
+	_ = TH_0.O_assertEqual(any(int64(0)), any(V_retry(int64(6000000))), rt.Sp("Main.kelp", 3863, 169, 3, 3898, 169, 38))
+	return TH_0.O_assertEqual(any(int64(1)), any(V_waiting(V_rounds())), rt.Sp("Main.kelp", 3901, 170, 3, 3937, 170, 39))
 }
 
 func V_methods(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assertEqual(any(int64(10)), any(I_Main_0Walk_0Main_0Left_0walk(A_Left(0), V_rounds())), rt.Sp("Main.kelp", 3949, 170, 3, 3994, 170, 48))
-	_ = TH_0.O_assertEqual(any(int64(20)), any(I_Main_0Walk_0Main_0Left_0walk(A_Left(0), LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(V_rounds(), int64(1)))), rt.Sp("Main.kelp", 3997, 171, 3, 4046, 171, 52))
-	_ = TH_0.O_assertEqual(any(int64(0)), any(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(I_Main_0Walk_0Main_0List_0walk[A_Left](I_Main_0Walk_0Main_0Left, &A_List[A_Left]{Cons_head: A_Left(0), Cons_tail: (*A_List[A_Left])(nil)}, V_rounds()), I_Main_0Walk_0Main_0List_0walk[A_Left](I_Main_0Walk_0Main_0Left, V_nil(), int64(0)))), rt.Sp("Main.kelp", 4049, 172, 3, 4140, 172, 94))
-	return TH_0.O_assertEqual(any(int64(3)), any(V_walkFrom(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array, any(rt.MapSlice([]int64{int64(1)}, func(T_114 int64) any { return any(T_114) })), V_rounds())), rt.Sp("Main.kelp", 4143, 173, 3, 4185, 173, 45))
+	_ = TH_0.O_assertEqual(any(int64(10)), any(I_Main_0Walk_0Main_0Left_0walk(A_Left(0), V_rounds())), rt.Sp("Main.kelp", 3961, 174, 3, 4006, 174, 48))
+	_ = TH_0.O_assertEqual(any(int64(20)), any(I_Main_0Walk_0Main_0Left_0walk(A_Left(0), LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(V_rounds(), int64(1)))), rt.Sp("Main.kelp", 4009, 175, 3, 4058, 175, 52))
+	_ = TH_0.O_assertEqual(any(int64(0)), any(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(I_Main_0Walk_0Main_0List_0walk[A_Left](I_Main_0Walk_0Main_0Left, &A_List[A_Left]{Cons_head: A_Left(0), Cons_tail: (*A_List[A_Left])(nil)}, V_rounds()), I_Main_0Walk_0Main_0List_0walk[A_Left](I_Main_0Walk_0Main_0Left, V_nil(), int64(0)))), rt.Sp("Main.kelp", 4061, 176, 3, 4140, 176, 82))
+	return TH_0.O_assertEqual(any(int64(3)), any(V_walkFrom(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array, any(rt.MapSlice([]int64{int64(1)}, func(T_114 int64) any { return any(T_114) })), V_rounds())), rt.Sp("Main.kelp", 4143, 177, 3, 4185, 177, 45))
 }
 
 func V_nil() *A_List[A_Left] {
@@ -665,7 +665,7 @@ func V_closuresKeepTheirRound(TH_0 *rt.H_Test) struct{} {
 	fs_52 := V_collect(int64(4), []func() int64{})
 	return TH_0.O_assertEqual(any([]int64{int64(4), int64(3), int64(2), int64(1)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[func() int64, int64](nil, fs_52, func(ctx *rt.Ctx, f_53 func() int64) int64 {
 		return f_53()
-	})), rt.Sp("Main.kelp", 4274, 182, 3, 4333, 182, 62))
+	})), rt.Sp("Main.kelp", 4274, 186, 3, 4324, 186, 53))
 }
 
 // T_117 runs V_parse, V_V__parse_x24skip_x2456, which call each other in tail position.
@@ -725,7 +725,7 @@ func V_around[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T
 }
 
 func V_localsAndTheirOwner(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assertEqual(any(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0div(V_rounds(), int64(4))), any(V_parse(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0div(V_rounds(), int64(4)), int64(0))), rt.Sp("Main.kelp", 4847, 200, 3, 4897, 200, 53))
+	_ = TH_0.O_assertEqual(any(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0div(V_rounds(), int64(4))), any(V_parse(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0div(V_rounds(), int64(4)), int64(0))), rt.Sp("Main.kelp", 4834, 204, 3, 4884, 204, 53))
 	var T_130 string
 	T_131 := rt.Enter()
 	T_134 := &H_Tick{
@@ -737,7 +737,7 @@ func V_localsAndTheirOwner(TH_0 *rt.H_Test) struct{} {
 	T_130 = rt.Within(T_131, func() string {
 		return V_around[int64](T_134, LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, int64(7), V_rounds())
 	})
-	return TH_0.O_assertEqual(any("n7"), any(T_130), rt.Sp("Main.kelp", 4900, 201, 3, 4968, 201, 71))
+	return TH_0.O_assertEqual(any("n7"), any(T_130), rt.Sp("Main.kelp", 4887, 205, 3, 4961, 207, 5))
 }
 
 func V_odd(TH_0 *LStd_Prelude.H_Fail[int64], n_67 int64) int64 {
@@ -779,15 +779,15 @@ func V_settled(TH_0 *LStd_Prelude.H_Fail[int64], n_72 int64) bool {
 }
 
 func V_armsOfTry(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assertEqual(any(int64(12000000)), any(V_tried(int64(24000000), int64(0))), rt.Sp("Main.kelp", 5420, 221, 3, 5466, 221, 49))
+	_ = TH_0.O_assertEqual(any(int64(12000000)), any(V_tried(int64(24000000), int64(0))), rt.Sp("Main.kelp", 5413, 227, 3, 5459, 227, 49))
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[int64, bool]{Tag: 1, Ok_0: true}), any(LStd_Prelude.V_try[bool, int64](nil, "Std.Prelude.Int", func(ctx *rt.Ctx) bool {
 		T_143 := rt.Get[*LStd_Prelude.H_Fail[int64]](ctx, "Std.Prelude.Fail", "Std.Prelude.Int")
 		return V_settled(T_143, int64(4))
-	})), rt.Sp("Main.kelp", 5469, 222, 3, 5518, 222, 52))
+	})), rt.Sp("Main.kelp", 5462, 228, 3, 5511, 228, 52))
 	return TH_0.O_assertEqual(any(LStd_Prelude.A_Result[int64, bool]{Tag: 1, Ok_0: false}), any(LStd_Prelude.V_try[bool, int64](nil, "Std.Prelude.Int", func(ctx *rt.Ctx) bool {
 		T_144 := rt.Get[*LStd_Prelude.H_Fail[int64]](ctx, "Std.Prelude.Fail", "Std.Prelude.Int")
 		return V_settled(T_144, int64(0))
-	})), rt.Sp("Main.kelp", 5521, 223, 3, 5571, 223, 53))
+	})), rt.Sp("Main.kelp", 5514, 229, 3, 5564, 229, 53))
 }
 
 func V_V__parse_x24skip_x2456(n_54 int64, seen_55 int64, k_57 int64) int64 {
@@ -849,13 +849,13 @@ func V_rounds() int64 {
 }
 
 var T_tests = []rt.Test{
-	{Module: "Main", Name: "itself", Pure: true, Span: rt.Sp("Main.kelp", 3115, 139, 1, 3333, 144, 2), Fn: V_itself},
-	{Module: "Main", Name: "eachOther", Pure: true, Span: rt.Sp("Main.kelp", 3335, 146, 1, 3632, 152, 2), Fn: V_eachOther},
-	{Module: "Main", Name: "generic", Pure: true, Span: rt.Sp("Main.kelp", 3634, 154, 1, 3736, 157, 2), Fn: V_generic},
-	{Module: "Main", Name: "operators", Pure: true, Span: rt.Sp("Main.kelp", 3738, 159, 1, 3828, 162, 2), Fn: V_operators},
-	{Module: "Main", Name: "handlers", Pure: true, Span: rt.Sp("Main.kelp", 3830, 164, 1, 3927, 167, 2), Fn: V_handlers},
-	{Module: "Main", Name: "methods", Pure: true, Span: rt.Sp("Main.kelp", 3929, 169, 1, 4187, 174, 2), Fn: V_methods},
-	{Module: "Main", Name: "closuresKeepTheirRound", Pure: true, Span: rt.Sp("Main.kelp", 4217, 180, 1, 4335, 183, 2), Fn: V_closuresKeepTheirRound},
-	{Module: "Main", Name: "localsAndTheirOwner", Pure: true, Span: rt.Sp("Main.kelp", 4815, 199, 1, 4970, 202, 2), Fn: V_localsAndTheirOwner},
-	{Module: "Main", Name: "armsOfTry", Pure: true, Span: rt.Sp("Main.kelp", 5398, 220, 1, 5573, 224, 2), Fn: V_armsOfTry},
+	{Module: "Main", Name: "itself", Pure: true, Span: rt.Sp("Main.kelp", 3103, 135, 1, 3327, 142, 2), Fn: V_itself},
+	{Module: "Main", Name: "eachOther", Pure: true, Span: rt.Sp("Main.kelp", 3329, 144, 1, 3644, 156, 2), Fn: V_eachOther},
+	{Module: "Main", Name: "generic", Pure: true, Span: rt.Sp("Main.kelp", 3646, 158, 1, 3748, 161, 2), Fn: V_generic},
+	{Module: "Main", Name: "operators", Pure: true, Span: rt.Sp("Main.kelp", 3750, 163, 1, 3840, 166, 2), Fn: V_operators},
+	{Module: "Main", Name: "handlers", Pure: true, Span: rt.Sp("Main.kelp", 3842, 168, 1, 3939, 171, 2), Fn: V_handlers},
+	{Module: "Main", Name: "methods", Pure: true, Span: rt.Sp("Main.kelp", 3941, 173, 1, 4187, 178, 2), Fn: V_methods},
+	{Module: "Main", Name: "closuresKeepTheirRound", Pure: true, Span: rt.Sp("Main.kelp", 4217, 184, 1, 4326, 187, 2), Fn: V_closuresKeepTheirRound},
+	{Module: "Main", Name: "localsAndTheirOwner", Pure: true, Span: rt.Sp("Main.kelp", 4802, 203, 1, 4963, 208, 2), Fn: V_localsAndTheirOwner},
+	{Module: "Main", Name: "armsOfTry", Pure: true, Span: rt.Sp("Main.kelp", 5391, 226, 1, 5566, 230, 2), Fn: V_armsOfTry},
 }

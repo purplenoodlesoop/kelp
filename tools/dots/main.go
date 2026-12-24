@@ -7,7 +7,7 @@
 // The Go code stays the same but for positions, and every run proves it: a file
 // whose Go changes, or that no longer checks, gets its changes in halves until
 // the one that makes the difference is found and left as it was. A second run
-// changes nothing. -n only counts. With -library it rewrites std/ and lib/ of a
+// changes nothing. -n only counts. -with <directory> takes std/ and lib/ from there. With -library it rewrites std/ and lib/ of a
 // repository of Kelp, as far as the project imports them, and not the project.
 package main
 
@@ -74,6 +74,9 @@ func normal(files []emit.File) string {
 // library is the repository whose std/ and lib/ are rewritten, or "".
 var library string
 
+// sources is a directory with another std/ and lib/ than the compiler's, or "".
+var sources string
+
 // wanted reports whether a file is one to rewrite, and where it is.
 func pathOf(dir, file string) (string, bool) {
 	if rest, ok := strings.CutPrefix(file, "$std/"); ok {
@@ -128,7 +131,10 @@ func run(dir string, paths []string) *round {
 	}
 	opt := &driver.Options{Dir: dir, NoCache: true, Stdout: io.Discard, Stderr: io.Discard}
 	if library != "" {
-		opt.WithSources(os.DirFS(filepath.Join(library, "std")), os.DirFS(filepath.Join(library, "lib")))
+		sources = library
+	}
+	if sources != "" {
+		opt.WithSources(os.DirFS(filepath.Join(sources, "std")), os.DirFS(filepath.Join(sources, "lib")))
 	}
 	var err error
 	r.ds, err = driver.Check(context.Background(), opt, paths)
@@ -152,6 +158,9 @@ func main() {
 		switch args[0] {
 		case "-n":
 			dry = true
+		case "-with":
+			args = args[1:]
+			sources = args[0]
 		case "-library":
 			args = args[1:]
 			library = args[0]
@@ -308,8 +317,8 @@ func rewritten(file string, src []byte, ss []*site) []byte {
 	out.Write(src[at:])
 	text := out.Bytes()
 	m, ds := syntax.Parse(file, text)
-	if diag.HasErrors(ds) {
-		return text
+	if diag.HasErrors(ds) || !canonical(file, src) {
+		return text // a layout of its own, as some tests have
 	}
 	// In the standard library an import is what gives a built-in type its functions.
 	if !strings.HasPrefix(file, "$std/") {
@@ -321,6 +330,13 @@ func rewritten(file string, src []byte, ss []*site) []byte {
 		return text
 	}
 	return b.Bytes()
+}
+
+// canonical reports whether a file has the layout of kelp fmt.
+func canonical(file string, src []byte) bool {
+	m, _ := syntax.Parse(file, src)
+	var b bytes.Buffer
+	return syntax.Format(&b, m) == nil && bytes.Equal(b.Bytes(), src)
 }
 
 var qualified = regexp.MustCompile(`\b([A-Z][A-Za-z0-9_]*)\b`)

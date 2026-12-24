@@ -115,7 +115,7 @@ func buildGraph(gs graphSource, roots []*source, par int) (*graph, []diag.Diagno
 					next = append(next, n)
 				}
 			}
-			for _, implicit := range implicitDeps(m.module) {
+			for _, implicit := range implicitDeps(m.module, len(gos) > 0) {
 				deps[implicit] = true
 				if g.mods[implicit] == nil && !missing[implicit] {
 					s, found, err := gs.resolve(implicit)
@@ -154,15 +154,20 @@ func buildGraph(gs graphSource, roots []*source, par int) (*graph, []diag.Diagno
 
 // implicitDeps are the modules that a module sees without importing them: the
 // prelude, and outside the standard library those with the functions of the
-// built-in types, which a value has after a dot.
-func implicitDeps(module string) []string {
+// built-in types, which a value has after a dot. Who imports a Go package gets
+// values of the types of Std.Go.
+func implicitDeps(module string, importsGo bool) []string {
 	switch {
 	case module == types.PreludeModule:
 		return nil
 	case isStdModule(module):
 		return []string{types.PreludeModule}
 	}
-	return append([]string{types.PreludeModule}, check.TypeModules()...)
+	deps := append([]string{types.PreludeModule}, check.TypeModules()...)
+	if importsGo {
+		deps = append(deps, types.GoModule)
+	}
+	return deps
 }
 
 // notSeen is the diagnostic for an import of a module that m may not see.

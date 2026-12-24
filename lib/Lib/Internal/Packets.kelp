@@ -8,7 +8,7 @@ type Rule(Packets of, Packets only)
 
 /// Some of all packets, IPv4 and IPv6 alike.
 type Packets =
-  /// From an address of the network, `Ip.alone(ip)` for a single one.
+  /// From an address of the network, `ip.alone()` for a single one.
   | From(Prefix)
   | To(Prefix)
   | Tcp

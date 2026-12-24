@@ -30,18 +30,18 @@ backToInt[Test]() {
 divideAndRemainder[Test]() {
   UInt32 seven = 7
   UInt32 high = Bounded.maximum()
-  Test.assertEqual(some(3), UInt32.divide(seven, 2))
-  Test.assertEqual(some(1), UInt32.remainder(seven, 2))
-  Test.assertEqual(None, UInt32.divide(seven, 0))
-  Test.assertEqual(None, UInt32.remainder(seven, 0))
-  Test.assertEqual(some(1), UInt32.divide(high, high))
-  Test.assertEqual(some(0), UInt32.divide(seven, high))
+  Test.assertEqual(some(3), seven.divide(2))
+  Test.assertEqual(some(1), seven.remainder(2))
+  Test.assertEqual(None, seven.divide(0))
+  Test.assertEqual(None, seven.remainder(0))
+  Test.assertEqual(some(1), high.divide(high))
+  Test.assertEqual(some(0), seven.divide(high))
 }
 
 hashAsTheSameInt[Test]() {
   UInt32 high = Bounded.maximum()
-  Test.assertEqual(Hash.hash(Int.fromUInt32(high), 1), Hash.hash(high, 1))
-  Test.assert(Hash.hash(high, 1) != Hash.hash(high, 2))
+  Test.assertEqual(Int.fromUInt32(high).hash(1), high.hash(1))
+  Test.assert(high.hash(1) != high.hash(2))
 }
 
 whatAlwaysFitsStaysTheSame[Test]() {

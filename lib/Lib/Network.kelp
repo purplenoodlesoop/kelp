@@ -60,29 +60,26 @@ a run[Go, Async, r](a fn[Network, r]() action) {
   match action() {
     Network.interfaces() -> _asked(None, _interfaces),
     Network.addWireGuard(name) -> _asked(Some(name), () -> {
-      attributes = Netlink.LinkAttrs(...Netlink.NewLinkAttrs(), Name = InterfaceName.format(name))
+      attributes = Netlink.LinkAttrs(...Netlink.NewLinkAttrs(), Name = name.format())
       Netlink.LinkAdd(Go.ptr(Netlink.Wireguard(LinkAttrs = attributes)))
     }),
-    Network.remove(name) -> match _asked(Some(name), () ->
-      Netlink.LinkDel(Netlink.LinkByName(InterfaceName.format(name)))
-    ) {
-      Err(InterfaceMissing(...)) -> Ok(()),
-      else removed -> removed
-    },
+    Network.remove(name) ->
+      match _asked(Some(name), () -> Netlink.LinkDel(Netlink.LinkByName(name.format()))) {
+        Err(InterfaceMissing(...)) -> Ok(()),
+        else removed -> removed
+      },
     Network.bringUp(name) ->
-      _asked(Some(name), () -> Netlink.LinkSetUp(Netlink.LinkByName(InterfaceName.format(name)))),
-    Network.setAddresses(name, addresses) -> _asked(Some(name), () ->
-      _setAddresses(Netlink.LinkByName(InterfaceName.format(name)), addresses)
-    ),
-    Network.setRoutes(name, networks) -> _asked(Some(name), () ->
-      _setRoutes(Netlink.LinkByName(InterfaceName.format(name)), networks)
-    ),
+      _asked(Some(name), () -> Netlink.LinkSetUp(Netlink.LinkByName(name.format()))),
+    Network.setAddresses(name, addresses) ->
+      _asked(Some(name), () -> _setAddresses(Netlink.LinkByName(name.format()), addresses)),
+    Network.setRoutes(name, networks) ->
+      _asked(Some(name), () -> _setRoutes(Netlink.LinkByName(name.format()), networks)),
     Network.addRoute(name, network) -> _asked(Some(name), () ->
-      Netlink.RouteReplace(_route(Netlink.LinkByName(InterfaceName.format(name)), network))
+      Netlink.RouteReplace(_route(Netlink.LinkByName(name.format()), network))
     ),
     Network.resolve(host) -> _asked(None, () -> {
       found = Go.sliceToArray(Net.DefaultResolver.LookupNetIP("ip", host))
-      Array.filterMap(found, (address) -> Ip.parse(address.Unmap().WithZone("").String()))
+      found.filterMap((address) -> Ip.parse(address.Unmap().WithZone("").String()))
     })
   }
 }
@@ -99,7 +96,7 @@ String errorMessage(NetworkError error) {
 /// or changed, or an address did. What the kernel repeats without a difference is left out, and
 /// changes within `settle` of each other give one run. Never returns.
 watch[Go, Async, Fail<NetworkError>, r](Duration settle, fn[r](Array<Interface>) action) {
-  read = () -> orRaise(_asked(None, _interfaces))
+  read = () -> _asked(None, _interfaces).orRaise()
   _onChange([_linkChanges, _addressChanges], (changed) -> {
     follow = (last) -> {
       _settled(changed, settle)
@@ -148,37 +145,37 @@ NetworkError _errorOf[Go](Option<InterfaceName> asked, Go.Error error) {
     else -> if Errors.Is(error, Fs.ErrPermission) {
       NetworkDenied
     } else {
-      NetworkFailed(message = Go.errorMessage(error))
+      NetworkFailed(message = error.errorMessage())
     }
   }
 }
 
 Array<Interface> _interfaces[Go, Fail<Go.Error>]() {
-  addresses = _complete(() -> Go.sliceToArray(Netlink.AddrList(Go.nil, Netlink.FAMILY_ALL)))
-  links = _complete(() -> Go.sliceToArray(Netlink.LinkList()))
-  Array.filterMap(links, (link) -> {
+  addresses = _complete(() -> Netlink.AddrList(Go.nil, Netlink.FAMILY_ALL).sliceToArray())
+  links = _complete(() -> Netlink.LinkList().sliceToArray())
+  links.filterMap((link) -> {
     attributes = link.Attrs()
-    own = Array.filter(addresses, (address) -> address.LinkIndex == attributes.Index)
+    own = addresses.filter((address) -> address.LinkIndex == attributes.Index)
     // The kernel gives none a name that is not one.
-    Functor.map(InterfaceName.parse(attributes.Name), (name) -> Interface(
+    InterfaceName.parse(attributes.Name).map((name) -> Interface(
       name,
       index = InterfaceIndex(Num.fromInt(attributes.Index)),
       isUp = _has(attributes.RawFlags, Unix.IFF_UP),
       hasLink = _has(attributes.RawFlags, Unix.IFF_LOWER_UP),
-      addresses = Array.filterMap(own, _address)
+      addresses = own.filterMap(_address)
     ))
   })
 }
 
 Option<InterfaceAddress> _address[Go](Netlink.Addr read) {
   Int unusable = Unix.IFA_F_TENTATIVE + Unix.IFA_F_DADFAILED + Unix.IFA_F_DEPRECATED
-  Functor.map(_prefixOf(read), (address) ->
-    InterfaceAddress(address, isUsable = Bits.and(read.Flags, unusable) == 0)
+  _prefixOf(read).map((address) ->
+    InterfaceAddress(address, isUsable = read.Flags.and(unusable) == 0)
   )
 }
 
 Bool _has(UInt32 flags, UInt32 flag) {
-  Bits.and(flags, flag) != 0
+  flags.and(flag) != 0
 }
 
 // A list that changed while the kernel wrote it is asked for again.
@@ -194,17 +191,15 @@ a _complete[Go, Fail<Go.Error>](a fn[Go, Fail<Go.Error>]() list) {
 
 _setAddresses[Go, Fail<Go.Error>](Netlink.Link link, Array<Prefix> wanted) {
   add = () -> {
-    present = Array.filterMap(_addressesOf(link), _prefixOf)
-    missing = Array.filter(wanted, (address) -> !Array.contains(present, address))
-    Foldable.forEach(missing, (address) -> Netlink.AddrAdd(link, _toAddr(address)))
+    present = _addressesOf(link).filterMap(_prefixOf)
+    missing = wanted.filter((address) -> !present.contains(address))
+    missing.forEach((address) -> Netlink.AddrAdd(link, _toAddr(address)))
   }
   add()
-  Foldable.forEach(_addressesOf(link), (read) -> match _prefixOf(read) {
+  _addressesOf(link).forEach((read) -> match _prefixOf(read) {
     Some(address) -> {
-      isLinkLocal = !Ip.isV4(Ip.address(address)) && read.Scope == Unix.RT_SCOPE_LINK
-      if !isLinkLocal && !Array.contains(wanted, address) {
-        Netlink.AddrDel(link, _toAddr(address))
-      }
+      isLinkLocal = !address.address().isV4() && read.Scope == Unix.RT_SCOPE_LINK
+      if !isLinkLocal && !wanted.contains(address) { Netlink.AddrDel(link, _toAddr(address)) }
     },
     None -> ()
   })
@@ -213,7 +208,7 @@ _setAddresses[Go, Fail<Go.Error>](Netlink.Link link, Array<Prefix> wanted) {
 }
 
 Array<Netlink.Addr> _addressesOf[Go, Fail<Go.Error>](Netlink.Link link) {
-  _complete(() -> Go.sliceToArray(Netlink.AddrList(link, Netlink.FAMILY_ALL)))
+  _complete(() -> Netlink.AddrList(link, Netlink.FAMILY_ALL).sliceToArray())
 }
 
 Option<Prefix> _prefixOf[Go](Netlink.Addr read) {
@@ -221,15 +216,15 @@ Option<Prefix> _prefixOf[Go](Netlink.Addr read) {
 }
 
 Go.Ptr<Netlink.Addr> _toAddr[Go, Fail<Go.Error>](Prefix address) {
-  Netlink.ParseAddr(Ip.formatPrefix(address))
+  Netlink.ParseAddr(address.formatPrefix())
 }
 
 _setRoutes[Go, Fail<Go.Error>](Netlink.Link link, Array<Prefix> networks) {
-  wanted = Functor.map(networks, Ip.network)
-  Foldable.forEach(wanted, (network) -> Netlink.RouteReplace(_route(link, network)))
-  present = _complete(() -> Go.sliceToArray(Netlink.RouteList(link, Netlink.FAMILY_ALL)))
-  Foldable.forEach(present, (route) -> {
-    isWanted = Foldable.any(_destination(route), (network) -> Array.contains(wanted, network))
+  wanted = networks.map(Ip.network)
+  wanted.forEach((network) -> Netlink.RouteReplace(_route(link, network)))
+  present = _complete(() -> Netlink.RouteList(link, Netlink.FAMILY_ALL).sliceToArray())
+  present.forEach((route) -> {
+    isWanted = _destination(route).any((network) -> wanted.contains(network))
     if route.Protocol != Unix.RTPROT_KERNEL && !isWanted { Netlink.RouteDel(Go.ptr(route)) }
   })
 }
@@ -237,14 +232,14 @@ _setRoutes[Go, Fail<Go.Error>](Netlink.Link link, Array<Prefix> networks) {
 Go.Ptr<Netlink.Route> _route[Go, Fail<Go.Error>](Netlink.Link link, Prefix network) {
   Go.ptr(Netlink.Route(
     LinkIndex = link.Attrs().Index,
-    Dst = Netlink.ParseIPNet(Ip.formatPrefix(Ip.network(network))),
+    Dst = Netlink.ParseIPNet(network.network().formatPrefix()),
     Scope = Netlink.SCOPE_LINK,
     Protocol = Unix.RTPROT_STATIC
   ))
 }
 
 Option<Prefix> _destination[Go](Netlink.Route route) {
-  Monad.flatMap(Go.optional(route.Dst), (network) -> Ip.parsePrefix(network.String()))
+  Go.optional(route.Dst).flatMap((network) -> Ip.parsePrefix(network.String()))
 }
 
 // Changes
@@ -256,8 +251,8 @@ _onChange[Go, Async, Fail<NetworkError>, r](
 ) {
   changed = Chan.make(1)
   Task.scope(() -> {
-    Foldable.forEach(sources, (source) ->
-      Task.start(() -> orRaise(_asked(None, () -> _again(source, changed))))
+    sources.forEach((source) ->
+      Task.start(() -> _asked(None, () -> _again(source, changed)).orRaise())
     )
     body(changed)
   })
@@ -275,12 +270,12 @@ _again[Go, Async, Fail<Go.Error>](
 
 // Waits for a change, and until there was none for a while, though not for ever.
 _settled[Async](Chan<()> changed, Duration settle) {
-  quiet = () -> match Task.timeout(settle, () -> Chan.receive(changed)) {
+  quiet = () -> match Task.timeout(settle, () -> changed.receive()) {
     Some(_) -> quiet(),
     None -> ()
   }
-  _ = Chan.receive(changed)
-  _ = Task.timeout(Time.milliseconds(Time.toMilliseconds(settle) * 10), quiet)
+  _ = changed.receive()
+  _ = Task.timeout(Time.milliseconds(settle.toMilliseconds() * 10), quiet)
 }
 
 _linkChanges[Go, Async, Fail<Go.Error>](Chan<()> changed) {
@@ -310,13 +305,13 @@ _subscribed[Go, Async, Fail<Go.Error>](
   using(
     () -> subscribe(updates, stop),
     (_) -> {
-      Chan.close(stop)
+      stop.close()
       // The subscription ends when it can hand over what it holds, and closes the channel.
-      Chan.forEach(updates, (_) -> ())
+      updates.forEach((_) -> ())
     },
     (_) -> {
-      Chan.send(changed, ())
-      Chan.forEach(updates, (_) -> Chan.send(changed, ()))
+      changed.send(())
+      updates.forEach((_) -> changed.send(()))
     }
   )
 }

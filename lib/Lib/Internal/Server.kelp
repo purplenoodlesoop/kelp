@@ -4,7 +4,6 @@
 import Lib.Ip (Endpoint)
 import Lib.Unix (Callers)
 import Std.Chan (Chan)
-import Std.File
 import Std.Go
 import Std.Log
 import Std.String
@@ -49,20 +48,20 @@ a serve[Go, Async, Fail<Go.Error>, r](
 ) {
   inProgress = Sync.WaitGroup()
   Chan<()> stopped = Chan.make(0)
-  server = _server(settings, (writer, request) -> using(
+  server = settings._server((writer, request) -> using(
     () -> inProgress.Add(1),
     (_) -> inProgress.Done(),
     (_) -> _untilStopped(stopped, request, () -> handler(writer, request))
   ))
   using(
-    () -> _listener(settings.listen),
-    (listener) -> _close(settings.listen, listener),
+    () -> settings.listen._listener(),
+    (listener) -> settings.listen._close(listener),
     (listener) -> Task.scope(() -> using(
       () -> Task.spawn(() ->
-        _accept(settings.listen, server, Netutil.LimitListener(listener, settings.connections))
+        settings.listen._accept(server, Netutil.LimitListener(listener, settings.connections))
       ),
       (_) -> _stop(server, settings.grace, stopped, inProgress),
-      (_) -> action(_bound(settings.listen, listener))
+      (_) -> action(settings.listen._bound(listener))
     ))
   )
 }
@@ -117,7 +116,7 @@ Option<Endpoint> endpointOf[Go](String address) {
 }
 
 GoTime.Duration goDuration(Duration duration) {
-  GoTime.Duration(Time.toMilliseconds(duration)) * GoTime.Millisecond
+  GoTime.Duration(duration.toMilliseconds()) * GoTime.Millisecond
 }
 
 BodyProblem _problemOf[Go](Go.Error error) {
@@ -152,9 +151,9 @@ Go.Ptr<Http.Server> _server[Go, r](
 // What Go says about connections that failed, as entries of the log.
 Io.Writer _problems[Go]() {
   Io.Writer(Write = (bytes) -> {
-    message = String.trim(Go.bytesToString(bytes))
+    message = bytes.bytesToString().trim()
     Log.run(Log.LogWarning, () -> Log.warning("a connection failed", [("message", message)]))
-    Go.bytesLength(bytes)
+    bytes.bytesLength()
   })
 }
 
@@ -163,9 +162,9 @@ Net.Listener _listener[Go, Fail<Go.Error>](Listen listen) {
     // An unreadable certificate is an error before anything listens.
     Tls(endpoint, certificateFile, keyFile) -> {
       _ = GoTls.LoadX509KeyPair(certificateFile, keyFile)
-      Net.Listen("tcp", Ip.formatEndpoint(endpoint))
+      Net.Listen("tcp", endpoint.formatEndpoint())
     },
-    Plain(endpoint) -> Net.Listen("tcp", Ip.formatEndpoint(endpoint)),
+    Plain(endpoint) -> Net.Listen("tcp", endpoint.formatEndpoint()),
     UnixSocket(path, callers) -> _socket(path, callers)
   }
 }
@@ -187,7 +186,7 @@ Net.Listener _socket[Go, Fail<Go.Error>](String path, Callers callers) {
 }
 
 _admitted[Go, Fail<Go.Error>](String socket, Callers callers) {
-  mapError((error) -> Errors.New(File.errorMessage(error)), () -> Unix.admit(socket, callers))
+  mapError((error) -> Errors.New(error.errorMessage()), () -> Unix.admit(socket, callers))
 }
 
 // Whether there is anything but a socket nobody listens on.
@@ -251,7 +250,7 @@ _untilStopped[Go, Async, r](
   fn[Go, Async, r]() handle
 ) {
   if request.ProtoMajor == 1 && request.ContentLength != 0 {
-    Task.race(handle, () -> { _ = Chan.receive(stopped) })
+    Task.race(handle, () -> { _ = stopped.receive() })
   } else {
     handle()
   }
@@ -266,6 +265,6 @@ _stop[Go, Async](
 ) {
   _ = Task.timeout(grace, () -> try(() -> server.Shutdown()))
   _ = try(() -> server.Close())
-  Chan.close(stopped)
+  stopped.close()
   inProgress.Wait()
 }

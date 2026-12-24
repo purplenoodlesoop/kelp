@@ -24,8 +24,8 @@ Option<Order> parseLine[Go](String line) {
 }
 
 String respond[Go](Go.Bytes body, Go.Ptr<Prices.Prices> prices) {
-  lines = Go.sliceToArray(Strings.Split(Go.bytesToString(body), "\n"))
-  out = Monad.flatMap(lines, (l) -> match parseLine(l) {
+  lines = Strings.Split(body.bytesToString(), "\n").sliceToArray()
+  out = lines.flatMap((l) -> match parseLine(l) {
     Some(o) -> {
       (p, ok) = prices.Get(o.user)
       if ok { [o.user ++ ":" ++ Show.show(o.qty * p)] } else { [] }

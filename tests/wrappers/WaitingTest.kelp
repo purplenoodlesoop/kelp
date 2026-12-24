@@ -26,9 +26,9 @@ import go "net" as Net
 receivingFromALocalSocketEnds[Test, Go, Async]() {
   besideSilence((path) -> {
     ended = try(() -> LocalSocket.connect(path, (connection) -> {
-      nothing = briefly(() -> LocalSocket.receive(connection, 1))
+      nothing = briefly(() -> connection.receive(1))
       // The other direction still works.
-      (nothing, LocalSocket.offer(connection, Bytes.fromArray([1])))
+      (nothing, connection.offer(Bytes.fromArray([1])))
     }))
     Test.assertEqual(Ok((None, True)), ended)
   })
@@ -37,29 +37,23 @@ receivingFromALocalSocketEnds[Test, Go, Async]() {
 sendingToALocalSocketEnds[Test, Go, Async]() {
   much = Bytes.fromArray(Array.repeat(7, 4_000_000))
   besideSilence((path) -> {
-    ended = try(() ->
-      LocalSocket.connect(path, (connection) -> briefly(() -> LocalSocket.offer(connection, much)))
-    )
+    ended =
+      try(() -> LocalSocket.connect(path, (connection) -> briefly(() -> connection.offer(much))))
     Test.assertEqual(Ok(None), ended)
   })
 }
 
 askingAWebServerEnds[Test, Go, Async]() {
-  besideTcpSilence((address) -> Foldable.forEach(Url.parse("http://${address}"), (url) -> {
+  besideTcpSilence((address) -> Url.parse("http://${address}").forEach((url) -> {
     request = Http.get(url)
-    Http.run(Http.usual, () -> {
-      Test.assertEqual(None, briefly(() -> try(() -> Http.fetch(request, AsLongAsItTakes))))
+    Http.usual.run(() -> {
+      Test.assertEqual(None, briefly(() -> try(() -> request.fetch(AsLongAsItTakes))))
       Test.assertEqual(
         None,
-        briefly(() ->
-          try(() -> Http.download(request, AsLongAsItTakes, (incoming) -> incoming.status))
-        )
+        briefly(() -> try(() -> request.download(AsLongAsItTakes, (incoming) -> incoming.status)))
       )
       short = Time.milliseconds(50)
-      Test.assertEqual(
-        Err(TooSlow(patience = short)),
-        try(() -> Http.fetch(request, Within(short)))
-      )
+      Test.assertEqual(Err(TooSlow(patience = short)), try(() -> request.fetch(Within(short))))
     })
   }))
 }
@@ -67,8 +61,8 @@ askingAWebServerEnds[Test, Go, Async]() {
 aCallWithoutADeadlineEnds[Test, Go, Async]() {
   besideTcpSilence((address) -> {
     message = saying("a")
-    asked = briefly(() -> try(() -> Client.connect(plaintext(address), (connection) ->
-      Client.call(connection, Everything.talkEcho, message, Client.usual)
+    asked = briefly(() -> try(() -> plaintext(address).connect((connection) ->
+      connection.call(Everything.talkEcho, message, Client.usual)
     )))
     Test.assertEqual(None, asked)
   })
@@ -78,16 +72,15 @@ aCallWithoutADeadlineEnds[Test, Go, Async]() {
 sendingToACallerEnds[Test, Go, Async]() {
   told = Chan.make(1)
   Streaming<Everything, Everything> flood = Streaming(path = "/test.Flood/All")
-  route = Server.streaming(flood, (_, _, send) ->
-    Chan.send(told, briefly(() -> sendForEver(send)) == None)
-  )
+  route =
+    Server.streaming(flood, (_, _, send) -> told.send(briefly(() -> sendForEver(send)) == None))
   served = try(() -> Server.serve(Plain(here), Server.usual, [route], (address) -> {
     target = Target(to = At(address), security = Plaintext)
     Task.race(
-      () -> Client.connect(target, (connection) ->
-        Client.receive(connection, flood, saying(""), Client.usual, (_) -> Task.forever())
+      () -> target.connect((connection) ->
+        connection.receive(flood, saying(""), Client.usual, (_) -> Task.forever())
       ),
-      () -> Test.assertEqual(Some(True), Chan.receive(told))
+      () -> Test.assertEqual(Some(True), told.receive())
     )
   }))
   Test.assertEqual(Ok(()), served)
@@ -96,7 +89,7 @@ sendingToACallerEnds[Test, Go, Async]() {
 // ---------------------------------------------------------------------------
 
 sendForEver[Calling](fn[Calling](Everything) send) {
-  send(saying(String.repeat("x", 100_000)))
+  send(saying("x".repeat(100_000)))
   sendForEver(send)
 }
 
@@ -135,7 +128,7 @@ a besideListener[Go, Async, r](
   )))
   match done {
     Ok(result) -> result,
-    Err(error) -> unreachable(File.errorMessage(error))
+    Err(error) -> unreachable(error.errorMessage())
   }
 }
 
@@ -154,6 +147,6 @@ Endpoint here = match Ip.parse("127.0.0.1") {
 a sure[Go, r](a fn[Fail<Go.Error>, r]() action) {
   match try(action) {
     Ok(value) -> value,
-    Err(error) -> unreachable(Go.errorMessage(error))
+    Err(error) -> unreachable(error.errorMessage())
   }
 }

@@ -34,7 +34,7 @@ createFailsForATakenId[Test]() {
 
 // Functor, a class with a higher-kinded parameter, at Option and at Array.
 functorAtTwoInstances[Test]() {
-  Test.assertEqual(Some(42), Functor.map(Some(41), (x) -> x + 1))
-  Test.assertEqual([2, 4, 6], Functor.map([1, 2, 3], (x) -> x * 2))
-  Test.assertEqual(["Ann", "Bob"], Functor.map([ann, bob], (user) -> user.name))
+  Test.assertEqual(Some(42), Some(41).map((x) -> x + 1))
+  Test.assertEqual([2, 4, 6], [1, 2, 3].map((x) -> x * 2))
+  Test.assertEqual(["Ann", "Bob"], [ann, bob].map((user) -> user.name))
 }

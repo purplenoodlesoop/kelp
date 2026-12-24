@@ -1,8 +1,7 @@
-Web.kelp:18:90: error[E0300]: type mismatch: expected String, found Int
-18 |   Server.part((Int id) -> [Server.on(Get, (_) -> Http.answer(Okay, Http.text(String.trim(id))))])
-   |                                                                                          ^~
-    note: nothing becomes a String by itself: "n is ${n}" puts a value into a text, and Show.show(n) is its text
-    fix: write Show.show
+Web.kelp:18:81: error[E0308]: Int has no trim to call
+18 |   Server.part((Int id) -> [Server.on(Get, (_) -> Http.answer(Okay, Http.text(id.trim())))])
+   |                                                                                 ^~~~
+    note: String.trim takes String first
 Web.kelp:20:54: error[E0300]: type mismatch: expected Status, found an integer literal
 20 | Route<[]> status = Server.on(Get, (_) -> Http.answer(200, Http.nothing))
    |                                                      ^~~
@@ -10,26 +9,26 @@ Web.kelp:20:54: error[E0300]: type mismatch: expected Status, found an integer l
 Web.kelp:22:28: error[E0300]: type mismatch: expected Url.Url, found String
 22 | Request address = Http.get("https://example.org/news")
    |                            ^~~~~~~~~~~~~~~~~~~~~~~~~~
-Web.kelp:24:44: error[E0200]: the effect Http has no operation authorisation, and the module Lib.Http has no function of that name
-24 | Request misspelled = Http.with(asked, Http.authorisation, "Bearer x")
-   |                                            ^~~~~~~~~~~~~
+Web.kelp:24:38: error[E0200]: the effect Http has no operation authorisation, and the module Lib.Http has no function of that name
+24 | Request misspelled = asked.with(Http.authorisation, "Bearer x")
+   |                                      ^~~~~~~~~~~~~
     note: did you mean authorization?
     fix: replace with authorization
-Web.kelp:26:54: error[E0300]: type mismatch: expected Http.Credentials, found String
-26 | Request loose = Http.with(asked, Http.authorization, "Bearer x")
-   |                                                      ^~~~~~~~~~
-Web.kelp:28:47: error[E0300]: type mismatch: expected Int, found String
-28 | Request words = Http.with(asked, own.attempt, "twice")
-   |                                               ^~~~~~~
+Web.kelp:26:48: error[E0300]: type mismatch: expected Http.Credentials, found String
+26 | Request loose = asked.with(Http.authorization, "Bearer x")
+   |                                                ^~~~~~~~~~
+Web.kelp:28:41: error[E0300]: type mismatch: expected Int, found String
+28 | Request words = asked.with(own.attempt, "twice")
+   |                                         ^~~~~~~
 Web.kelp:30:71: error[E0300]: type mismatch: expected Lib.Certificate.Certificate, found Bytes.Bytes
 30 | ClientOptions pinned = ClientOptions(...Http.usual, security = Pinned(Bytes.fromArray([1, 2])))
    |                                                                       ^~~~~~~~~~~~~~~~~~~~~~~
-Web.kelp:33:19: error[E0300]: type mismatch: expected Patience, found Time.Duration
-33 |   Http.ask(asked, Time.seconds(1))
-   |                   ^~~~~~~~~~~~~~~
+Web.kelp:33:13: error[E0300]: type mismatch: expected Patience, found Time.Duration
+33 |   asked.ask(Time.seconds(1))
+   |             ^~~~~~~~~~~~~~~
 Web.kelp:37:3: error[E0400]: the effect Fail<HttpError> is not handled: forgotten does not require it
-37 |   Http.tell(asked, AsLongAsItTakes)
-   |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+37 |   asked.tell(AsLongAsItTakes)
+   |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~
 Web.kelp:36:10: note: forgotten may perform only [Http]
-    note: or handle it here: try(() -> Http.tell(asked, AsLongAsItTakes)) gives Ok(value) or Err(error); or match Http.tell(asked, AsLongAsItTakes) { Fail.raise(error) -> abort ..., else value -> ... }
+    note: or handle it here: try(() -> asked.tell(AsLongAsItTakes)) gives Ok(value) or Err(error); or match asked.tell(AsLongAsItTakes) { Fail.raise(error) -> abort ..., else value -> ... }
     fix: add Fail<HttpError> to the requirements of forgotten

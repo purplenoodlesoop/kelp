@@ -67,7 +67,7 @@ functorAtTwoInstances[Test]() {
   Test.assertEqual(incAll(Some(1)), Some(2))
   Test.assertEqual(incAll([1, 2]), [2, 3])
   Test.assertEqual(incAll(Box(41)), Box(42))
-  Test.assert(maxOf(Rect(width = 1.0, height = 2.0) |> Area.area, 1.5) == 2.0)
+  Test.assert(maxOf(Rect(width = 1.0, height = 2.0).area(), 1.5) == 2.0)
   Test.assert(Show.show(Box(Some(1))) == "Box(Some(1))")
   Test.assertEqual(sumOf([1.5, 2.5]), 4.0)
   Test.assert(isEven(4))

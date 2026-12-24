@@ -57,7 +57,7 @@ structsWithLocks[Test, Go]() {
 
 interfaces[Test, Go]() {
   writer = Io.Writer(Write = (bytes) -> {
-    _ = Go.bytesToString(bytes)
+    _ = bytes.bytesToString()
     7
   })
   count = match try(() -> writer.Write(Go.stringToBytes("abc"))) {
@@ -71,25 +71,25 @@ failingWriter[Test, Go]() {
   writer = Io.Writer(Write = (_) -> fail(Errors.New("full")))
   Test.assertEqual("full", match try(() -> Fmt.Fprint(writer, "x")) {
     Ok(_) -> "written",
-    Err(e) -> Go.errorMessage(e)
+    Err(e) -> e.errorMessage()
   })
 }
 
 type Cell(Go.Slice<Go.Int> items)
 
 sorting[Test, Go]() {
-  cell = Cell(items = Go.arrayToSlice(Functor.map([3, 1, 2], Go.fromInt)))
-  at = (i) -> getOr(Go.sliceGet(cell.items, i), Go.fromInt(0))
+  cell = Cell(items = Go.arrayToSlice([3, 1, 2].map(Go.fromInt)))
+  at = (i) -> cell.items.sliceGet(i).getOr(Go.fromInt(0))
   Sort.Sort(Sort.Interface(
-    Len = () -> Go.sliceLength(cell.items),
-    Less = (i, j) -> Go.toInt(at(i)) < Go.toInt(at(j)),
+    Len = () -> cell.items.sliceLength(),
+    Less = (i, j) -> at(i).toInt() < at(j).toInt(),
     Swap = (i, j) -> {
       (a, b) = (at(i), at(j))
-      _ = Go.sliceSet(cell.items, i, b)
-      _ = Go.sliceSet(cell.items, j, a)
+      _ = cell.items.sliceSet(i, b)
+      _ = cell.items.sliceSet(j, a)
     }
   ))
-  Test.assertEqual([1, 2, 3], Functor.map(Go.sliceToArray(cell.items), Go.toInt))
+  Test.assertEqual([1, 2, 3], cell.items.sliceToArray().map(Go.toInt))
 }
 
 nil[Test, Go]() {
@@ -104,10 +104,10 @@ nil[Test, Go]() {
     None -> "none"
   })
   Go.update(request, (URL = Go.nil))
-  Test.assertEqual(True, Go.optional(request.URL) |> isNone)
+  Test.assertEqual(True, isNone(Go.optional(request.URL)))
   made = match try(() -> Http.NewRequest("GET", "http://h/", Go.nil)) {
     Ok(r) -> r.Method,
-    Err(e) -> Go.errorMessage(e)
+    Err(e) -> e.errorMessage()
   }
   Test.assertEqual("GET", made)
 }
@@ -144,7 +144,7 @@ conversions[Test, Go]() {
   Test.assertEqual("1.5s", Time.Duration(1500000000).String())
   names = Sort.StringSlice(Go.arrayToSlice(["b", "a"]))
   names.Sort()
-  Test.assertEqual("b", getOr(Go.sliceGet(Go.arrayToSlice(["b"]), 0), ""))
+  Test.assertEqual("b", Go.arrayToSlice(["b"]).sliceGet(0).getOr(""))
   header = Http.Header(Go.arrayToMap([("A", Go.arrayToSlice(["1"]))]))
   Test.assertEqual("1", header.Get("A"))
 }

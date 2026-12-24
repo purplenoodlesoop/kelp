@@ -420,7 +420,7 @@ Main.kelp:2:11: error[E0123]: Kelp has no "$": a call has parentheses, Num.abs(x
 Main.kelp:2:14: error[E0308]: the type ?a fn(?a) has no field Num
 2 |   (Num.abs . Num.negate)(x)
   |              ^~~
-    note: a point reads a field; functions are put together by a lambda, (x) -> f(g(x)), or in the order they run, x |> g |> f
+    note: a point reads a field; functions are put together by a lambda, (x) -> f(g(x))
 == curry call
 Main.kelp:2:11: error[E0123]: a call has its arguments in parentheses: Num.abs(x)
 2 |   Num.abs x

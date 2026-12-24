@@ -33,7 +33,7 @@ Option<PublicKey> parse(String line) {
 }
 
 String format(PublicKey key) {
-  Textual.toText(key)
+  key.toText()
 }
 
 /// The certificate in a line of `id_ed25519-cert.pub`, `None` unless the line begins with one that
@@ -50,12 +50,12 @@ type _Line = _Plain(PublicKey) | _Certified(Certificate)
 Option<_Line> _read(String line) {
   read = try(() -> Go.pure("read from a copy of immutable text", () -> {
     (key, _, options, _) = Ssh.ParseAuthorizedKey(Go.stringToBytes(line))
-    if Go.sliceLength(options) > 0 {
+    if options.sliceLength() > 0 {
       None
     } else {
       match key {
-        Go.Ptr<Ssh.Certificate> certificate -> Functor.map(_certificate(certificate), _Certified),
-        else -> Functor.map(_ed25519(key), _Plain)
+        Go.Ptr<Ssh.Certificate> certificate -> _certificate(certificate).map(_Certified),
+        else -> _ed25519(key).map(_Plain)
       }
     }
   }))
@@ -77,8 +77,8 @@ Option<Certificate> _certificate[Go](Go.Ptr<Ssh.Certificate> read) {
       serial = read.Serial,
       kind,
       id = read.KeyId,
-      principals = Go.sliceToArray(read.ValidPrincipals),
-      validFrom = getOr(_time(read.ValidAfter), validUntil),
+      principals = read.ValidPrincipals.sliceToArray(),
+      validFrom = _time(read.ValidAfter).getOr(validUntil),
       validUntil,
       authority
     )),
@@ -88,14 +88,14 @@ Option<Certificate> _certificate[Go](Go.Ptr<Ssh.Certificate> read) {
 
 Option<PublicKey> _ed25519[Go](Ssh.PublicKey key) {
   if key.Type() == Ssh.KeyAlgoED25519 {
-    Some(PublicKey(text = String.trim(Go.bytesToString(Ssh.MarshalAuthorizedKey(key)))))
+    Some(PublicKey(text = Ssh.MarshalAuthorizedKey(key).bytesToString().trim()))
   } else {
     None
   }
 }
 
 Option<Instant> _time(UInt64 seconds) {
-  Functor.map(Int.fromUInt64(seconds), Time.fromUnix)
+  Int.fromUInt64(seconds).map(Time.fromUnix)
 }
 
 instance Eq<PublicKey>

@@ -6,7 +6,12 @@ type Email(String)
 
 type Role = Admin | Guest
 
-type Shape = Circle(Int radius) | Rect(Int width, Int height) | Text(String) | Pair((Int, Int)) | Dot
+type Shape =
+  | Circle(Int radius)
+  | Rect(Int width, Int height)
+  | Text(String)
+  | Pair((Int, Int))
+  | Dot
 
 type User(
   String id as "user_id",
@@ -50,13 +55,16 @@ testEncode[Test]() {
       ("email", JsonString("a@b.c")),
       ("nickName", JsonNull),
       ("role", JsonString("Admin")),
-      ("shapes", JsonArray([
-        JsonObject([("Circle", JsonObject([("radius", JsonInt(1))]))]),
-        JsonObject([("Rect", JsonObject([("width", JsonInt(2)), ("height", JsonInt(3))]))]),
-        JsonObject([("Text", JsonString("hi"))]),
-        JsonObject([("Pair", JsonArray([JsonInt(4), JsonInt(5)]))]),
-        JsonString("Dot")
-      ])),
+      (
+        "shapes",
+        JsonArray([
+          JsonObject([("Circle", JsonObject([("radius", JsonInt(1))]))]),
+          JsonObject([("Rect", JsonObject([("width", JsonInt(2)), ("height", JsonInt(3))]))]),
+          JsonObject([("Text", JsonString("hi"))]),
+          JsonObject([("Pair", JsonArray([JsonInt(4), JsonInt(5)]))]),
+          JsonString("Dot")
+        ])
+      ),
       ("pair", JsonArray([JsonInt(1), JsonBool(True)])),
       ("point", JsonObject([("x", JsonInt(1)), ("y", JsonInt(2))]))
     ]),
@@ -65,7 +73,10 @@ testEncode[Test]() {
 }
 
 testVariantAsField[Test]() {
-  Test.assertEqual(JsonObject([("type", JsonString("Circle")), ("radius", JsonInt(1))]), Json.encode(Circle(radius = 1), tagged))
+  Test.assertEqual(
+    JsonObject([("type", JsonString("Circle")), ("radius", JsonInt(1))]),
+    Json.encode(Circle(radius = 1), tagged)
+  )
   Test.assertEqual(JsonObject([("type", JsonString("Dot"))]), Json.encode(Dot, tagged))
 }
 
@@ -80,24 +91,30 @@ testNaming[Test]() {
 type Named2(String name, Int id as "user_id")
 
 testRoundTrip[Test]() {
-  Test.assertEqual(Ok(ann), try(() -> Json.decode(Json.encode(ann, Json.defaults), Json.defaults)))
-  Test.assertEqual(Ok(ann), try(() -> Json.decode(Json.encode(ann, tagged), tagged)))
-  Test.assertEqual(Ok(ann), try(() -> Json.decode(Json.encode(ann, renamed), renamed)))
+  Test.assertEqual(Ok(ann), try(() -> Json.encode(ann, Json.defaults).decode(Json.defaults)))
+  Test.assertEqual(Ok(ann), try(() -> Json.encode(ann, tagged).decode(tagged)))
+  Test.assertEqual(Ok(ann), try(() -> Json.encode(ann, renamed).decode(renamed)))
   Tree<Int> tree = Node(left = Node(left = Leaf, value = 1, right = Leaf), value = 2, right = Leaf)
-  Test.assertEqual(Ok(tree), try(() -> Json.decode(Json.encode(tree, Json.defaults), Json.defaults)))
+  Test.assertEqual(
+    Ok(tree),
+    try(() -> Json.decode(Json.encode(tree, Json.defaults), Json.defaults))
+  )
 }
 
 testMissing[Test]() {
   (String name, Option<Int> age) named = decodeNow(JsonObject([("name", JsonString("n"))]))
   Test.assertEqual((name = "n", age = None), named)
-  Test.assertEqual(Some(".name: is missing"), failure(() -> {
-    (String name, Option<Int> age) value = Json.decode(JsonObject([]), Json.defaults)
-    value
-  }))
+  Test.assertEqual(
+    Some(".name: is missing"),
+    failure(() -> {
+      (String name, Option<Int> age) value = JsonObject([]).decode(Json.defaults)
+      value
+    })
+  )
 }
 
 a decodeNow[FromJson<a>](Json json) {
-  match try(() -> Json.decode(json, Json.defaults)) {
+  match try(() -> json.decode(Json.defaults)) {
     Ok(value) -> value,
     Err(error) -> unreachable(error.message)
   }
@@ -105,22 +122,31 @@ a decodeNow[FromJson<a>](Json json) {
 
 testErrors[Test]() {
   json = JsonObject([("Rect", JsonObject([("width", JsonInt(1)), ("height", JsonString("x"))]))])
-  Test.assertEqual(Some(".Rect.height: expected a number"), failure(() -> {
-    Shape shape = Json.decode(json, Json.defaults)
-    shape
-  }))
-  Test.assertEqual(Some(".Square: there is no variant Square"), failure(() -> {
-    Shape shape = Json.decode(JsonObject([("Square", JsonNull)]), Json.defaults)
-    shape
-  }))
-  Test.assertEqual(Some(": the array is too long"), failure(() -> {
-    (Int, Int) pair = Json.decode(JsonArray([JsonInt(1), JsonInt(2), JsonInt(3)]), Json.defaults)
-    pair
-  }))
+  Test.assertEqual(
+    Some(".Rect.height: expected a number"),
+    failure(() -> {
+      Shape shape = json.decode(Json.defaults)
+      shape
+    })
+  )
+  Test.assertEqual(
+    Some(".Square: there is no variant Square"),
+    failure(() -> {
+      Shape shape = JsonObject([("Square", JsonNull)]).decode(Json.defaults)
+      shape
+    })
+  )
+  Test.assertEqual(
+    Some(": the array is too long"),
+    failure(() -> {
+      (Int, Int) pair = JsonArray([JsonInt(1), JsonInt(2), JsonInt(3)]).decode(Json.defaults)
+      pair
+    })
+  )
 }
 
 testSecret[Test]() {
   Login login = decodeNow(JsonObject([("name", JsonString("n")), ("password", JsonString("p"))]))
-  Test.assertEqual("p", expose(login.password))
-  Test.assertEqual("Login(name = \"n\", password = ***)", Show.show(login))
+  Test.assertEqual("p", login.password.expose())
+  Test.assertEqual("Login(name = \"n\", password = ***)", login.show())
 }

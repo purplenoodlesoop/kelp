@@ -31,7 +31,7 @@ a runClock[Go, Async, r](a fn[Clock, r]() action) {
       (seconds, nanoseconds) = _now()
       Instant(seconds, nanoseconds)
     },
-    Clock.sleep(duration) -> _sleep(duration)
+    Clock.sleep(duration) -> duration._sleep()
   }
 }
 
@@ -51,7 +51,7 @@ a runClockFrom[r](Instant start, a fn[Clock, r]() action) {
     }),
     Clock.sleep(duration) -> State.update((clock) -> {
       _Standing(now) = clock
-      if duration.nanoseconds > 0 { _Standing(add(now, duration)) } else { clock }
+      if duration.nanoseconds > 0 { _Standing(now.add(duration)) } else { clock }
     })
   })
   result
@@ -111,7 +111,7 @@ Option<Instant> parse(String text) {
 /// The instant in UTC, like `2026-12-22T16:30:00Z` (RFC 3339), with a fraction only when there is
 /// one. A year outside 0000 to 9999 is written all the same, and `parse` does not read it.
 String format(Instant instant) {
-  Textual.toText(instant)
+  instant.toText()
 }
 
 /// The instant this many seconds after the start of 1970 in UTC, as many services send it.
@@ -132,7 +132,7 @@ Option<Date> parseDate(String text) {
 
 /// The day as `2026-12-22`.
 String formatDate(Date date) {
-  Textual.toText(date)
+  date.toText()
 }
 
 /// A time in UTC like `2026-12-22T16:30:00Z` (RFC 3339).
@@ -220,7 +220,7 @@ Option<Instant> at(Date date, Int hour, Int minute, Zone zone) {
 
 /// The day it is now in the zone.
 Date today[Clock](Zone zone) {
-  dateIn(Clock.now(), zone)
+  Clock.now().dateIn(zone)
 }
 
 instance Eq<Duration> {
@@ -228,7 +228,7 @@ instance Eq<Duration> {
 }
 
 instance Ord<Duration> {
-  compare(left, right) { Ord.compare(left.nanoseconds, right.nanoseconds) }
+  compare(left, right) { left.nanoseconds.compare(right.nanoseconds) }
 }
 
 instance Show<Duration> {
@@ -236,7 +236,7 @@ instance Show<Duration> {
 }
 
 instance Hash<Duration> {
-  hash(value, seed) { Hash.hash(value.nanoseconds, seed) }
+  hash(value, seed) { value.nanoseconds.hash(seed) }
 }
 
 instance Eq<Instant> {
@@ -250,7 +250,7 @@ instance Ord<Instant> {
 }
 
 instance Show<Instant> {
-  show(value) { format(value) }
+  show(value) { value.format() }
 }
 
 instance Hash<Instant> {
@@ -262,15 +262,15 @@ instance Eq<Date> {
 }
 
 instance Ord<Date> {
-  compare(left, right) { Ord.compare(left.days, right.days) }
+  compare(left, right) { left.days.compare(right.days) }
 }
 
 instance Show<Date> {
-  show(value) { formatDate(value) }
+  show(value) { value.formatDate() }
 }
 
 instance Hash<Date> {
-  hash(value, seed) { Hash.hash(value.days, seed) }
+  hash(value, seed) { value.days.hash(seed) }
 }
 
 // Natives, in rt/date.go. A date is its days since 1970-01-01.

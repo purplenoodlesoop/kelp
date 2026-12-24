@@ -11,16 +11,17 @@ opaque type Slug(String)
 
 /// The slug written exactly so, `None` unless it is lower-case words joined by single dashes.
 Option<Slug> parse(String text) {
-  pieces = String.split(text, "-")
-  if Foldable.all(pieces, _isWord) { Some(Slug(text)) } else { None }
+  pieces = text.split("-")
+  if pieces.all(_isWord) { Some(Slug(text)) } else { None }
 }
 
 /// The words of a title joined by dashes, `None` when it has no letter or digit.
 Option<Slug> fromTitle(String title) {
-  letters = Functor.map(String.toArray(String.toLower(title)), (character) ->
-    if _isAllowed(character) { character } else { ' ' }
-  )
-  String.fromArray(letters) |> String.words |> String.join("-") |> parse
+  letters = title
+    .toLower()
+    .toArray()
+    .map((character) -> if _isAllowed(character) { character } else { ' ' })
+  parse(String.join(String.fromArray(letters).words(), "-"))
 }
 
 String toText(Slug slug) {
@@ -29,11 +30,11 @@ String toText(Slug slug) {
 }
 
 Bool _isWord(String text) {
-  !String.isEmpty(text) && Foldable.all(String.toArray(text), _isAllowed)
+  !text.isEmpty() && text.toArray().all(_isAllowed)
 }
 
 Bool _isAllowed(Char character) {
-  Char.isDigit(character) || character >= 'a' && character <= 'z'
+  character.isDigit() || character >= 'a' && character <= 'z'
 }
 
 Slug _join(Array<String> words) {
@@ -43,36 +44,34 @@ Slug _join(Array<String> words) {
 instance FromJson<Slug> {
   fromJson(value, options) {
     text = FromJson.fromJson(value, options)
-    parse(text) |> orFail(JsonMismatch(path = "", message = "expected a slug, found ${text}"))
+    parse(text).orFail(JsonMismatch(path = "", message = "expected a slug, found ${text}"))
   }
 }
 
 instance Arbitrary<Slug> {
   generator() {
     word = Test.oneOf("a", ["kelp", "42"])
-    Monad.flatMap(word, (first) ->
-      Functor.map(Test.arrayOf(word), (rest) -> _join([first] ++ rest))
-    )
+    word.flatMap((first) -> word.arrayOf().map((rest) -> _join([first] ++ rest)))
   },
   shrink(slug) {
-    pieces = String.split(toText(slug), "-")
-    if Array.length(pieces) > 1 { Functor.map(pieces, Slug) } else { [] }
+    pieces = slug.toText().split("-")
+    if pieces.length() > 1 { pieces.map(Slug) } else { [] }
   }
 }
 
 titlesBecomeSlugs[Test]() {
-  Test.assertEqual(Some("hello-world"), Functor.map(fromTitle("Hello, World!"), toText))
+  Test.assertEqual(Some("hello-world"), fromTitle("Hello, World!").map(toText))
   Test.assertEqual(None, fromTitle("?!"))
 }
 
 everySlugParses[Test]() {
-  Test.forAll((Slug slug) -> Test.assertEqual(Some(slug), parse(toText(slug))))
+  Test.forAll((Slug slug) -> Test.assertEqual(Some(slug), parse(slug.toText())))
 }
 
 everyTitleGivesAValidSlugOrNone[Test]() {
   Test.forAll((String title) -> {
     slug = fromTitle(title)
-    Test.assertEqual(slug, Monad.flatMap(slug, (found) -> parse(toText(found))))
+    Test.assertEqual(slug, slug.flatMap((found) -> parse(found.toText())))
   })
 }
 

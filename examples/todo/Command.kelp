@@ -42,7 +42,7 @@ Command parse[Fail<UsageError>](Array<String> arguments) {
 // The words of the title may be given as one argument or several.
 Command parseAdd[Fail<UsageError>](Array<String> arguments, Array<String> words, Option<Date> due) {
   match arguments {
-    [] -> if Array.isEmpty(words) {
+    [] -> if words.isEmpty() {
       fail(Missing(command = "add", what = "a title"))
     } else {
       Add(title = String.join(words, " "), due)
@@ -56,13 +56,13 @@ Command parseAdd[Fail<UsageError>](Array<String> arguments, Array<String> words,
 Int parseId[Fail<UsageError>](String command, Array<String> arguments) {
   match arguments {
     [] -> fail(Missing(command, what = "a task number")),
-    [text] -> Int.parse(text) |> orFail(BadNumber(text)),
+    [text] -> Int.parse(text).orFail(BadNumber(text)),
     [_, extra, ...] -> fail(Unexpected(extra))
   }
 }
 
 Date parseDay[Fail<UsageError>](String text) {
-  Time.parseDate(text) |> orFail(BadDay(text))
+  Time.parseDate(text).orFail(BadDay(text))
 }
 
 String usage = """

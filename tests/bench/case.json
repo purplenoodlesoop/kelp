@@ -48,7 +48,7 @@
         "bench": "crashInATask",
         "status": "fail",
         "allocs": 0,
-        "message": "Main.kelp:36:61: in a task"
+        "message": "Main.kelp:36:50: in a task"
       },
       {
         "module": "Main",

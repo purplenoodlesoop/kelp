@@ -41,10 +41,13 @@ stops[Async, Test, r](fn[Async, r]() action) {
 // machine. `None` when it was cancelled.
 Option<a> cancelled[Async, r](a fn[Async, r](fn[Async]()) action) {
   begun = Chan.make(1)
-  Task.race(() -> Some(action(() -> Chan.send(begun, ()))), () -> {
-    _ = Chan.receive(begun)
-    None
-  })
+  Task.race(
+    () -> Some(action(() -> begun.send(()))),
+    () -> {
+      _ = begun.receive()
+      None
+    }
+  )
 }
 
 spin[Async]() {
@@ -69,9 +72,7 @@ generic[Async](a value) {
 
 atALoop[Async, Test]() {
   stops(() -> spin())
-  stops(() -> {
-    _ = deep(20)
-  })
+  stops(() -> { _ = deep(20) })
   stops(() -> even(0))
   stops(() -> generic("x"))
   // A local loop of code that requires Async, though it does nothing itself.
@@ -101,17 +102,24 @@ restart[Async](Int n) {
 notByTheWrongCancellation[Async, Test]() {
   (_, lines) = runState([], () -> cancelled((begun) -> {
     count = (n) -> if n == 0 { "counted" } else { count(n - 1) }
-    using(() -> (), (_) -> note(count(10)), (_) -> {
-      begun()
-      pause()
-    })
+    using(
+      () -> (),
+      (_) -> note(count(10)),
+      (_) -> {
+        begun()
+        pause()
+      }
+    )
   }))
   Test.assertEqual(["counted"], lines)
   made = Task.timeout(Time.minutes(1), () -> {
     count = (n) -> if n == 0 { "counted" } else { count(n - 1) }
     count
   })
-  Test.assertEqual("counted", match made { Some(count) -> count(10), None -> "" })
+  Test.assertEqual("counted", match made {
+    Some(count) -> count(10),
+    None -> ""
+  })
 }
 
 // A function that performs an effect, and does not require Async itself, is
@@ -126,7 +134,9 @@ atAnOperation[Async, Test]() {
     Users.find(id) -> id
   }
   // Also when the match is inside the time limit.
-  stops(() -> match ask() { Users.find(id) -> id })
+  stops(() -> match ask() {
+    Users.find(id) -> id
+  })
   (ended, count) = runState(0, () -> cancelled((begun) -> {
     go = () -> {
       State.update((n) -> n + 1)
@@ -153,7 +163,10 @@ atAGoCall[Async, Go, Test]() {
 // failure but the cancellation.
 insideAGoCall[Async, Go, Test]() {
   r = try(() -> Task.timeout(Time.milliseconds(5), () -> Help.Block()))
-  Test.assertEqual(None, match r { Ok(v) -> v, Err(_) -> Some(()) })
+  Test.assertEqual(None, match r {
+    Ok(v) -> v,
+    Err(_) -> Some(())
+  })
   // A context that is over by itself is an error like any other.
   message = match try(() -> Task.withContext(Help.WithName("x"), () -> Help.Fail("own"))) {
     Ok(_) -> "",
@@ -164,86 +177,93 @@ insideAGoCall[Async, Go, Test]() {
 
 whileWaiting[Async, Test]() {
   stops(() -> pause())
-  stops(() -> {
-    _ = Task.await(Task.spawn(() -> pause()))
-  })
-  stops(() -> Task.scope(() -> {
-    Task.start(() -> pause())
-  }))
-  stops(() -> {
-    _ = Task.all([1, 2, 3], 2, (_) -> pause())
-  })
+  stops(() -> { _ = Task.spawn(() -> pause()).await() })
+  stops(() -> Task.scope(() -> Task.start(() -> pause())))
+  stops(() -> { _ = Task.all([1, 2, 3], 2, (_) -> pause()) })
   stops(() -> Task.race(() -> pause(), () -> pause()))
-  stops(() -> {
-    _ = Task.attempt(() -> pause())
-  })
-  stops(() -> {
-    _ = Task.timeout(Time.minutes(1), () -> pause())
-  })
+  stops(() -> { _ = Task.attempt(() -> pause()) })
+  stops(() -> { _ = Task.timeout(Time.minutes(1), () -> pause()) })
 }
 
 atAChannel[Async, Test]() {
   stops(() -> {
     Chan<Int> c = Chan.make(0)
-    _ = Chan.receive(c)
+    _ = c.receive()
   })
   stops(() -> {
     c = Chan.make(1)
-    Chan.send(c, 1)
-    Chan.send(c, 2)
+    c.send(1)
+    c.send(2)
   })
   stops(() -> {
     c = Chan.make(0)
-    Chan.select([Chan.onReceive(c, (_) -> ()), Chan.onSend(c, 1, (_) -> ())])
+    Chan.select([c.onReceive((_) -> ()), c.onSend(1, (_) -> ())])
   })
   stops(() -> Chan.select([]))
 }
 
 // Every way a use can end, and the release that follows.
 String ending[Async](fn[Async, Exit](fn[Async]()) action) {
-  (r, lines) = runState([], () -> match cancelled((begun) -> Task.attempt(() -> using(() -> {
-    note("acquire")
-    "resource"
-  }, (name) -> {
-    moment()
-    note("release " ++ name)
-  }, (_) -> {
-    action(begun)
-    note("used")
-  }))) {
-    Exit.leave(code) -> abort "abort " ++ Show.show(code),
+  (r, lines) = runState([], () -> match cancelled((begun) -> Task.attempt(() -> using(
+    () -> {
+      note("acquire")
+      "resource"
+    },
+    (name) -> {
+      moment()
+      note("release " ++ name)
+    },
+    (_) -> {
+      action(begun)
+      note("used")
+    }
+  ))) {
+    Exit.leave(code) -> abort "abort " ++ code.show(),
     else r -> match r {
       None -> "cancelled",
       Some(Ok(_)) -> "finished",
       Some(Err(crash)) -> "crash " ++ crash.message
     }
   })
-  Foldable.fold(lines, "", (text, line) -> text ++ line ++ ", ") ++ r
+  lines.fold("", (text, line) -> text ++ line ++ ", ") ++ r
 }
 
 releasesHoweverTheUseEnds[Async, Test]() {
   Test.assertEqual("acquire, used, release resource, finished", ending((_) -> ()))
   Test.assertEqual("acquire, release resource, abort 4", ending((_) -> Exit.leave(4)))
   Test.assertEqual("acquire, release resource, crash no", ending((_) -> unreachable("no")))
-  Test.assertEqual("acquire, release resource, cancelled", ending((begun) -> {
-    begun()
-    pause()
-  }))
-  Test.assertEqual("acquire, release resource, cancelled", ending((begun) -> {
-    begun()
-    spin()
-  }))
+  Test.assertEqual(
+    "acquire, release resource, cancelled",
+    ending((begun) -> {
+      begun()
+      pause()
+    })
+  )
+  Test.assertEqual(
+    "acquire, release resource, cancelled",
+    ending((begun) -> {
+      begun()
+      spin()
+    })
+  )
 }
 
 releasesInReverse[Async, Test]() {
-  (_, lines) = runState([], () -> cancelled((begun) -> using(() -> "a", (x) -> note(x), (_) ->
-    using(() -> "b", (x) -> {
-      moment()
-      note(x)
-    }, (_) -> {
-      begun()
-      pause()
-    }))))
+  (_, lines) = runState([], () -> cancelled((begun) -> using(
+    () -> "a",
+    (x) -> note(x),
+    (_) -> using(
+      () -> "b",
+      (x) -> {
+        moment()
+        note(x)
+      },
+      (_) -> {
+        begun()
+        pause()
+      }
+    )
+  )))
   Test.assertEqual(["b", "a"], lines)
 }
 
@@ -251,42 +271,48 @@ releasesInReverse[Async, Test]() {
 withoutTasks[Test]() {
   (r, lines) = runState([], () -> try(() -> using(() -> "a", (x) -> note(x), (_) -> fail("no"))))
   Test.assertEqual(["a"], lines)
-  Test.assertEqual("no", match r { Err(e) -> e, Ok(_) -> "" })
+  Test.assertEqual("no", match r {
+    Err(e) -> e,
+    Ok(_) -> ""
+  })
 }
 
 nothingToReleaseWhenAcquiringFails[Test]() {
-  (_, lines) = runState([], () -> try(() -> using(() -> fail("no"), (_) -> note("released"), (_) -> ())))
+  (_, lines) =
+    runState([], () -> try(() -> using(() -> fail("no"), (_) -> note("released"), (_) -> ())))
   Test.assertEqual([], lines)
 }
 
 // In the release nothing is cancelled: operations, loops, Go calls, sleeping,
 // channels, tasks.
 cleanupIsNotCancelled[Async, Go, Test]() {
-  (_, lines) = runState([], () -> match cancelled((begun) -> using(() -> (), (_) -> {
-    Log.log("start")
-    moment()
-    count = (n) -> if n > 0 { count(n - 1) }
-    count(1000)
-    if Help.Cancelled() { Log.log("cancelled in Go") }
-    c = Chan.make(0)
-    Task.start(() -> {
+  (_, lines) = runState([], () -> match cancelled((begun) -> using(
+    () -> (),
+    (_) -> {
+      Log.log("start")
       moment()
-      Chan.send(c, "sent")
-    })
-    match Chan.receive(c) {
-      Some(text) -> Log.log(text),
-      None -> ()
-    }
-    Task.scope(() -> {
+      count = (n) -> if n > 0 { count(n - 1) }
+      count(1000)
+      if Help.Cancelled() { Log.log("cancelled in Go") }
+      c = Chan.make(0)
       Task.start(() -> {
         moment()
-        Log.log("task")
+        c.send("sent")
       })
-    })
-  }, (_) -> {
-    begun()
-    pause()
-  })) {
+      match c.receive() {
+        Some(text) -> Log.log(text),
+        None -> ()
+      }
+      Task.scope(() -> Task.start(() -> {
+        moment()
+        Log.log("task")
+      }))
+    },
+    (_) -> {
+      begun()
+      pause()
+    }
+  )) {
     // An arm runs under the cancellation of the release as well.
     Log.log(line) -> {
       moment()
@@ -300,11 +326,7 @@ cleanupIsNotCancelled[Async, Go, Test]() {
 // The same when nothing around the using requires Async: the release performs
 // an operation whose handler was made for the cancelled task.
 usingUsers[Users]() {
-  using(() -> (), (_) -> {
-    _ = Users.find(2)
-  }, (_) -> {
-    _ = Users.find(1)
-  })
+  using(() -> (), (_) -> { _ = Users.find(2) }, (_) -> { _ = Users.find(1) })
 }
 
 cleanupWithoutAsync[Async, Test]() {
@@ -315,7 +337,7 @@ cleanupWithoutAsync[Async, Test]() {
         pause()
       }
       moment()
-      note("find " ++ Show.show(id))
+      note("find " ++ id.show())
       id
     }
   }))
@@ -324,13 +346,20 @@ cleanupWithoutAsync[Async, Test]() {
 
 // Cleanup can limit its own time.
 timeoutInCleanup[Async, Test]() {
-  (_, lines) = runState([], () -> cancelled((begun) -> using(() -> (), (_) -> {
-    r = Task.timeout(Time.milliseconds(5), () -> pause())
-    note(match r { None -> "gave up", Some(_) -> "done" })
-  }, (_) -> {
-    begun()
-    pause()
-  })))
+  (_, lines) = runState([], () -> cancelled((begun) -> using(
+    () -> (),
+    (_) -> {
+      r = Task.timeout(Time.milliseconds(5), () -> pause())
+      note(match r {
+        None -> "gave up",
+        Some(_) -> "done"
+      })
+    },
+    (_) -> {
+      begun()
+      pause()
+    }
+  )))
   Test.assertEqual(["gave up"], lines)
 }
 
@@ -338,24 +367,38 @@ timeoutInCleanup[Async, Test]() {
 // lost ends no longer matters.
 releaseThatFails[Async, Test]() {
   Test.assertEqual(Err("release"), try(() -> using(() -> 1, (_) -> fail("release"), (n) -> n)))
-  Test.assertEqual(Err("use"), try(() -> using(() -> 1, (_) -> fail("release"), (_) -> if True { fail("use") } else { 1 })))
-  Test.assertEqual(Err("release"), try(() -> Task.timeout(Time.milliseconds(500), () ->
-    using(() -> 1, (_) -> fail("release"), (_) -> pause())
-  )))
+  Test.assertEqual(
+    Err("use"),
+    try(() -> using(() -> 1, (_) -> fail("release"), (_) -> if True { fail("use") } else { 1 }))
+  )
+  Test.assertEqual(
+    Err("release"),
+    try(() -> Task.timeout(Time.milliseconds(500), () ->
+      using(() -> 1, (_) -> fail("release"), (_) -> pause())
+    ))
+  )
 }
 
 // The tasks of a scope have ended when what surrounds them is released.
 releaseAfterTheTasks[Async, Test]() {
-  (_, lines) = runState([], () -> cancelled((begun) -> using(() -> (), (_) -> note("outer"), (_) -> Task.scope(() -> {
-    Task.start(() -> using(() -> (), (_) -> {
-      moment()
-      note("task")
-    }, (_) -> {
-      begun()
+  (_, lines) = runState([], () -> cancelled((begun) -> using(
+    () -> (),
+    (_) -> note("outer"),
+    (_) -> Task.scope(() -> {
+      Task.start(() -> using(
+        () -> (),
+        (_) -> {
+          moment()
+          note("task")
+        },
+        (_) -> {
+          begun()
+          pause()
+        }
+      ))
       pause()
-    }))
-    pause()
-  }))))
+    })
+  )))
   Test.assertEqual(["task", "outer"], lines)
 }
 
@@ -363,9 +406,9 @@ nothingIsLeft[Async, Go, Test]() {
   before = Help.Goroutines()
   stops(() -> Task.scope(() -> {
     c = Chan.make(0)
-    Task.start(() -> Chan.send(c, 1))
+    Task.start(() -> c.send(1))
     Task.start(() -> { _ = Help.BlockValue() })
-    Task.start(() -> Chan.select([Chan.onSend(c, 2, (_) -> ())]))
+    Task.start(() -> Chan.select([c.onSend(2, (_) -> ())]))
     _ = Task.withContext(Help.WithName("x"), () -> pause())
   }))
   Test.assert(Help.Settled(before))
@@ -373,24 +416,29 @@ nothingIsLeft[Async, Go, Test]() {
 
 // The cleanup of finally runs in every case, after the action.
 finallyRunsAlways[Async, Test]() {
-  outcome = (Int fn[Fail<String>, Async, State<Array<String>>](fn[Async]()) action) -> runState([], () ->
-    cancelled((begun) -> Task.attempt(() -> try(() ->
-      finally(() -> note("after"), () -> {
+  outcome = (Int fn[Fail<String>, Async, State<Array<String>>](fn[Async]()) action) ->
+    runState([], () -> cancelled((begun) -> Task.attempt(() -> try(() -> finally(
+      () -> note("after"),
+      () -> {
         note("in")
         action(begun)
-      })))) |> Functor.map((r) -> match r {
-        Ok(Ok(n)) -> "${n}",
-        Ok(Err(e)) -> e,
-        Err(_) -> "crash"
-      }))
+      }
+    )))).map((r) -> match r {
+      Ok(Ok(n)) -> "${n}",
+      Ok(Err(e)) -> e,
+      Err(_) -> "crash"
+    }))
   Test.assertEqual((Some("1"), ["in", "after"]), outcome((_) -> 1))
   Test.assertEqual((Some("no"), ["in", "after"]), outcome((_) -> fail("no")))
   Test.assertEqual((Some("crash"), ["in", "after"]), outcome((_) -> unreachable("x")))
-  Test.assertEqual((None, ["in", "after"]), outcome((begun) -> {
-    begun()
-    pause()
-    1
-  }))
+  Test.assertEqual(
+    (None, ["in", "after"]),
+    outcome((begun) -> {
+      begun()
+      pause()
+      1
+    })
+  )
 }
 
 // What is uncancelled goes on to its end, its tasks and a time limit of its own
@@ -400,12 +448,10 @@ uncancelledGoesOn[Go, Async, Test]() {
     Task.uncancelled(() -> {
       // Well past the limit.
       Test.assertEqual(None, Task.timeout(Time.milliseconds(500), () -> pause()))
-      Task.scope(() -> {
-        Task.start(() -> {
-          moment()
-          note("a task")
-        })
-      })
+      Task.scope(() -> Task.start(() -> {
+        moment()
+        note("a task")
+      }))
       Test.assertEqual(False, Help.Cancelled())
       note("the end")
     })

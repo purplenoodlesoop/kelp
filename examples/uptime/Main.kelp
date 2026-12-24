@@ -15,7 +15,7 @@ import Store (StoreError)
 
 main[Go, Async]() {
   match serve(Settings.read(Process.variable), untilStopped) {
-    Fail.raise(error) -> abort stop(Settings.errorMessage(error)),
+    Fail.raise(error) -> abort stop(error.errorMessage()),
     Fail.raise(error) -> abort stop(Store.errorMessage(error)),
     Fail.raise(error) -> abort stop(Server.errorMessage(error))
   }
@@ -36,7 +36,7 @@ a serve[Go, Async, Fail<StoreError>, Fail<CannotListen>, r](
   Settings settings,
   a fn[Go, Async, Http, Log, Fail<CannotListen>, r](Listen) action
 ) {
-  Log.run(Log.LogInfo, () -> Time.runClock(() -> Http.run(Http.usual, () ->
+  Log.run(Log.LogInfo, () -> Time.runClock(() -> Http.usual.run(() ->
     Store.runFile(settings.file, () -> Service.run(settings, () ->
       Server.serve(Plain(settings.listen), Server.usual, Api.routes(), action)
     ))

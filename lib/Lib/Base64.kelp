@@ -6,7 +6,7 @@ import go "encoding/base64" as Base64
 
 /// The standard alphabet, with padding.
 String encode(Bytes bytes) {
-  Base64.StdEncoding.EncodeToString(Bytes.toArray(bytes))
+  Base64.StdEncoding.EncodeToString(bytes.toArray())
 }
 
 /// The bytes of a text that `encode` could have written, `None` for any other, so bytes have one
@@ -17,7 +17,7 @@ Option<Bytes> decode(String text) {
 
 /// The alphabet for addresses, `-` and `_`, without padding.
 String encodeUrl(Bytes bytes) {
-  Base64.RawURLEncoding.EncodeToString(Bytes.toArray(bytes))
+  Base64.RawURLEncoding.EncodeToString(bytes.toArray())
 }
 
 /// The bytes of a text that `encodeUrl` could have written, `None` for any other.

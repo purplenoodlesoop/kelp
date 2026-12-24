@@ -42,15 +42,15 @@ Float area(Shape s) {
 Int sumList(IntList xs, Int acc) {
   match xs {
     Nil -> acc,
-    Cons(head = x, tail = rest) -> sumList(rest, acc + x)
+    Cons(head = x, tail = rest) -> rest.sumList(acc + x)
   }
 }
 
 String describe(IntList xs) {
   match xs {
-    Cons(head = 1, tail = Cons(head = y, ...)) -> "one then " ++ Show.show(y),
-    Cons(head = x, tail = Nil) -> "single " ++ Show.show(x),
-    Cons(tail = Cons(tail = rest, ...), ...) -> "long, rest " ++ Show.show(sumList(rest, 0)),
+    Cons(head = 1, tail = Cons(head = y, ...)) -> "one then " ++ y.show(),
+    Cons(head = x, tail = Nil) -> "single " ++ x.show(),
+    Cons(tail = Cons(tail = rest, ...), ...) -> "long, rest " ++ rest.sumList(0).show(),
     Nil -> "empty"
   }
 }
@@ -59,9 +59,9 @@ Tree<a> insert[Ord<a>](Tree<a> t, a k) {
   match t {
     Leaf -> Node(left = Leaf, key = k, right = Leaf),
     Node(left = l, key = x, right = r) -> if k < x {
-      Node(left = insert(l, k), key = x, right = r)
+      Node(left = l.insert(k), key = x, right = r)
     } else if k > x {
-      Node(left = l, key = x, right = insert(r, k))
+      Node(left = l, key = x, right = r.insert(k))
     } else {
       t
     }
@@ -71,27 +71,22 @@ Tree<a> insert[Ord<a>](Tree<a> t, a k) {
 Bool member[Ord<a>](Tree<a> t, a k) {
   match t {
     Leaf -> False,
-    Node(left = l, key = x, right = r) -> if k < x {
-      member(l, k)
-    } else if k > x {
-      member(r, k)
-    } else {
-      True
-    }
+    Node(left = l, key = x, right = r) ->
+      if k < x { l.member(k) } else if k > x { r.member(k) } else { True }
   }
 }
 
 Int size(Tree<a> t) {
   match t {
     Leaf -> 0,
-    Node(left = l, right = r, ...) -> size(l) + 1 + size(r)
+    Node(left = l, right = r, ...) -> l.size() + 1 + r.size()
   }
 }
 
 Int eval(Expr e) {
   match e {
     Num(n) -> n,
-    Add(left = a, right = b) -> eval(a) + eval(b),
+    Add(left = a, right = b) -> a.eval() + b.eval(),
     Zero -> 0,
     One -> 1
   }
@@ -99,7 +94,7 @@ Int eval(Expr e) {
 
 Int streamLength(Stream<a> s) {
   match s {
-    More(rest, ...) -> 1 + streamLength(rest),
+    More(rest, ...) -> 1 + rest.streamLength(),
     End -> 0,
     Stop -> -1
   }
@@ -119,63 +114,60 @@ enums[Test]() {
 }
 
 smallVariants[Test]() {
-  Test.assertEqual(12.0, area(Rect(width = 3.0, height = 4.0)))
-  Test.assertEqual(3.0, area(Circle(1.0)))
+  Test.assertEqual(12.0, Rect(width = 3.0, height = 4.0).area())
+  Test.assertEqual(3.0, Circle(1.0).area())
   Test.assertEqual(0.0, area(Dot))
   Test.assertEqual(Rect(width = 1.0, height = 2.0), Rect(width = 1.0, height = 2.0))
-  Test.assertEqual("Rect(1.0, 2.0)", showShape(Rect(width = 1.0, height = 2.0)))
+  Test.assertEqual("Rect(1.0, 2.0)", Rect(width = 1.0, height = 2.0).showShape())
 }
 
 String showShape(Shape s) {
   match s {
-    Circle(r) -> "Circle(" ++ Show.show(r) ++ ")",
-    Rect(width = w, height = h) -> "Rect(" ++ Show.show(w) ++ ", " ++ Show.show(h) ++ ")",
+    Circle(r) -> "Circle(" ++ r.show() ++ ")",
+    Rect(width = w, height = h) -> "Rect(" ++ w.show() ++ ", " ++ h.show() ++ ")",
     Dot -> "Dot"
   }
 }
 
 recursiveList[Test]() {
   xs = Cons(head = 1, tail = Cons(head = 2, tail = Cons(head = 3, tail = Nil)))
-  Test.assertEqual(6, sumList(xs, 0))
-  Test.assertEqual("one then 2", describe(xs))
-  Test.assertEqual("single 5", describe(Cons(head = 5, tail = Nil)))
-  Test.assertEqual("single 1", describe(Cons(head = 1, tail = Nil)))
-  long = Cons(
-    head = 4,
-    tail = Cons(head = 5, tail = Cons(head = 6, tail = Cons(head = 7, tail = Nil)))
-  )
-  Test.assertEqual("long, rest 13", describe(long))
+  Test.assertEqual(6, xs.sumList(0))
+  Test.assertEqual("one then 2", xs.describe())
+  Test.assertEqual("single 5", Cons(head = 5, tail = Nil).describe())
+  Test.assertEqual("single 1", Cons(head = 1, tail = Nil).describe())
+  long =
+    Cons(head = 4, tail = Cons(head = 5, tail = Cons(head = 6, tail = Cons(head = 7, tail = Nil))))
+  Test.assertEqual("long, rest 13", long.describe())
   Test.assertEqual("empty", describe(Nil))
   Test.assertEqual(Cons(head = 1, tail = Nil), Cons(head = 1, tail = Nil))
 }
 
 genericTree[Test]() {
-  t = insert(insert(insert(insert(Leaf, 5), 2), 8), 5)
-  Test.assertEqual(3, size(t))
-  Test.assert(member(t, 8))
-  Test.assert(!member(t, 7))
-  ts = insert(insert(Leaf, "b"), "a")
-  Test.assert(member(ts, "a"))
+  t = insert(Leaf, 5).insert(2).insert(8).insert(5)
+  Test.assertEqual(3, t.size())
+  Test.assert(t.member(8))
+  Test.assert(!t.member(7))
+  ts = insert(Leaf, "b").insert("a")
+  Test.assert(ts.member("a"))
   Test.assertEqual(Node(left = Leaf, key = 1, right = Leaf), insert(Leaf, 1))
 }
 
 largeVariant[Test]() {
-  big = Big(
-    a = 1.0, c = 2.0, d = 3.0, e = 4.0, f = 5.0, g = 6.0, h = 7.0, i = 8.0, j = 9.0, k = 10.0
-  )
-  Test.assertEqual(55.0, bigSum(big))
+  big =
+    Big(a = 1.0, c = 2.0, d = 3.0, e = 4.0, f = 5.0, g = 6.0, h = 7.0, i = 8.0, j = 9.0, k = 10.0)
+  Test.assertEqual(55.0, big.bigSum())
   Test.assertEqual(0.0, bigSum(Small))
 }
 
 recursiveWithStatics[Test]() {
-  Test.assertEqual(3, eval(Add(left = Num(2), right = One)))
-  Test.assertEqual(0, eval(Add(left = Zero, right = Zero)))
+  Test.assertEqual(3, Add(left = Num(2), right = One).eval())
+  Test.assertEqual(0, Add(left = Zero, right = Zero).eval())
   Test.assertEqual(Add(left = One, right = Zero), Add(left = One, right = Zero))
   Test.assert(eval(One) != eval(Zero))
 }
 
 genericRecursiveWithStatics[Test]() {
-  Test.assertEqual(2, streamLength(More(head = "a", rest = More(head = "b", rest = End))))
+  Test.assertEqual(2, More(head = "a", rest = More(head = "b", rest = End)).streamLength())
   Test.assertEqual(0, streamLength(Stop) + 1)
   Test.assertEqual(More(head = 1, rest = End), More(head = 1, rest = End))
 }
@@ -190,7 +182,7 @@ singleVariant[Test]() {
 
 optionsAndResults[Test]() {
   Test.assertEqual(Some(3), Some(1 + 2))
-  Test.assertEqual("None", Show.show(getNone()))
+  Test.assertEqual("None", getNone().show())
   Test.assertEqual(Err("bad"), parsePositive(-1))
   Test.assertEqual(Ok(4), parsePositive(4))
   Test.assertEqual(7, getOr(None, 7))

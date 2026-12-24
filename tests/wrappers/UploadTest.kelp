@@ -29,9 +29,8 @@ soon[Async]() {
 
 // Ends the upload when `enough` returns, if nothing did before.
 upload[Go, Async](ClientOptions options, Url url, Way way, fn[Go, Async]() enough) {
-  open = (fn[Go, Async](Bool fn[Async](Bytes)) body) -> Http.run(options, () -> {
-    ask = () ->
-      Http.exchange(Http.post(url, Http.nothing), AsLongAsItTakes, body, (_) -> Task.forever())
+  open = (fn[Go, Async](Bool fn[Async](Bytes)) body) -> options.run(() -> {
+    ask = () -> Http.post(url, Http.nothing).exchange(AsLongAsItTakes, body, (_) -> Task.forever())
     match way {
       AroundTheClient | Crashing -> try(ask),
       else -> try(() -> Task.race(ask, enough))
@@ -72,7 +71,7 @@ besideSilence[Test, Go, Async](fn[Test, Go, Async](Url) action) {
   listener = Go.sure("a port is free", () -> Net.Listen("tcp", "127.0.0.1:0"))
   finally(
     () -> { _ = try(() -> listener.Close()) },
-    () -> Foldable.forEach(Url.parse("http://${listener.Addr().String()}"), action)
+    () -> Url.parse("http://${listener.Addr().String()}").forEach(action)
   )
 }
 
@@ -100,7 +99,7 @@ Int wholeBodies[Go, Async, Fail<CannotListen>, r](
   fn[Go, Async, Fail<CannotListen>, r](Url) action
 ) {
   route = Server.streaming(Post, (_, parts) -> Server.inParts(Okay, (_) -> {
-    Chan.send(begun, ())
+    begun.send(())
     Http.forEach(parts, (_) -> ())
     State.update((whole) -> whole + 1)
   }))
@@ -117,11 +116,11 @@ noneLooksWhole[Test, Go, Async]() {
     begun = Chan.make(1000)
     wholeBodies(listen, begun, (url) -> {
       // One after another, each until the server has some of it.
-      Foldable.forEach(ways, (way) -> Foldable.forEach(Array.range(0, 10), (_) ->
-        upload(options, url, way, () -> { _ = Chan.receive(begun) })
-      ))
+      ways.forEach((way) ->
+        Array.range(0, 10).forEach((_) -> upload(options, url, way, () -> { _ = begun.receive() }))
+      )
       // Then many at once, wherever they are when their time is up.
-      Foldable.forEach(ways, (way) -> noneStays(options, url, way))
+      ways.forEach((way) -> noneStays(options, url, way))
     })
   }
   seen = HttpTest.inFolder((folder) -> {
@@ -139,12 +138,10 @@ answersLeftBehindEnd[Test, Go, Async]() {
     Task.forever()
   }))
   left = try(() -> Server.serve(HttpTest.anyPort, Server.usual, [endless], (bound) ->
-    Http.run(Http.usual, () -> {
-      peek = () -> try(() ->
-        Http.download(Http.get(Server.url(bound)), AsLongAsItTakes, (incoming) ->
-          Http.next(incoming.parts) != None
-        )
-      )
+    Http.usual.run(() -> {
+      peek = () -> try(() -> Http.get(Server.url(bound)).download(AsLongAsItTakes, (incoming) ->
+        Http.next(incoming.parts) != None
+      ))
       Test.assertEqual(Ok(True), peek())
       before = goroutines(0, 10)
       _ = Task.all(Array.range(0, 40), 10, (_) -> peek())

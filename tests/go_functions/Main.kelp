@@ -10,14 +10,14 @@ import go "errors" as Errors
 String told[Go](fn[Go, Fail<Go.Error>]() action) {
   match try(action) {
     Ok(()) -> "fine",
-    Err(e) -> Go.errorMessage(e)
+    Err(e) -> e.errorMessage()
   }
 }
 
 String counted[Go](Int fn[Go, Fail<Go.Error>]() action) {
   match try(action) {
-    Ok(n) -> Show.show(n),
-    Err(e) -> Go.errorMessage(e)
+    Ok(n) -> n.show(),
+    Err(e) -> e.errorMessage()
   }
 }
 
@@ -44,14 +44,14 @@ walk[Test, Go]() {
 
 inMaps[Test, Go]() {
   handlers = Side.Handlers(Go.arrayToMap([
-    ("count", (args) -> Show.show(Go.sliceLength(args))),
-    ("first", (args) -> getOr(Go.sliceGet(args, 0), "nothing"))
+    ("count", (args) -> args.sliceLength().show()),
+    ("first", (args) -> args.sliceGet(0).getOr("nothing"))
   ]))
   Test.assertEqual("2", Side.Dispatch(handlers, "count", "a", "b"))
   Test.assertEqual("a", Side.Dispatch(handlers, "first", "a", "b"))
   Test.assertEqual("nothing", Side.Dispatch(handlers, "first"))
   checks = Side.Checks()
-  match Go.mapGet(checks, "even") {
+  match checks.mapGet("even") {
     Some(even) -> {
       Test.assertEqual("fine", told(() -> even(2)))
       Test.assertEqual("3 is odd", told(() -> even(3)))
@@ -61,12 +61,12 @@ inMaps[Test, Go]() {
 }
 
 inSlices[Test, Go]() {
-  joined = Functor.map(Go.sliceToArray(Side.Joiners()), (join) -> join(Go.arrayToSlice(["a", "b"])))
+  joined = Side.Joiners().sliceToArray().map((join) -> join(Go.arrayToSlice(["a", "b"])))
   Test.assertEqual(["ab", "a-b"], joined)
 }
 
 inStructs[Test, Go]() {
-  log = Strings.Builder() |> Go.ptr
+  log = Go.ptr(Strings.Builder())
   write = (text) -> match try(() -> log.WriteString(text)) {
     Ok(_) -> (),
     Err(_) -> ()
@@ -77,7 +77,7 @@ inStructs[Test, Go]() {
   Test.assertEqual("no After", told(() -> hooks.Fire("x", 1)))
   Go.update(hooks, (
     After = (name, n) -> {
-      write(" after " ++ name ++ Show.show(n))
+      write(" after " ++ name ++ n.show())
       if n == 2 { fail(Errors.New("two")) }
     }
   ))
@@ -93,7 +93,7 @@ nilResults[Test, Go]() {
     if Strings.Count(name, "") == size + 1 { Go.ptr(name) } else { Go.nil }
   )) {
     Ok(name) -> name,
-    Err(e) -> Go.errorMessage(e)
+    Err(e) -> e.errorMessage()
   }
   Test.assertEqual("bb", find(2))
   Test.assertEqual("nothing picked", find(3))
@@ -110,7 +110,7 @@ methodValues[Test, Go]() {
   Test.assertEqual(
     "0",
     join(
-      Side.Handlers(Go.arrayToMap([("n", (xs) -> Show.show(Go.sliceLength(xs)))])),
+      Side.Handlers(Go.arrayToMap([("n", (xs) -> xs.sliceLength().show())])),
       "n",
       Go.arrayToSlice([])
     )
@@ -118,9 +118,9 @@ methodValues[Test, Go]() {
 }
 
 unnamedTypes[Test, Go]() {
-  sum = Side.Visit((point, sides, err) -> (
-    Sum = point.X * 100 + point.Y * 10 + Foldable.sum(Functor.map(Go.fixedToArray(sides), Go.toInt))
-  ))
+  sum = Side.Visit((point, sides, err) ->
+    (Sum = point.X * 100 + point.Y * 10 + sides.fixedToArray().map(Go.toInt).sum())
+  )
   Test.assertEqual(132, sum)
 }
 

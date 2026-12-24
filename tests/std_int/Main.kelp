@@ -35,7 +35,7 @@ parseRejectsTheRest[Test]() {
     "-9223372036854775809",
     "99999999999999999999999"
   ]
-  Foldable.forEach(bad, (text) -> Test.assertEqual((text, None), (text, Int.parse(text))))
+  bad.forEach((text) -> Test.assertEqual((text, None), (text, Int.parse(text))))
 }
 
 divideTowardZero[Test]() {

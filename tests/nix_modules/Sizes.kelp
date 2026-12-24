@@ -9,11 +9,11 @@ instance Size<Int> {
 }
 
 instance Size<Record<label, fields>>[Size<fields>] {
-  size(value) { Size.size(value.fields) }
+  size(value) { value.fields.size() }
 }
 
 instance Size<Field<label, t, rest>>[Size<t>, Size<rest>] {
-  size(value) { _add(Size.size(value.value), Size.size(value.rest)) }
+  size(value) { _add(value.value.size(), value.rest.size()) }
 }
 
 instance Size<NoFields> {

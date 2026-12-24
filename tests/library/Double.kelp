@@ -11,11 +11,11 @@ effect Double {
 library[Go, Async](fn[Double, Go, Async]() serve) {
   called = Chan.make(0)
   match {
-    Task.race(serve, () -> Chan.forEach(called, (_) -> ()))
+    Task.race(serve, () -> called.forEach((_) -> ()))
     serve()
   } {
     Double.number() -> {
-      Chan.close(called)
+      called.close()
       1
     }
   }

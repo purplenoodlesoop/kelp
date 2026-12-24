@@ -3,9 +3,9 @@
 import Std.Process
 
 main[Go, Async]() {
-  Process.print(Show.show(Process.arguments()))
-  Process.print(Show.show(Process.readLine()))
-  Process.print(Show.show(Process.readLine()))
-  Process.print(Show.show(Process.readAll()))
+  Process.print(Process.arguments().show())
+  Process.print(Process.readLine().show())
+  Process.print(Process.readLine().show())
+  Process.print(Process.readAll().show())
   Process.print("")
 }

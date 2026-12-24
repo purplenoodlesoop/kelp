@@ -33,14 +33,14 @@ type Condition = Holds(Comparison) | All(Array<Condition>) | Any(Array<Condition
 Condition condition(Family family, Packets packets, Bool isOne) {
   every = (Array<Condition> parts) -> if isOne { All(parts) } else { Any(parts) }
   either = (Array<Condition> parts) -> if isOne { Any(parts) } else { All(parts) }
-  also = (Packets others) -> condition(family, others, isOne)
+  also = (Packets others) -> family.condition(others, isOne)
   is = (Field field, Bytes mask, Bytes value) ->
     Holds(Comparison(field, mask, value, isEqual = isOne))
   has = (Field field, Array<Byte> value) ->
-    is(field, Bytes.fromArray(Array.repeat(255, Array.length(value))), Bytes.fromArray(value))
+    is(field, Bytes.fromArray(Array.repeat(255, value.length())), Bytes.fromArray(value))
   match packets {
-    From(network) -> _address(family, network, _source(family), is, either),
-    To(network) -> _address(family, network, _destination(family), is, either),
+    From(network) -> family._address(network, family._source(), is, either),
+    To(network) -> family._address(network, family._destination(), is, either),
     Tcp -> also(Carrying(Protocol(6))),
     Udp -> also(Carrying(Protocol(17))),
     Icmp -> also(Carrying(Protocol(if family == IPv4 { 1 } else { 58 }))),
@@ -68,25 +68,25 @@ Condition condition(Family family, Packets packets, Bool isOne) {
       )),
       IPv6 -> has(IsLater, [1])
     },
-    Not(others) -> condition(family, others, !isOne),
-    Every(parts) -> every(Functor.map(parts, also)),
-    Either(parts) -> either(Functor.map(parts, also))
+    Not(others) -> family.condition(others, !isOne),
+    Every(parts) -> every(parts.map(also)),
+    Either(parts) -> either(parts.map(also))
   }
 }
 
 /// What holds of the packets that the rule drops.
 Condition dropped(Family family, Rule rule) {
-  condition(family, Every([rule.of, Not(rule.only)]), True)
+  family.condition(Every([rule.of, Not(rule.only)]), True)
 }
 
 /// The ways in which the condition holds: one of them does, all that is in it.
 Array<Array<Comparison>> ways(Condition condition) {
   match condition {
     Holds(comparison) -> [[comparison]],
-    Any(parts) -> Monad.flatMap(parts, ways),
-    All(parts) -> Foldable.fold(parts, [[]], (all, part) -> {
-      more = ways(part)
-      Monad.flatMap(all, (before) -> Functor.map(more, (after) -> before ++ after))
+    Any(parts) -> parts.flatMap(ways),
+    All(parts) -> parts.fold([[]], (all, part) -> {
+      more = part.ways()
+      all.flatMap((before) -> more.map((after) -> before ++ after))
     })
   }
 }
@@ -107,9 +107,9 @@ Condition _address(
   Condition fn(Field, Bytes, Bytes) is,
   Condition fn(Array<Condition>) either
 ) {
-  address = Ip.toBytes(Ip.address(Ip.network(network)))
-  if Bytes.length(address) == sizeOf(field) {
-    is(field, _maskOf(Ip.bits(network), sizeOf(field)), address)
+  address = network.network().address().toBytes()
+  if address.length() == field.sizeOf() {
+    is(field, _maskOf(network.bits(), field.sizeOf()), address)
   } else {
     either([])
   }
@@ -131,7 +131,7 @@ Field _destination(Family family) {
 
 // So many bytes, of which the first bits are set.
 Bytes _maskOf(Int bits, Int size) {
-  Bytes.fromArray(Functor.map(Array.range(0, size), (index) -> {
+  Bytes.fromArray(Array.range(0, size).map((index) -> {
     here = Ord.max(0, Ord.min(8, bits - index * 8))
     Num.fromInt(0x100 - Bits.shiftLeft(1, 8 - here))
   }))

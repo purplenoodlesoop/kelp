@@ -76,19 +76,18 @@ JsonOptions defaults =
 
 /// A naming for `JsonOptions`: `createdAt` becomes `created_at`.
 String snakeCase(String name) {
-  letters = String.toArray(name)
-  words = Functor.map(Array.indexed(letters), ((index, letter)) -> {
-    before = _letterAt(letters, index - 1)
-    after = _letterAt(letters, index + 1)
-    // A capital begins a word, except inside a run of them: HTTPServer is http_server.
-    starts =
-      index > 0 &&
-      Char.isUpper(letter) &&
-      before != '_' &&
-      (!Char.isUpper(before) || Char.isLower(after))
-    if starts { ['_', Char.toLower(letter)] } else { [Char.toLower(letter)] }
-  })
-  String.fromArray(Monad.flatMap(words, (word) -> word))
+  letters = name.toArray()
+  words = letters
+    .indexed()
+    .map(((index, letter)) -> {
+      before = _letterAt(letters, index - 1)
+      after = _letterAt(letters, index + 1)
+      // A capital begins a word, except inside a run of them: HTTPServer is http_server.
+      starts =
+        index > 0 && letter.isUpper() && before != '_' && (!before.isUpper() || after.isLower())
+      if starts { ['_', letter.toLower()] } else { [letter.toLower()] }
+    })
+  String.fromArray(words.flatMap((word) -> word))
 }
 
 /// The value a JSON text holds. Unknown fields are ignored. A missing one is `None` for an
@@ -114,7 +113,7 @@ String encode[ToJson<a>](a value) {
 
 /// `encode` with options.
 String encodeWith[ToJson<a>](a value, JsonOptions options) {
-  _encoded(options.indent, (to) -> ToJson.write(value, to, options))
+  _encoded(options.indent, (to) -> value.write(to, options))
 }
 
 /// One line for people, with the place: `users[2].name: expected a string, found 3`.
@@ -133,7 +132,7 @@ class ToJson<a> {
   /// Writes the value after what was written before. Leave it out: it then writes what `toJson`
   /// gives. Derived instances have one that makes no `Json` value first.
   JsonWriter write(a value, JsonWriter to, JsonOptions options) {
-    _writeTree(to, ToJson.toJson(value, options), _parts)
+    to._writeTree(value.toJson(options), _parts)
   }
 }
 
@@ -144,10 +143,10 @@ class FromJson<a> {
   /// Reads the value from the text. Leave it out: it then gives `fromJson` a `Json` value. Derived
   /// instances have one that makes none.
   a read[Fail<JsonError>](JsonReader from, JsonOptions options) {
-    match try(() -> FromJson.fromJson(_treeOf(from), options)) {
+    match try(() -> FromJson.fromJson(from._treeOf(), options)) {
       Ok(value) -> value,
       Err(JsonMismatch(path, message)) ->
-        fail(JsonMismatch(path = _join(_path(from), path), message)),
+        fail(JsonMismatch(path = _join(from._path(), path), message)),
       Err(error) -> fail(error)
     }
   },
@@ -165,50 +164,50 @@ class FromJson<a> {
 // Helpers
 
 Char _letterAt(Array<Char> letters, Int index) {
-  getOr(Array.get(letters, index), '_')
+  letters.get(index).getOr('_')
 }
 
 // The value of a reader or a writer as a tree.
 Json _treeOf(JsonReader from) {
-  _tree(from, JsonNull, JsonBool, JsonInt, JsonFloat, JsonString, JsonArray, (pairs) ->
+  from._tree(JsonNull, JsonBool, JsonInt, JsonFloat, JsonString, JsonArray, (pairs) ->
     JsonObject(Map.fromArray(pairs))
   )
 }
 
 Json _toTree[ToJson<a>](a value, JsonOptions options) {
-  _treeOf(_reader(ToJson.write(value, _tapeWriter(), options)))
+  value.write(_tapeWriter(), options)._reader()._treeOf()
 }
 
 a _fromTree[FromJson<a>, Fail<JsonError>](Json value, JsonOptions options) {
-  FromJson.read(_readerOf(value), options)
+  FromJson.read(value._readerOf(), options)
 }
 
 JsonReader _readerOf(Json value) {
-  _reader(_writeTree(_tapeWriter(), value, _parts))
+  _tapeWriter()._writeTree(value, _parts)._reader()
 }
 
 a _mismatch[Fail<JsonError>](JsonReader from, String message) {
-  fail(JsonMismatch(path = _path(from), message))
+  fail(JsonMismatch(path = from._path(), message))
 }
 
 a _expected[Fail<JsonError>](String what, JsonReader found) {
-  _mismatch(found, "expected ${what}, found ${_describe(found)}")
+  found._mismatch("expected ${what}, found ${found._describe()}")
 }
 
 // An error for a field that an object does not have.
 a _missing[Fail<JsonError>](JsonReader object, String name) {
-  fail(JsonMismatch(path = _join(_path(object), name), message = "this field is missing"))
+  fail(JsonMismatch(path = _join(object._path(), name), message = "this field is missing"))
 }
 
 String _describe(JsonReader value) {
-  match _kind(value) {
+  match value._kind() {
     0 -> "null",
-    1 -> if _number(value) == 1 { "true" } else { "false" },
-    2 -> Show.show(_number(value)),
-    3 -> Show.show(_float(value)),
+    1 -> if value._number() == 1 { "true" } else { "false" },
+    2 -> value._number().show(),
+    3 -> value._float().show(),
     4 -> {
-      text = _text(value)
-      Show.show(if String.length(text) > 40 { String.slice(text, 0, 40) ++ "..." } else { text })
+      text = value._text()
+      Show.show(if text.length() > 40 { text.slice(0, 40) ++ "..." } else { text })
     },
     5 -> "an array",
     else -> "an object"
@@ -216,8 +215,8 @@ String _describe(JsonReader value) {
 }
 
 Array<a> _readItems[FromJson<a>, Fail<JsonError>](JsonReader from, JsonOptions options) {
-  if _kind(from) == 5 {
-    _items(from, (item) -> FromJson.read(item, options))
+  if from._kind() == 5 {
+    from._items((item) -> FromJson.read(item, options))
   } else {
     _expected("an array", from)
   }
@@ -227,10 +226,10 @@ Array<(k, v)> _readPairs[Textual<k>, FromJson<v>, Fail<JsonError>](
   JsonReader from,
   JsonOptions options
 ) {
-  if _kind(from) == 6 {
-    _members(from, (name, value) -> match Textual.parse(name) {
+  if from._kind() == 6 {
+    from._members((name, value) -> match Textual.parse(name) {
       Some(key) -> (key, FromJson.read(value, options)),
-      None -> _mismatch(value, "the name of this field is not a valid key")
+      None -> value._mismatch("the name of this field is not a valid key")
     })
   } else {
     _expected("an object", from)
@@ -238,9 +237,7 @@ Array<(k, v)> _readPairs[Textual<k>, FromJson<v>, Fail<JsonError>](
 }
 
 JsonWriter _writeItems[ToJson<a>](Array<a> items, JsonWriter to, JsonOptions options) {
-  _endArray(
-    Foldable.fold(items, _beginArray(to), (written, item) -> ToJson.write(item, written, options))
-  )
+  items.fold(to._beginArray(), (written, item) -> item.write(written, options))._endArray()
 }
 
 JsonWriter _writePairs[Textual<k>, ToJson<v>](
@@ -248,17 +245,19 @@ JsonWriter _writePairs[Textual<k>, ToJson<v>](
   JsonWriter to,
   JsonOptions options
 ) {
-  _endObject(Foldable.fold(entries, _beginObject(to), (written, (key, value)) ->
-    ToJson.write(value, _writeName(written, Textual.toText(key)), options)
-  ))
+  entries
+    .fold(to._beginObject(), (written, (key, value)) ->
+      value.write(written._writeName(key.toText()), options)
+    )
+    ._endObject()
 }
 
 // A whole number of a type that not every Int fits.
 a _whole[Fail<JsonError>](JsonReader from, Option<a> fn(Int) narrow, String name) {
-  if _kind(from) == 2 {
-    match narrow(_number(from)) {
+  if from._kind() == 2 {
+    match narrow(from._number()) {
       Some(number) -> number,
-      None -> _mismatch(from, "${_number(from)} does not fit in ${name}")
+      None -> from._mismatch("${from._number()} does not fit in ${name}")
     }
   } else {
     _expected("a whole number", from)
@@ -266,7 +265,7 @@ a _whole[Fail<JsonError>](JsonReader from, Option<a> fn(Int) narrow, String name
 }
 
 String _string[Fail<JsonError>](JsonReader from) {
-  if _kind(from) == 4 { _text(from) } else { _expected("a string", from) }
+  if from._kind() == 4 { from._text() } else { _expected("a string", from) }
 }
 
 // The number of the variant, and what it holds in the place of its type.
@@ -278,7 +277,7 @@ String _string[Fail<JsonError>](JsonReader from) {
     JsonFloat(number) -> (3, False, 0, number, "", [], []),
     JsonString(text) -> (4, False, 0, 0.0, text, [], []),
     JsonArray(items) -> (5, False, 0, 0.0, "", items, []),
-    JsonObject(fields) -> (6, False, 0, 0.0, "", [], Map.toArray(fields))
+    JsonObject(fields) -> (6, False, 0, 0.0, "", [], fields.toArray())
   }
 }
 
@@ -384,136 +383,138 @@ instance ToJson<Json> {
 
 instance FromJson<Json> {
   fromJson(value, _) { value },
-  read(from, _) { _treeOf(from) }
+  read(from, _) { from._treeOf() }
 }
 
 instance ToJson<Bool> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, _) { _writeBool(to, value) }
+  write(value, to, _) { to._writeBool(value) }
 }
 
 instance FromJson<Bool> {
-  fromJson(value, options) { _fromTree(value, options) },
+  fromJson(value, options) { value._fromTree(options) },
   read(from, _) {
-    if _kind(from) == 1 { _number(from) == 1 } else { _expected("true or false", from) }
+    if from._kind() == 1 { from._number() == 1 } else { _expected("true or false", from) }
   }
 }
 
 instance ToJson<String> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, _) { _writeText(to, value) }
+  write(value, to, _) { to._writeText(value) }
 }
 
 instance FromJson<String> {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, _) { _string(from) }
+  fromJson(value, options) { value._fromTree(options) },
+  read(from, _) { from._string() }
 }
 
 instance ToJson<Int> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, _) { _writeInt(to, value) }
+  write(value, to, _) { to._writeInt(value) }
 }
 
 instance FromJson<Int> {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, _) { if _kind(from) == 2 { _number(from) } else { _expected("a whole number", from) } }
+  fromJson(value, options) { value._fromTree(options) },
+  read(from, _) {
+    if from._kind() == 2 { from._number() } else { _expected("a whole number", from) }
+  }
 }
 
 instance ToJson<Int8> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, _) { _writeInt(to, Int.fromInt8(value)) }
+  write(value, to, _) { to._writeInt(Int.fromInt8(value)) }
 }
 
 instance FromJson<Int8> {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, _) { _whole(from, Int8.fromInt, "Int8") }
+  fromJson(value, options) { value._fromTree(options) },
+  read(from, _) { from._whole(Int8.fromInt, "Int8") }
 }
 
 instance ToJson<Int16> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, _) { _writeInt(to, Int.fromInt16(value)) }
+  write(value, to, _) { to._writeInt(Int.fromInt16(value)) }
 }
 
 instance FromJson<Int16> {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, _) { _whole(from, Int16.fromInt, "Int16") }
+  fromJson(value, options) { value._fromTree(options) },
+  read(from, _) { from._whole(Int16.fromInt, "Int16") }
 }
 
 instance ToJson<Int32> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, _) { _writeInt(to, Int.fromInt32(value)) }
+  write(value, to, _) { to._writeInt(Int.fromInt32(value)) }
 }
 
 instance FromJson<Int32> {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, _) { _whole(from, Int32.fromInt, "Int32") }
+  fromJson(value, options) { value._fromTree(options) },
+  read(from, _) { from._whole(Int32.fromInt, "Int32") }
 }
 
 instance ToJson<UInt8> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, _) { _writeInt(to, Int.fromUInt8(value)) }
+  write(value, to, _) { to._writeInt(Int.fromUInt8(value)) }
 }
 
 instance FromJson<UInt8> {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, _) { _whole(from, UInt8.fromInt, "UInt8") }
+  fromJson(value, options) { value._fromTree(options) },
+  read(from, _) { from._whole(UInt8.fromInt, "UInt8") }
 }
 
 instance ToJson<UInt16> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, _) { _writeInt(to, Int.fromUInt16(value)) }
+  write(value, to, _) { to._writeInt(Int.fromUInt16(value)) }
 }
 
 instance FromJson<UInt16> {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, _) { _whole(from, UInt16.fromInt, "UInt16") }
+  fromJson(value, options) { value._fromTree(options) },
+  read(from, _) { from._whole(UInt16.fromInt, "UInt16") }
 }
 
 instance ToJson<UInt32> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, _) { _writeInt(to, Int.fromUInt32(value)) }
+  write(value, to, _) { to._writeInt(Int.fromUInt32(value)) }
 }
 
 instance FromJson<UInt32> {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, _) { _whole(from, UInt32.fromInt, "UInt32") }
+  fromJson(value, options) { value._fromTree(options) },
+  read(from, _) { from._whole(UInt32.fromInt, "UInt32") }
 }
 
 instance ToJson<UInt64> {
   toJson(value, options) { _toTree(value, options) },
   write(value, to, _) {
     match Int.fromUInt64(value) {
-      Some(number) -> _writeInt(to, number),
-      None -> _writeText(to, Show.show(value))
+      Some(number) -> to._writeInt(number),
+      None -> to._writeText(value.show())
     }
   }
 }
 
 instance FromJson<UInt64> {
-  fromJson(value, options) { _fromTree(value, options) },
+  fromJson(value, options) { value._fromTree(options) },
   read(from, _) {
-    if _kind(from) == 4 {
-      match UInt64.parse(_text(from)) {
+    if from._kind() == 4 {
+      match UInt64.parse(from._text()) {
         Some(number) -> number,
         None -> _expected("a whole number", from)
       }
     } else {
-      _whole(from, UInt64.fromInt, "UInt64")
+      from._whole(UInt64.fromInt, "UInt64")
     }
   }
 }
 
 instance ToJson<Float> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, _) { _writeFloat(to, value) }
+  write(value, to, _) { to._writeFloat(value) }
 }
 
 instance FromJson<Float> {
-  fromJson(value, options) { _fromTree(value, options) },
+  fromJson(value, options) { value._fromTree(options) },
   read(from, _) {
-    match _kind(from) {
-      3 -> _float(from),
-      2 -> Float.fromInt(_number(from)),
+    match from._kind() {
+      3 -> from._float(),
+      2 -> Float.fromInt(from._number()),
       else -> _expected("a number", from)
     }
   }
@@ -521,18 +522,16 @@ instance FromJson<Float> {
 
 instance ToJson<Float32> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, _) {
-    _writeFloat(to, getOr(Float.parse(Show.show(value)), Float.fromFloat32(value)))
-  }
+  write(value, to, _) { to._writeFloat(Float.parse(value.show()).getOr(Float.fromFloat32(value))) }
 }
 
 instance FromJson<Float32> {
-  fromJson(value, options) { _fromTree(value, options) },
+  fromJson(value, options) { value._fromTree(options) },
   read(from, options) {
     Float number = FromJson.read(from, options)
     match Float32.fromFloat(number) {
       Some(narrow) -> narrow,
-      None -> _mismatch(from, "${number} does not fit in Float32")
+      None -> from._mismatch("${number} does not fit in Float32")
     }
   }
 }
@@ -541,15 +540,15 @@ instance ToJson<Option<a>>[ToJson<a>] {
   toJson(value, options) { _toTree(value, options) },
   write(value, to, options) {
     match value {
-      Some(content) -> ToJson.write(content, to, options),
-      None -> _writeNull(to)
+      Some(content) -> content.write(to, options),
+      None -> to._writeNull()
     }
   }
 }
 
 instance FromJson<Option<a>>[FromJson<a>] {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) { if _kind(from) == 0 { None } else { Some(FromJson.read(from, options)) } },
+  fromJson(value, options) { value._fromTree(options) },
+  read(from, options) { if from._kind() == 0 { None } else { Some(FromJson.read(from, options)) } },
   whenMissing() { Some(None) }
 }
 
@@ -559,57 +558,57 @@ instance ToJson<Array<a>>[ToJson<a>] {
 }
 
 instance FromJson<Array<a>>[FromJson<a>] {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) { _readItems(from, options) }
+  fromJson(value, options) { value._fromTree(options) },
+  read(from, options) { from._readItems(options) }
 }
 
 instance ToJson<Map<k, v>>[Textual<k>, ToJson<v>] {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writePairs(Map.toArray(value), to, options) }
+  write(value, to, options) { _writePairs(value.toArray(), to, options) }
 }
 
 instance FromJson<Map<k, v>>[Textual<k>, Hash<k>, FromJson<v>] {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) { Map.fromArray(_readPairs(from, options)) }
+  fromJson(value, options) { value._fromTree(options) },
+  read(from, options) { Map.fromArray(from._readPairs(options)) }
 }
 
 instance ToJson<SortedMap<k, v>>[Textual<k>, ToJson<v>] {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writePairs(SortedMap.toArray(value), to, options) }
+  write(value, to, options) { _writePairs(value.toArray(), to, options) }
 }
 
 instance FromJson<SortedMap<k, v>>[Textual<k>, Ord<k>, FromJson<v>] {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) { SortedMap.fromArray(_readPairs(from, options)) }
+  fromJson(value, options) { value._fromTree(options) },
+  read(from, options) { SortedMap.fromArray(from._readPairs(options)) }
 }
 
 instance ToJson<Set<a>>[ToJson<a>] {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeItems(Set.toArray(value), to, options) }
+  write(value, to, options) { _writeItems(value.toArray(), to, options) }
 }
 
 instance FromJson<Set<a>>[Hash<a>, FromJson<a>] {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) { Set.fromArray(_readItems(from, options)) }
+  fromJson(value, options) { value._fromTree(options) },
+  read(from, options) { Set.fromArray(from._readItems(options)) }
 }
 
 instance ToJson<SortedSet<a>>[ToJson<a>] {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeItems(SortedSet.toArray(value), to, options) }
+  write(value, to, options) { _writeItems(value.toArray(), to, options) }
 }
 
 instance FromJson<SortedSet<a>>[Ord<a>, FromJson<a>] {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) { SortedSet.fromArray(_readItems(from, options)) }
+  fromJson(value, options) { value._fromTree(options) },
+  read(from, options) { SortedSet.fromArray(from._readItems(options)) }
 }
 
 // An error must not show what may be a secret in the wrong form.
 instance FromJson<Secret<a>>[FromJson<a>] {
-  fromJson(value, options) { _fromTree(value, options) },
+  fromJson(value, options) { value._fromTree(options) },
   read(from, options) {
     match try(() -> FromJson.read(from, options)) {
       Ok(content) -> secret(content),
-      Err(_) -> _mismatch(from, "this secret does not have the expected form")
+      Err(_) -> from._mismatch("this secret does not have the expected form")
     }
   }
 }
@@ -620,18 +619,18 @@ instance FromJson<Secret<a>>[FromJson<a>] {
 
 instance ToJson<AsText<label, a>>[Textual<a>] {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, _) { _writeText(to, Textual.toText(value.value)) }
+  write(value, to, _) { to._writeText(value.value.toText()) }
 }
 
 instance FromJson<AsText<label, a>>[Known<label>, Textual<a>] {
-  fromJson(value, options) { _fromTree(value, options) },
+  fromJson(value, options) { value._fromTree(options) },
   read(from, _) {
-    text = _string(from)
+    text = from._string()
     match Textual.parse(text) {
       Some(value) -> AsText(value),
       None -> {
         Label<label> label = Known.label()
-        _mismatch(from, "${Show.show(text)} is not a valid ${label.name}")
+        from._mismatch("${text.show()} is not a valid ${label.name}")
       }
     }
   }
@@ -649,7 +648,7 @@ instance ToJson<Variants<label, cases>>[_ToCases<cases>] {
   toJson(value, options) { _toTree(value, options) },
   write(value, to, options) {
     _Plain<cases> plain = _ToCases.plain()
-    _ToCases.writeCase(value.cases, plain.all, to, options)
+    value.cases.writeCase(plain.all, to, options)
   }
 }
 
@@ -657,14 +656,14 @@ instance ToJson<Variants<label, cases>>[_ToCases<cases>] {
 String _nameTo(Label<label> label, JsonWriter to, JsonOptions options) {
   match label.external {
     Some(external) -> external,
-    None -> _madeName(to, label.name, options.naming)
+    None -> to._madeName(label.name, options.naming)
   }
 }
 
 String _nameIn(Label<label> label, JsonReader from, JsonOptions options) {
   match label.external {
     Some(external) -> external,
-    None -> _readName(from, label.name, options.naming)
+    None -> from._readName(label.name, options.naming)
   }
 }
 
@@ -675,10 +674,10 @@ JsonWriter _writeProduct[_ToFields<fields>](
   JsonOptions options
 ) {
   match label.form {
-    Named -> _endObject(_ToFields.named(fields, _beginObject(to), options)),
+    Named -> fields.named(to._beginObject(), options)._endObject(),
     // A tuple, which is `Unnamed`, has no instance.
-    Single | Unnamed -> _ToFields.unnamed(fields, to, options),
-    Bare -> _writeNull(to)
+    Single | Unnamed -> fields.unnamed(to, options),
+    Bare -> to._writeNull()
   }
 }
 
@@ -696,12 +695,10 @@ instance _ToFields<NoFields> {
 instance _ToFields<Field<label, t, rest>>[Known<label>, ToJson<t>, _ToFields<rest>] {
   named(fields, to, options) {
     Label<label> label = Known.label()
-    begun = _writeName(to, _nameTo(label, to, options))
-    _ToFields.named(fields.rest, ToJson.write(fields.value, begun, options), options)
+    begun = to._writeName(_nameTo(label, to, options))
+    fields.rest.named(fields.value.write(begun, options), options)
   },
-  unnamed(fields, to, options) {
-    _ToFields.unnamed(fields.rest, ToJson.write(fields.value, to, options), options)
-  }
+  unnamed(fields, to, options) { fields.rest.unnamed(fields.value.write(to, options), options) }
 }
 
 // Whether no variant of a type has fields. The parameter tells the instance
@@ -730,7 +727,7 @@ instance _ToCases<Case<label, fields, rest>>[Known<label>, _ToFields<fields>, _T
         Label<label> label = Known.label()
         _writeVariant(label, fields, isPlain, to, options)
       },
-      OtherCase(rest) -> _ToCases.writeCase(rest, isPlain, to, options)
+      OtherCase(rest) -> rest.writeCase(isPlain, to, options)
     }
   }
 }
@@ -744,22 +741,22 @@ JsonWriter _writeVariant[_ToFields<fields>](
 ) {
   name = _nameTo(label, to, options)
   if isPlain {
-    _writeText(to, name)
+    to._writeText(name)
   } else {
     match options.variants {
       VariantAsKey -> if label.form == Bare {
-        _writeText(to, name)
+        to._writeText(name)
       } else {
-        _endObject(_writeProduct(label, fields, _writeName(_beginObject(to), name), options))
+        _writeProduct(label, fields, to._beginObject()._writeName(name), options)._endObject()
       },
       VariantAsField(name = tag) -> {
-        begun = _writeText(_writeName(_beginObject(to), tag), name)
+        begun = to._beginObject()._writeName(tag)._writeText(name)
         _endObject(if label.form == Named {
-          _ToFields.named(fields, begun, options)
+          fields.named(begun, options)
         } else if label.form == Bare {
           begun
         } else {
-          _writeProduct(label, fields, _writeName(begun, "value"), options)
+          _writeProduct(label, fields, begun._writeName("value"), options)
         })
       }
     }
@@ -769,7 +766,7 @@ JsonWriter _writeVariant[_ToFields<fields>](
 // Derived instances: decoding
 
 instance FromJson<Record<label, fields>>[Known<label>, _FromFields<fields>] {
-  fromJson(value, options) { _fromTree(value, options) },
+  fromJson(value, options) { value._fromTree(options) },
   read(from, options) {
     Label<label> label = Known.label()
     Record(fields = _readProduct(label, from, options))
@@ -783,13 +780,13 @@ fields _readProduct[_FromFields<fields>, Fail<JsonError>](
 ) {
   match label.form {
     Named -> {
-      _demand(_kind(from) == 6, "an object", from)
+      _demand(from._kind() == 6, "an object", from)
       _FromFields.named(from, 1, options)
     },
     // A tuple, which is `Unnamed`, has no instance.
     Single | Unnamed -> _FromFields.unnamed(from, options),
     Bare -> {
-      _demand(_kind(from) == 0, "null", from)
+      _demand(from._kind() == 0, "null", from)
       _FromFields.unnamed(from, options)
     }
   }
@@ -815,16 +812,16 @@ instance _FromFields<Field<label, t, rest>>[Known<label>, FromJson<t>, _FromFiel
   named(object, place, options) {
     Label<label> label = Known.label()
     name = _nameIn(label, object, options)
-    found = _member(object, name, place)
+    found = object._member(name, place)
     value = if found > 0 {
-      FromJson.read(_at(object, found), options)
+      FromJson.read(object._at(found), options)
     } else {
       match FromJson.whenMissing() {
         Some(value) -> value,
-        None -> _missing(object, name)
+        None -> object._missing(name)
       }
     }
-    next = if found > 0 { _after(object, found) } else { place }
+    next = if found > 0 { object._after(found) } else { place }
     Field(value, rest = _FromFields.named(object, next, options))
   },
   unnamed(from, options) {
@@ -833,13 +830,13 @@ instance _FromFields<Field<label, t, rest>>[Known<label>, FromJson<t>, _FromFiel
 }
 
 instance FromJson<Variants<label, cases>>[_FromCases<cases>] {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) { Variants(cases = _readCases(from, options)) }
+  fromJson(value, options) { value._fromTree(options) },
+  read(from, options) { Variants(cases = from._readCases(options)) }
 }
 
 cases _readCases[_FromCases<cases>, Fail<JsonError>](JsonReader from, JsonOptions options) {
   _Names<cases> known = _FromCases.names()
-  (name, content) = _variantIn(from, known, options)
+  (name, content) = from._variantIn(known, options)
   _FromCases.readCase(name, content, from, known, options)
 }
 
@@ -848,9 +845,8 @@ cases _readCases[_FromCases<cases>, Fail<JsonError>](JsonReader from, JsonOption
 type _Names<cases>(Array<(String, Option<String>)> names, Bool arePlain)
 
 String _listed(_Names<cases> known, JsonReader from, JsonOptions options) {
-  names = Functor.map(known.names, ((name, external)) ->
-    getOr(external, _readName(from, name, options.naming))
-  )
+  names =
+    known.names.map(((name, external)) -> external.getOr(from._readName(name, options.naming)))
   String.join(names, ", ")
 }
 
@@ -863,29 +859,28 @@ String _listed(_Names<cases> known, JsonReader from, JsonOptions options) {
 ) {
   match options.variants {
     VariantAsField(name = tag) if !known.arePlain -> {
-      _demand(_kind(from) == 6, "an object", from)
-      place = _member(from, tag, 1)
-      if place == 0 { _missing(from, tag) }
+      _demand(from._kind() == 6, "an object", from)
+      place = from._member(tag, 1)
+      if place == 0 { from._missing(tag) }
       _demand(
-        _kind(_at(from, place)) == 4,
-        "one of ${_listed(known, from, options)}",
-        _at(from, place)
+        from._at(place)._kind() == 4,
+        "one of ${known._listed(from, options)}",
+        from._at(place)
       )
-      (_text(_at(from, place)), from)
+      (from._at(place)._text(), from)
     },
-    else -> match _kind(from) {
-      4 -> (_text(from), from),
+    else -> match from._kind() {
+      4 -> (from._text(), from),
       6 if !known.arePlain -> {
-        place = _only(from)
+        place = from._only()
         if place == 0 {
-          _mismatch(
-            from,
-            "expected an object with one field, one of ${_listed(known, from, options)}"
+          from._mismatch(
+            "expected an object with one field, one of ${known._listed(from, options)}"
           )
         }
-        (_nameAt(from, place), _at(from, place))
+        (from._nameAt(place), from._at(place))
       },
-      else -> _expected("one of ${_listed(known, from, options)}", from)
+      else -> _expected("one of ${known._listed(from, options)}", from)
     }
   }
 }
@@ -905,8 +900,8 @@ class _FromCases<a> {
 instance _FromCases<NoCases> {
   names() { _Names(names = [], arePlain = True) },
   readCase(name, content, whole, known, options) {
-    expected = _listed(known, whole, options)
-    _mismatch(content, "expected one of ${expected}, found ${Show.show(name)}")
+    expected = known._listed(whole, options)
+    content._mismatch("expected one of ${expected}, found ${name.show()}")
   }
 }
 
@@ -939,7 +934,7 @@ fields _readVariant[_FromFields<fields>, Fail<JsonError>](
   JsonOptions options
 ) {
   if label.form == Bare {
-    _checkBare(content, whole, options)
+    content._checkBare(whole, options)
     _FromFields.unnamed(content, options)
   } else {
     _readProduct(label, _fieldsOf(label.form, name, content, whole, options), options)
@@ -949,7 +944,7 @@ fields _readVariant[_FromFields<fields>, Fail<JsonError>](
 // A variant without fields is its name, or has null or nothing beside it.
 _checkBare[Fail<JsonError>](JsonReader content, JsonReader whole, JsonOptions options) {
   match options.variants {
-    VariantAsKey if _kind(whole) != 4 -> _demand(_kind(content) == 0, "null", content),
+    VariantAsKey if whole._kind() != 4 -> _demand(content._kind() == 0, "null", content),
     else -> ()
   }
 }
@@ -962,14 +957,14 @@ JsonReader _fieldsOf[Fail<JsonError>](
   JsonReader whole,
   JsonOptions options
 ) {
-  if _kind(whole) == 4 {
-    _mismatch(whole, "the variant ${name} has fields, which are missing")
+  if whole._kind() == 4 {
+    whole._mismatch("the variant ${name} has fields, which are missing")
   } else {
     match options.variants {
       VariantAsField(...) if form == Single -> {
-        place = _member(content, "value", 1)
-        if place == 0 { _missing(content, "value") }
-        _at(content, place)
+        place = content._member("value", 1)
+        if place == 0 { content._missing("value") }
+        content._at(place)
       },
       else -> content
     }

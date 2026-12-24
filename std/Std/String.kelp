@@ -13,7 +13,7 @@ Bool isEmpty(String text) {
 
 /// The character at a position, `None` when it is out of range.
 Option<Char> get(String text, Int index) {
-  (character, found) = _get(text, index)
+  (character, found) = text._get(index)
   if found { Some(character) } else { None }
 }
 
@@ -29,7 +29,7 @@ String fromArray(Array<Char> characters)
 
 /// The text held in UTF-8 bytes, `None` when they are not valid UTF-8.
 Option<String> fromBytes(Bytes bytes) {
-  (text, valid) = _fromUtf8(Bytes.toArray(bytes))
+  (text, valid) = _fromUtf8(bytes.toArray())
   if valid { Some(text) } else { None }
 }
 
@@ -44,13 +44,13 @@ Bool endsWith(String text, String suffix)
 
 /// The rest of the text after the prefix, `None` when it does not begin with it.
 Option<String> stripPrefix(String text, String prefix) {
-  (rest, found) = _cutPrefix(text, prefix)
+  (rest, found) = text._cutPrefix(prefix)
   if found { Some(rest) } else { None }
 }
 
 /// The text before the suffix, `None` when it does not end with it.
 Option<String> stripSuffix(String text, String suffix) {
-  (rest, found) = _cutSuffix(text, suffix)
+  (rest, found) = text._cutSuffix(suffix)
   if found { Some(rest) } else { None }
 }
 
@@ -61,7 +61,7 @@ Array<String> split(String text, String separator)
 /// The text before and after the first separator, `None` when it does not occur. An empty
 /// separator gives `Some(("", text))`, while `split` gives one piece.
 Option<(String, String)> splitOnce(String text, String separator) {
-  (before, after, found) = _cut(text, separator)
+  (before, after, found) = text._cut(separator)
   if found { Some((before, after)) } else { None }
 }
 
@@ -92,19 +92,19 @@ String repeat(String text, Int count)
 
 /// The text with the character added in front up to the width. A longer text is not cut.
 String padStart(String text, Int width, Char character) {
-  _padding(text, width, character) ++ text
+  text._padding(width, character) ++ text
 }
 
 /// The text with the character added at the end up to the width. A longer text is not cut.
 String padEnd(String text, Int width, Char character) {
-  text ++ _padding(text, width, character)
+  text ++ text._padding(width, character)
 }
 
 // The characters that bring the text up to the width. The width is compared
 // first: subtracting from the smallest `Int` would wrap.
 String _padding(String text, Int width, Char character) {
-  count = length(text)
-  if width <= count { "" } else { repeat(fromArray([character]), width - count) }
+  count = text.length()
+  if width <= count { "" } else { fromArray([character]).repeat(width - count) }
 }
 
 // Natives, in rt/string.go

@@ -30,18 +30,18 @@ main[Go]() {
   answered = match sumAsks() {
     Ask.ask() -> 21
   }
-  say(Show.show(answered))
+  say(answered.show())
   (result, final) = runState(0, () -> counter())
-  say(Show.show(result) ++ " " ++ Show.show(final))
-  say(Show.show(try(() -> safeDiv(10, 2))))
-  say(Show.show(try(() -> safeDiv(1, 0))))
+  say(result.show() ++ " " ++ final.show())
+  say(try(() -> safeDiv(10, 2)).show())
+  say(try(() -> safeDiv(1, 0)).show())
   early = match sumAsks() {
     Ask.ask() -> abort 99
   }
-  say(Show.show(early))
+  say(early.show())
   described = match sumAsks() {
     Ask.ask() -> 1,
-    else total -> "total " ++ Show.show(total)
+    else total -> "total " ++ total.show()
   }
   say(described)
   // Each change goes to the state its literals and operators fit.
@@ -49,12 +49,12 @@ main[Go]() {
     State.update((n) -> n + 1)
     State.update((text) -> text ++ "b")
   }))
-  say(Show.show(states))
+  say(states.show())
   picked = match (Pick.pick(1, 2), Pick.pick("a", Pick.made(() -> "b"))) {
     Pick.pick(_, right) -> right,
     Pick.made(make) -> make()
   }
-  say(Show.show(picked))
+  say(picked.show())
 }
 
 say[Go](String line) {

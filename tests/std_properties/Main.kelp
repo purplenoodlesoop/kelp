@@ -19,20 +19,20 @@ Array<a> prepended(Array<a> items, a item) {
 }
 
 Array<a> kept(Array<a> items, Bool fn(a) keep) {
-  Foldable.fold(items, [], (out, item) -> if keep(item) { out ++ [item] } else { out })
+  items.fold([], (out, item) -> if keep(item) { out ++ [item] } else { out })
 }
 
 arrayLengthCountsTheItems[Test]() {
   Test.forAll((Array<Int> items) -> {
-    Test.assertEqual(Foldable.fold(items, 0, (n, _) -> n + 1), Array.length(items))
-    Test.assertEqual(Array.length(items) == 0, Array.isEmpty(items))
+    Test.assertEqual(items.fold(0, (n, _) -> n + 1), items.length())
+    Test.assertEqual(items.length() == 0, items.isEmpty())
   })
 }
 
 arrayReverseIsAFoldThatPrepends[Test]() {
   Test.forAll((Array<Int> items) -> {
-    Test.assertEqual(Foldable.fold(items, [], prepended), Array.reverse(items))
-    Test.assertEqual(items, Array.reverse(Array.reverse(items)))
+    Test.assertEqual(items.fold([], prepended), items.reverse())
+    Test.assertEqual(items, items.reverse().reverse())
   })
 }
 
@@ -40,7 +40,7 @@ arraySliceKeepsThePositionsInRange[Test]() {
   Test.forAll(((Array<Int>, Int, Int) value) -> {
     (items, start, end) = value
     model = Functor.map(
-      kept(Array.indexed(items), (pair) -> {
+      kept(items.indexed(), (pair) -> {
         (index, _) = pair
         index >= start && index < end
       }),
@@ -49,24 +49,24 @@ arraySliceKeepsThePositionsInRange[Test]() {
         item
       }
     )
-    Test.assertEqual(model, Array.slice(items, start, end))
+    Test.assertEqual(model, items.slice(start, end))
   })
 }
 
 arrayGetAndSet[Test]() {
   Test.forAll(((Array<Int>, Int, Int) value) -> {
     (items, index, item) = value
-    inRange = index >= 0 && index < Array.length(items)
-    match Array.set(items, index, item) {
+    inRange = index >= 0 && index < items.length()
+    match items.set(index, item) {
       Some(changed) -> {
         Test.assert(inRange)
-        Test.assertEqual(Array.length(items), Array.length(changed))
-        Test.assertEqual(Some(item), Array.get(changed, index))
-        Test.assertEqual(Array.slice(items, 0, index), Array.slice(changed, 0, index))
+        Test.assertEqual(items.length(), changed.length())
+        Test.assertEqual(Some(item), changed.get(index))
+        Test.assertEqual(items.slice(0, index), changed.slice(0, index))
       },
       None -> {
         Test.assert(!inRange)
-        Test.assertEqual(None, Array.get(items, index))
+        Test.assertEqual(None, items.get(index))
       }
     }
   })
@@ -75,10 +75,10 @@ arrayGetAndSet[Test]() {
 arrayFilterAndFilterMapKeepInOrder[Test]() {
   Test.forAll(((Array<Int>, Bool fn(Int)) value) -> {
     (items, keep) = value
-    Test.assertEqual(kept(items, keep), Array.filter(items, keep))
+    Test.assertEqual(kept(items, keep), items.filter(keep))
     Test.assertEqual(
-      Array.filter(items, keep),
-      Array.filterMap(items, (item) -> if keep(item) { Some(item) } else { None })
+      items.filter(keep),
+      items.filterMap((item) -> if keep(item) { Some(item) } else { None })
     )
   })
 }
@@ -86,62 +86,60 @@ arrayFilterAndFilterMapKeepInOrder[Test]() {
 arrayContainsAndFindIndex[Test]() {
   Test.forAll(((Array<Int>, Int) value) -> {
     (items, wanted) = value
-    positions = kept(Array.indexed(items), (pair) -> {
+    positions = kept(items.indexed(), (pair) -> {
       (_, item) = pair
       item == wanted
     })
-    first = Functor.map(Array.get(positions, 0), (pair) -> {
-      (index, _) = pair
-      index
-    })
-    Test.assertEqual(first, Array.findIndex(items, (item) -> item == wanted))
-    Test.assertEqual(!Array.isEmpty(positions), Array.contains(items, wanted))
+    first = positions
+      .get(0)
+      .map((pair) -> {
+        (index, _) = pair
+        index
+      })
+    Test.assertEqual(first, items.findIndex((item) -> item == wanted))
+    Test.assertEqual(!positions.isEmpty(), items.contains(wanted))
   })
 }
 
 // The sorted items with their positions: the only order in which equal keys keep theirs.
 arraySortIsStableAndOrdered[Test]() {
   Test.forAll((Array<Int> items) -> {
-    sorted = Array.sort(Array.indexed(items), (pair) -> {
-      (_, item) = pair
-      item % 5
-    })
-    Test.assertEqual(Array.length(items), Array.length(sorted))
-    ordered = Foldable.all(
-      Array.zip(sorted, Array.slice(sorted, 1, Array.length(sorted))),
-      (two) -> {
+    sorted = items
+      .indexed()
+      .sort((pair) -> {
+        (_, item) = pair
+        item % 5
+      })
+    Test.assertEqual(items.length(), sorted.length())
+    ordered = sorted
+      .zip(sorted.slice(1, sorted.length()))
+      .all((two) -> {
         ((i, a), (j, b)) = two
         a % 5 < b % 5 || a % 5 == b % 5 && i < j
-      }
-    )
+      })
     Test.assert(ordered)
-    Test.assert(Foldable.all(sorted, (pair) -> {
+    Test.assert(sorted.all((pair) -> {
       (index, item) = pair
-      Array.get(items, index) == Some(item)
+      items.get(index) == Some(item)
     }))
   })
 }
 
 arrayMinimumAndMaximumAreTheEndsOfSort[Test]() {
   Test.forAll((Array<Int> items) -> {
-    sorted = Array.sort(items, (item) -> item)
-    Test.assertEqual(Array.get(sorted, 0), Array.minimum(items, (item) -> item))
-    Test.assertEqual(Array.last(sorted), Array.maximum(items, (item) -> item))
+    sorted = items.sort((item) -> item)
+    Test.assertEqual(sorted.get(0), items.minimum((item) -> item))
+    Test.assertEqual(sorted.last(), items.maximum((item) -> item))
   })
 }
 
 arrayZipChunkRangeAndRepeat[Test]() {
   Test.forAll(((Array<Int>, Array<String>, Int) value) -> {
     (numbers, words, size) = value
-    Test.assertEqual(
-      Ord.min(Array.length(numbers), Array.length(words)),
-      Array.length(Array.zip(numbers, words))
-    )
-    chunks = Array.chunk(numbers, size)
-    Test.assertEqual(numbers, Monad.flatMap(chunks, (chunk) -> chunk))
-    Test.assert(Foldable.all(chunks, (chunk) ->
-      !Array.isEmpty(chunk) && Array.length(chunk) <= Ord.max(size, 1)
-    ))
+    Test.assertEqual(numbers.length().min(words.length()), numbers.zip(words).length())
+    chunks = numbers.chunk(size)
+    Test.assertEqual(numbers, chunks.flatMap((chunk) -> chunk))
+    Test.assert(chunks.all((chunk) -> !chunk.isEmpty() && chunk.length() <= size.max(1)))
   })
   Test.forAll(((Int, Int) value) -> {
     (start, length) = value
@@ -149,8 +147,8 @@ arrayZipChunkRangeAndRepeat[Test]() {
     from = start % 1000
     count = Ord.max(length % 1000, 0)
     range = Array.range(from, from + count)
-    Test.assertEqual(count, Array.length(range))
-    Test.assertEqual(Array.repeat(from, count), Functor.map(range, (n) -> from))
+    Test.assertEqual(count, range.length())
+    Test.assertEqual(Array.repeat(from, count), range.map((n) -> from))
   })
 }
 
@@ -167,8 +165,8 @@ Int sign(Ordering order) {
 
 (Bool, Bool, Bool) laws[Ord<a>](a x, a y, a z) {
   (
-    sign(Ord.compare(x, x)) == 0,
-    sign(Ord.compare(x, y)) == -sign(Ord.compare(y, x)),
+    sign(x.compare(x)) == 0,
+    sign(x.compare(y)) == -sign(y.compare(x)),
     !(x <= y && y <= z) || x <= z
   )
 }
@@ -200,10 +198,10 @@ orderLawsOfTheBuiltInTypes[Test]() {
 compareOfFloatsIsTotal[Test]() {
   Test.forAll(((Float, Float, Float) v) -> {
     (x, y, z) = v
-    xy = sign(Ord.compare(x, y))
-    Test.assertEqual(0, sign(Ord.compare(x, x)))
-    Test.assertEqual(xy, -sign(Ord.compare(y, x)))
-    Test.assert(xy > 0 || sign(Ord.compare(y, z)) > 0 || sign(Ord.compare(x, z)) <= 0)
+    xy = sign(x.compare(y))
+    Test.assertEqual(0, sign(x.compare(x)))
+    Test.assertEqual(xy, -sign(y.compare(x)))
+    Test.assert(xy > 0 || sign(y.compare(z)) > 0 || sign(x.compare(z)) <= 0)
   })
 }
 
@@ -231,7 +229,7 @@ integerArithmeticWraps[Test]() {
 divisionAndRemainderAgree[Test]() {
   Test.forAll(((Int, Int) v) -> {
     (x, y) = v
-    match (Int.divide(x, y), Int.remainder(x, y)) {
+    match (x.divide(y), x.remainder(y)) {
       (Some(q), Some(r)) -> Test.assertEqual(x, q * y + r),
       else -> Test.assertEqual(0, y)
     }
@@ -255,28 +253,25 @@ appendHasAnEmptyAndAssociates[Test]() {
 functorLaws[Test]() {
   Test.forAll(((Array<Int>, Int fn(Int), Int fn(Int)) v) -> {
     (items, f, g) = v
-    Test.assertEqual(items, Functor.map(items, (x) -> x))
-    Test.assertEqual(Functor.map(Functor.map(items, f), g), Functor.map(items, (x) -> g(f(x))))
+    Test.assertEqual(items, items.map((x) -> x))
+    Test.assertEqual(items.map(f).map(g), items.map((x) -> g(f(x))))
   })
   Test.forAll(((Option<Int>, Int fn(Int), Int fn(Int)) v) -> {
     (option, f, g) = v
-    Test.assertEqual(option, Functor.map(option, (x) -> x))
-    Test.assertEqual(Functor.map(Functor.map(option, f), g), Functor.map(option, (x) -> g(f(x))))
+    Test.assertEqual(option, option.map((x) -> x))
+    Test.assertEqual(option.map(f).map(g), option.map((x) -> g(f(x))))
   })
 }
 
 monadLaws[Test]() {
   Test.forAll(((Int, Array<Int>, Array<Int> fn(Int)) v) -> {
     (x, items, f) = v
-    Test.assertEqual(f(x), Monad.flatMap([x], f))
-    Test.assertEqual(items, Monad.flatMap(items, (item) -> [item]))
+    Test.assertEqual(f(x), [x].flatMap(f))
+    Test.assertEqual(items, items.flatMap((item) -> [item]))
   })
   Test.forAll(((Option<Int>, Option<Int> fn(Int), Option<Int> fn(Int)) v) -> {
     (option, f, g) = v
-    Test.assertEqual(
-      Monad.flatMap(Monad.flatMap(option, f), g),
-      Monad.flatMap(option, (x) -> Monad.flatMap(f(x), g))
-    )
+    Test.assertEqual(option.flatMap(f).flatMap(g), option.flatMap((x) -> f(x).flatMap(g)))
   })
 }
 
@@ -285,16 +280,16 @@ monadLaws[Test]() {
 splitAndJoinAreInverse[Test]() {
   Test.forAll(((String, String) v) -> {
     (text, separator) = v
-    Test.assertEqual(text, String.join(String.split(text, separator), separator))
+    Test.assertEqual(text, String.join(text.split(separator), separator))
   })
 }
 
 slicesOfTextAddUp[Test]() {
   Test.forAll(((String, Int) v) -> {
     (text, at) = v
-    length = String.length(text)
-    Test.assertEqual(text, String.slice(text, 0, at) ++ String.slice(text, at, length))
-    Test.assert(String.contains(text, String.slice(text, at, length)))
+    length = text.length()
+    Test.assertEqual(text, text.slice(0, at) ++ text.slice(at, length))
+    Test.assert(text.contains(text.slice(at, length)))
   })
 }
 
@@ -302,29 +297,29 @@ prefixAndSuffix[Test]() {
   Test.forAll(((String, String) v) -> {
     (start, rest) = v
     text = start ++ rest
-    Test.assert(String.startsWith(text, start))
-    Test.assert(String.endsWith(text, rest))
-    Test.assertEqual(Some(rest), String.stripPrefix(text, start))
-    Test.assertEqual(Some(start), String.stripSuffix(text, rest))
+    Test.assert(text.startsWith(start))
+    Test.assert(text.endsWith(rest))
+    Test.assertEqual(Some(rest), text.stripPrefix(start))
+    Test.assertEqual(Some(start), text.stripSuffix(rest))
   })
 }
 
 numbersParseBackFromTheirText[Test]() {
-  Test.forAll((Int n) -> Test.assertEqual(Some(n), Int.parse(Show.show(n))))
-  Test.forAll((Float x) -> if x - x == 0.0 { Test.assertEqual(Some(x), Float.parse(Show.show(x))) })
+  Test.forAll((Int n) -> Test.assertEqual(Some(n), Int.parse(n.show())))
+  Test.forAll((Float x) -> if x - x == 0.0 { Test.assertEqual(Some(x), Float.parse(x.show())) })
 }
 
 // Times.
 
 instantsParseBackFromTheirText[Test]() {
-  Test.forAll((Instant t) -> Test.assertEqual(Some(t), Time.parse(Time.format(t))))
+  Test.forAll((Instant t) -> Test.assertEqual(Some(t), Time.parse(t.format())))
 }
 
 addingAndElapsedAreInverse[Test]() {
   Test.forAll(((Instant, Duration) v) -> {
     (start, duration) = v
-    end = Time.add(start, duration)
-    Test.assertEqual(duration, Time.elapsed(start, end))
+    end = start.add(duration)
+    Test.assertEqual(duration, start.elapsed(end))
     Test.assertEqual(start <= end, duration >= Time.seconds(0))
   })
 }
@@ -341,8 +336,8 @@ bytesAppendSliceAndOrder[Test]() {
   Test.forAll(((Bytes, Bytes) v) -> {
     (x, y) = v
     both = x ++ y
-    Test.assertEqual(Bytes.length(x) + Bytes.length(y), Bytes.length(both))
-    Test.assertEqual(x, Bytes.slice(both, 0, Bytes.length(x)))
+    Test.assertEqual(x.length() + y.length(), both.length())
+    Test.assertEqual(x, both.slice(0, x.length()))
     Test.assert(x <= both)
   })
 }
@@ -351,7 +346,7 @@ bytesAppendSliceAndOrder[Test]() {
 
 // The value of the last entry with the key, as in a map built from the entries.
 Option<Int> lastValue(Array<(Int, Int)> entries, Int wanted) {
-  Foldable.fold(entries, None, (found, entry) -> {
+  entries.fold(None, (found, entry) -> {
     (key, value) = entry
     if key == wanted { Some(value) } else { found }
   })
@@ -362,40 +357,40 @@ mapsKeepTheLastValueOfAKey[Test]() {
     (entries, key) = v
     map = Map.fromArray(entries)
     sorted = SortedMap.fromArray(entries)
-    Test.assertEqual(lastValue(entries, key), Map.get(map, key))
-    Test.assertEqual(lastValue(entries, key), SortedMap.get(sorted, key))
-    Test.assertEqual(Map.length(map), SortedMap.length(sorted))
-    Test.assertEqual(Array.sort(Map.keys(map), (k) -> k), SortedMap.keys(sorted))
+    Test.assertEqual(lastValue(entries, key), map.get(key))
+    Test.assertEqual(lastValue(entries, key), sorted.get(key))
+    Test.assertEqual(map.length(), sorted.length())
+    Test.assertEqual(map.keys().sort((k) -> k), sorted.keys())
   })
 }
 
 insertingAndRemovingFromMaps[Test]() {
   Test.forAll(((Map<Int, String>, Int, String) v) -> {
     (map, key, value) = v
-    inserted = Map.insert(map, key, value)
-    Test.assertEqual(Some(value), Map.get(inserted, key))
-    Test.assert(!Map.contains(Map.remove(inserted, key), key))
-    Test.assertEqual(Map.remove(map, key), Map.remove(inserted, key))
+    inserted = map.insert(key, value)
+    Test.assertEqual(Some(value), inserted.get(key))
+    Test.assert(!inserted.remove(key).contains(key))
+    Test.assertEqual(map.remove(key), inserted.remove(key))
   })
 }
 
 setOperationsAgreeWithContains[Test]() {
   Test.forAll(((Set<Int>, Set<Int>, Int) v) -> {
     (left, right, item) = v
-    in = (set) -> Set.contains(set, item)
+    in = (set) -> set.contains(item)
     Test.assertEqual(in(left) || in(right), in(left ++ right))
-    Test.assertEqual(in(left) && in(right), in(Set.intersection(left, right)))
-    Test.assertEqual(in(left) && !in(right), in(Set.difference(left, right)))
-    Test.assert(Set.isSubset(Set.intersection(left, right), left))
+    Test.assertEqual(in(left) && in(right), in(left.intersection(right)))
+    Test.assertEqual(in(left) && !in(right), in(left.difference(right)))
+    Test.assert(left.intersection(right).isSubset(left))
   })
 }
 
 sortedSetsStayInOrder[Test]() {
   Test.forAll(((SortedSet<Int>, Int) v) -> {
     (set, item) = v
-    more = SortedSet.toArray(SortedSet.insert(set, item))
-    Test.assertEqual(Array.sort(more, (x) -> x), more)
-    Test.assert(SortedSet.contains(SortedSet.insert(set, item), item))
-    Test.assertEqual(Array.get(SortedSet.toArray(set), 0), SortedSet.first(set))
+    more = set.insert(item).toArray()
+    Test.assertEqual(more.sort((x) -> x), more)
+    Test.assert(set.insert(item).contains(item))
+    Test.assertEqual(set.toArray().get(0), set.first())
   })
 }

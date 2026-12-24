@@ -12,14 +12,14 @@ String kind(Char c) {
   match c {
     'a' -> "a",
     '\n' -> "newline",
-    '\u{1f600}' -> "smile",
+    '😀' -> "smile",
     '\'' -> "quote",
     else -> "other"
   }
 }
 
 Int vowels(Array<Char> cs) {
-  Foldable.fold(cs, 0, (n, c) -> match Some(c) {
+  cs.fold(0, (n, c) -> match Some(c) {
     Some('a') -> n + 1,
     Some('e') -> n + 1,
     else -> n
@@ -27,7 +27,10 @@ Int vowels(Array<Char> cs) {
 }
 
 literals[Test]() {
-  Test.assertEqual(["a", "newline", "smile", "quote", "other"], Functor.map(['a', '\n', '😀', '\'', 'é'], kind))
+  Test.assertEqual(
+    ["a", "newline", "smile", "quote", "other"],
+    ['a', '\n', '😀', '\'', 'é'].map(kind)
+  )
   Test.assertEqual(2, vowels(['a', 'b', 'e']))
 }
 
@@ -35,12 +38,15 @@ comparing[Test]() {
   Test.assert('a' == 'a' && 'a' != 'b' && 'a' < 'b' && 'Z' < 'a')
   Test.assertEqual(Less, Ord.compare('a', 'é'))
   Char last = Bounded.maximum()
-  Test.assertEqual('\u{10ffff}', last)
+  Test.assertEqual('􏿿', last)
 }
 
 showing[Test]() {
   Test.assertEqual("'a'", Show.show('a'))
-  Test.assertEqual("['\\'', '\"', '\\\\', '\\n', '\\0', '\\u{7}']", Show.show(['\'', '"', '\\', '\n', '\0', '\u{7}']))
+  Test.assertEqual(
+    "['\\'', '\"', '\\\\', '\\n', '\\0', '\\u{7}']",
+    ['\'', '"', '\\', '\n', '\0', '\u{7}'].show()
+  )
 }
 
 throughGo[Go, Test]() {
@@ -53,7 +59,7 @@ throughGo[Go, Test]() {
   Test.assertEqual("é A", Fmt.Sprintf("%c %s", 'é', "A"))
   Test.assertEqual("233", Fmt.Sprint('é'))
   Test.assertEqual("x", Fmt.Sprintf("%c", 'x'))
-  Test.assertEqual('\u{fffd}', Utf8.RuneError)
+  Test.assertEqual('�', Utf8.RuneError)
 }
 
 // A []rune crosses as it is, in both directions, though a Kelp Char is a type
@@ -63,9 +69,9 @@ slices[Go, Test]() {
     Ok(parsed) -> parsed.Rune,
     Err(_) -> unreachable("the pattern is valid")
   }
-  Test.assertEqual(['a', 'ñ'], Go.sliceToArray(chars))
+  Test.assertEqual(['a', 'ñ'], chars.sliceToArray())
   units = Utf16.Encode(chars)
-  Test.assertEqual([97, 241], Go.sliceToArray(units))
-  Test.assertEqual(['a', 'ñ'], Go.sliceToArray(Utf16.Decode(units)))
+  Test.assertEqual([97, 241], units.sliceToArray())
+  Test.assertEqual(['a', 'ñ'], Utf16.Decode(units).sliceToArray())
   Test.assertEqual("[97 241]", Fmt.Sprint(chars))
 }

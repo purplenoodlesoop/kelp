@@ -38,18 +38,18 @@ forAll[Test, Arbitrary<a>, r](fn[Test, r](a) property) {
 forAllWith[Test, Arbitrary<a>, r](Int count, fn[Test, r](a) property) {
   passes = (value) -> _passes(() -> property(value))
   simplest = (value, _, _) -> _smallest(value, passes, 0, 5000)
-  _cases(Arbitrary.generator(), property, simplest, _seed(), 0, count)
+  Arbitrary.generator()._cases(property, simplest, _seed(), 0, count)
 }
 
 /// `forAll` with values from the generator, for a property that holds only for some values of a
 /// type. A failing input is looked for again at smaller sizes, so it is made by the same generator.
 forAllOf[Test, r](Generator<a> generator, fn[Test, r](a) property) {
   passes = (value) -> _passes(() -> property(value))
-  simplest = (value, seed, size) -> match _smaller(generator, passes, seed, size, 0) {
+  simplest = (value, seed, size) -> match generator._smaller(passes, seed, size, 0) {
     Some(found) -> (found, 1),
     None -> (value, 0)
   }
-  _cases(generator, property, simplest, _seed(), 0, 100)
+  generator._cases(property, simplest, _seed(), 0, 100)
 }
 
 /// A number from `start` up to but not including `end`; always `start` when `end` is not larger.
@@ -60,8 +60,8 @@ Generator<Int> between(Int start, Int end) {
 /// One of the values, each as likely.
 Generator<a> oneOf(a first, Array<a> others) {
   Generator(run = (seed, _) -> {
-    index = _between(seed, 0, Array.length(others) + 1)
-    Array.get(others, index - 1) |> getOr(first)
+    index = _between(seed, 0, others.length() + 1)
+    others.get(index - 1).getOr(first)
   })
 }
 
@@ -69,7 +69,7 @@ Generator<a> oneOf(a first, Array<a> others) {
 Generator<Array<a>> arrayOf(Generator<a> item) {
   Generator(run = (seed, size) -> {
     length = _between(_mix(seed, 0), 0, size + 1)
-    Functor.map(Array.range(0, length), (index) -> _generate(item, _mix(seed, index + 1), size))
+    Array.range(0, length).map((index) -> item._generate(_mix(seed, index + 1), size))
   })
 }
 
@@ -97,9 +97,9 @@ _cases[Test, r](
 ) {
   if index < count {
     size = _size(index, count)
-    value = _generate(generator, _mix(seed, index), size)
+    value = generator._generate(_mix(seed, index), size)
     if _passes(() -> property(value)) {
-      _cases(generator, property, simplest, seed, index + 1, count)
+      generator._cases(property, simplest, seed, index + 1, count)
     } else {
       (smallest, shrinks) = simplest(value, _mix(seed, index), size)
       _report(_describe(smallest), seed, index + 1, shrinks, () -> property(smallest))
@@ -112,15 +112,15 @@ Option<a> _smaller[r](Generator<a> generator, Bool fn[r](a) passes, Int seed, In
   if try >= below * 5 {
     None
   } else {
-    value = _generate(generator, _mix(seed, try), try / 5)
-    if passes(value) { _smaller(generator, passes, seed, below, try + 1) } else { Some(value) }
+    value = generator._generate(_mix(seed, try), try / 5)
+    if passes(value) { generator._smaller(passes, seed, below, try + 1) } else { Some(value) }
   }
 }
 
 // Goes to the first simpler value that also fails, as long as there is one and the budget of
 // tries lasts. The result has the number of steps taken.
 (a, Int) _smallest[Arbitrary<a>, r](a value, Bool fn[r](a) passes, Int steps, Int budget) {
-  match _firstFailing(Arbitrary.shrink(value), passes, 0, budget) {
+  match _firstFailing(value.shrink(), passes, 0, budget) {
     (Some(simpler), left) -> _smallest(simpler, passes, steps + 1, left),
     (None, _) -> (value, steps)
   }
@@ -135,7 +135,7 @@ Option<a> _smaller[r](Generator<a> generator, Bool fn[r](a) passes, Int seed, In
   if budget <= 0 {
     (None, 0)
   } else {
-    match Array.get(candidates, index) {
+    match candidates.get(index) {
       None -> (None, budget),
       Some(candidate) -> if passes(candidate) {
         _firstFailing(candidates, passes, index + 1, budget - 1)
@@ -152,7 +152,7 @@ Option<a> _smaller[r](Generator<a> generator, Bool fn[r](a) passes, Int seed, In
 instance Functor<Generator> {
   map(value, change) {
     pure = _close(change)
-    Generator(run = (seed, size) -> pure(_generate(value, seed, size)))
+    Generator(run = (seed, size) -> pure(value._generate(seed, size)))
   }
 }
 
@@ -163,7 +163,7 @@ instance Applicative<Generator> {
     changes = _closeEach(run)
     Generator(run = (seed, size) -> {
       change = changes(_mix(seed, 1), size)
-      change(_generate(values, _mix(seed, 2), size))
+      change(values._generate(_mix(seed, 2), size))
     })
   }
 }
@@ -172,7 +172,7 @@ instance Monad<Generator> {
   flatMap(value, change) {
     pure = _close(change)
     Generator(run = (seed, size) ->
-      _generate(pure(_generate(value, _mix(seed, 1), size)), _mix(seed, 2), size)
+      pure(value._generate(_mix(seed, 1), size))._generate(_mix(seed, 2), size)
     )
   }
 }
@@ -243,8 +243,8 @@ instance Arbitrary<String> {
   generator() { Generator(run = (seed, size) -> _string(seed, size)) },
   shrink(value) {
     characters = _characters(value)
-    Functor.map(_shrinkArray(characters, _shrinkCharacter), (parts) ->
-      Foldable.fold(parts, "", (text, part) -> text ++ part)
+    _shrinkArray(characters, _shrinkCharacter).map((parts) ->
+      parts.fold("", (text, part) -> text ++ part)
     )
   }
 }
@@ -254,35 +254,33 @@ instance Arbitrary<()> {
 }
 
 instance Arbitrary<Option<a>>[Arbitrary<a>] {
-  generator() { _options(Arbitrary.generator()) },
+  generator() { Arbitrary.generator()._options() },
   shrink(value) {
     match value {
-      Some(x) -> [None] ++ Functor.map(Arbitrary.shrink(x), Some),
+      Some(x) -> [None] ++ x.shrink().map(Some),
       None -> []
     }
   }
 }
 
 instance Arbitrary<Result<e, a>>[Arbitrary<e>, Arbitrary<a>] {
-  generator() { _results(Arbitrary.generator(), Arbitrary.generator()) },
+  generator() { Arbitrary.generator()._results(Arbitrary.generator()) },
   shrink(value) {
     match value {
-      Err(x) -> Functor.map(Arbitrary.shrink(x), Err),
-      Ok(x) -> Functor.map(Arbitrary.shrink(x), Ok)
+      Err(x) -> x.shrink().map(Err),
+      Ok(x) -> x.shrink().map(Ok)
     }
   }
 }
 
 instance Arbitrary<Array<a>>[Arbitrary<a>] {
-  generator() { arrayOf(Arbitrary.generator()) },
-  shrink(value) { _shrinkArray(value, (item) -> Arbitrary.shrink(item)) }
+  generator() { Arbitrary.generator().arrayOf() },
+  shrink(value) { _shrinkArray(value, (item) -> item.shrink()) }
 }
 
 instance Arbitrary<Bytes> {
-  generator() { Functor.map(arrayOf(Arbitrary.generator()), Bytes.fromArray) },
-  shrink(value) {
-    Functor.map(_shrinkArray(Bytes.toArray(value), (byte) -> _shrinkUInt8(byte)), Bytes.fromArray)
-  }
+  generator() { Arbitrary.generator().arrayOf().map(Bytes.fromArray) },
+  shrink(value) { _shrinkArray(value.toArray(), (byte) -> _shrinkUInt8(byte)).map(Bytes.fromArray) }
 }
 
 // Instances for times. Most are near zero and whole milliseconds; some have the smallest or the
@@ -292,9 +290,8 @@ instance Arbitrary<Bytes> {
 instance Arbitrary<Duration> {
   generator() { Generator(run = (seed, size) -> _duration(seed, size)) },
   shrink(value) {
-    whole = Time.toMilliseconds(value)
-    Array.filter(
-      Functor.map([whole] ++ _shrinkInt(whole), (count) -> Time.milliseconds(count)),
+    whole = value.toMilliseconds()
+    Functor.map([whole] ++ _shrinkInt(whole), (count) -> Time.milliseconds(count)).filter(
       (shorter) -> shorter != value
     )
   }
@@ -309,13 +306,12 @@ instance Arbitrary<Instant> {
       } else {
         _between(_mix(seed, 1), -span, span + 1)
       }
-      Time.add(Time.fromUnix(seconds), _fraction(_mix(seed, 2)))
+      Time.fromUnix(seconds).add(_fraction(_mix(seed, 2)))
     })
   },
   shrink(value) {
-    seconds = Time.toUnix(value)
-    Array.filter(
-      Functor.map([seconds] ++ _shrinkInt(seconds), (earlier) -> Time.fromUnix(earlier)),
+    seconds = value.toUnix()
+    Functor.map([seconds] ++ _shrinkInt(seconds), (earlier) -> Time.fromUnix(earlier)).filter(
       (simpler) -> simpler != value
     )
   }
@@ -330,26 +326,19 @@ instance Arbitrary<Date> {
       } else {
         _between(_mix(seed, 1), -size * size, size * size + 1)
       }
-      Time.addDays(_epoch(), days)
+      _epoch().addDays(days)
     })
   },
-  shrink(value) {
-    Functor.map(_shrinkInt(Time.daysBetween(_epoch(), value)), (days) ->
-      Time.addDays(_epoch(), days)
-    )
-  }
+  shrink(value) { _shrinkInt(_epoch().daysBetween(value)).map((days) -> _epoch().addDays(days)) }
 }
 
 Date _epoch() {
-  Time.dateIn(Time.fromUnix(0), Time.utc)
+  Time.fromUnix(0).dateIn(Time.utc)
 }
 
 Duration _duration(Int seed, Int size) {
   whole = Time.milliseconds(_between(_mix(seed, 0), -size * size, size * size + 1))
-  Time.elapsed(
-    Time.fromUnix(0),
-    Time.add(Time.add(Time.fromUnix(0), whole), _fraction(_mix(seed, 1)))
-  )
+  Time.fromUnix(0).elapsed(Time.fromUnix(0).add(whole).add(_fraction(_mix(seed, 1))))
 }
 
 // Nothing, or one of the fractions of a second that are easy to get wrong.
@@ -361,7 +350,7 @@ Duration _fraction(Int seed) {
     else -> "0"
   }
   match Time.parse("1970-01-01T00:00:00.${text}Z") {
-    Some(instant) -> Time.elapsed(Time.fromUnix(0), instant),
+    Some(instant) -> Time.fromUnix(0).elapsed(instant),
     None -> unreachable("the fraction is well formed")
   }
 }
@@ -369,37 +358,25 @@ Duration _fraction(Int seed) {
 // Instances for maps and sets. A map is made of entries, so it may hold fewer than were made.
 
 instance Arbitrary<Map<k, v>>[Hash<k>, Arbitrary<k>, Arbitrary<v>] {
-  generator() { Functor.map(arrayOf(_entries()), Map.fromArray) },
-  shrink(value) {
-    Functor.map(_shrinkArray(Map.toArray(value), (entry) -> Arbitrary.shrink(entry)), Map.fromArray)
-  }
+  generator() { _entries().arrayOf().map(Map.fromArray) },
+  shrink(value) { _shrinkArray(value.toArray(), (entry) -> entry.shrink()).map(Map.fromArray) }
 }
 
 instance Arbitrary<Set<a>>[Hash<a>, Arbitrary<a>] {
-  generator() { Functor.map(arrayOf(Arbitrary.generator()), Set.fromArray) },
-  shrink(value) {
-    Functor.map(_shrinkArray(Set.toArray(value), (item) -> Arbitrary.shrink(item)), Set.fromArray)
-  }
+  generator() { Arbitrary.generator().arrayOf().map(Set.fromArray) },
+  shrink(value) { _shrinkArray(value.toArray(), (item) -> item.shrink()).map(Set.fromArray) }
 }
 
 instance Arbitrary<SortedMap<k, v>>[Ord<k>, Arbitrary<k>, Arbitrary<v>] {
-  generator() { Functor.map(arrayOf(_entries()), SortedMap.fromArray) },
+  generator() { _entries().arrayOf().map(SortedMap.fromArray) },
   shrink(value) {
-    Functor.map(
-      _shrinkArray(SortedMap.toArray(value), (entry) -> Arbitrary.shrink(entry)),
-      SortedMap.fromArray
-    )
+    _shrinkArray(value.toArray(), (entry) -> entry.shrink()).map(SortedMap.fromArray)
   }
 }
 
 instance Arbitrary<SortedSet<a>>[Ord<a>, Arbitrary<a>] {
-  generator() { Functor.map(arrayOf(Arbitrary.generator()), SortedSet.fromArray) },
-  shrink(value) {
-    Functor.map(
-      _shrinkArray(SortedSet.toArray(value), (item) -> Arbitrary.shrink(item)),
-      SortedSet.fromArray
-    )
-  }
+  generator() { Arbitrary.generator().arrayOf().map(SortedSet.fromArray) },
+  shrink(value) { _shrinkArray(value.toArray(), (item) -> item.shrink()).map(SortedSet.fromArray) }
 }
 
 Generator<(k, v)> _entries[Arbitrary<k>, Arbitrary<v>]() {
@@ -417,10 +394,10 @@ instance Arbitrary<Record<label, fields>>[Known<label>, Arbitrary<fields>] {
       Label<label> label = Known.label()
       // A tuple and a record without a name hold no type inside itself.
       inside = if label.name == "" { size } else { _inside(size) }
-      Record(fields = _generate(Arbitrary.generator(), seed, inside))
+      Record(fields = Arbitrary.generator()._generate(seed, inside))
     })
   },
-  shrink(value) { Functor.map(Arbitrary.shrink(value.fields), (fields) -> Record(fields)) }
+  shrink(value) { value.fields.shrink().map((fields) -> Record(fields)) }
 }
 
 instance Arbitrary<NoFields> {
@@ -430,13 +407,13 @@ instance Arbitrary<NoFields> {
 instance Arbitrary<Field<label, t, rest>>[Arbitrary<t>, Arbitrary<rest>] {
   generator() {
     Generator(run = (seed, size) -> Field(
-      value = _generate(Arbitrary.generator(), _mix(seed, 1), size),
-      rest = _generate(Arbitrary.generator(), _mix(seed, 2), size)
+      value = Arbitrary.generator()._generate(_mix(seed, 1), size),
+      rest = Arbitrary.generator()._generate(_mix(seed, 2), size)
     ))
   },
   shrink(field) {
-    Functor.map(Arbitrary.shrink(field.value), (value) -> Field(...field, value)) ++
-      Functor.map(Arbitrary.shrink(field.rest), (rest) -> Field(...field, rest))
+    field.value.shrink().map((value) -> Field(...field, value)) ++
+      field.rest.shrink().map((rest) -> Field(...field, rest))
   }
 }
 
@@ -444,9 +421,9 @@ instance Arbitrary<Variants<label, cases>>[_Choices<cases>] {
   generator() {
     Generator(run = (seed, size) -> {
       Array<cases fn(Int, Int)> choices = _Choices.choices()
-      count = Array.length(choices)
+      count = choices.length()
       index = _variant(_mix(seed, 0), size, count)
-      match Array.get(choices, index) {
+      match choices.get(index) {
         Some(choice) -> Variants(cases = choice(_mix(seed, 1), _inside(size))),
         None -> unreachable("a variant of the type")
       }
@@ -455,10 +432,10 @@ instance Arbitrary<Variants<label, cases>>[_Choices<cases>] {
   // Every variant whose fields are written shorter, then the same variant with simpler fields.
   shrink(value) {
     Array<cases fn(Int, Int)> choices = _Choices.choices()
-    length = String.length(_Choices.fieldsShown(value.cases))
-    others = Functor.map(choices, (choice) -> choice(0, -1))
-    shorter = Array.filter(others, (other) -> String.length(_Choices.fieldsShown(other)) < length)
-    Functor.map(shorter ++ _Choices.shrinkCase(value.cases), (cases) -> Variants(cases))
+    length = value.cases.fieldsShown().length()
+    others = choices.map((choice) -> choice(0, -1))
+    shorter = others.filter((other) -> other.fieldsShown().length() < length)
+    Functor.map(shorter ++ value.cases.shrinkCase(), (cases) -> Variants(cases))
   }
 }
 
@@ -470,20 +447,20 @@ class _Choices<a> {
 
 instance _Choices<Case<label, fields, rest>>[Arbitrary<fields>, _Choices<rest>] {
   choices() {
-    first = (seed, size) -> IsCase(_generate(Arbitrary.generator(), seed, size))
+    first = (seed, size) -> IsCase(Arbitrary.generator()._generate(seed, size))
     Array<rest fn(Int, Int)> others = _Choices.choices()
-    [first] ++ Functor.map(others, (choice) -> (seed, size) -> OtherCase(choice(seed, size)))
+    [first] ++ others.map((choice) -> (seed, size) -> OtherCase(choice(seed, size)))
   },
   shrinkCase(value) {
     match value {
-      IsCase(fields) -> Functor.map(Arbitrary.shrink(fields), IsCase),
-      OtherCase(rest) -> Functor.map(_Choices.shrinkCase(rest), OtherCase)
+      IsCase(fields) -> fields.shrink().map(IsCase),
+      OtherCase(rest) -> rest.shrinkCase().map(OtherCase)
     }
   },
   fieldsShown(value) {
     match value {
       IsCase(fields) -> _describe(fields),
-      OtherCase(rest) -> _Choices.fieldsShown(rest)
+      OtherCase(rest) -> rest.fieldsShown()
     }
   }
 }
@@ -508,23 +485,23 @@ Int _variant(Int seed, Int size, Int count) {
 // computed from the seed and the way the argument is shown.
 
 instance Arbitrary<b fn()>[Arbitrary<b>] {
-  generator() { _thunks(Arbitrary.generator()) }
+  generator() { Arbitrary.generator()._thunks() }
 }
 
 instance Arbitrary<b fn(a)>[Show<a>, Arbitrary<b>] {
-  generator() { _functions(Arbitrary.generator()) }
+  generator() { Arbitrary.generator()._functions() }
 }
 
 instance Arbitrary<c fn(a, b)>[Show<a>, Show<b>, Arbitrary<c>] {
-  generator() { _binaryFunctions(Arbitrary.generator()) }
+  generator() { Arbitrary.generator()._binaryFunctions() }
 }
 
 instance Arbitrary<d fn(a, b, c)>[Show<a>, Show<b>, Show<c>, Arbitrary<d>] {
-  generator() { _functions3(Arbitrary.generator()) }
+  generator() { Arbitrary.generator()._functions3() }
 }
 
 instance Arbitrary<e fn(a, b, c, d)>[Show<a>, Show<b>, Show<c>, Show<d>, Arbitrary<e>] {
-  generator() { _functions4(Arbitrary.generator()) }
+  generator() { Arbitrary.generator()._functions4() }
 }
 
 Generator<Option<a>> _options(Generator<a> item) {
@@ -532,7 +509,7 @@ Generator<Option<a>> _options(Generator<a> item) {
     if _between(_mix(seed, 0), 0, 4) == 0 {
       None
     } else {
-      Some(_generate(item, _mix(seed, 1), size))
+      Some(item._generate(_mix(seed, 1), size))
     }
   )
 }
@@ -540,54 +517,52 @@ Generator<Option<a>> _options(Generator<a> item) {
 Generator<Result<e, a>> _results(Generator<e> error, Generator<a> ok) {
   Generator(run = (seed, size) ->
     if _between(_mix(seed, 0), 0, 2) == 0 {
-      Err(_generate(error, _mix(seed, 1), size))
+      Err(error._generate(_mix(seed, 1), size))
     } else {
-      Ok(_generate(ok, _mix(seed, 2), size))
+      Ok(ok._generate(_mix(seed, 2), size))
     }
   )
 }
 
 Generator<b fn()> _thunks(Generator<b> result) {
-  Generator(run = (seed, size) -> () -> _generate(result, seed, size))
+  Generator(run = (seed, size) -> () -> result._generate(seed, size))
 }
 
 Generator<b fn(a)> _functions[Show<a>](Generator<b> result) {
-  Generator(run = (seed, size) -> (x) ->
-    _generate(result, _mix(seed, _fingerprint(Show.show(x))), size)
-  )
+  Generator(run = (seed, size) -> (x) -> result._generate(_mix(seed, _fingerprint(x.show())), size))
 }
 
 Generator<c fn(a, b)> _binaryFunctions[Show<a>, Show<b>](Generator<c> result) {
   Generator(run = (seed, size) -> (x, y) -> {
-    key = _mix(_fingerprint(Show.show(x)), _fingerprint(Show.show(y)))
-    _generate(result, _mix(seed, key), size)
+    key = _mix(_fingerprint(x.show()), _fingerprint(y.show()))
+    result._generate(_mix(seed, key), size)
   })
 }
 
 Generator<d fn(a, b, c)> _functions3[Show<a>, Show<b>, Show<c>](Generator<d> result) {
   Generator(run = (seed, size) -> (w, x, y) ->
-    _generate(result, _at(seed, [Show.show(w), Show.show(x), Show.show(y)]), size)
+    result._generate(_at(seed, [w.show(), x.show(), y.show()]), size)
   )
 }
 
 Generator<e fn(a, b, c, d)> _functions4[Show<a>, Show<b>, Show<c>, Show<d>](Generator<e> result) {
   Generator(run = (seed, size) -> (w, x, y, z) ->
-    _generate(result, _at(seed, [Show.show(w), Show.show(x), Show.show(y), Show.show(z)]), size)
+    result._generate(_at(seed, [w.show(), x.show(), y.show(), z.show()]), size)
   )
 }
 
 // The seed of what a function returns for arguments shown so.
 Int _at(Int seed, Array<String> arguments) {
-  Foldable.fold(arguments, seed, (mixed, shown) -> _mix(mixed, _fingerprint(shown)))
+  arguments.fold(seed, (mixed, shown) -> _mix(mixed, _fingerprint(shown)))
 }
 
 // Shrinking
 
 // Without half of the items, then a quarter, down to single ones; then with one item simpler.
 Array<Array<a>> _shrinkArray[r](Array<a> items, Array<a> fn[r](a) simpler) {
-  _without(items, Array.length(items)) ++
-    Monad.flatMap(Array.range(0, Array.length(items)), (index) -> match Array.get(items, index) {
-      Some(item) -> Functor.map(simpler(item), (other) -> _with(items, index, other)),
+  _without(items, items.length()) ++
+    Array.range(0, items.length()).flatMap((index) -> match items.get(index) {
+      Some(item) -> simpler(item).map((other) -> _with(items, index, other)),
       None -> []
     })
 }
@@ -597,16 +572,16 @@ Array<Array<a>> _without(Array<a> items, Int size) {
   if size < 1 {
     []
   } else {
-    length = Array.length(items)
-    here = Functor.map(Array.range(0, (length + size - 1) / size), (number) ->
-      Array.slice(items, 0, number * size) ++ Array.slice(items, number * size + size, length)
+    length = items.length()
+    here = Array.range(0, (length + size - 1) / size).map((number) ->
+      items.slice(0, number * size) ++ items.slice(number * size + size, length)
     )
     here ++ _without(items, size / 2)
   }
 }
 
 Array<a> _with(Array<a> items, Int index, a item) {
-  Array.set(items, index, item) |> getOr(items)
+  items.set(index, item).getOr(items)
 }
 
 Array<String> _shrinkCharacter(String character) {

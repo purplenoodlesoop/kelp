@@ -46,7 +46,7 @@ arrays[Test, Go]() {
 nullable[Test, Go]() {
   Test.assertEqual(["x", "y", "z"], names(Side.Chain("x", "y", "z")))
   match Regexp.MustCompile("b+").FindStringIndex("abbc") {
-    Some(range) -> Test.assertEqual([1, 3], Functor.map(Go.sliceToArray(range), Go.toInt)),
+    Some(range) -> Test.assertEqual([1, 3], range.sliceToArray().map(Go.toInt)),
     None -> Test.assert(False)
   }
   Test.assertEqual(True, match Regexp.MustCompile("b+").FindStringIndex("ac") {
@@ -69,8 +69,8 @@ nullableParameters[Test, Go]() {
     Err(_) -> ()
   }
   Side.Walk(Side.Chain("x", "y"), (node, depth) -> match node {
-    Some(n) -> write(n.Name ++ Show.show(depth)),
-    None -> write("end" ++ Show.show(depth))
+    Some(n) -> write(n.Name ++ depth.show()),
+    None -> write("end" ++ depth.show())
   })
   Test.assertEqual("x0y1end2", seen.String())
   told = match try(() -> Filepath.WalkDir("no such place", (_, entry, err) -> match (entry, err) {
@@ -78,17 +78,14 @@ nullableParameters[Test, Go]() {
     else -> ()
   })) {
     Ok(()) -> "walked",
-    Err(e) -> if Strings.Contains(Go.errorMessage(e), "no such place") {
-      "missing"
-    } else {
-      Go.errorMessage(e)
-    }
+    Err(e) ->
+      if Strings.Contains(e.errorMessage(), "no such place") { "missing" } else { e.errorMessage() }
   }
   Test.assertEqual("missing", told)
 }
 
 errorValues[Test, Go]() {
-  Test.assertEqual("explained: x", Go.errorMessage(Side.Explain("x")))
+  Test.assertEqual("explained: x", Side.Explain("x").errorMessage())
 }
 
 inPlace[Test, Go]() {

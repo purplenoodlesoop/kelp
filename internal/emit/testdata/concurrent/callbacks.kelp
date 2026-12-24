@@ -30,9 +30,11 @@ String crashOf[Async, r](fn[Async, r]() action) {
 
 // The handlers around the call serve the function.
 requiresEffects[Go, Test]() {
-  (r, total) = runState(1, () -> match Help.Number((n) -> Users.find(n) + State.modify((Int s) -> (s, s + n))) {
-    Users.find(id) -> id * 2
-  })
+  (r, total) = runState(1, () ->
+    match Help.Number((n) -> Users.find(n) + State.modify((Int s) -> (s, s + n))) {
+      Users.find(id) -> id * 2
+    }
+  )
   Test.assertEqual(41, r)
   Test.assertEqual(21, total)
 }
@@ -47,7 +49,9 @@ Int named[Ask](Int n) {
 }
 
 requirementsPassOn[Go, Test]() {
-  Test.assertEqual((23, 60), match (handsOver(), Help.Number(named)) { Ask.ask() -> 3 })
+  Test.assertEqual((23, 60), match (handsOver(), Help.Number(named)) {
+    Ask.ask() -> 3
+  })
 }
 
 // The same with a row variable: whatever the action performs.
@@ -56,7 +60,9 @@ Int through[Go, r](Int fn[r](Int) action) {
 }
 
 rowsPassOn[Go, Test]() {
-  Test.assertEqual(27, match through((n) -> n + Ask.ask()) { Ask.ask() -> 7 })
+  Test.assertEqual(27, match through((n) -> n + Ask.ask()) {
+    Ask.ask() -> 7
+  })
 }
 
 // A function that requires Async runs in a scope that ends with the call.
@@ -72,15 +78,17 @@ opensAScope[Go, Test]() {
 }
 
 scopesFromGoroutines[Go, Test]() {
-  (_, count) = runState(0, () -> Help.Each(8, (i) -> {
-    _ = Task.all([1, 2, 3], 3, (k) -> State.update((n) -> n + k * i))
-  }))
+  (_, count) = runState(0, () ->
+    Help.Each(8, (i) -> { _ = Task.all([1, 2, 3], 3, (k) -> State.update((n) -> n + k * i)) })
+  )
   Test.assertEqual(168, count)
 }
 
 // A Go context among the arguments ties the scope to it.
 tiedToAContext[Go, Test]() {
-  (_, ended) = runState(False, () -> Help.Tied((_, _) -> using(() -> (), (_) -> State.update((_) -> True), (_) -> pause())))
+  (_, ended) = runState(False, () ->
+    Help.Tied((_, _) -> using(() -> (), (_) -> State.update((_) -> True), (_) -> pause()))
+  )
   Test.assertEqual(True, ended)
   Test.assertEqual(True, Help.CanceledError((_) -> pause()))
 }
@@ -88,7 +96,10 @@ tiedToAContext[Go, Test]() {
 // The context is passed on to the Go functions called.
 contextOfTheCall[Go, Test]() {
   Test.assertEqual(True, Help.CanceledError((_) -> Help.Block()))
-  Test.assertEqual("error: context deadline exceeded", Help.Try(() -> Task.withContext(Help.Deadline(3), () -> pause())))
+  Test.assertEqual(
+    "error: context deadline exceeded",
+    Help.Try(() -> Task.withContext(Help.Deadline(3), () -> pause()))
+  )
 }
 
 // Not tied to the scope around the call.
@@ -104,31 +115,46 @@ errorsAreReturned[Go, Test]() {
   Test.assertEqual("nil", Help.Try(() -> ()))
   Test.assertEqual("error: broken", Help.Try(() -> Help.Fail("broken")))
   Test.assertEqual("5 <nil>", Help.TryValue((_) -> 5))
-  Test.assertEqual("0 no x", Help.TryValue((name) -> match try(() -> Help.Fail("no " ++ name)) {
-    Ok(_) -> 1,
-    Err(error) -> fail(error)
-  }))
+  Test.assertEqual(
+    "0 no x",
+    Help.TryValue((name) -> match try(() -> Help.Fail("no " ++ name)) {
+      Ok(_) -> 1,
+      Err(error) -> fail(error)
+    })
+  )
   // From a task of the call.
-  Test.assertEqual("error: in a task", Help.Try(() -> {
-    Task.start(() -> Help.Fail("in a task"))
-    pause()
-  }))
+  Test.assertEqual(
+    "error: in a task",
+    Help.Try(() -> {
+      Task.start(() -> Help.Fail("in a task"))
+      pause()
+    })
+  )
 }
 
 crashIsReturnedAsAnError[Go, Test]() {
   Test.assertEqual("error: Main.kelp:119:70: no way", Help.Try(() -> unreachable("no way")))
-  Test.assertEqual("error: Main.kelp:121:22: in a task", Help.Try(() -> {
-    Task.start(() -> unreachable("in a task"))
-    ()
-  }))
+  Test.assertEqual(
+    "error: Main.kelp:121:22: in a task",
+    Help.Try(() -> {
+      Task.start(() -> unreachable("in a task"))
+      ()
+    })
+  )
 }
 
 crashIsRaisedAsAPanic[Go, Test]() {
-  Test.assertEqual("recovered: Main.kelp:127:81: no way", Help.Recovering(() -> unreachable("no way")))
-  Test.assertEqual("recovered: Main.kelp:130:5: with a scope", Help.Recovering(() -> {
-    moment()
-    unreachable("with a scope")
-  }))
+  Test.assertEqual(
+    "recovered: Main.kelp:127:81: no way",
+    Help.Recovering(() -> unreachable("no way"))
+  )
+  Test.assertEqual(
+    "recovered: Main.kelp:130:5: with a scope",
+    Help.Recovering(() -> {
+      moment()
+      unreachable("with a scope")
+    })
+  )
 }
 
 // A library that does not recover: the crash fails the task that made the
@@ -147,19 +173,37 @@ crashThroughGo[Async, Go, Test]() {
 
 abortCannotLeave[Async, Go, Test]() {
   message = crashOf(() -> {
-    _ = match Help.Number((_) -> Ask.ask()) { Ask.ask() -> abort 0 }
+    _ = match Help.Number((_) -> Ask.ask()) {
+      Ask.ask() -> abort 0
+    }
   })
-  Test.assertEqual("an abort cannot leave a function that Go called: handle the effect inside the function", message)
+  Test.assertEqual(
+    "an abort cannot leave a function that Go called: handle the effect inside the function",
+    message
+  )
   // Inside the function it is an abort like any other.
-  Test.assertEqual(4, Help.Number((_) -> match Ask.ask() { Ask.ask() -> abort 4 }))
+  Test.assertEqual(
+    4,
+    Help.Number((_) -> match Ask.ask() {
+      Ask.ask() -> abort 4
+    })
+  )
 }
 
 // Go keeps the function and calls it after its handlers have finished.
 keptTooLong[Go, Test]() {
-  match Help.KeepAsk(() -> Ask.ask()) { Ask.ask() -> 1 }
-  Test.assertEqual("recovered: Main.kelp:159: an operation of Ask was performed after its handler had finished", Help.CallKeptAsk())
+  match Help.KeepAsk(() -> Ask.ask()) {
+    Ask.ask() -> 1
+  }
+  Test.assertEqual(
+    "recovered: Main.kelp:159: an operation of Ask was performed after its handler had finished",
+    Help.CallKeptAsk()
+  )
   _ = runState(0, () -> Help.Keep(() -> State.update((n) -> n + 1)))
-  Test.assertEqual("recovered: Main.kelp:161: an operation of State was performed after its handler had finished", Help.CallKept())
+  Test.assertEqual(
+    "recovered: Main.kelp:161: an operation of State was performed after its handler had finished",
+    Help.CallKept()
+  )
   (_, count) = runState(0, () -> {
     Help.Keep(() -> State.update((n) -> n + 1))
     Test.assertEqual("returned", Help.CallKept())
@@ -172,9 +216,14 @@ keptAfterAnAbort[Go, Test]() {
   r = try(() -> match {
     Help.KeepAsk(() -> Ask.ask())
     if True { fail("left") } else { 1 }
-  } { Ask.ask() -> 1 })
+  } {
+    Ask.ask() -> 1
+  })
   Test.assertEqual(Err("left"), r)
-  Test.assertEqual("recovered: Main.kelp:173: an operation of Ask was performed after its handler had finished", Help.CallKeptAsk())
+  Test.assertEqual(
+    "recovered: Main.kelp:173: an operation of Ask was performed after its handler had finished",
+    Help.CallKeptAsk()
+  )
 }
 
 contextIsSupplied[Async, Go, Test]() {
@@ -182,13 +231,19 @@ contextIsSupplied[Async, Go, Test]() {
   Task.withContext(Help.WithName("ann"), () -> {
     Test.assertEqual("ann", Help.Name())
     // The values stay when a scope is opened inside, and in a cleanup.
-    Test.assertEqual("ann", Task.scope(() -> Task.await(Task.spawn(() -> Help.Name()))))
+    Test.assertEqual("ann", Task.scope(() -> Task.spawn(() -> Help.Name()).await()))
     using(() -> (), (_) -> Test.assertEqual("ann", Help.Name()), (_) -> ())
     Test.assertEqual("ann", Task.withContext(Help.Deadline(60000), () -> Help.Name()))
     // A Go function value that takes a context first.
     fetch = Help.Fetcher()
-    Test.assertEqual(Ok("ann:x"), match try(() -> fetch("x")) { Ok(v) -> Ok(v), Err(e) -> Err(Go.errorMessage(e)) })
-    Test.assertEqual(Err("empty"), match try(() -> fetch("")) { Ok(v) -> Ok(v), Err(e) -> Err(Go.errorMessage(e)) })
+    Test.assertEqual(Ok("ann:x"), match try(() -> fetch("x")) {
+      Ok(v) -> Ok(v),
+      Err(e) -> Err(e.errorMessage())
+    })
+    Test.assertEqual(Err("empty"), match try(() -> fetch("")) {
+      Ok(v) -> Ok(v),
+      Err(e) -> Err(e.errorMessage())
+    })
   })
 }
 

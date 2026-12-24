@@ -29,7 +29,7 @@ type _Scheme = _Https | _Http
 type _Account(String user, Secret<String> password)
 
 instance Eq<_Account> {
-  eq(left, right) { (left.user, expose(left.password)) == (right.user, expose(right.password)) }
+  eq(left, right) { (left.user, left.password.expose()) == (right.user, right.password.expose()) }
 }
 
 /// A path on a host: `Url.https("example.org", ["news", "today"])`. The host is a name or an IP
@@ -45,7 +45,7 @@ Url http(String host, Array<String> path) {
 
 /// The address at another port than the usual one, 443 or, without TLS, 80.
 Url onPort(Url url, UInt16 port) {
-  Url(...url, port = if port == _usualPort(url.scheme) { None } else { Some(port) })
+  Url(...url, port = if port == url.scheme._usualPort() { None } else { Some(port) })
 }
 
 /// The address with a name and a password for its server. `Show` hides the password, and `format`
@@ -57,22 +57,22 @@ Url signedIn(Url url, String user, Secret<String> password) {
 /// The address with further parts at the end of its path.
 Url to(Url url, Array<String> path) {
   // `https://example.org/news/` ends with an empty part.
-  before = match Array.last(url.path) {
-    Some("") -> Array.slice(url.path, 0, Array.length(url.path) - 1),
+  before = match url.path.last() {
+    Some("") -> url.path.slice(0, url.path.length() - 1),
     else -> url.path
   }
   Url(...url, path = _tidy(before ++ path))
 }
 
 /// The address with these fields in its query, after those it has:
-/// `Url.asking(search, (words = "kelp"))`.
+/// `search.asking((words = "kelp"))`.
 Url asking[Queried<a>](Url url, a query) {
-  askingWith(url, query, (name) -> name)
+  url.askingWith(query, (name) -> name)
 }
 
 /// `asking` with other names, such as `Json.snakeCase` makes.
 Url askingWith[Queried<a>](Url url, a query, String fn(String) naming) {
-  written = Array.filter([url.query, Query.encodeWith(query, naming)], (part) -> part != "")
+  written = [url.query, Query.encodeWith(query, naming)].filter((part) -> part != "")
   Url(...url, query = String.join(written, "&"))
 }
 
@@ -86,7 +86,7 @@ Url atFragment(Url url, String fragment) {
 Option<Url> follow(Url page, String link) {
   Monad.flatMap(
     toOption(try(() ->
-      Go.pure("reads immutable texts", () -> GoUrl.Parse(format(page)).Parse(link).String())
+      Go.pure("reads immutable texts", () -> GoUrl.Parse(page.format()).Parse(link).String())
     )),
     parse
   )
@@ -102,7 +102,7 @@ String host(Url url) {
 }
 
 UInt16 port(Url url) {
-  getOr(url.port, _usualPort(url.scheme))
+  url.port.getOr(url.scheme._usualPort())
 }
 
 /// The parts of the path, without escapes. After a `/` at the end comes an empty one.
@@ -112,7 +112,7 @@ Array<String> path(Url url) {
 
 /// The query as this type, `None` when it does not fit.
 Option<a> query[Queried<a>](Url url) {
-  queryWith(url, (name) -> name)
+  url.queryWith((name) -> name)
 }
 
 /// `query` with other names.
@@ -130,28 +130,28 @@ Option<Url> parse(String text) {
 }
 
 String format(Url url) {
-  Textual.toText(url)
+  url.toText()
 }
 
 instance Eq<Url>
 
 /// The address without its password.
 instance Show<Url> {
-  show(url) { _written(url, (_) -> "***") }
+  show(url) { url._written((_) -> "***") }
 }
 
 /// An address of `http` or `https`, with its password. Steps such as `..` are taken in reading.
 instance Textual<Url> {
   parse(text) {
-    getOr(toOption(try(() -> Go.pure("reads an immutable text", () -> _read(text)))), None)
+    try(() -> Go.pure("reads an immutable text", () -> _read(text))).toOption().getOr(None)
   },
-  toText(url) { _written(url, (password) -> _escaped(expose(password))) }
+  toText(url) { url._written((password) -> _escaped(password.expose())) }
 }
 
 Url _on(_Scheme scheme, String host, Array<String> path) {
   Url(
     scheme,
-    host = String.toLower(host),
+    host = host.toLower(),
     port = None,
     account = None,
     path = _tidy(path),
@@ -181,20 +181,20 @@ Option<Url> _read[Go, Fail<Go.Error>](String text) {
   }
   numbered = match given.Port() {
     "" -> Some(None),
-    else written -> Functor.map(Textual.parse(written), (port) -> Some(port))
+    else written -> Textual.parse(written).map((port) -> Some(port))
   }
   match (known, numbered, given.Hostname()) {
     (_, _, "") -> None,
     (Some(scheme), Some(port), host) -> {
-      path = String.split(given.ResolveReference(given).EscapedPath(), "/")
-      parts = Array.slice(path, 1, Array.length(path))
-      plain = _on(scheme, host, Functor.map(parts, (part) -> GoUrl.PathUnescape(part)))
-      account = Functor.map(Go.optional(given.User), (user) -> {
+      path = given.ResolveReference(given).EscapedPath().split("/")
+      parts = path.slice(1, path.length())
+      plain = scheme._on(host, parts.map((part) -> GoUrl.PathUnescape(part)))
+      account = Go.optional(given.User).map((user) -> {
         (password, _) = user.Password()
         _Account(user = user.Username(), password = secret(password))
       })
       Some(Url(
-        ...onPort(plain, getOr(port, _usualPort(scheme))),
+        ...plain.onPort(port.getOr(scheme._usualPort())),
         account,
         query = _sendable(given.RawQuery),
         fragment = if given.Fragment == "" { None } else { Some(given.Fragment) }
@@ -207,32 +207,34 @@ Option<Url> _read[Go, Fail<Go.Error>](String text) {
 // A query is kept as it was written, but for what cannot stand in a request.
 String _sendable(String query) {
   String.join(
-    Functor.map(String.toArray(query), (letter) -> {
-      text = String.fromArray([letter])
-      if letter == ' ' {
-        "%20"
-      } else if letter > ' ' && letter < '\u{7f}' && !Array.contains(['"', '<', '>'], letter) {
-        text
-      } else {
-        GoUrl.QueryEscape(text)
-      }
-    }),
+    query
+      .toArray()
+      .map((letter) -> {
+        text = String.fromArray([letter])
+        if letter == ' ' {
+          "%20"
+        } else if letter > ' ' && letter < '\u{7f}' && !['"', '<', '>'].contains(letter) {
+          text
+        } else {
+          GoUrl.QueryEscape(text)
+        }
+      }),
     ""
   )
 }
 
 String _written(Url url, String fn(Secret<String>) password) {
-  scheme = if isSecure(url) { "https" } else { "http" }
-  account = Functor.map(url.account, (one) -> "${_escaped(one.user)}:${password(one.password)}@")
-  port = Functor.map(url.port, (port) -> ":${port}")
-  path = Functor.map(url.path, (part) -> "/${_part(part)}")
-  "${scheme}://${getOr(account, "")}${_hostIn(url.host)}${getOr(port, "")}${String.join(path, "")}" ++
+  scheme = if url.isSecure() { "https" } else { "http" }
+  account = url.account.map((one) -> "${_escaped(one.user)}:${password(one.password)}@")
+  port = url.port.map((port) -> ":${port}")
+  path = url.path.map((part) -> "/${_part(part)}")
+  "${scheme}://${account.getOr("")}${_hostIn(url.host)}${port.getOr("")}${String.join(path, "")}" ++
     (if url.query == "" { "" } else { "?${url.query}" }) ++
-    getOr(Functor.map(url.fragment, (fragment) -> "#${GoUrl.PathEscape(fragment)}"), "")
+    url.fragment.map((fragment) -> "#${GoUrl.PathEscape(fragment)}").getOr("")
 }
 
 String _hostIn(String host) {
-  if String.contains(host, ":") {
+  if host.contains(":") {
     "[${GoUrl.PathEscape(host)}]"
   } else {
     // Nothing in a host can end it and begin another part.
@@ -250,5 +252,5 @@ String _part(String part) {
 }
 
 String _escaped(String text) {
-  String.replace(String.replace(GoUrl.PathEscape(text), "@", "%40"), ":", "%3A")
+  GoUrl.PathEscape(text).replace("@", "%40").replace(":", "%3A")
 }

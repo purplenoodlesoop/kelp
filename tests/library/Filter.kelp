@@ -53,16 +53,14 @@ a library[Go, Async, r](a fn[Filter, Go, Async, r]() serve) {
     Filter.check(word) -> if word == "" { Err(Errors.New("no word")) } else { Ok(()) },
     Filter.both(one, half, byte) -> one && half == 0.5 && byte == 200,
     Filter.pair() -> (1, "one"),
-    Filter.twice(change, int) -> Foldable.sum(Task.all([int, int + 1], 2, (n) -> change(n))),
+    Filter.twice(change, int) -> Task.all([int, int + 1], 2, (n) -> change(n)).sum(),
     Filter.crash() -> unreachable("as asked")
   })
   result
 }
 
 Option<Network> parse(String text) {
-  match Functor.map(String.split(text, "."), (part) ->
-    Monad.flatMap(Int.parse(part), UInt8.fromInt)
-  ) {
+  match text.split(".").map((part) -> Int.parse(part).flatMap(UInt8.fromInt)) {
     [Some(first), Some(second)] -> Some(Network(first, second)),
     else -> None
   }
@@ -89,9 +87,8 @@ mark[Go](
   Int count
 ) {
   if at < count {
-    match Go.sliceGet(buffers, at) {
-      Some(packet) ->
-        if !isFrom(network, packet, offset) { _ = Go.sliceSet(sizes, at, Go.fromInt(0)) },
+    match buffers.sliceGet(at) {
+      Some(packet) -> if !network.isFrom(packet, offset) { _ = sizes.sliceSet(at, Go.fromInt(0)) },
       None -> ()
     }
     mark(buffers, sizes, offset, network, at + 1, count)
@@ -100,8 +97,8 @@ mark[Go](
 
 // The address of the sender begins 12 bytes into a packet.
 Bool isFrom[Go](Network network, Go.Bytes packet, Int offset) {
-  Go.bytesGet(packet, offset + 12) == Some(network.first) &&
-    Go.bytesGet(packet, offset + 13) == Some(network.second)
+  packet.bytesGet(offset + 12) == Some(network.first) &&
+    packet.bytesGet(offset + 13) == Some(network.second)
 }
 
 // A test calls the operations itself.

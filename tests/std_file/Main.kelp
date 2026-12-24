@@ -15,7 +15,7 @@ import go "time" as GoTime
 Result<String, a> attempt[Go, r](a fn[Go, Fail<FileError>, r]() action) {
   match try(action) {
     Ok(value) -> Ok(value),
-    Err(error) -> Err(File.errorMessage(error))
+    Err(error) -> Err(error.errorMessage())
   }
 }
 
@@ -23,7 +23,7 @@ Result<String, a> attempt[Go, r](a fn[Go, Fail<FileError>, r]() action) {
 inFolder[Go, r](fn[Go, Fail<FileError>, r](String) action) {
   match try(() -> File.temporary(action)) {
     Ok(_) -> (),
-    Err(error) -> unreachable(File.errorMessage(error))
+    Err(error) -> unreachable(error.errorMessage())
   }
 }
 
@@ -39,14 +39,14 @@ FileError errorOf[Go](a fn[Go, Fail<FileError>]() action) {
 mode[Go](String path, String bits) {
   match try(() -> Exec.Command("chmod", bits, path).Run()) {
     Ok(_) -> (),
-    Err(error) -> unreachable(Go.errorMessage(error))
+    Err(error) -> unreachable(error.errorMessage())
   }
 }
 
 link[Go](String target, String path) {
   match try(() -> Os.Symlink(target, path)) {
     Ok(_) -> (),
-    Err(error) -> unreachable(Go.errorMessage(error))
+    Err(error) -> unreachable(error.errorMessage())
   }
 }
 
@@ -76,7 +76,7 @@ aLargeFile[Test, Go]() {
     text = doubled("0123456789abcdef", 18)
     File.write(folder ++ "/large", text)
     Test.assert(File.read(folder ++ "/large") == text)
-    Test.assertEqual(Some(4194304), Functor.map(File.info(folder ++ "/large"), sizeOf))
+    Test.assertEqual(Some(4194304), File.info(folder ++ "/large").map(sizeOf))
   })
 }
 
@@ -209,7 +209,7 @@ otherFailuresKeepTheSystemsMessage[Test, Go]() {
 
 pathsAreKeptAsGiven[Test, Go]() {
   Array<String> paths = ["./no/such", "no//such/", "../no/../such", "/no/such"]
-  Foldable.forEach(paths, (path) ->
+  paths.forEach((path) ->
     Test.assertEqual(FileNotFound(path = path), errorOf(() -> File.read(path)))
   )
 }
@@ -218,14 +218,14 @@ aRelativePathStartsFromTheWorkingDirectory[Test, Go]() {
   match try(() -> (File.info("."), File.info("Main.kelp"))) {
     Ok((Some(_), Some(_))) -> (),
     Ok(_) -> Test.assert(False),
-    Err(error) -> Test.assertEqual("no error", File.errorMessage(error))
+    Err(error) -> Test.assertEqual("no error", error.errorMessage())
   }
 }
 
 listingIsSorted[Test, Go]() {
   inFolder((folder) -> {
     Test.assertEqual([], File.list(folder))
-    Foldable.forEach(["b", "é", "a", "Z", ".hidden", "a10", "a9"], (name) ->
+    ["b", "é", "a", "Z", ".hidden", "a10", "a9"].forEach((name) ->
       File.write(folder ++ "/" ++ name, "")
     )
     File.createFolder(folder ++ "/c/d")
@@ -236,7 +236,7 @@ listingIsSorted[Test, Go]() {
 
 infoTellsWhatIsThere[Test, Go, Async]() {
   Time.runClock(() -> inFolder((folder) -> {
-    before = Time.add(Clock.now(), Time.minutes(-1))
+    before = Clock.now().add(Time.minutes(-1))
     path = folder ++ "/file"
     File.write(path, "héllo")
     match (File.info(path), File.info(folder)) {
@@ -245,7 +245,7 @@ infoTellsWhatIsThere[Test, Go, Async]() {
         Test.assertEqual(6, file.size)
         Test.assert(around.isFolder)
         Test.assert(file.modified > before)
-        Test.assert(file.modified < Time.add(Clock.now(), Time.minutes(1)))
+        Test.assert(file.modified < Clock.now().add(Time.minutes(1)))
       },
       else -> Test.assert(False)
     }
@@ -256,12 +256,9 @@ theModificationTimeIsExact[Test, Go]() {
   inFolder((folder) -> {
     path = folder ++ "/file"
     File.write(path, "")
-    Foldable.forEach(["2001-02-03T04:05:06.789Z", "1969-07-20T20:17:40Z"], (text) -> {
+    ["2001-02-03T04:05:06.789Z", "1969-07-20T20:17:40Z"].forEach((text) -> {
       setModified(path, text)
-      Test.assertEqual(
-        Some(text),
-        Functor.map(File.info(path), (info) -> Time.format(info.modified))
-      )
+      Test.assertEqual(Some(text), File.info(path).map((info) -> info.modified.format()))
     })
   })
 }
@@ -272,7 +269,7 @@ setModified[Go](String path, String text) {
     Os.Chtimes(path, when, when)
   }) {
     Ok(_) -> (),
-    Err(error) -> unreachable(Go.errorMessage(error))
+    Err(error) -> unreachable(error.errorMessage())
   }
 }
 
@@ -282,7 +279,7 @@ linksAreFollowed[Test, Go]() {
     link(folder ++ "/target", folder ++ "/link")
     link(folder ++ "/nowhere", folder ++ "/broken")
     Test.assertEqual("x", File.read(folder ++ "/link"))
-    Test.assertEqual(Some(1), Functor.map(File.info(folder ++ "/link"), sizeOf))
+    Test.assertEqual(Some(1), File.info(folder ++ "/link").map(sizeOf))
     Test.assertEqual(None, File.info(folder ++ "/broken"))
     File.remove(folder ++ "/link")
     Test.assertEqual("x", File.read(folder ++ "/target"))
@@ -374,10 +371,10 @@ theActionMayRemoveItsFolder[Test, Go]() {
 }
 
 messages[Test]() {
-  Test.assertEqual("orders.json: not found", File.errorMessage(FileNotFound(path = "orders.json")))
-  Test.assertEqual("a: permission denied", File.errorMessage(FileDenied(path = "a")))
-  Test.assertEqual("a: not UTF-8 text", File.errorMessage(FileNotText(path = "a")))
-  Test.assertEqual("a: disk full", File.errorMessage(FileFailed(path = "a", message = "disk full")))
+  Test.assertEqual("orders.json: not found", FileNotFound(path = "orders.json").errorMessage())
+  Test.assertEqual("a: permission denied", FileDenied(path = "a").errorMessage())
+  Test.assertEqual("a: not UTF-8 text", FileNotText(path = "a").errorMessage())
+  Test.assertEqual("a: disk full", FileFailed(path = "a", message = "disk full").errorMessage())
 }
 
 replaceWritesTheWholeFile[Test, Go]() {

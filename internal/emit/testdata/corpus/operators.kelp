@@ -35,7 +35,7 @@ whatIsReadFirstIsRead[Test, Go]() {
 }
 
 Int first[Go](Go.Bytes buffer) {
-  match Go.bytesGet(buffer, 0) {
+  match buffer.bytesGet(0) {
     Some(byte) -> Int.fromUInt8(byte),
     None -> 0
   }
@@ -50,7 +50,7 @@ Int changed[Go](Go.Bytes buffer) {
 valuesNobodyUsesAndGuards[Test]() {
   unused = half(7, 2)
   second = 7 % half(4, 2)
-  Test.assertEqual([0, 0, 3], Functor.map([0, 20, 2], tenBy))
+  Test.assertEqual([0, 0, 3], [0, 20, 2].map(tenBy))
 }
 
 Int tenBy(Int number) {

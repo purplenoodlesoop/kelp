@@ -98,13 +98,9 @@ class Walk<a> {
   Int walk(a value, Int n)
 }
 
-type Left =
-  | Left
-  | Lefter
+type Left = Left | Lefter
 
-type Right =
-  | Right
-  | Righter
+type Right = Right | Righter
 
 // Methods of known instances that call each other.
 instance Walk<Left> {
@@ -139,16 +135,24 @@ Array<Int fn()> collectMore(Int n, Array<Int fn()> acc) {
 itself[Test]() {
   Test.assertEqual(rounds, count(rounds, 0))
   Test.assertEqual(rounds, local(rounds))
-  Test.assertEqual(rounds, match localEffect(rounds) { Tick.tick() -> 1 })
+  Test.assertEqual(rounds, match localEffect(rounds) {
+    Tick.tick() -> 1
+  })
   Test.assertEqual(120, localFact(5))
 }
 
 eachOther[Test]() {
   Test.assert(isEven(rounds))
   Test.assert(!isOdd(rounds))
-  Test.assertEqual("red", match red(rounds / 4 * 3) { Tick.tick() -> 1 })
-  Test.assertEqual("greenx", match green(0, "x") { Tick.tick() -> 1 })
-  Test.assertEqual("bluey", match blue((0, "y")) { Tick.tick() -> 1 })
+  Test.assertEqual("red", match red(rounds / 4 * 3) {
+    Tick.tick() -> 1
+  })
+  Test.assertEqual("greenx", match green(0, "x") {
+    Tick.tick() -> 1
+  })
+  Test.assertEqual("bluey", match blue((0, "y")) {
+    Tick.tick() -> 1
+  })
 }
 
 generic[Test]() {
@@ -169,7 +173,7 @@ handlers[Test]() {
 methods[Test]() {
   Test.assertEqual(10, Walk.walk(Left, rounds))
   Test.assertEqual(20, Walk.walk(Left, rounds + 1))
-  Test.assertEqual(0, Walk.walk(Cons(head = Left, tail = Nil), rounds) - Walk.walk(nil(), 0))
+  Test.assertEqual(0, Cons(head = Left, tail = Nil).walk(rounds) - nil().walk(0))
   Test.assertEqual(3, walkFrom([1], rounds))
 }
 
@@ -179,7 +183,7 @@ List<Left> nil() {
 
 closuresKeepTheirRound[Test]() {
   fs = collect(4, [])
-  Test.assertEqual([4, 3, 2, 1], Functor.map(fs, (f) -> f()))
+  Test.assertEqual([4, 3, 2, 1], fs.map((f) -> f()))
 }
 
 // Local functions that call the function around them.
@@ -191,14 +195,16 @@ Int parse(Int n, Int seen) {
 
 String around[Tick, Show<a>](a x, Int n) {
   text = "n"
-  over = (k) -> if k == 0 { text ++ Show.show(x) } else { around(x, k - 1) }
+  over = (k) -> if k == 0 { text ++ x.show() } else { around(x, k - 1) }
   step = (k) -> if k % 2 == 0 { over(k) } else { around(x, k - Tick.tick()) }
   if n < 0 { "negative" } else { step(n) }
 }
 
 localsAndTheirOwner[Test]() {
   Test.assertEqual(rounds / 4, parse(rounds / 4, 0))
-  Test.assertEqual("n7", match around(7, rounds) { Tick.tick() -> 1 })
+  Test.assertEqual("n7", match around(7, rounds) {
+    Tick.tick() -> 1
+  })
 }
 
 Int odd[Fail<Int>](Int n) {

@@ -18,12 +18,12 @@ import Std.UInt8
 Array<UInt16> ports = [7400, 22]
 
 Rule inbound = Rule(
-  of = From(Ip.alone(Samples.server)),
-  only = Every([Tcp, Either(Functor.map(ports, FromPort)), Not(PacketRules.opening)])
+  of = From(Samples.server.alone()),
+  only = Every([Tcp, Either(ports.map(FromPort)), Not(PacketRules.opening)])
 )
 
 Rule outbound =
-  Rule(of = To(Ip.alone(Samples.server)), only = Every([Tcp, Either(Functor.map(ports, ToPort))]))
+  Rule(of = To(Samples.server.alone()), only = Every([Tcp, Either(ports.map(ToPort))]))
 
 // The same as it was written.
 Array<Reference.Rule> inboundBefore = {
@@ -42,7 +42,7 @@ Array<Reference.Rule> outboundBefore = before(16, _strange(2))
 
 Array<Reference.Rule> before(UInt8 addressAt, Array<PacketTest> tests) {
   isServer = whole(NetworkHeader, addressAt, FourBytes, Is, [0x0A140003])
-  Functor.map(tests, (test) -> Reference.Rule(tests = [isServer, test]))
+  tests.map((test) -> Reference.Rule(tests = [isServer, test]))
 }
 
 Array<PacketTest> _strange(UInt8 portAt) {
@@ -58,19 +58,17 @@ PacketTest whole(Layer layer, UInt8 offset, Size size, Relation relation, Array<
 }
 
 theFilterDropsWhatItDropped[Test]() {
-  Foldable.forEach(Samples.edgeCases([0x00, 0x02, 0x10, 0x12, 0xED]), (sample) -> {
-    packet = Samples.written(sample)
+  Samples.edgeCases([0x00, 0x02, 0x10, 0x12, 0xED]).forEach((sample) -> {
+    packet = sample.written()
     if !agree(packet) { Test.assertEqual("the same", "not the same for ${sample}") }
   })
 }
 
 theFilterDropsWhatItDroppedOfDamagedPackets[Test]() {
   Test.forAllWith(500, (Sample sample) -> {
-    whole = Samples.written(sample)
+    whole = sample.written()
     Test.assert(agree(whole))
-    Foldable.forEach(Array.range(0, 60), (length) ->
-      Test.assert(agree(Bytes.slice(whole, 0, length)))
-    )
+    Array.range(0, 60).forEach((length) -> Test.assert(agree(whole.slice(0, length))))
   })
 }
 
@@ -84,22 +82,22 @@ Filter _inbound = PacketRules.filter([inbound])
 Filter _outbound = PacketRules.filter([outbound])
 
 Bool drops(Filter filter, Bytes packet) {
-  PacketRules.drops(filter, (index) -> Bytes.get(packet, index))
+  filter.drops((index) -> packet.get(index))
 }
 
 Bool droppedBefore(Array<Reference.Rule> rules, Bytes packet) {
-  Reference.drops(rules, (index) -> Bytes.get(packet, index))
+  Reference.drops(rules, (index) -> packet.get(index))
 }
 
 // Without any part of them, or with another, the rules decide otherwise about some of the packets.
 everyPartOfTheFilterCounts[Test]() {
-  samples = Functor.map(Samples.edgeCases([0x02, 0x04, 0x10, 0x12]), Samples.written)
+  samples = Samples.edgeCases([0x02, 0x04, 0x10, 0x12]).map(Samples.written)
   isNoticed = (Rule right, Rule wrong) -> {
     (first, second) = (PacketRules.filter([right]), PacketRules.filter([wrong]))
-    Foldable.any(samples, (packet) -> drops(first, packet) != drops(second, packet))
+    samples.any((packet) -> drops(first, packet) != drops(second, packet))
   }
-  from = Functor.map(ports, FromPort)
-  to = Functor.map(ports, ToPort)
+  from = ports.map(FromPort)
+  to = ports.map(ToPort)
   Foldable.forEach(
     [
       Every([Either(from), Not(PacketRules.opening)]),
@@ -113,13 +111,12 @@ everyPartOfTheFilterCounts[Test]() {
     ],
     (only) -> Test.assert(isNoticed(inbound, Rule(...inbound, only)))
   )
-  Foldable.forEach(
-    [Either(to), Tcp, Every([Tcp, ToPort(22)]), Every([Tcp, Either(from)])],
-    (only) -> Test.assert(isNoticed(outbound, Rule(...outbound, only)))
+  [Either(to), Tcp, Every([Tcp, ToPort(22)]), Every([Tcp, Either(from)])].forEach((only) ->
+    Test.assert(isNoticed(outbound, Rule(...outbound, only)))
   )
-  Test.assert(isNoticed(inbound, Rule(...inbound, of = To(Ip.alone(Samples.server)))))
+  Test.assert(isNoticed(inbound, Rule(...inbound, of = To(Samples.server.alone()))))
   Test.assert(isNoticed(inbound, Rule(...inbound, of = Every([]))))
-  Test.assert(isNoticed(outbound, Rule(...outbound, of = From(Ip.alone(Samples.server)))))
+  Test.assert(isNoticed(outbound, Rule(...outbound, of = From(Samples.server.alone()))))
 }
 
 // ---------------------------------------------------------------------------
@@ -127,11 +124,10 @@ everyPartOfTheFilterCounts[Test]() {
 
 anyRuleDropsWhatItsTranslationDropped[Test]() {
   Test.forAllWith(1500, (Trial(rule, samples)) -> {
-    before =
-      Functor.map(waysOf(Every([rule.of, Not(rule.only)]), Is), (tests) -> Reference.Rule(tests))
+    before = waysOf(Every([rule.of, Not(rule.only)]), Is).map((tests) -> Reference.Rule(tests))
     filter = PacketRules.filter([rule])
-    Foldable.forEach(samples, (sample) -> {
-      packet = Samples.written(sample)
+    samples.forEach((sample) -> {
+      packet = sample.written()
       Test.assertEqual((rule, droppedBefore(before, packet)), (rule, drops(filter, packet)))
     })
   })
@@ -139,11 +135,11 @@ anyRuleDropsWhatItsTranslationDropped[Test]() {
 
 Array<Array<PacketTest>> waysOf(Packets packets, Relation relation) {
   other = if relation == Is { IsNot } else { Is }
-  each = (Array<Packets> parts) -> Functor.map(parts, (part) -> waysOf(part, relation))
+  each = (Array<Packets> parts) -> parts.map((part) -> waysOf(part, relation))
   together = (Array<Array<Array<PacketTest>>> parts) ->
-    if relation == Is { crossed(parts) } else { Monad.flatMap(parts, (part) -> part) }
+    if relation == Is { crossed(parts) } else { parts.flatMap((part) -> part) }
   apart = (Array<Array<Array<PacketTest>>> parts) ->
-    if relation == Is { Monad.flatMap(parts, (part) -> part) } else { crossed(parts) }
+    if relation == Is { parts.flatMap((part) -> part) } else { crossed(parts) }
   protocol = (UInt32 number) -> [[whole(NetworkHeader, 9, OneByte, relation, [number])]]
   port = (UInt8 offset, UInt16 number) -> together([
     apart([protocol(6), protocol(17)]),
@@ -179,21 +175,21 @@ Array<Array<PacketTest>> waysOf(Packets packets, Relation relation) {
 }
 
 Array<Array<PacketTest>> crossed(Array<Array<Array<PacketTest>>> parts) {
-  Foldable.fold(parts, [[]], (all, part) ->
-    Monad.flatMap(all, (first) -> Functor.map(part, (second) -> first ++ second))
-  )
+  parts.fold([[]], (all, part) -> all.flatMap((first) -> part.map((second) -> first ++ second)))
 }
 
 Array<Array<PacketTest>> addressed(UInt8 offset, Prefix network, Relation relation) {
-  if Ip.isV4(Ip.address(network)) {
+  if network.address().isV4() {
     // From 0 bits, all of which are cleared, to 32.
-    mask = Foldable.fold(Array.range(0, 32), 0, (bits, index) ->
-      bits * 2 + (if index < Ip.bits(network) { 1 } else { 0 })
+    mask = Array.range(0, 32).fold(0, (bits, index) ->
+      bits * 2 + (if index < network.bits() { 1 } else { 0 })
     )
-    value =
-      Foldable.fold(Bytes.toArray(Ip.toBytes(Ip.address(Ip.network(network)))), 0, (number, byte) ->
-        number * 256 + UInt32.fromUInt8(byte)
-      )
+    value = network
+      .network()
+      .address()
+      .toBytes()
+      .toArray()
+      .fold(0, (number, byte) -> number * 256 + UInt32.fromUInt8(byte))
     [[PacketTest(...whole(NetworkHeader, offset, FourBytes, relation, [value]), mask)]]
   } else if relation == Is {
     []
@@ -220,8 +216,8 @@ type Trial(Rule rule, Array<Sample> samples)
 
 instance Arbitrary<Trial> {
   generator() {
-    Monad.flatMap(somePackets(2), (of) -> Monad.flatMap(somePackets(2), (only) ->
-      Functor.map(Arbitrary.generator(), (samples) -> Trial(rule = Rule(of, only), samples))
+    somePackets(2).flatMap((of) -> somePackets(2).flatMap((only) ->
+      Arbitrary.generator().map((samples) -> Trial(rule = Rule(of, only), samples))
     ))
   }
 }
@@ -229,38 +225,36 @@ instance Arbitrary<Trial> {
 // So deep at most. The numbers are those that the samples have.
 Generator<Packets> somePackets(Int depth) {
   address = Test.oneOf(Samples.server, [Samples.device, Samples.stranger])
-  network = Monad.flatMap(address, (ip) ->
-    Functor.map(Test.oneOf(32, [0, 8, 15, 16, 24, 31]), (bits) ->
-      getOr(Ip.prefix(ip, bits), Ip.alone(ip))
-    )
+  network = address.flatMap((ip) ->
+    Test.oneOf(32, [0, 8, 15, 16, 24, 31]).map((bits) -> ip.prefix(bits).getOr(ip.alone()))
   )
   port = Test.oneOf(7400, [22, 80, 0])
   flag = Test.oneOf(Syn, [Ack, Fin, Rst, Psh, Urg, Ece, Cwr])
   single = [
-    Functor.map(network, From),
-    Functor.map(network, To),
+    network.map(From),
+    network.map(To),
     Applicative.pure(Tcp),
     Applicative.pure(Udp),
     Applicative.pure(Icmp),
     Applicative.pure(Carrying(PacketRules.gre)),
-    Functor.map(port, FromPort),
-    Functor.map(port, ToPort),
-    Functor.map(flag, Flagged),
+    port.map(FromPort),
+    port.map(ToPort),
+    flag.map(Flagged),
     Applicative.pure(PacketRules.opening),
     // The first byte of the port 7400 is 28.
     Applicative.pure(Messages(IcmpMessage(inIPv4 = Some(28), inIPv6 = None))),
     Applicative.pure(Messages(PacketRules.tooBig)),
-    Functor.map(Test.oneOf(64, [1, 2]), HopsLeft),
+    Test.oneOf(64, [1, 2]).map(HopsLeft),
     Applicative.pure(LaterFragment),
-    Applicative.pure(From(Ip.alone(Samples.ip(Array.repeat(0, 16)))))
+    Applicative.pure(From(Samples.ip(Array.repeat(0, 16)).alone()))
   ]
   if depth == 0 {
-    Monad.flatMap(Test.oneOf(Applicative.pure(Tcp), single), (one) -> one)
+    Test.oneOf(Applicative.pure(Tcp), single).flatMap((one) -> one)
   } else {
     part = somePackets(depth - 1)
-    several = Functor.map(Test.between(0, 4), (count) -> Array.repeat((), count))
-    parts = Monad.flatMap(several, (places) -> Traversable.traverse(places, (_) -> part))
-    more = [Functor.map(part, Not), Functor.map(parts, Every), Functor.map(parts, Either)]
-    Monad.flatMap(Test.oneOf(Applicative.pure(Tcp), single ++ more ++ more ++ more), (one) -> one)
+    several = Test.between(0, 4).map((count) -> Array.repeat((), count))
+    parts = several.flatMap((places) -> places.traverse((_) -> part))
+    more = [part.map(Not), parts.map(Every), parts.map(Either)]
+    Test.oneOf(Applicative.pure(Tcp), single ++ more ++ more ++ more).flatMap((one) -> one)
   }
 }

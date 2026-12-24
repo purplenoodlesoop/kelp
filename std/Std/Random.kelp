@@ -39,14 +39,14 @@ a runSeeded[r](Int seed, a fn[Random, r]() action) {
 
 /// One of the items, each as likely, `None` when there are none.
 Option<a> pick[Random](Array<a> items) {
-  Array.get(items, Random.between(0, Array.length(items)))
+  items.get(Random.between(0, items.length()))
 }
 
 /// The items in a random order, every order as likely.
 Array<a> shuffle[Random](Array<a> items) {
   // Fisher and Yates: each position in turn takes one of the items not yet placed.
-  count = Array.length(items)
-  positions = Functor.map(Array.range(0, count - 1), (index) -> Random.between(index, count))
+  count = items.length()
+  positions = Array.range(0, count - 1).map((index) -> Random.between(index, count))
   _swapped(items, positions)
 }
 

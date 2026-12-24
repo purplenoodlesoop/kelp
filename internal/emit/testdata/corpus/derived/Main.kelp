@@ -31,23 +31,97 @@ type Money(Int)
 instance Show<Money> {
   show(value) {
     Money(amount) = value
-    "$" ++ Show.show(amount)
+    "$" ++ amount.show()
   }
 }
 
 type Order(Money total, Array<Money> parts)
 
 type Many(
-  Int a, Int b, Int c, Int d, Int e, Int f, Int g, Int h, Int i, Int j, Int k, Int l, Int m, Int n, Int o, Int p,
-  Int q, Int r, Int s, Int t, Int u, Int v, Int w, Int x, Int y, Int z, Int a1, Int b1, Int c1, Int d1, Int e1,
-  Int f1, Int g1, Int h1, Int i1, Int j1, Int k1, Int l1, Int m1, Int n1
+  Int a,
+  Int b,
+  Int c,
+  Int d,
+  Int e,
+  Int f,
+  Int g,
+  Int h,
+  Int i,
+  Int j,
+  Int k,
+  Int l,
+  Int m,
+  Int n,
+  Int o,
+  Int p,
+  Int q,
+  Int r,
+  Int s,
+  Int t,
+  Int u,
+  Int v,
+  Int w,
+  Int x,
+  Int y,
+  Int z,
+  Int a1,
+  Int b1,
+  Int c1,
+  Int d1,
+  Int e1,
+  Int f1,
+  Int g1,
+  Int h1,
+  Int i1,
+  Int j1,
+  Int k1,
+  Int l1,
+  Int m1,
+  Int n1
 )
 
 Many many(Int last) {
   Many(
-    a = 1, b = 2, c = 3, d = 4, e = 5, f = 6, g = 7, h = 8, i = 9, j = 10, k = 11, l = 12, m = 13, n = 14, o = 15, p = 16,
-    q = 17, r = 18, s = 19, t = 20, u = 21, v = 22, w = 23, x = 24, y = 25, z = 26, a1 = 27, b1 = 28, c1 = 29, d1 = 30, e1 = 31,
-    f1 = 32, g1 = 33, h1 = 34, i1 = 35, j1 = 36, k1 = 37, l1 = 38, m1 = 39, n1 = last
+    a = 1,
+    b = 2,
+    c = 3,
+    d = 4,
+    e = 5,
+    f = 6,
+    g = 7,
+    h = 8,
+    i = 9,
+    j = 10,
+    k = 11,
+    l = 12,
+    m = 13,
+    n = 14,
+    o = 15,
+    p = 16,
+    q = 17,
+    r = 18,
+    s = 19,
+    t = 20,
+    u = 21,
+    v = 22,
+    w = 23,
+    x = 24,
+    y = 25,
+    z = 26,
+    a1 = 27,
+    b1 = 28,
+    c1 = 29,
+    d1 = 30,
+    e1 = 31,
+    f1 = 32,
+    g1 = 33,
+    h1 = 34,
+    i1 = 35,
+    j1 = 36,
+    k1 = 37,
+    l1 = 38,
+    m1 = 39,
+    n1 = last
   )
 }
 
@@ -67,48 +141,69 @@ Bool sameTree[Eq<a>](Tree<a> x, Tree<a> y) {
 
 testShow[Test]() {
   Test.assertEqual("Stop", Show.show(Stop))
-  Test.assertEqual("[Red, Green, Blue]", Show.show([Red, Green, Blue]))
-  Test.assertEqual("User(id = \"u1\", home = Point(x = 1, y = 2), email = Some(Email(\"a@b.c\")))", Show.show(ann))
-  Test.assertEqual("Node(left = Node(left = Leaf, value = 1, right = Leaf), value = 2, right = Leaf)", Show.show(tree))
+  Test.assertEqual("[Red, Green, Blue]", [Red, Green, Blue].show())
+  Test.assertEqual(
+    "User(id = \"u1\", home = Point(x = 1, y = 2), email = Some(Email(\"a@b.c\")))",
+    ann.show()
+  )
+  Test.assertEqual(
+    "Node(left = Node(left = Leaf, value = 1, right = Leaf), value = 2, right = Leaf)",
+    tree.show()
+  )
   Test.assertEqual("(1, True, \"x\")", Show.show((1, True, "x")))
   Test.assertEqual("(1, 2, 3, 4)", Show.show((1, 2, 3, 4)))
   Test.assertEqual("(age = 3, name = \"x\")", Show.show((name = "x", age = 3)))
   Test.assertEqual("(age = (1, 2))", Show.show((age = (1, 2))))
-  Test.assertEqual("Phantom(size = 3)", Show.show(phantom))
+  Test.assertEqual("Phantom(size = 3)", phantom.show())
 }
 
 testShowOfSeveralModules[Test]() {
-  Test.assertEqual("Circle(radius = 1.5, center = Point(x = 0, y = 0))", Show.show(Shapes.circle))
-  Test.assertEqual("Deep(Circle(radius = 1.5, center = Point(x = 0, y = 0)))", Show.show(Deep(Shapes.circle)))
-  Test.assertEqual("Token(...)", Show.show(Shapes.token))
-  Test.assertEqual("Wrapped(token = Token(...), secret = ***)", Show.show(Shapes.wrapped))
+  Test.assertEqual("Circle(radius = 1.5, center = Point(x = 0, y = 0))", Shapes.circle.show())
+  Test.assertEqual(
+    "Deep(Circle(radius = 1.5, center = Point(x = 0, y = 0)))",
+    Deep(Shapes.circle).show()
+  )
+  Test.assertEqual("Token(...)", Shapes.token.show())
+  Test.assertEqual("Wrapped(token = Token(...), secret = ***)", Shapes.wrapped.show())
 }
 
 testRecursiveTypes[Test]() {
-  Test.assertEqual("Call(name = \"f\", args = Arg(first = Number(1), rest = NoArgs))", Show.show(Call(name = "f", args = Arg(first = Number(1), rest = NoArgs))))
+  Test.assertEqual(
+    "Call(name = \"f\", args = Arg(first = Number(1), rest = NoArgs))",
+    Call(name = "f", args = Arg(first = Number(1), rest = NoArgs)).show()
+  )
   rose = Rose(value = 1, children = [Rose(value = 2, children = [])])
-  Test.assertEqual("Rose(value = 1, children = [Rose(value = 2, children = [])])", Show.show(rose))
+  Test.assertEqual("Rose(value = 1, children = [Rose(value = 2, children = [])])", rose.show())
   Test.assert(rose == rose)
-  Test.assertEqual("Deeper(Deeper(Flat(((1, 2), (3, 4)))))", Show.show(Deeper(Deeper(Flat(((1, 2), (3, 4)))))))
+  Test.assertEqual(
+    "Deeper(Deeper(Flat(((1, 2), (3, 4)))))",
+    Deeper(Deeper(Flat(((1, 2), (3, 4))))).show()
+  )
   Test.assert(Deeper(Flat((1, 2))) == Deeper(Flat((1, 2))))
   Test.assert(Deeper(Flat((1, 2))) != Deeper(Flat((1, 3))))
-  Test.assert(sameTree(tree, tree))
-  Test.assert(!sameTree(tree, Leaf))
+  Test.assert(tree.sameTree(tree))
+  Test.assert(!tree.sameTree(Leaf))
 }
 
 testTypeConstructorsAsArguments[Test]() {
-  Test.assertEqual("Hk(one = Some(1), two = None)", Show.show(Hk(one = Some(1), two = None)))
-  Test.assertEqual("Hk(one = [1], two = [\"a\"])", Show.show(Hk(one = [1], two = ["a"])))
+  Test.assertEqual("Hk(one = Some(1), two = None)", Hk(one = Some(1), two = None).show())
+  Test.assertEqual("Hk(one = [1], two = [\"a\"])", Hk(one = [1], two = ["a"]).show())
   Test.assert(Hk(one = Some(1), two = None) != Hk(one = Some(1), two = Some("x")))
 }
 
 testWrittenInstancesComeFirst[Test]() {
-  Test.assertEqual("Order(total = $5, parts = [$2, $3])", Show.show(Order(total = Money(5), parts = [Money(2), Money(3)])))
+  Test.assertEqual(
+    "Order(total = $5, parts = [$2, $3])",
+    Order(total = Money(5), parts = [Money(2), Money(3)]).show()
+  )
 }
 
 testInsideGenericFunctions[Test]() {
   Test.assertEqual("(left = 1, right = [Red])", showBoth(1, Red))
-  Test.assertEqual("(left = Stop, right = [(left = 1, right = 2)])", showBoth(Stop, (left = 1, right = 2)))
+  Test.assertEqual(
+    "(left = Stop, right = [(left = 1, right = 2)])",
+    showBoth(Stop, (left = 1, right = 2))
+  )
 }
 
 testEquality[Test]() {
@@ -125,19 +220,19 @@ testOrder[Test]() {
   Test.assert(Blue > Green)
   Test.assert(Point(x = 1, y = 2) < Point(x = 1, y = 3))
   Test.assert(Point(x = 2, y = 2) > Point(x = 1, y = 3))
-  Test.assertEqual(Equal, Ord.compare(tree, tree))
+  Test.assertEqual(Equal, tree.compare(tree))
   Test.assertEqual(Less, Ord.compare(Leaf, tree))
   Test.assert((1, 2, 3) < (1, 2, 4))
   Test.assertEqual(Blue, Ord.max(Red, Blue))
 }
 
 testHash[Test]() {
-  Test.assertEqual(Hash.hash(ann, 0), Hash.hash(ann, 0))
-  Test.assert(Hash.hash(ann, 0) != Hash.hash(ann, 1))
+  Test.assertEqual(ann.hash(0), ann.hash(0))
+  Test.assert(ann.hash(0) != ann.hash(1))
   Test.assert(Hash.hash(Red, 0) != Hash.hash(Blue, 0))
-  Test.assertEqual(Hash.hash(2, Hash.hash("a", 7)), Hash.hash((x = "a", y = 2), 7))
-  Test.assertEqual(Hash.hash((1, 2), 7), Hash.hash(Point(x = 1, y = 2), 7))
-  Test.assertEqual(Hash.hash(Some(3), 7), Hash.hash(Maybe(3), 7))
+  Test.assertEqual(Hash.hash(2, "a".hash(7)), Hash.hash((x = "a", y = 2), 7))
+  Test.assertEqual(Hash.hash((1, 2), 7), Point(x = 1, y = 2).hash(7))
+  Test.assertEqual(Some(3).hash(7), Maybe(3).hash(7))
 }
 
 type Perhaps = Nothing | Maybe(Int)
@@ -146,7 +241,7 @@ type Perhaps = Nothing | Maybe(Int)
 type Version(Array<Int> numbers, String label)
 
 instance Ord<Version> {
-  compare(left, right) { Ord.compare(left.numbers, right.numbers) }
+  compare(left, right) { left.numbers.compare(right.numbers) }
 }
 
 type Boxed<a>(a)
@@ -155,7 +250,7 @@ instance Ord<Boxed<a>>[Ord<a>] {
   compare(left, right) {
     Boxed(x) = left
     Boxed(y) = right
-    Ord.compare(y, x)
+    y.compare(x)
   }
 }
 
@@ -169,7 +264,12 @@ testDerivedSuperclass[Test]() {
   Test.assert(old != new)
   Test.assert(Boxed(new) < Boxed(old))
   Test.assert(Boxed(new) != Boxed(old))
-  Test.assertEqual(Greater, Ord.compare(Library(versions = [old], latest = Some(Boxed(old))), Library(versions = [old], latest = Some(Boxed(new)))))
+  Test.assertEqual(
+    Greater,
+    Library(versions = [old], latest = Some(Boxed(old))).compare(
+      Library(versions = [old], latest = Some(Boxed(new)))
+    )
+  )
 }
 
 Bool below[Ord<a>](a x, a y) {
@@ -182,14 +282,16 @@ type Entry(Pin pin, Box<Int> box)
 testOpaque[Test]() {
   Test.assert(Vault.pin(1) == Vault.pin(1))
   Test.assert(Vault.pin(1) < Vault.pin(2))
-  Test.assertEqual(Hash.hash(1, 5), Hash.hash(Vault.pin(1), 5))
+  Test.assertEqual(Hash.hash(1, 5), Vault.pin(1).hash(5))
   Test.assert(Vault.box(1) != Vault.box(2))
-  Test.assertEqual("Box(value = [1], label = \"box\")", Show.show(Vault.box([1])))
+  Test.assertEqual("Box(value = [1], label = \"box\")", Vault.box([1]).show())
   Test.assert(Vault.chain([1, 2]) == Vault.chain([1, 2]))
   Test.assert(Vault.chain([1, 2]) != Vault.chain([1, 2, 3]))
   Test.assert(Vault.pair(1, "a") == Vault.pair(1, "a"))
   Test.assert(Vault.pair(1, "a") != Vault.pair(1, "b"))
-  Test.assert(Entry(pin = Vault.pin(1), box = Vault.box(1)) == Entry(pin = Vault.pin(1), box = Vault.box(1)))
+  Test.assert(
+    Entry(pin = Vault.pin(1), box = Vault.box(1)) == Entry(pin = Vault.pin(1), box = Vault.box(1))
+  )
 }
 
 type One(Int)
@@ -213,27 +315,27 @@ type Holder<a>(a inside, Int count)
 
 testMethodsInTermsOfEachOther[Test]() {
   spot = Spot(left = 1, right = 2)
-  Test.assertEqual(Ok(Spot(left = 7, right = 8)), try(() -> Grow.growTwice(spot, 3)))
-  Test.assertEqual(Err("shrinks"), try(() -> Grow.growTwice(spot, -1)))
+  Test.assertEqual(Ok(Spot(left = 7, right = 8)), try(() -> spot.growTwice(3)))
+  Test.assertEqual(Err("shrinks"), try(() -> spot.growTwice(-1)))
   Result<String, Holder<Spot>> new = try(() -> Grow.growNew(4))
   Test.assertEqual(Ok(Holder(inside = Spot(left = 5, right = 6), count = 6)), new)
-  Test.assertEqual("'x'Spot3", Grow.grown(spot, 'x'))
-  Test.assertEqual("1Holder8", Grow.grown(Holder(inside = spot, count = 5), 1))
-  Test.assert(Grow.sameSize(spot, Spot(left = 3, right = 0)))
+  Test.assertEqual("'x'Spot3", spot.grown('x'))
+  Test.assertEqual("1Holder8", Holder(inside = spot, count = 5).grown(1))
+  Test.assert(spot.sameSize(Spot(left = 3, right = 0)))
   (Int, Int) pair = (1, 2)
-  Test.assertEqual("'x'3", Grow.grown(pair, 'x'))
+  Test.assertEqual("'x'3", pair.grown('x'))
   Result<String, Int> ok = Ok(5)
-  Test.assertEqual("'x'5", Grow.grown(ok, 'x'))
-  Test.assert(!Grow.sameSize(pair, (3, 4)))
+  Test.assertEqual("'x'5", ok.grown('x'))
+  Test.assert(!pair.sameSize((3, 4)))
 }
 
 testThroughTheView[Test]() {
-  Test.assertEqual([Vault.box(1), Vault.box(1)], Twice.twice(Vault.box(1)))
+  Test.assertEqual([Vault.box(1), Vault.box(1)], Vault.box(1).twice())
   Test.assertEqual(2, both(Vault.box("a")))
 }
 
 Int both[Twice<a>](a value) {
-  Twice.count(value)
+  value.count()
 }
 
 testDictionaries[Test]() {
@@ -246,5 +348,5 @@ testDictionaries[Test]() {
 testManyFields[Test]() {
   Test.assert(many(1) == many(1))
   Test.assert(many(1) < many(2))
-  Test.assert(Hash.hash(many(1), 0) != Hash.hash(many(2), 0))
+  Test.assert(many(1).hash(0) != many(2).hash(0))
 }

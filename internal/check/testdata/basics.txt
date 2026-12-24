@@ -41,11 +41,7 @@ String greet(String name) {
 }
 
 Int pipeline(Int n) {
-  n |> add(1) |> double
-}
-
-Option<Int> pipeToVariant(Int n) {
-  n |> Some
+  double(add(n, 1))
 }
 
 (b, a) swap((a, b) pair) {

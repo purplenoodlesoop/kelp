@@ -8,7 +8,7 @@ import App
 import Todo (Task)
 
 Array<Task> many(Int count) {
-  Functor.map(Array.range(0, count), (n) -> Task(
+  Array.range(0, count).map((n) -> Task(
     id = n + 1,
     title = "task number ${n}",
     created = Time.fromUnix(1_800_000_000 + n),
@@ -18,7 +18,7 @@ Array<Task> many(Int count) {
 }
 
 Date day(Int later) {
-  Time.addDays(Time.dateIn(Time.fromUnix(1_800_000_000), Time.utc), later)
+  Time.fromUnix(1_800_000_000).dateIn(Time.utc).addDays(later)
 }
 
 encodeAThousand[Bench]() {

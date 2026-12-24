@@ -17,7 +17,7 @@ parseDecimal[Test]() {
 parseRejectsTheRest[Test]() {
   Array<String> bad =
     ["", "-0", "-1", "+1", " 1", "1 ", "1.0", "1_000", "0x10", "a", "１", "18446744073709551616"]
-  Foldable.forEach(bad, (text) -> Test.assertEqual((text, None), (text, UInt64.parse(text))))
+  bad.forEach((text) -> Test.assertEqual((text, None), (text, UInt64.parse(text))))
 }
 
 fromInt[Test]() {
@@ -40,16 +40,16 @@ backToInt[Test]() {
 
 divideAndRemainder[Test]() {
   UInt64 high = Bounded.maximum()
-  Test.assertEqual(some(1844674407370955161), UInt64.divide(high, 10))
-  Test.assertEqual(some(5), UInt64.remainder(high, 10))
-  Test.assertEqual(None, UInt64.divide(high, 0))
-  Test.assertEqual(None, UInt64.remainder(high, 0))
+  Test.assertEqual(some(1844674407370955161), high.divide(10))
+  Test.assertEqual(some(5), high.remainder(10))
+  Test.assertEqual(None, high.divide(0))
+  Test.assertEqual(None, high.remainder(0))
 }
 
 hash[Test]() {
   UInt64 high = Bounded.maximum()
-  Test.assertEqual(Hash.hash(-1, 1), Hash.hash(high, 1))
-  Test.assert(Hash.hash(high, 1) != Hash.hash(high, 2))
+  Test.assertEqual(Hash.hash(-1, 1), high.hash(1))
+  Test.assert(high.hash(1) != high.hash(2))
 }
 
 whatAlwaysFitsStaysTheSame[Test]() {

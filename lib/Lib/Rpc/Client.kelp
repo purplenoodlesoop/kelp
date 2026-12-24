@@ -11,7 +11,6 @@ import Lib.Internal.Trust
 import Lib.Internal.Waiting
 import Lib.Protobuf (Message)
 import Lib.Rpc (Address, BidiStreaming, Calling, ClientStreaming, RpcError, Status, Streaming, Unary)
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Chan (Chan)
 import Std.Go
@@ -64,7 +63,7 @@ type _Protocol = _Grpc | _Connect
 /// Runs the action with a connection and closes it afterwards. The first call connects, and one
 /// after the connection was lost connects again; a call that cannot fails with `Unavailable`.
 b connect[Calling, r](Target target, b fn[Fail<RpcError>, r](Connection) action) {
-  _connected(target, _Grpc, action)
+  target._connected(_Grpc, action)
 }
 
 /// `connect` to a server that has only HTTP/1.1, which must speak Connect's protocol.
@@ -72,7 +71,7 @@ b connectOverHttp1[Calling, r](
   Target target,
   b fn[Fail<RpcError>, r](ConnectionOver<Http1>) action
 ) {
-  _connected(target, _Connect, action)
+  target._connected(_Connect, action)
 }
 
 b _connected[Calling, r](
@@ -80,9 +79,9 @@ b _connected[Calling, r](
   _Protocol protocol,
   b fn[Fail<RpcError>, r](ConnectionOver<version>) action
 ) {
-  transport = _transport(target, protocol)
+  transport = target._transport(protocol)
   using(
-    () -> ConnectionOver(origin = _origin(target), client = _httpClient(transport), protocol),
+    () -> ConnectionOver(origin = target._origin(), client = _httpClient(transport), protocol),
     (_) -> Connections.close(transport),
     action
   )
@@ -95,7 +94,7 @@ type Options(
   /// How long a stream may be silent: `receive` and `exchange` then fail with `DeadlineExceeded`.
   /// The time while the action works on a message does not count. `None`.
   Option<Duration> silence,
-  /// None. `Http.with(Client.usual, header, value)` adds one.
+  /// None. `Client.usual.with(header, value)` adds one.
   Headers headers,
   /// Bytes in one message that comes: 4 MiB. A larger one is refused.
   Int message
@@ -122,8 +121,8 @@ a call[Calling, Message<q>, Message<a>](
 ) {
   answer = _within(options.deadline, () -> Shared.failing(() -> {
     response =
-      _client(connection, method.path, options).CallUnary(_outgoing(connection, request, options))
-    Go.toBytes(response.Msg.Bytes())
+      connection._client(method.path, options).CallUnary(connection._outgoing(request, options))
+    response.Msg.Bytes().toBytes()
   }))
   _response(answer)
 }
@@ -140,9 +139,11 @@ receive[Calling, Message<q>, Message<a>, r](
   _within(options.deadline, () -> _hearing(options.silence, (listen) -> {
     listen(True)
     using(
-      () -> Shared.failing(() -> _client(connection, method.path, options).CallServerStream(
-        _outgoing(connection, request, options)
-      )),
+      () -> Shared.failing(() ->
+        connection
+          ._client(method.path, options)
+          .CallServerStream(connection._outgoing(request, options))
+      ),
       (stream) -> { _ = try(() -> stream.Close()) },
       (stream) -> _forEach(stream, listen, action)
     )
@@ -157,8 +158,7 @@ a upload[Calling, Message<q>, Message<a>, r](
   Options options,
   fn[Calling, r](fn[Calling](q)) sending
 ) {
-  (_, answers) = runState([], () -> _exchange(
-    connection,
+  (_, answers) = runState([], () -> connection._exchange(
     method.path,
     options,
     (send) -> sending((message) -> send(Protobuf.encode(message))),
@@ -168,7 +168,7 @@ a upload[Calling, Message<q>, Message<a>, r](
     [only] -> _response(only),
     else -> fail(RpcError(
       status = Internal,
-      message = "the server gave ${Array.length(answers)} answers instead of one"
+      message = "the server gave ${answers.length()} answers instead of one"
     ))
   }
 }
@@ -183,8 +183,7 @@ exchange[Calling, Message<q>, Message<a>, r](
   fn[Calling, r](fn[Calling](q)) sending,
   fn[Calling, r](a) action
 ) {
-  _exchange(
-    connection,
+  connection._exchange(
     method.path,
     options,
     (send) -> sending((message) -> send(Protobuf.encode(message))),
@@ -230,7 +229,7 @@ a _response[Fail<RpcError>, Message<a>](Bytes bytes) {
 
 _setHeaders[Go](Http.Header headers, _Protocol protocol, Options options) {
   Messages.send(headers, options.headers, None)
-  Foldable.forEach(options.deadline, (deadline) -> match protocol {
+  options.deadline.forEach((deadline) -> match protocol {
     _Grpc -> headers.Set("Grpc-Timeout", _timeout(deadline)),
     _Connect -> headers.Set("Connect-Timeout-Ms", "${_milliseconds(deadline, 9_999_999_999)}")
   })
@@ -247,7 +246,7 @@ _exchange[Calling, r](
 ) {
   _within(options.deadline, () -> _hearing(options.silence, (listen) -> Task.scope(() -> {
     listen(True)
-    stream = _client(connection, path, options).CallBidiStream()
+    stream = connection._client(path, options).CallBidiStream()
     _setHeaders(stream.RequestHeader(), connection.protocol, options)
     // Go does not end a call whose request is still open when its context ends. This is the context
     // of the scope here, which ends in any case.
@@ -261,12 +260,12 @@ _exchange[Calling, r](
       () -> _untilClosed(ended)
     ))
     _answersOf(stream, listen, action)
-    Chan.close(ended)
+    ended.close()
   })))
 }
 
 _untilClosed[Async](Chan<()> channel) {
-  Chan.forEach(channel, (_) -> ())
+  channel.forEach((_) -> ())
 }
 
 // Sending to a server that has ended the call waits: why it ended is among the
@@ -303,7 +302,7 @@ _answersOf[Calling, r](
   match _closing(stream, () -> stream.Receive()) {
     Ok(message) -> {
       listen(False)
-      action(Go.toBytes(message.Bytes()))
+      action(message.Bytes().toBytes())
       listen(True)
       _answersOf(stream, listen, action)
     },
@@ -313,7 +312,7 @@ _answersOf[Calling, r](
 
 // Rounded up: the caller's own clock ends the call in time.
 Int _milliseconds(Duration deadline, Int most) {
-  Ord.min(Time.toMilliseconds(deadline) + 1, most)
+  Ord.min(deadline.toMilliseconds() + 1, most)
 }
 
 // At most eight digits and a unit.
@@ -352,7 +351,7 @@ _forEach[Calling, Message<a>, r](
 ) {
   if stream.Receive() {
     listen(False)
-    action(_response(Go.toBytes(stream.Msg().Bytes())))
+    action(_response(stream.Msg().Bytes().toBytes()))
     listen(True)
     _forEach(stream, listen, action)
   } else {
@@ -372,8 +371,8 @@ a _hearing[Async, Fail<RpcError>, r](
     Some(longest) -> Task.scope(() -> {
       signs = Chan.make(0)
       Task.start(() -> _keepTime(signs, longest, False))
-      result = action((isWaiting) -> Chan.send(signs, isWaiting))
-      Chan.close(signs)
+      result = action((isWaiting) -> signs.send(isWaiting))
+      signs.close()
       result
     })
   }
@@ -381,12 +380,12 @@ a _hearing[Async, Fail<RpcError>, r](
 
 _keepTime[Async, Fail<RpcError>](Chan<Bool> signs, Duration longest, Bool isWaiting) {
   sign = if isWaiting {
-    match Task.timeout(longest, () -> Chan.receive(signs)) {
+    match Task.timeout(longest, () -> signs.receive()) {
       Some(sign) -> sign,
       None -> fail(RpcError(status = DeadlineExceeded, message = "nothing came for ${longest}"))
     }
   } else {
-    Chan.receive(signs)
+    signs.receive()
   }
   match sign {
     Some(next) -> _keepTime(signs, longest, next),
@@ -398,7 +397,7 @@ String _origin(Target target) {
   scheme = if target.security == Plaintext { "http" } else { "https" }
   authority = match target.to {
     At(Host(host, port)) | FromPrivilegedPort(host, port) -> {
-      name = if String.contains(host, ":") { "[${host}]" } else { host }
+      name = if host.contains(":") { "[${host}]" } else { host }
       "${name}:${port}"
     },
     At(Socket(_)) -> "localhost"
@@ -424,7 +423,7 @@ Go.Ptr<Http.Transport> _transport[Go](Target target, _Protocol protocol) {
   }
   Http.Transport(
     Protocols = protocols,
-    TLSClientConfig = _tls(target.security),
+    TLSClientConfig = target.security._tls(),
     TLSHandshakeTimeout = 10 * GoTime.Second,
     IdleConnTimeout = 5 * GoTime.Minute,
     DialContext = (network, address) -> match target.to {

@@ -5,7 +5,6 @@ import Lib.Internal.Waiting
 export import Lib.Unix (Callers)
 import Std.Array
 import Std.Bytes (Bytes)
-import Std.File
 import Std.Go
 import Std.Int
 import Std.Task
@@ -45,7 +44,7 @@ serve[Go, Async, Fail<SocketError>, r](
   fn[r](Connection, Caller) action
 ) {
   using(
-    () -> _listener(listen),
+    () -> listen._listener(),
     (listener) -> {
       _ = try(() -> listener.Close())
       _ = try(() -> Os.Remove(listen.path))
@@ -64,7 +63,7 @@ a connect[Go, Async, Fail<SocketError>, r](
 ) {
   using(
     () -> mapError(
-      (error) -> NotReachable(path, message = Go.errorMessage(error)),
+      (error) -> NotReachable(path, message = error.errorMessage()),
       () -> Go.ptr(Net.Dialer()).DialContext("unix", path)
     ),
     _close,
@@ -81,14 +80,14 @@ Option<Bytes> receive[Go, Async](Connection connection, Int count) {
   // A deadline that comes late meets a connection on which nothing more is received anyway.
   received =
     try(() -> Waiting.endedBy(() -> open.SetReadDeadline(_past()), () -> Io.ReadFull(open, buffer)))
-  Functor.map(toOption(received), (_) -> Go.toBytes(buffer))
+  received.toOption().map((_) -> buffer.toBytes())
 }
 
 /// Sends the bytes, waiting while the other end takes none. It does nothing when the other end is
 /// gone; `offer` tells. When the task is cancelled while it waits, nothing more is sent on the
 /// connection, since the other end may have a part of them.
 send[Go, Async](Connection connection, Bytes bytes) {
-  _ = offer(connection, bytes)
+  _ = connection.offer(bytes)
 }
 
 /// Sends the bytes as `send` does, waiting in the same way, and returns whether they were sent:
@@ -147,8 +146,8 @@ Option<Caller> _callerOf[Go](Net.Conn connection) {
     Ok(credentials) -> {
       (user, isUserKnown) = credentials.UserID()
       (process, isProcessKnown) = credentials.PID()
-      number = if isUserKnown { Monad.flatMap(Int.parse(user), UInt32.fromInt) } else { None }
-      Functor.map(number, (known) -> Caller(
+      number = if isUserKnown { Int.parse(user).flatMap(UInt32.fromInt) } else { None }
+      number.map((known) -> Caller(
         user = Unix.UserId(known),
         process = if isProcessKnown { Some(process) } else { None }
       ))
@@ -168,7 +167,7 @@ Net.Listener _listener[Go, Fail<SocketError>](Listen listen) {
     (folder) -> {
       made = "${folder}/s"
       listener = Net.Listen("unix", made)
-      mapError((error) -> Errors.New(File.errorMessage(error)), () -> Unix.admit(made, callers))
+      mapError((error) -> Errors.New(error.errorMessage()), () -> Unix.admit(made, callers))
       Os.Rename(made, path)
       listener
     }
@@ -194,5 +193,5 @@ Bool _isAnswering[Go](String path) {
 }
 
 a _failing[Fail<SocketError>, r](a fn[Fail<Go.Error>, r]() action) {
-  mapError((error) -> SocketFailed(message = Go.errorMessage(error)), action)
+  mapError((error) -> SocketFailed(message = error.errorMessage()), action)
 }

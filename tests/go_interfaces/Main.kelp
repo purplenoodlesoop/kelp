@@ -19,8 +19,8 @@ effect Files {
 
 String all[Go](Io.Reader reader) {
   match Io.ReadAll(reader) {
-    Fail.raise(error) -> abort Go.errorMessage(error),
-    else bytes -> Go.bytesToString(bytes)
+    Fail.raise(error) -> abort error.errorMessage(),
+    else bytes -> bytes.bytesToString()
   }
 }
 
@@ -40,20 +40,17 @@ places[Test, Go]() {
   Io.Reader bound = Strings.NewReader("bound")
   Test.assertEqual("bound", all(bound))
   Test.assertEqual("argument", all(Strings.NewReader("argument")))
-  Test.assertEqual(
-    ["nothing", "no", "text"],
-    Functor.map(["", "none", "text"], (text) -> all(reader(text)))
-  )
+  Test.assertEqual(["nothing", "no", "text"], ["", "none", "text"].map((text) -> all(reader(text))))
   source = Source(name = "field", reader = Strings.NewReader("field"))
   Test.assertEqual("field", all(source.reader))
   Array<Io.Reader> many = [Strings.NewReader("a"), Io.LimitReader(Strings.NewReader("bc"), 1)]
-  Test.assertEqual(["a", "b"], Functor.map(many, all))
+  Test.assertEqual(["a", "b"], many.map(all))
   (Int, Io.Reader) pair = (1, Strings.NewReader("pair"))
   (_, second) = pair
   Test.assertEqual("pair", all(second))
   slice = Go.arrayToSlice(many)
-  Test.assertEqual(True, Go.sliceSet(slice, 0, Strings.NewReader("set")))
-  Test.assertEqual(2, Go.sliceLength(slice))
+  Test.assertEqual(True, slice.sliceSet(0, Strings.NewReader("set")))
+  Test.assertEqual(2, slice.sliceLength())
 }
 
 arms[Test, Go]() {
@@ -74,7 +71,7 @@ interfacesAndTypes[Test, Go]() {
     else -> "another"
   })
   Go.Error error = Go.ptr(Os.PathError(Op = "open", Path = "p", Err = Errors.New("gone")))
-  Test.assertEqual("open p: gone", Go.errorMessage(error))
+  Test.assertEqual("open p: gone", error.errorMessage())
 }
 
 errorsOfCallbacks[Test, Go]() {
@@ -85,7 +82,7 @@ errorsOfCallbacks[Test, Go]() {
   }))
   Test.assertEqual(Err("missing: no such place"), match missing {
     Ok(_) -> Ok(()),
-    Err(error) -> Err(Go.errorMessage(error))
+    Err(error) -> Err(error.errorMessage())
   })
   (_, clean) = runState(True, () -> try(() -> Filepath.WalkDir(".", (_, _, error) -> match error {
     Some(_) -> State.update((_) -> False),

@@ -12,5 +12,5 @@ assertionInATask[Async, Test]() {
 }
 
 crashInATask[Async, Go, Test]() {
-  _ = Task.await(Task.spawn(() -> unreachable("no")))
+  _ = Task.spawn(() -> unreachable("no")).await()
 }

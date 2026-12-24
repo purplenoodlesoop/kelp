@@ -1,7 +1,5 @@
 // Literals, arithmetic through the Num instances, comparison, Show.
 
-import Std.Array
-
 intArithmetic[Test]() {
   Test.assertEqual(7, 3 + 4)
   Test.assertEqual(-1, 3 - 4)
@@ -16,7 +14,7 @@ intArithmetic[Test]() {
 int64Arithmetic[Test]() {
   Int big = 4000000000
   Test.assertEqual(8000000000, big + big)
-  Test.assertEqual("4000000000", Show.show(big))
+  Test.assertEqual("4000000000", big.show())
 }
 
 floats[Test]() {
@@ -28,7 +26,7 @@ floats[Test]() {
 
 strings[Test]() {
   Test.assertEqual("ab", "a" ++ "b")
-  Test.assertEqual("\"q\\n\"", Show.show("q\n"))
+  Test.assertEqual("\"q\\n\"", "q\n".show())
   Test.assert("abc" < "abd")
   Test.assert("x" != "y")
 }
@@ -47,7 +45,7 @@ unitAndTuples[Test]() {
   (n, s) = pair
   Test.assertEqual(1, n)
   Test.assertEqual("one", s)
-  Test.assertEqual("(1, \"one\")", Show.show(pair))
+  Test.assertEqual("(1, \"one\")", pair.show())
   Test.assertEqual((1, (True, 2.5)), (1, (True, 2.5)))
 }
 
@@ -60,6 +58,6 @@ ifExpressions[Test]() {
 shortCircuit[Test]() {
   xs = [1, 2]
   // unreachable would crash; && must not evaluate it
-  Test.assert(!(Array.length(xs) > 5 && unreachable("evaluated")))
-  Test.assert(Array.length(xs) < 5 || unreachable("evaluated"))
+  Test.assert(!(xs.length() > 5 && unreachable("evaluated")))
+  Test.assert(xs.length() < 5 || unreachable("evaluated"))
 }

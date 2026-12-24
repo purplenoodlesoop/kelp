@@ -30,7 +30,7 @@ decideTheSame[Test, Go](
   Array<Bytes> fn[Random](Array<Int>) packetsWith,
   Array<Int> fragments
 ) {
-  Probe.use((probe) -> Foldable.forEach([Probe.Inbound, Probe.Outbound], (direction) -> {
+  Probe.use((probe) -> [Probe.Inbound, Probe.Outbound].forEach((direction) -> {
     places = match direction {
       Probe.Inbound -> fragments,
       Probe.Outbound -> []
@@ -38,8 +38,8 @@ decideTheSame[Test, Go](
     (_, dropped) = runState(0, () -> Test.forAllWith(times, (Int seed) -> {
       (rules, packets) = Random.runSeeded(seed, () -> (someRules(), packetsWith(places)))
       install(rules)
-      Foldable.forEach(packets, (packet) -> {
-        isDropped = !Probe.passes(probe, direction, packet)
+      packets.forEach((packet) -> {
+        isDropped = !probe.passes(direction, packet)
         if isDropped { State.update((count) -> count + 1) }
         Test.assertEqual(
           Decision(rules, packet, isDropped = evaluated(rules, packet)),
@@ -61,19 +61,19 @@ Bytes end = Probe.packet(5, 17, 2, Bytes.fromArray(Array.repeat(1, 16)))
 aFragmentThatComesInIsDecidedOnByItself[Test, Go]() {
   // The second fragment has the port's number where the first has the port, which must not help it.
   kinds = [LaterFragment, ToPort(257), Not(ToPort(257))]
-  Probe.use((probe) -> Foldable.forEach(kinds, (kind) -> {
+  Probe.use((probe) -> kinds.forEach((kind) -> {
     rules = [dropping(kind)]
     install(rules)
-    Foldable.forEach([start, end], (packet) ->
-      Test.assertEqual(!evaluated(rules, packet), Probe.passes(probe, Probe.Inbound, packet))
+    [start, end].forEach((packet) ->
+      Test.assertEqual(!evaluated(rules, packet), probe.passes(Probe.Inbound, packet))
     )
   }))
 }
 
 fragmentsThatGoOutAreDecidedOnAsOnePacket[Test, Go]() {
-  counts = Probe.use((probe) -> Functor.map([LaterFragment, ToPort(257)], (kind) -> {
+  counts = Probe.use((probe) -> [LaterFragment, ToPort(257)].map((kind) -> {
     install([dropping(kind)])
-    Functor.map([start, end], (packet) -> Probe.send(probe, Probe.Outbound, packet))
+    [start, end].map((packet) -> probe.send(Probe.Outbound, packet))
   }))
   Test.assertEqual([[(0, 0), (1, 1)], [(0, 0), (1, 0)]], counts)
 }
@@ -81,7 +81,7 @@ fragmentsThatGoOutAreDecidedOnAsOnePacket[Test, Go]() {
 aTableIsReplacedAndRemoved[Test, Go]() {
   packet = Probe.packet(5, 17, 0, Bytes.fromArray([1, 1, 1, 1]))
   passes = Probe.use((probe) -> {
-    passes = () -> Probe.passes(probe, Probe.Inbound, packet)
+    passes = () -> probe.passes(Probe.Inbound, packet)
     install([dropping(Every([]))])
     refused = passes()
     install([])
@@ -106,20 +106,18 @@ anotherInterfaceIsLeftAlone[Test, Go]() {
       outbound = drop
     )
     sure(Firewall.run(() -> Firewall.replace(table)))
-    Functor.map([Probe.Inbound, Probe.Outbound], (direction) ->
-      Probe.passes(probe, direction, packet)
-    )
+    [Probe.Inbound, Probe.Outbound].map((direction) -> probe.passes(direction, packet))
   })
   Test.assertEqual([True, True], passes)
 }
 
 // The kernel answers each of some thousand parts of the change.
 aLongFilterReachesTheKernelWhole[Test, Go]() {
-  others = Functor.map(Array.range(0, 200), (number) -> From(prefix("10.98.7.${number}/32")))
+  others = Array.range(0, 200).map((number) -> From(prefix("10.98.7.${number}/32")))
   packet = Probe.packet(5, 17, 0, Bytes.fromArray([1, 1, 1, 1]))
-  passes = Probe.use((probe) -> Functor.map([[], [From(prefix("10.98.0.2/32"))]], (last) -> {
+  passes = Probe.use((probe) -> [[], [From(prefix("10.98.0.2/32"))]].map((last) -> {
     install([Rule(of = Either(others ++ last), only = Every([Tcp, FromPort(1), ToPort(1)]))])
-    Probe.passes(probe, Probe.Inbound, packet)
+    probe.passes(Probe.Inbound, packet)
   }))
   Test.assertEqual([True, False], passes)
 }
@@ -130,7 +128,7 @@ tablesOfTwoNamesStandOnOneInterface[Test, Go]() {
   table = (String name, Packets kind) ->
     Table(name, interface = Probe.interface, inbound = [dropping(kind)], outbound = [])
   passes = Probe.use((probe) -> Firewall.run(() -> {
-    passes = () -> Functor.map([udp, icmp], (packet) -> Probe.passes(probe, Probe.Inbound, packet))
+    passes = () -> [udp, icmp].map((packet) -> probe.passes(Probe.Inbound, packet))
     sure(Firewall.replace(table("rules", Udp)))
     sure(Firewall.replace(table("others", Icmp)))
     both = passes()
@@ -146,9 +144,9 @@ tablesOfTwoNamesStandOnOneInterface[Test, Go]() {
 aRuleForOneKindOfAddressLeavesTheOtherAlone[Test, Go]() {
   six = Probe.packetV6(17, Bytes.fromArray([1, 1, 1, 1]))
   four = Probe.packet(5, 17, 0, Bytes.fromArray([1, 1, 1, 1]))
-  passes = Probe.use((probe) -> Functor.map(["10.98.0.0/16", "fd98::/16"], (network) -> {
+  passes = Probe.use((probe) -> ["10.98.0.0/16", "fd98::/16"].map((network) -> {
     install([dropping(From(prefix(network)))])
-    Functor.map([four, six], (packet) -> Probe.passes(probe, Probe.Inbound, packet))
+    [four, six].map((packet) -> probe.passes(Probe.Inbound, packet))
   }))
   Test.assertEqual([[False, True], [True, False]], passes)
 }
@@ -172,12 +170,12 @@ install[Go](Array<Rule> rules) {
 sure(Result<FirewallError, ()> result) {
   match result {
     Ok(()) -> (),
-    Err(error) -> unreachable(Firewall.errorMessage(error))
+    Err(error) -> unreachable(error.errorMessage())
   }
 }
 
 Bool evaluated(Array<Rule> rules, Bytes packet) {
-  PacketRules.drops(PacketRules.filter(rules), (index) -> Bytes.get(packet, index))
+  PacketRules.filter(rules).drops((index) -> packet.get(index))
 }
 
 // ---------------------------------------------------------------------------
@@ -245,7 +243,7 @@ Array<Bytes> somePacketsV6[Random](Array<Int> fragments) {
   some(10, 11, () -> {
     protocol = one([58, 6, 6, 17, 255, 59])
     authenticated = maybe((next) -> (51, [next, 1, 0, 0] ++ Array.repeat(1, 8)), (protocol, []))
-    fragment = if Array.isEmpty(fragments) {
+    fragment = if fragments.isEmpty() {
       authenticated
     } else {
       place = one(fragments)
@@ -280,7 +278,7 @@ Bytes someBody[Random]() {
 }
 
 Array<a> some[Random](Int least, Int end, a fn[Random]() item) {
-  Functor.map(Array.range(0, Random.between(least, end)), (_) -> item())
+  Array.range(0, Random.between(least, end)).map((_) -> item())
 }
 
 a one[Random](Array<a> items) {

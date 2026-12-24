@@ -14,16 +14,16 @@ opaque type PublicKey(Bytes bytes)
 
 /// A new random key.
 PrivateKey random[Go]() {
-  PrivateKey(bytes = Key.toBytes(Key.random()))
+  PrivateKey(bytes = Key.random().toBytes())
 }
 
 /// The key in base64, `None` for any other text.
 Option<PrivateKey> parsePrivate(Secret<String> text) {
-  Functor.map(Key.parse(text), (key) -> PrivateKey(bytes = Key.toBytes(key)))
+  Key.parse(text).map((key) -> PrivateKey(bytes = key.toBytes()))
 }
 
 Secret<String> formatPrivate(PrivateKey key) {
-  secret(Base64.encode(expose(key.bytes)))
+  secret(Base64.encode(key.bytes.expose()))
 }
 
 /// The key in base64, `None` for any other text, also for another spelling of the same bytes.
@@ -32,12 +32,12 @@ Option<PublicKey> parse(String text) {
 }
 
 String format(PublicKey key) {
-  Textual.toText(key)
+  key.toText()
 }
 
 /// `None` unless there are 32 bytes.
 Option<PublicKey> fromBytes(Bytes bytes) {
-  if Bytes.length(bytes) == 32 { Some(PublicKey(bytes)) } else { None }
+  if bytes.length() == 32 { Some(PublicKey(bytes)) } else { None }
 }
 
 Bytes toBytes(PublicKey key) {
@@ -46,7 +46,7 @@ Bytes toBytes(PublicKey key) {
 
 PublicKey publicOf(PrivateKey key) {
   bytes = Go.sure("any 32 bytes are a private key", () ->
-    Go.pure("computed from a copy of the key", () -> Go.toBytes(_private(key).PublicKey().Bytes()))
+    Go.pure("computed from a copy of the key", () -> key._private().PublicKey().Bytes().toBytes())
   )
   PublicKey(bytes)
 }
@@ -56,13 +56,13 @@ PublicKey publicOf(PrivateKey key) {
 Option<Key> agree(PrivateKey own, PublicKey other) {
   agreed = try(() -> Go.pure("computed from copies of both keys", () -> {
     theirs = Ecdh.X25519().NewPublicKey(Go.fromBytes(other.bytes))
-    Go.toBytes(_private(own).ECDH(theirs))
+    own._private().ECDH(theirs).toBytes()
   }))
-  Monad.flatMap(toOption(agreed), (bytes) -> Key.fromBytes(secret(bytes)))
+  agreed.toOption().flatMap((bytes) -> Key.fromBytes(secret(bytes)))
 }
 
 Go.Ptr<Ecdh.PrivateKey> _private[Go, Fail<Go.Error>](PrivateKey key) {
-  Ecdh.X25519().NewPrivateKey(Go.fromBytes(expose(key.bytes)))
+  Ecdh.X25519().NewPrivateKey(Go.fromBytes(key.bytes.expose()))
 }
 
 instance Eq<PublicKey>
@@ -70,14 +70,14 @@ instance Eq<PublicKey>
 instance Ord<PublicKey>
 
 instance Show<PublicKey> {
-  show(key) { format(key) }
+  show(key) { key.format() }
 }
 
 instance Hash<PublicKey>
 
 /// The key in base64.
 instance Textual<PublicKey> {
-  parse(text) { Monad.flatMap(Base64.decode(text), fromBytes) },
+  parse(text) { Base64.decode(text).flatMap(fromBytes) },
   toText(key) { Base64.encode(key.bytes) }
 }
 

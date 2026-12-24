@@ -49,8 +49,7 @@ type Process(UInt32 pid, UInt64 started as "start-time")
 type Decision(Bool isAuthorized, Bool isChallenge, Map<String, String> details)
 
 polkitDecides[Test, Go, Async]() {
-  Authority polkit =
-    DBus.interface(DBus.below(DBus.main("org.freedesktop.PolicyKit1"), "Authority"))
+  Authority polkit = DBus.main("org.freedesktop.PolicyKit1").below("Authority").interface()
   question = Question(
     subject =
       Subject(kind = "unix-process", process = DBus.Properties(Process(pid = 1, started = 0))),
@@ -59,7 +58,7 @@ polkitDecides[Test, Go, Async]() {
     flags = 0,
     cancellation = ""
   )
-  answer = Functor.map(asked(polkit.checkAuthorization, question), (given) -> given.decision)
+  answer = asked(polkit.checkAuthorization, question).map((given) -> given.decision)
   Test.assert(match answer {
     Ok(Decision(isAuthorized, isChallenge, ...)) -> isAuthorized && !isChallenge,
     else -> False
@@ -75,27 +74,24 @@ valuesThatNobodyStatedAreTakenApart[Test, Go, Async]() {
     Ok(AnyValues([all])) -> all,
     else other -> unreachable("${other}")
   }
-  Test.assertEqual(Dictionary(keys = Text, values = AnyType), DBus.typeOf(all))
-  spared = match DBus.contentOf(all) {
+  Test.assertEqual(Dictionary(keys = Text, values = AnyType), all.typeOf())
+  spared = match all.contentOf() {
     IsDictionary(entries) ->
-      Foldable.find(entries, ((key, _)) -> DBus.contentOf(key) == IsText("KillExcludeUsers")),
+      entries.find(((key, _)) -> key.contentOf() == IsText("KillExcludeUsers")),
     else -> None
   }
-  Test.assertEqual(
-    Some(DBus.variant(DBus.variant(["root"]))),
-    Functor.map(spared, ((_, value)) -> value)
-  )
-  Option<Properties<Known>> known = DBus.valueOf(all)
+  Test.assertEqual(Some(DBus.variant(["root"]).variant()), spared.map(((_, value)) -> value))
+  Option<Properties<Known>> known = all.valueOf()
   Test.assertEqual(Some(DBus.Properties(Known(isDocked = False, spared = ["root"]))), known)
 }
 
 aVariantIsReadWhenItHasTheType[Test, Go, Async]() {
   spared = match asked(Bus.ofLogind.get, (interface = manager, name = "KillExcludeUsers")) {
     Ok(answer) -> answer.value,
-    Err(error) -> unreachable(DBus.errorMessage(error))
+    Err(error) -> unreachable(error.errorMessage())
   }
-  Option<Array<String>> read = DBus.valueOf(spared)
-  Option<Array<UInt32>> other = DBus.valueOf(spared)
+  Option<Array<String>> read = spared.valueOf()
+  Option<Array<UInt32>> other = spared.valueOf()
   Test.assertEqual((Some(["root"]), None), (read, other))
 }
 
@@ -167,7 +163,7 @@ instance OnBus<Family> {
 
 Object belfry = Object(...DBus.main("org.example.Bell"), family = "org.example")
 
-Bell bell = DBus.interface(belfry)
+Bell bell = belfry.interface()
 
 Numbers numbers = Numbers(
   flag = True,
@@ -197,20 +193,20 @@ Everything everything = Everything(
 
 aPathIsReadAsItIsWritten[Test]() {
   texts = ["/", "/org/example/Bell", "/a_1"]
-  holds("DBus.ObjectPath", Array.filterMap(texts, Textual.parse), texts)
-  Foldable.forEach(["", "a", "/a/", "//", "/a//b", "/a.b", "/é", "/a "], (text) -> {
+  holds("DBus.ObjectPath", texts.filterMap(Textual.parse), texts)
+  ["", "a", "/a/", "//", "/a//b", "/a.b", "/é", "/a "].forEach((text) -> {
     Option<ObjectPath> read = Textual.parse(text)
     Test.assertEqual((text, None), (text, read))
   })
 }
 
 holds[Test](String name, Array<ObjectPath> paths, Array<String> texts) {
-  Test.assertEqual((name, texts), (name, Functor.map(paths, Textual.toText)))
+  Test.assertEqual((name, texts), (name, paths.map(Textual.toText)))
 }
 
 whatIsWrittenIsReadAgain[Test]() {
-  Test.assertEqual(Some(everything), DBus.valueOf(DBus.variant(everything)))
-  Option<Everything> other = DBus.valueOf(DBus.variant(numbers))
+  Test.assertEqual(Some(everything), DBus.variant(everything).valueOf())
+  Option<Everything> other = DBus.variant(numbers).valueOf()
   Test.assertEqual(None, other)
 }
 
@@ -221,7 +217,7 @@ everyTypeGoesOverTheBus[Test, Go, Async]() {
     service.Eavesdrop(messages)
     Task.race(
       () -> {
-        Chan.forEach(messages, (Go.Ptr<Dbus.Message> message) ->
+        messages.forEach((Go.Ptr<Dbus.Message> message) ->
           if message.Type == Dbus.TypeMethodCall { reply(service, message) }
         )
         Err(NoBus(message = "the service went away"))
@@ -250,12 +246,12 @@ a withService[Go, Async, r](a fn[Go, Async, r](Go.Ptr<Dbus.Conn>) action) {
 }
 
 reply[Go](Go.Ptr<Dbus.Conn> service, Go.Ptr<Dbus.Message> message) {
-  signature = Go.mapGet(message.Headers, Dbus.FieldSignature)
+  signature = message.Headers.mapGet(Dbus.FieldSignature)
   body = [
-    Go.any(getOr(Functor.map(signature, (one) -> Fmt.Sprint(one.Value())), "")),
+    Go.any(signature.map((one) -> Fmt.Sprint(one.Value())).getOr("")),
     Go.any(Fmt.Sprint(message.Body))
   ]
-  sender = getOr(Go.mapGet(message.Headers, Dbus.FieldSender), Dbus.MakeVariant(""))
+  sender = message.Headers.mapGet(Dbus.FieldSender).getOr(Dbus.MakeVariant(""))
   _ = service.Send(
     Go.ptr(Dbus.Message(
       Type = Dbus.TypeMethodReply,
@@ -308,7 +304,7 @@ Option<a> heardFrom[Go, Async, Values<a>](
   heard = Chan.make(8)
   Task.race(
     () -> {
-      _ = try(() -> DBus.watch(signal, (values) -> Chan.send(heard, values)))
+      _ = try(() -> signal.watch((values) -> heard.send(values)))
       None
     },
     () -> withService((service) ->
@@ -321,7 +317,7 @@ Option<a> heardFrom[Go, Async, Values<a>](
 Option<a> untilHeard[Go, Async](Chan<a> heard, fn[Go, Async]() ring) {
   ring()
   heardNow = Chan.select(
-    [Chan.onReceive(heard, (values) -> values), Chan.onTimeout(Time.milliseconds(50), () -> None)]
+    [heard.onReceive((values) -> values), Chan.onTimeout(Time.milliseconds(50), () -> None)]
   )
   match heardNow {
     None -> untilHeard(heard, ring),
@@ -331,7 +327,7 @@ Option<a> untilHeard[Go, Async](Chan<a> heard, fn[Go, Async]() ring) {
 
 // Straight at every connection there is.
 ringFalsely[Go, Async](Go.Ptr<Dbus.Conn> impostor) {
-  Foldable.forEach(connections(), (name) -> {
+  connections().forEach((name) -> {
     headers = Go.arrayToMap([
       (Dbus.FieldPath, Dbus.MakeVariant(place)),
       (Dbus.FieldInterface, Dbus.MakeVariant("org.example.Bell")),
@@ -351,8 +347,8 @@ ringFalsely[Go, Async](Go.Ptr<Dbus.Conn> impostor) {
 // The names that the bus gives to connections, `:1.42`.
 Array<String> connections[Go, Async]() {
   match asked(Bus.itself.listNames, ()) {
-    Ok(Names(names)) -> Array.filter(names, (name) -> String.startsWith(name, ":")),
-    Err(error) -> unreachable(DBus.errorMessage(error))
+    Ok(Names(names)) -> names.filter((name) -> name.startsWith(":")),
+    Err(error) -> unreachable(error.errorMessage())
   }
 }
 
@@ -360,7 +356,7 @@ Result<BusError, answer> asked[Go, Async, Values<arguments>, Values<answer>](
   Method<arguments, answer> method,
   arguments arguments
 ) {
-  try(() -> DBus.run(() -> DBus.call(method, arguments)))
+  try(() -> DBus.run(() -> method.call(arguments)))
 }
 
 disconnect[Go](Go.Ptr<Dbus.Conn> connection) {
@@ -374,6 +370,6 @@ Go.Ptr<Dbus.Conn> connected[Go]() {
 a sure[r](a fn[Fail<Go.Error>, r]() action) {
   match try(action) {
     Ok(value) -> value,
-    Err(error) -> unreachable(Go.errorMessage(error))
+    Err(error) -> unreachable(error.errorMessage())
   }
 }

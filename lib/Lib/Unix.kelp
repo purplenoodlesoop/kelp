@@ -73,8 +73,8 @@ Option<User> userNamed[Go](String name) {
 }
 
 Option<GroupId> groupNamed[Go](String name) {
-  found = toOption(try(() -> GoUser.LookupGroup(name)))
-  Functor.map(Monad.flatMap(found, (group) -> _numberIn(group.Gid)), GroupId)
+  found = try(() -> GoUser.LookupGroup(name)).toOption()
+  found.flatMap((group) -> _numberIn(group.Gid)).map(GroupId)
 }
 
 /// The path of the program that runs.
@@ -88,7 +88,7 @@ Mode mode[Go, Fail<FileError>](String path) {
 }
 
 setMode[Go, Fail<FileError>](String path, Mode mode) {
-  _about(path, () -> Os.Chmod(path, _goMode(mode)))
+  _about(path, () -> Os.Chmod(path, mode._goMode()))
 }
 
 /// Gives the file to the user and its first group. Only root may. A link itself is given, not what
@@ -106,9 +106,7 @@ admit[Go, Fail<FileError>](String path, Callers callers) {
     Everybody -> (Mode(owner = ReadWrite, group = ReadWrite, others = ReadWrite), None),
     ByMode(mode, group) -> (mode, group)
   }
-  Foldable.forEach(group, (GroupId(number)) ->
-    _about(path, () -> Os.Chown(path, -1, Int.fromUInt32(number)))
-  )
+  group.forEach((GroupId(number)) -> _about(path, () -> Os.Chown(path, -1, Int.fromUInt32(number))))
   setMode(path, mode)
 }
 
@@ -124,7 +122,7 @@ replace[Go, Fail<FileError>](String path, Bytes bytes, Mode mode) {
         (_) -> { _ = try(() -> file.Close()) },
         (_) -> {
           _ = file.Write(Go.fromBytes(bytes))
-          file.Chmod(_goMode(mode))
+          file.Chmod(mode._goMode())
           file.Sync()
         }
       )
@@ -141,7 +139,7 @@ replace[Go, Fail<FileError>](String path, Bytes bytes, Mode mode) {
 }
 
 Option<UInt32> _numberIn(String text) {
-  Monad.flatMap(Int.parse(text), UInt32.fromInt)
+  Int.parse(text).flatMap(UInt32.fromInt)
 }
 
 // By their numbers in a mode, 0 to 7.
@@ -149,11 +147,11 @@ Array<Access> _accesses =
   [Nothing, Execute, Write, WriteExecute, Read, ReadExecute, ReadWrite, Everything]
 
 Access _accessOf(Int bits) {
-  getOr(Array.get(_accesses, Bits.and(bits, 7)), Nothing)
+  _accesses.get(bits.and(7)).getOr(Nothing)
 }
 
 Os.FileMode _goMode(Mode mode) {
-  number = (Access access) -> getOr(Array.findIndex(_accesses, (one) -> one == access), 0)
+  number = (Access access) -> _accesses.findIndex((one) -> one == access).getOr(0)
   Os.FileMode(Num.fromInt(number(mode.owner) * 64 + number(mode.group) * 8 + number(mode.others)))
 }
 
@@ -165,7 +163,7 @@ a _about[Go, Fail<FileError>, r](String path, a fn[Fail<Go.Error>, r]() action) 
     } else if Errors.Is(error, Fs.ErrPermission) {
       fail(FileDenied(path))
     } else {
-      fail(FileFailed(path, message = Go.errorMessage(error)))
+      fail(FileFailed(path, message = error.errorMessage()))
     }
   }
 }

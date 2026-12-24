@@ -4,9 +4,5 @@ import Std.String
 
 /// Greets by name; whoever has none is a stranger.
 String greeting(String name) {
-  if String.isEmpty(String.trim(name)) {
-    "Hello, stranger."
-  } else {
-    "Hello, ${String.trim(name)}."
-  }
+  if name.trim().isEmpty() { "Hello, stranger." } else { "Hello, ${name.trim()}." }
 }

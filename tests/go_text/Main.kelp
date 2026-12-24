@@ -17,7 +17,7 @@ results[Test, Go]() {
   Test.assertEqual("ok", match try(() -> Strconv.Unquote("\"\\xff\"")) {
     Ok("�") -> "ok",
     Ok(other) -> other,
-    Err(e) -> Go.errorMessage(e)
+    Err(e) -> e.errorMessage()
   })
 }
 
@@ -28,27 +28,27 @@ fields[Test, Go]() {
 }
 
 collections[Test, Go]() {
-  Test.assertEqual(["ok", fixed], Go.sliceToArray(Side.Texts()))
-  Test.assertEqual(Some(fixed), Go.sliceGet(Side.Texts(), 1))
-  Test.assertEqual(Some(fixed), Go.mapGet(Side.ByName(), "k"))
-  Test.assertEqual([("k", fixed)], Go.mapToArray(Side.ByName()))
-  Test.assertEqual(fixed, Go.deref(Side.Point()))
-  Test.assertEqual([fixed, "ok"], Go.fixedToArray(Side.Fixed()))
-  Go.sliceForEach(Side.Texts(), (text) -> Test.assert(text == "ok" || text == fixed))
+  Test.assertEqual(["ok", fixed], Side.Texts().sliceToArray())
+  Test.assertEqual(Some(fixed), Side.Texts().sliceGet(1))
+  Test.assertEqual(Some(fixed), Side.ByName().mapGet("k"))
+  Test.assertEqual([("k", fixed)], Side.ByName().mapToArray())
+  Test.assertEqual(fixed, Side.Point().deref())
+  Test.assertEqual([fixed, "ok"], Side.Fixed().fixedToArray())
+  Side.Texts().sliceForEach((text) -> Test.assert(text == "ok" || text == fixed))
 }
 
 channels[Test, Go, Async]() {
   texts = Side.Channel()
-  Test.assertEqual(Some(fixed), Chan.receive(texts))
-  Test.assertEqual(Some(fixed), Chan.select([Chan.onReceive(texts, (text) -> text)]))
-  Chan.forEach(texts, (text) -> Test.assertEqual(fixed, text))
+  Test.assertEqual(Some(fixed), texts.receive())
+  Test.assertEqual(Some(fixed), Chan.select([texts.onReceive((text) -> text)]))
+  texts.forEach((text) -> Test.assertEqual(fixed, text))
 }
 
 elsewhere[Test, Go]() {
   Test.assertEqual(fixed ++ "!", Side.Call((text) -> text ++ "!"))
   Test.assertEqual(fixed, match try(() -> Side.Fail()) {
     Ok(()) -> "no error",
-    Err(e) -> Go.errorMessage(e)
+    Err(e) -> e.errorMessage()
   })
   Test.assertEqual(fixed, match Side.Any() {
     String text -> text,
@@ -64,10 +64,10 @@ Go.Any same[Go](Go.Any value) {
 
 String kind[Go](Go.Any value) {
   match value {
-    Go.UInt n -> "uint " ++ Show.show(Go.toUInt64(n)),
-    Int n -> "int " ++ Show.show(n),
-    UInt64 n -> "uint64 " ++ Show.show(n),
-    Char c -> "rune " ++ Show.show(c),
+    Go.UInt n -> "uint " ++ n.toUInt64().show(),
+    Int n -> "int " ++ n.show(),
+    UInt64 n -> "uint64 " ++ n.show(),
+    Char c -> "rune " ++ c.show(),
     else -> "other"
   }
 }
@@ -90,11 +90,11 @@ typeTests[Test, Go]() {
   Test.assertEqual("other", kind(Go.any(Go.nil)))
   Test.assertEqual("other", kind(same(Go.any("x"))))
   mixed = Go.arrayToSlice([Go.any(1), Go.any("x"), Go.any(Go.nil)])
-  Test.assertEqual(3, Go.sliceLength(mixed))
+  Test.assertEqual(3, mixed.sliceLength())
 }
 
 runes[Test, Go]() {
-  Test.assertEqual(['é', '!'], Go.sliceToArray(Side.Runes()))
+  Test.assertEqual(['é', '!'], Side.Runes().sliceToArray())
   Test.assertEqual('b', Side.Shift('a'))
   Side.Each(Go.arrayToSlice(['x', 'y']), (char) -> char == 'x')
   Test.assertEqual('é', Side.First(Side.Runes()))
@@ -102,14 +102,11 @@ runes[Test, Go]() {
 
 numbers[Test, Go]() {
   Test.assertEqual(1099511627776, Side.Address())
-  Test.assertEqual(
-    Some(14),
-    Functor.map(Go.sliceGet(Side.Addresses(), 0), (address) -> Side.Double(address))
-  )
-  Test.assertEqual((-3.0, 4.0), Go.complexParts(Side.Square(Go.complex(1.0, 2.0))))
-  Test.assertEqual((-2.0, 1.0), Go.complexParts(Side.Turn(Go.complex(1.0, 2.0))))
-  match Go.sliceGet(Side.Parts(), 0) {
-    Some(part) -> Test.assertEqual((-3.0, 4.0), Go.complexParts(Side.Square(part))),
+  Test.assertEqual(Some(14), Side.Addresses().sliceGet(0).map((address) -> Side.Double(address)))
+  Test.assertEqual((-3.0, 4.0), Side.Square(Go.complex(1.0, 2.0)).complexParts())
+  Test.assertEqual((-2.0, 1.0), Side.Turn(Go.complex(1.0, 2.0)).complexParts())
+  match Side.Parts().sliceGet(0) {
+    Some(part) -> Test.assertEqual((-3.0, 4.0), Side.Square(part).complexParts()),
     None -> Test.assert(False)
   }
   Test.assertEqual(10, Side.Hash(Go.arrayToFixed([1, 2, 3, 4])))

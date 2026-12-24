@@ -10,7 +10,7 @@ instance Eq<Name>
 instance Show<Name>
 
 instance Textual<Name> {
-  parse(text) { if String.isEmpty(text) { None } else { Some(Name(text)) } },
+  parse(text) { if text.isEmpty() { None } else { Some(Name(text)) } },
   toText(name) { name.text }
 }
 
@@ -18,7 +18,7 @@ instance Textual<Name> {
 type Port(Int number)
 
 instance Textual<Port> {
-  parse(text) { Functor.map(Textual.parse(text), (number) -> Port(number)) },
+  parse(text) { Textual.parse(text).map((number) -> Port(number)) },
   toText(port) { "${port.number}" }
 }
 
@@ -27,12 +27,12 @@ type Quoted<a>(a content)
 
 instance Textual<Quoted<a>>[Textual<a>] {
   parse(text) {
-    match String.stripPrefix(text, "'") {
-      Some(rest) -> Functor.map(Textual.parse(rest), (content) -> Quoted(content)),
+    match text.stripPrefix("'") {
+      Some(rest) -> Textual.parse(rest).map((content) -> Quoted(content)),
       None -> None
     }
   },
-  toText(quoted) { "'" ++ Textual.toText(quoted.content) }
+  toText(quoted) { "'" ++ quoted.content.toText() }
 }
 
 /// A written instance comes before both.

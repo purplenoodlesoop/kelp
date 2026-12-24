@@ -38,7 +38,7 @@ Int recursive(Result<Deep, Int> result) {
 String variants(Shape shape) {
   name = match shape {
     Dot -> "dot",
-    Line(n) -> "line " ++ Show.show(n)
+    Line(n) -> "line " ++ n.show()
   }
   name
 }
@@ -54,7 +54,7 @@ a absurd(Never n) {
 
 Int orElse(Result<Never, Int> result) {
   match result {
-    Ok(value) -> value + Array.length(Functor.map(nobody(), (n) -> absurd(n) ++ ""))
+    Ok(value) -> value + nobody().map((n) -> absurd(n) ++ "").length()
   }
 }
 
@@ -63,11 +63,9 @@ Array<Never> nobody() {
 }
 
 main[Go]() {
-  say(
-    Show.show([parameter(Ok(1)), nested(Some(Ok(2))), nested(None), record(None), declared(Ok(5))])
-  )
-  say(Show.show([recursive(Ok(6)), handled(() -> 7), orElse(Ok(8))]))
-  say(variants(Dot) ++ ", " ++ variants(Line(3)))
+  say([parameter(Ok(1)), nested(Some(Ok(2))), nested(None), record(None), declared(Ok(5))].show())
+  say([recursive(Ok(6)), handled(() -> 7), orElse(Ok(8))].show())
+  say(variants(Dot) ++ ", " ++ Line(3).variants())
 }
 
 say[Go](String line) {

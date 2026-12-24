@@ -38,7 +38,7 @@ instance ToJson<Record<label, fields>>[Known<label>, _ToFields<fields>] {
 }
 
 instance ToJson<Variants<label, cases>>[ToJson<cases>] {
-  toJson(value, options) { ToJson.toJson(value.cases, options) }
+  toJson(value, options) { value.cases.toJson(options) }
 }
 
 instance ToJson<Case<label, fields, rest>>[Known<label>, _ToFields<fields>, ToJson<rest>] {
@@ -48,7 +48,7 @@ instance ToJson<Case<label, fields, rest>>[Known<label>, _ToFields<fields>, ToJs
         Label<label> label = Known.label()
         _variant(label, fields, options)
       },
-      OtherCase(rest) -> ToJson.toJson(rest, options)
+      OtherCase(rest) -> rest.toJson(options)
     }
   }
 }
@@ -59,9 +59,9 @@ instance ToJson<NoCases> {
 
 Json _product[_ToFields<fields>](Label<label> label, fields fields, JsonOptions options) {
   match label.form {
-    Named -> JsonObject(_ToFields.pairs(fields, options)),
-    Unnamed -> JsonArray(_ToFields.values(fields, options)),
-    Single -> match _ToFields.values(fields, options) {
+    Named -> JsonObject(fields.pairs(options)),
+    Unnamed -> JsonArray(fields.values(options)),
+    Single -> match fields.values(options) {
       [value, ...] -> value,
       [] -> JsonNull
     },
@@ -74,8 +74,10 @@ Json _variant[_ToFields<fields>](Label<label> label, fields fields, JsonOptions 
   match (options.variants, label.form) {
     (VariantAsKey, Bare) -> JsonString(name),
     (VariantAsKey, _) -> JsonObject([(name, _product(label, fields, options))]),
-    (VariantAsField(name = tag), Single) -> JsonObject([(tag, JsonString(name)), ("value", _product(label, fields, options))]),
-    (VariantAsField(name = tag), _) -> JsonObject([(tag, JsonString(name))] ++ _ToFields.pairs(fields, options))
+    (VariantAsField(name = tag), Single) ->
+      JsonObject([(tag, JsonString(name)), ("value", _product(label, fields, options))]),
+    (VariantAsField(name = tag), _) ->
+      JsonObject([(tag, JsonString(name))] ++ fields.pairs(options))
   }
 }
 
@@ -92,11 +94,9 @@ instance _ToFields<NoFields> {
 instance _ToFields<Field<label, t, rest>>[Known<label>, ToJson<t>, _ToFields<rest>] {
   pairs(fields, options) {
     Label<label> label = Known.label()
-    [(nameOf(label, options), ToJson.toJson(fields.value, options))] ++ _ToFields.pairs(fields.rest, options)
+    [(nameOf(label, options), fields.value.toJson(options))] ++ fields.rest.pairs(options)
   },
-  values(fields, options) {
-    [ToJson.toJson(fields.value, options)] ++ _ToFields.values(fields.rest, options)
-  }
+  values(fields, options) { [fields.value.toJson(options)] ++ fields.rest.values(options) }
 }
 
 instance ToJson<Int> {
@@ -112,13 +112,13 @@ instance ToJson<Bool> {
 }
 
 instance ToJson<Array<a>>[ToJson<a>] {
-  toJson(value, options) { JsonArray(Functor.map(value, (item) -> ToJson.toJson(item, options))) }
+  toJson(value, options) { JsonArray(value.map((item) -> item.toJson(options))) }
 }
 
 instance ToJson<Option<a>>[ToJson<a>] {
   toJson(value, options) {
     match value {
-      Some(x) -> ToJson.toJson(x, options),
+      Some(x) -> x.toJson(options),
       None -> JsonNull
     }
   }
@@ -128,7 +128,9 @@ instance ToJson<Option<a>>[ToJson<a>] {
 
 class FromJson<a> {
   a fromJson[Fail<JsonError>](Json value, JsonOptions options),
-  Option<a> whenMissing() { None }
+  Option<a> whenMissing() {
+    None
+  }
 }
 
 a _mismatch[Fail<JsonError>](String path, String message) {
@@ -152,7 +154,12 @@ instance FromJson<Record<label, fields>>[Known<label>, _FromFields<fields>] {
   }
 }
 
-fields _fromProduct[Fail<JsonError>, _FromFields<fields>](Label<label> label, Json value, String path, JsonOptions options) {
+fields _fromProduct[Fail<JsonError>, _FromFields<fields>](
+  Label<label> label,
+  Json value,
+  String path,
+  JsonOptions options
+) {
   match (label.form, value) {
     (Named, JsonObject(pairs)) -> _FromFields.fromPairs(pairs, path, options),
     (Named, _) -> _mismatch(path, "expected an object"),
@@ -193,14 +200,17 @@ instance _FromFields<Field<label, t, rest>>[Known<label>, FromJson<t>, _FromFiel
   },
   fromValues(values, path, options) {
     match values {
-      [first, ...others] -> Field(value = _inside(path, () -> FromJson.fromJson(first, options)), rest = _FromFields.fromValues(others, path, options)),
+      [first, ...others] -> Field(
+        value = _inside(path, () -> FromJson.fromJson(first, options)),
+        rest = _FromFields.fromValues(others, path, options)
+      ),
       [] -> _mismatch(path, "the array is too short")
     }
   }
 }
 
 Option<Json> _find(Array<(String, Json)> pairs, String name) {
-  Foldable.fold(pairs, None, (found, pair) -> {
+  pairs.fold(None, (found, pair) -> {
     (key, value) = pair
     if key == name { Some(value) } else { found }
   })
@@ -227,12 +237,16 @@ class _FromCases<a> {
   a fromCase[Fail<JsonError>](String name, Json content, String path, JsonOptions options)
 }
 
-instance _FromCases<Case<label, fields, rest>>[Known<label>, _FromFields<fields>, _FromCases<rest>] {
+instance _FromCases<Case<label, fields, rest>>[
+  Known<label>,
+  _FromFields<fields>,
+  _FromCases<rest>
+] {
   fromCase(name, content, path, options) {
     Label<label> label = Known.label()
     if nameOf(label, options) == name {
       own = match (options.variants, label.form, content) {
-        (VariantAsField(...), Single, JsonObject(pairs)) -> getOr(_find(pairs, "value"), JsonNull),
+        (VariantAsField(...), Single, JsonObject(pairs)) -> _find(pairs, "value").getOr(JsonNull),
         else -> content
       }
       IsCase(_fromProduct(label, own, path, options))
@@ -276,7 +290,7 @@ instance FromJson<Bool> {
 instance FromJson<Array<a>>[FromJson<a>] {
   fromJson(value, options) {
     match value {
-      JsonArray(items) -> Functor.map(items, (item) -> FromJson.fromJson(item, options)),
+      JsonArray(items) -> items.map((item) -> FromJson.fromJson(item, options)),
       else -> _mismatch("", "expected an array")
     }
   }
@@ -301,5 +315,5 @@ a decode[FromJson<a>, Fail<JsonError>](Json json, JsonOptions options) {
 }
 
 Json encode[ToJson<a>](a value, JsonOptions options) {
-  ToJson.toJson(value, options)
+  value.toJson(options)
 }

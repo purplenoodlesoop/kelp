@@ -49,7 +49,7 @@ String errorOf[FromJson<a>](a like, String text) {
   Result<JsonError, a> result = try(() -> Json.decode(text))
   match result {
     Ok(_) -> "it decodes",
-    Err(error) -> Json.errorMessage(error)
+    Err(error) -> error.errorMessage()
   }
 }
 
@@ -114,23 +114,19 @@ options[Test]() {
 
 times[Test]() {
   both("\"1970-01-01T00:00:01Z\"", Time.fromUnix(1))
-  Test.assertEqual(
-    "\"soon\" is not a valid Instant",
-    errorOf(Time.fromUnix(1), "\"soon\"")
-  )
+  Test.assertEqual("\"soon\" is not a valid Instant", errorOf(Time.fromUnix(1), "\"soon\""))
 }
 
 errorsSayWhere[Test]() {
   tree = Tree(value = 1, children = [])
-  Test.assertEqual("value: this field is missing", errorOf(tree, "{\"children\":[]}"))
+  Test.assertEqual("value: this field is missing", tree.errorOf("{\"children\":[]}"))
   Test.assertEqual(
     "children[1].children[0].value: expected a whole number, found \"x\"",
-    errorOf(
-      tree,
+    tree.errorOf(
       "{\"value\":1,\"children\":[{\"value\":1,\"children\":[]},{\"value\":1,\"children\":[{\"value\":\"x\",\"children\":[]}]}]}"
     )
   )
-  Test.assertEqual("expected an object, found an array", errorOf(tree, "[]"))
+  Test.assertEqual("expected an object, found an array", tree.errorOf("[]"))
   Test.assertEqual("[1]: expected a string, found true", errorOf(["a"], "[\"a\",true]"))
   Test.assertEqual(
     "expected one of Free, PaidMonthly, PaidYearly, found \"Gold\"",
@@ -147,8 +143,8 @@ errorsSayWhere[Test]() {
     errorOf(Dot, "{\"Circle\":{\"radius\":1},\"Text\":\"a\"}")
   )
   Test.assertEqual(
-    "expected a whole number, found \"${String.repeat("a", 40)}...\"",
-    errorOf(1, "\"${String.repeat("a", 41)}\"")
+    "expected a whole number, found \"${"a".repeat(40)}...\"",
+    errorOf(1, "\"${"a".repeat(41)}\"")
   )
 }
 
@@ -187,10 +183,10 @@ stringsAndEscapes[Test]() {
 }
 
 nestingHasALimit[Test]() {
-  nested = (Int depth) -> String.repeat("[", depth) ++ String.repeat("]", depth)
+  nested = (Int depth) -> "[".repeat(depth) ++ "]".repeat(depth)
   Test.assertEqual("it decodes", errorOf(JsonNull, nested(512)))
   Test.assertEqual("nested deeper than 512 levels", errorOf(JsonNull, nested(513)))
-  Test.assertEqual("nested deeper than 512 levels", errorOf(JsonNull, String.repeat("[", 1000000)))
+  Test.assertEqual("nested deeper than 512 levels", errorOf(JsonNull, "[".repeat(1000000)))
   Result<JsonError, Json> result =
     try(() -> Json.decodeWith(nested(3), JsonOptions(...Json.defaults, maxDepth = 2)))
   Test.assertEqual(Err(JsonTooDeep(limit = 2)), result)
@@ -212,8 +208,7 @@ anyValue[Test]() {
 namesAndIndentation[Test]() {
   Test.assertEqual(
     ["created_at", "http_server", "user_id", "line2", "in_progress", "a", "already_snake"],
-    Functor.map(
-      ["createdAt", "HTTPServer", "userID", "line2", "InProgress", "A", "already_snake"],
+    ["createdAt", "HTTPServer", "userID", "line2", "InProgress", "A", "already_snake"].map(
       Json.snakeCase
     )
   )
@@ -232,7 +227,7 @@ namesAndIndentation[Test]() {
   other = User(...user, nickName = None, shapes = [Dot], plan = PaidYearly)
   Test.assertEqual(text, Json.encodeWith(other, snake))
   Test.assertEqual(Ok(other), try(() -> Json.decodeWith(text, snake)))
-  Test.assertEqual("[]", Json.encodeWith(JsonArray([]), snake))
+  Test.assertEqual("[]", JsonArray([]).encodeWith(snake))
 }
 
 variantsAsAField[Test]() {
@@ -257,7 +252,7 @@ variantsAsAField[Test]() {
 
 secretsAreReadAndNotShown[Test]() {
   Result<JsonError, Secret<String>> result = try(() -> Json.decode("\"hunter2\""))
-  Test.assertEqual(Ok("hunter2"), Functor.map(result, (token) -> expose(token)))
+  Test.assertEqual(Ok("hunter2"), result.map((token) -> token.expose()))
   Test.assertEqual(
     "token: this secret does not have the expected form",
     errorOf((token = secret("")), "{\"token\":12345}")
@@ -268,36 +263,36 @@ secretsAreReadAndNotShown[Test]() {
 type Any(Json)
 
 Test.Generator<Json> anyJson(Int depth) {
-  Monad.flatMap(Test.between(0, if depth > 0 { 7 } else { 5 }), (kind) -> match kind {
+  Test.between(0, if depth > 0 { 7 } else { 5 }).flatMap((kind) -> match kind {
     0 -> Applicative.pure(JsonNull),
-    1 -> Functor.map(Arbitrary.generator(), JsonBool),
-    2 -> Functor.map(Arbitrary.generator(), JsonInt),
-    3 -> Functor.map(Arbitrary.generator(), (number) ->
+    1 -> Arbitrary.generator().map(JsonBool),
+    2 -> Arbitrary.generator().map(JsonInt),
+    3 -> Arbitrary.generator().map((number) ->
       JsonFloat(if number - number == 0.0 { number } else { 0.5 })
     ),
-    4 -> Functor.map(Arbitrary.generator(), JsonString),
-    5 -> Functor.map(few(anyJson(depth - 1)), JsonArray),
-    else -> Functor.map(few(named(anyJson(depth - 1))), (pairs) -> JsonObject(Map.fromArray(pairs)))
+    4 -> Arbitrary.generator().map(JsonString),
+    5 -> few(anyJson(depth - 1)).map(JsonArray),
+    else -> few(named(anyJson(depth - 1))).map((pairs) -> JsonObject(Map.fromArray(pairs)))
   })
 }
 
 Test.Generator<Array<a>> few(Test.Generator<a> item) {
-  Functor.map(Test.arrayOf(item), (items) -> Array.slice(items, 0, 4))
+  item.arrayOf().map((items) -> items.slice(0, 4))
 }
 
 Test.Generator<(String, a)> named(Test.Generator<a> value) {
-  Monad.flatMap(Arbitrary.generator(), (name) -> Functor.map(value, (item) -> (name, item)))
+  Arbitrary.generator().flatMap((name) -> value.map((item) -> (name, item)))
 }
 
 instance Arbitrary<Any> {
-  generator() { Functor.map(anyJson(3), Any) }
+  generator() { anyJson(3).map(Any) }
 }
 
 whatIsWrittenIsRead[Test]() {
   Test.forAllWith(300, (Any any) -> {
     Any(value) = any
-    Foldable.forEach([0, 3], (indent) -> {
-      text = Json.encodeWith(value, JsonOptions(...Json.defaults, indent))
+    [0, 3].forEach((indent) -> {
+      text = value.encodeWith(JsonOptions(...Json.defaults, indent))
       Test.assertEqual(Ok(value), try(() -> Json.decode(text)))
     })
   })
@@ -331,7 +326,7 @@ instance ToJson<Percent> {
 instance FromJson<Percent> {
   fromJson(value, options) {
     String text = FromJson.fromJson(value, options)
-    match Monad.flatMap(String.stripSuffix(text, "%"), Int.parse) {
+    match text.stripSuffix("%").flatMap(Int.parse) {
       Some(number) -> Percent(number),
       None -> fail(JsonMismatch(path = "", message = "expected a percentage"))
     }
@@ -342,15 +337,13 @@ instance FromJson<Percent> {
 type Labelled(String label, Shape shape)
 
 instance ToJson<Labelled> {
-  toJson(value, options) {
-    JsonObject(Map.fromArray([(value.label, ToJson.toJson(value.shape, options))]))
-  }
+  toJson(value, options) { JsonObject(Map.fromArray([(value.label, value.shape.toJson(options))])) }
 }
 
 instance FromJson<Labelled> {
   fromJson(value, options) {
     Map<String, Shape> found = FromJson.fromJson(value, options)
-    match Map.toArray(found) {
+    match found.toArray() {
       [(label, shape)] -> Labelled(label, shape),
       else -> fail(JsonMismatch(path = "label", message = "expected one label"))
     }
@@ -374,20 +367,20 @@ writtenInstancesInsideDerivedOnes[Test]() {
     "[{\"done\":\"1%\",\"parts\":[],\"last\":\"2%\"}]",
     [Report(done = Percent(1), parts = [], last = Some(Percent(2)))]
   )
-  Test.assertEqual("done: expected a percentage", errorOf(report, "{\"done\":\"x\"}"))
-  Test.assertEqual("done: expected a string, found 4", errorOf(report, "{\"done\":4}"))
+  Test.assertEqual("done: expected a percentage", report.errorOf("{\"done\":\"x\"}"))
+  Test.assertEqual("done: expected a string, found 4", report.errorOf("{\"done\":4}"))
   Test.assertEqual(
     "parts[1].label: expected one label",
-    errorOf(report, "{\"done\":\"1%\",\"parts\":[{\"a\":\"Dot\"},{}]}")
+    report.errorOf("{\"done\":\"1%\",\"parts\":[{\"a\":\"Dot\"},{}]}")
   )
   Test.assertEqual(
     "parts[0].a.Circle.radius: expected a number, found true",
-    errorOf(report, "{\"done\":\"1%\",\"parts\":[{\"a\":{\"Circle\":{\"radius\":true}}}]}")
+    report.errorOf("{\"done\":\"1%\",\"parts\":[{\"a\":{\"Circle\":{\"radius\":true}}}]}")
   )
 }
 
 days[Test]() {
-  Test.assertEqual(Some("\"2026-12-22\""), Functor.map(Time.parseDate("2026-12-22"), Json.encode))
+  Test.assertEqual(Some("\"2026-12-22\""), Time.parseDate("2026-12-22").map(Json.encode))
   Result<String, Date> result =
     try(() -> mapError(Json.errorMessage, () -> Json.decode("\"2026-13-01\"")))
   Test.assertEqual(Err("\"2026-13-01\" is not a valid Date"), result)
@@ -400,15 +393,12 @@ instance ToJson<Twice> {
   toJson(value, options) { JsonNull },
   write(value, to, options) {
     Twice(number) = value
-    thrownAway = ToJson.write([number, number], to, options)
-    ToJson.write(number, to, options)
+    thrownAway = [number, number].write(to, options)
+    number.write(to, options)
   }
 }
 
 writersAreValues[Test]() {
   Test.assertEqual("[1,2]", Json.encode([Twice(1), Twice(2)]))
-  Test.assertEqual(
-    JsonArray([JsonInt(1), JsonInt(2)]),
-    ToJson.toJson([Twice(1), Twice(2)], Json.defaults)
-  )
+  Test.assertEqual(JsonArray([JsonInt(1), JsonInt(2)]), [Twice(1), Twice(2)].toJson(Json.defaults))
 }

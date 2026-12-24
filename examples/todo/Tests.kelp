@@ -21,7 +21,7 @@ Date day(String text) {
 
 /// Noon on a day, in UTC.
 Instant noonOn(String text) {
-  match Time.at(day(text), 12, 0, Time.utc) {
+  match day(text).at(12, 0, Time.utc) {
     Some(instant) -> instant,
     None -> unreachable("noon is on every clock")
   }
@@ -35,19 +35,19 @@ Instant noon = noonOn("2026-12-22")
   Array<Task> tasks,
   Array<String> arguments
 ) {
-  Store.runMemory(tasks, () -> Time.runClockFrom(now, () -> try(() -> perform(arguments))))
+  Store.runMemory(tasks, () -> now.runClockFrom(() -> try(() -> perform(arguments))))
 }
 
 String perform[TaskStore, Clock, Fail<TaskError>](Array<String> arguments) {
   match try(() -> Command.parse(arguments)) {
     Ok(command) -> App.perform(command, Time.utc),
-    Err(error) -> Command.errorMessage(error)
+    Err(error) -> error.errorMessage()
   }
 }
 
 /// The tasks after the commands, one after another, all at noon.
 Array<Task> after(Array<Array<String>> commands) {
-  Foldable.fold(commands, [], (tasks, arguments) -> {
+  commands.fold([], (tasks, arguments) -> {
     (_, next) = at(noon, tasks, arguments)
     next
   })
@@ -56,18 +56,18 @@ Array<Task> after(Array<Array<String>> commands) {
 addingGivesTheNextNumber[Test]() {
   (said, tasks) = at(noon, after([["add", "one"], ["add", "two"]]), ["add", "buy", "milk"])
   Test.assertEqual(Ok("added 3: buy milk"), said)
-  Test.assertEqual(3, Array.length(tasks))
+  Test.assertEqual(3, tasks.length())
 }
 
 aNumberIsNotUsedAgainWhileAHigherOneExists[Test]() {
   tasks = after([["add", "a"], ["add", "b"], ["rm", "1"], ["add", "c"]])
-  Test.assertEqual([2, 3], Functor.map(tasks, (task) -> task.id))
+  Test.assertEqual([2, 3], tasks.map((task) -> task.id))
 }
 
 doneMarksWithTheTimeAndOnlyOnce[Test]() {
   (said, tasks) = at(noon, after([["add", "a"]]), ["done", "1"])
   Test.assertEqual(Ok("done 1: a"), said)
-  Test.assertEqual([Some(noon)], Functor.map(tasks, (task) -> task.completed))
+  Test.assertEqual([Some(noon)], tasks.map((task) -> task.completed))
   (again, unchanged) = at(noon, tasks, ["done", "1"])
   Test.assertEqual(Err(AlreadyDone(1)), again)
   Test.assertEqual(tasks, unchanged)
@@ -113,7 +113,7 @@ aTaskIsOverdueOnlyAfterItsDay[Test]() {
 
 clearingRemovesOnlyWhatIsDone[Test]() {
   tasks = after([["add", "a"], ["add", "b"], ["done", "1"], ["clear"]])
-  Test.assertEqual(["b"], Functor.map(tasks, (task) -> task.title))
+  Test.assertEqual(["b"], tasks.map((task) -> task.title))
 }
 
 commandLinesThatAreNotUnderstood[Test]() {
@@ -147,7 +147,7 @@ savedTasksAreReadBack[Test]() {
 theFileStoreKeepsTasksAndNamesADamagedFile[Test, Go]() {
   match try(() -> File.temporary((folder) -> theFileStore("${folder}/todo.json"))) {
     Ok(_) -> (),
-    Err(error) -> unreachable(File.errorMessage(error))
+    Err(error) -> unreachable(error.errorMessage())
   }
 }
 
@@ -157,6 +157,6 @@ theFileStore[Test, Go, Fail<FileError>](String path) {
   File.write(path, "[{")
   match try(() -> Store.loadFile(path)) {
     Ok(_) -> Test.assert(False),
-    Err(error) -> Test.assert(String.startsWith(Store.errorMessage(error), "${path}: "))
+    Err(error) -> Test.assert(error.errorMessage().startsWith("${path}: "))
   }
 }

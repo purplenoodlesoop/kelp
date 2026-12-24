@@ -18,9 +18,8 @@ String encode[Queried<a>](a value) {
 
 /// Written with other names, such as `Json.snakeCase` makes. A name after `as` stays as it is.
 String encodeWith[Queried<a>](a value, String fn(String) naming) {
-  written = Functor.map(Queried.write(value, naming), ((name, text)) ->
-    "${Url.QueryEscape(name)}=${Url.QueryEscape(text)}"
-  )
+  written =
+    value.write(naming).map(((name, text)) -> "${Url.QueryEscape(name)}=${Url.QueryEscape(text)}")
   String.join(written, "&")
 }
 
@@ -32,19 +31,19 @@ Option<a> decode[Queried<a>](String text) {
 
 /// `decode` with other names.
 Option<a> decodeWith[Queried<a>](String text, String fn(String) naming) {
-  given = Array.filter(String.split(text, "&"), (field) -> field != "")
-  fields = Traversable.traverse(given, (field) -> {
-    (name, value) = getOr(String.splitOnce(field, "="), (field, ""))
+  given = text.split("&").filter((field) -> field != "")
+  fields = given.traverse((field) -> {
+    (name, value) = field.splitOnce("=").getOr((field, ""))
     match (_unescaped(name), _unescaped(value)) {
       (Some(read), Some(meant)) -> Some((read, meant)),
       else -> None
     }
   })
-  Monad.flatMap(fields, (all) -> Queried.read(all, naming))
+  fields.flatMap((all) -> Queried.read(all, naming))
 }
 
 Option<String> _unescaped(String text) {
-  toOption(try(() -> Url.QueryUnescape(text)))
+  try(() -> Url.QueryUnescape(text)).toOption()
 }
 
 /// Every type with one variant has it whose fields are texts.
@@ -55,25 +54,25 @@ class Queried<a> {
 
 instance Queried<Map<name, a>>[Textual<name>, Hash<name>, QueryValue<a>] {
   write(value, _) {
-    Monad.flatMap(Map.toArray(value), ((name, one)) ->
-      Functor.map(QueryValue.texts(one), (text) -> (Textual.toText(name), text))
-    )
+    value.toArray().flatMap(((name, one)) -> one.texts().map((text) -> (name.toText(), text)))
   },
   read(given, _) {
     names = Map.groupBy(given, ((name, _)) -> name)
-    fields = Traversable.traverse(Map.toArray(names), ((name, all)) ->
-      match (Textual.parse(name), QueryValue.value(Functor.map(all, ((_, text)) -> text))) {
-        (Some(read), Some(value)) -> Some((read, value)),
-        else -> None
-      }
-    )
-    Functor.map(fields, Map.fromArray)
+    fields = names
+      .toArray()
+      .traverse(((name, all)) ->
+        match (Textual.parse(name), QueryValue.value(all.map(((_, text)) -> text))) {
+          (Some(read), Some(value)) -> Some((read, value)),
+          else -> None
+        }
+      )
+    fields.map(Map.fromArray)
   }
 }
 
 instance Queried<Record<label, fields>>[Queried<fields>] {
-  write(value, naming) { Queried.write(value.fields, naming) },
-  read(given, naming) { Functor.map(Queried.read(given, naming), (fields) -> Record(fields)) }
+  write(value, naming) { value.fields.write(naming) },
+  read(given, naming) { Queried.read(given, naming).map((fields) -> Record(fields)) }
 }
 
 instance Queried<NoFields> {
@@ -85,13 +84,13 @@ instance Queried<Field<label, t, rest>>[Known<label>, QueryValue<t>, Queried<res
   write(value, naming) {
     Label<label> label = Known.label()
     name = _nameOf(label, naming)
-    own = Functor.map(QueryValue.texts(value.value), (text) -> (name, text))
-    own ++ Queried.write(value.rest, naming)
+    own = value.value.texts().map((text) -> (name, text))
+    own ++ value.rest.write(naming)
   },
   read(given, naming) {
     Label<label> label = Known.label()
     name = _nameOf(label, naming)
-    texts = Array.filterMap(given, ((other, text)) -> if other == name { Some(text) } else { None })
+    texts = given.filterMap(((other, text)) -> if other == name { Some(text) } else { None })
     match (QueryValue.value(texts), Queried.read(given, naming)) {
       (Some(value), Some(rest)) -> Some(Field(value, rest)),
       else -> None
@@ -100,7 +99,7 @@ instance Queried<Field<label, t, rest>>[Known<label>, QueryValue<t>, Queried<res
 }
 
 String _nameOf(Label<label> label, String fn(String) naming) {
-  getOr(label.external, naming(label.name))
+  label.external.getOr(naming(label.name))
 }
 
 /// What a field of a query may be.
@@ -110,26 +109,26 @@ class QueryValue<a> {
 }
 
 instance QueryValue<Option<a>>[Textual<a>] {
-  texts(value) { Foldable.fold(value, [], (_, one) -> [Textual.toText(one)]) },
+  texts(value) { value.fold([], (_, one) -> [one.toText()]) },
   value(texts) {
     match texts {
       [] -> Some(None),
-      [only] -> Functor.map(Textual.parse(only), Some),
+      [only] -> Textual.parse(only).map(Some),
       else -> None
     }
   }
 }
 
 instance QueryValue<Array<a>>[Textual<a>] {
-  texts(value) { Functor.map(value, Textual.toText) },
-  value(texts) { Traversable.traverse(texts, Textual.parse) }
+  texts(value) { value.map(Textual.toText) },
+  value(texts) { texts.traverse(Textual.parse) }
 }
 
 instance QueryValue<AsText<label, a>>[Textual<a>] {
-  texts(value) { [Textual.toText(value.value)] },
+  texts(value) { [value.value.toText()] },
   value(texts) {
     match texts {
-      [only] -> Functor.map(Textual.parse(only), (value) -> AsText(value)),
+      [only] -> Textual.parse(only).map((value) -> AsText(value)),
       else -> None
     }
   }

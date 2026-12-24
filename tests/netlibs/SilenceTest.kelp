@@ -24,7 +24,7 @@ aSilentBusIsNotWaitedFor[Test, Go, Async]() {
       _sure(() -> Os.Unsetenv(name))
       _sure(() -> listener.Close())
     },
-    (_) -> briefly(() -> try(() -> DBus.run(() -> DBus.call(Bus.itself.listNames, ()))))
+    (_) -> briefly(() -> try(() -> DBus.run(() -> Bus.itself.listNames.call(()))))
   )
   Test.assert(ended == None)
 }
@@ -42,6 +42,6 @@ aSilentNameServerIsNotWaitedFor[Test, Go, Async]() {
 a _sure[Go, r](a fn[Fail<Go.Error>, r]() action) {
   match try(action) {
     Ok(value) -> value,
-    Err(error) -> unreachable(Go.errorMessage(error))
+    Err(error) -> unreachable(error.errorMessage())
   }
 }

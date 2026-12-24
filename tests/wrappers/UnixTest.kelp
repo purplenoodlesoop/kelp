@@ -5,7 +5,7 @@ import Std.Bytes (Bytes)
 import Std.File (FileError)
 
 usersAndGroupsAreFoundByName[Test, Go]() {
-  Test.assertEqual(Some(Unix.root), Functor.map(Unix.userNamed("root"), (user) -> user.id))
+  Test.assertEqual(Some(Unix.root), Unix.userNamed("root").map((user) -> user.id))
   Test.assertEqual(None, Unix.userNamed("no-such-user"))
   Test.assertEqual(None, Unix.groupNamed("no-such-group"))
 }
@@ -28,13 +28,12 @@ aFileHasTheModeItWasGiven[Test, Go]() {
 // Its owner has to read it, or the mode does not read either.
 everyModeIsReadAsItWasSet[Test, Go]() {
   accesses = [Nothing, Execute, Write, WriteExecute, Read, ReadExecute, ReadWrite, Everything]
-  modes = Monad.flatMap(accesses, (group) ->
-    Functor.map(accesses, (others) -> Mode(owner = ReadWrite, group, others))
-  )
+  modes =
+    accesses.flatMap((group) -> accesses.map((others) -> Mode(owner = ReadWrite, group, others)))
   read = try(() -> File.temporary((folder) -> {
     path = "${folder}/x"
     File.write(path, "")
-    Functor.map(modes, (mode) -> {
+    modes.map((mode) -> {
       Unix.setMode(path, mode)
       Unix.mode(path)
     })

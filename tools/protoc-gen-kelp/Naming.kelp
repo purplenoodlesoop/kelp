@@ -19,15 +19,15 @@ type EnumPlace(String path, Option<String> parent, Enum enum)
 
 /// Every message of a file but the entries of maps, an outer one before its inner ones.
 Array<Place> messagesOf(File file) {
-  Monad.flatMap(file.messages, (message) -> _withInner(packageOf(file), None, message))
+  file.messages.flatMap((message) -> _withInner(packageOf(file), None, message))
 }
 
 Array<EnumPlace> enumsOf(File file) {
-  outer = Functor.map(file.enums, (enum) ->
+  outer = file.enums.map((enum) ->
     EnumPlace(path = packageOf(file) ++ "." ++ enum.name, parent = None, enum)
   )
   outer ++
-    Monad.flatMap(messagesOf(file), (place) -> Functor.map(place.message.enums, (enum) ->
+    messagesOf(file).flatMap((place) -> place.message.enums.map((enum) ->
       EnumPlace(path = place.path ++ "." ++ enum.name, parent = Some(place.path), enum)
     ))
 }
@@ -38,12 +38,12 @@ String packageOf(File file) {
 }
 
 Bool isMapEntry(Message message) {
-  Foldable.any(message.options, (options) -> options.isMapEntry)
+  message.options.any((options) -> options.isMapEntry)
 }
 
 /// The name of something that has one.
 String nameOf(Map<String, String> names, String path) {
-  getOr(Map.get(names, path), path)
+  names.get(path).getOr(path)
 }
 
 /// The names of everything in a file.
@@ -52,23 +52,23 @@ Map<String, String> namesOf(File file) {
   enums = enumsOf(file)
   // What stands on its own keeps its name whatever is inside other messages.
   outer =
-    Functor.map(messages, (place) -> (place.path, place.parent, place.message.name)) ++
-    Functor.map(enums, (place) -> (place.path, place.parent, place.enum.name))
+    messages.map((place) -> (place.path, place.parent, place.message.name)) ++
+    enums.map((place) -> (place.path, place.parent, place.enum.name))
   start = Naming(taken = Names.ofThePrelude, names = Empty.empty())
-  withOuter = Foldable.fold(outer, start, (naming, one) -> match one {
+  withOuter = outer.fold(start, (naming, one) -> match one {
     (path, None, name) ->
-      _named(naming, path, [Names.typeName(name), Names.typeName(name) ++ "Message"]),
+      naming._named(path, [Names.typeName(name), Names.typeName(name) ++ "Message"]),
     else -> naming
   })
-  withInner = Foldable.fold(outer, withOuter, (naming, one) -> match one {
+  withInner = outer.fold(withOuter, (naming, one) -> match one {
     (path, Some(parent), name) -> {
       short = Names.typeName(name)
-      _named(naming, path, [short, nameOf(naming.names, parent) ++ short])
+      naming._named(path, [short, nameOf(naming.names, parent) ++ short])
     },
     else -> naming
   })
-  withEnums = Foldable.fold(enums, withInner, _nameValues)
-  all = Foldable.fold(messages, withEnums, _nameChoices)
+  withEnums = enums.fold(withInner, _nameValues)
+  all = messages.fold(withEnums, _nameChoices)
   all.names
 }
 
@@ -77,41 +77,43 @@ Array<Place> _withInner(String before, Option<String> parent, Message message) {
   if isMapEntry(message) {
     []
   } else {
-    inner = Monad.flatMap(message.messages, (other) -> _withInner(path, Some(path), other))
+    inner = message.messages.flatMap((other) -> _withInner(path, Some(path), other))
     [Place(path, parent, message)] ++ inner
   }
 }
 
 Naming _named(Naming naming, String path, Array<String> names) {
   name = Names.free(naming.taken, names)
-  Naming(taken = Set.insert(naming.taken, name), names = Map.insert(naming.names, path, name))
+  Naming(taken = naming.taken.insert(name), names = naming.names.insert(path, name))
 }
 
 // The path of the variant for unknown numbers ends in a dot.
 Naming _nameValues(Naming naming, EnumPlace place) {
   enum = nameOf(naming.names, place.path)
-  known = Foldable.fold(place.enum.values, naming, (before, value) -> {
+  known = place.enum.values.fold(naming, (before, value) -> {
     short = Names.typeName(Names.enumValue(place.enum.name, value.name))
-    _named(before, place.path ++ "." ++ value.name, [enum ++ short])
+    before._named(place.path ++ "." ++ value.name, [enum ++ short])
   })
-  _named(known, place.path ++ ".", ["Unknown" ++ enum])
+  known._named(place.path ++ ".", ["Unknown" ++ enum])
 }
 
 Naming _nameChoices(Naming naming, Place place) {
   message = nameOf(naming.names, place.path)
-  Foldable.fold(Array.indexed(place.message.oneofs), naming, (before, one) -> {
-    (index, oneof) = one
-    choices = Descriptor.choicesOf(place.message, index)
-    if Array.isEmpty(choices) {
-      before
-    } else {
-      short = Names.typeName(oneof.name)
-      path = place.path ++ "." ++ oneof.name
-      named = _named(before, path, [short, message ++ short])
-      Foldable.fold(choices, named, (all, field) -> {
-        choice = Names.typeName(field.name)
-        _named(all, place.path ++ "." ++ field.name, [choice, nameOf(all.names, path) ++ choice])
-      })
-    }
-  })
+  place.message.oneofs
+    .indexed()
+    .fold(naming, (before, one) -> {
+      (index, oneof) = one
+      choices = place.message.choicesOf(index)
+      if choices.isEmpty() {
+        before
+      } else {
+        short = Names.typeName(oneof.name)
+        path = place.path ++ "." ++ oneof.name
+        named = before._named(path, [short, message ++ short])
+        choices.fold(named, (all, field) -> {
+          choice = Names.typeName(field.name)
+          all._named(place.path ++ "." ++ field.name, [choice, nameOf(all.names, path) ++ choice])
+        })
+      }
+    })
 }

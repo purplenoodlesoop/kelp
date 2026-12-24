@@ -458,6 +458,9 @@ func (c *checker) noMeaning(x *ctx, e *syntax.Call, sel *syntax.Select, t types.
 	if h, ok := c.nameElsewhere(x, d, e, sel, t); ok {
 		return h
 	}
+	if note := c.takesAnother(t, name); note != "" {
+		return d.WithNote("%s", note)
+	}
 	known := c.callable(x, t)
 	d = c.suggest(d, sel.NameSpan, name, known)
 	if d.Fix == nil {
@@ -577,6 +580,25 @@ func (c *checker) elsewhereCalled(t types.Type, name string) (string, int, []dia
 	return "", 0, nil
 }
 
+// takesAnother says that a function called name takes another type first: one of the
+// type's module, or one of a built-in type.
+func (c *checker) takesAnother(t types.Type, name string) string {
+	homes := c.typeHomes(t)
+	if !strings.HasPrefix(c.name, "Std.") {
+		homes = append(homes, TypeModules()...)
+	}
+	for _, home := range homes {
+		ent := c.functionOf(home, name)
+		if ent == nil || ent.globalScheme() == nil {
+			continue
+		}
+		if f, ok := ent.globalScheme().Type.(*types.Func); ok && len(f.Params) > 0 {
+			return fmt.Sprintf("%s takes %s first", c.writtenName(ent), c.show(f.Params[0])[0])
+		}
+	}
+	return ""
+}
+
 // acceptsAt returns the first argument of a function that a value of type t can
 // be, or -1.
 func (c *checker) acceptsAt(ent *valueEnt, t types.Type) int {
@@ -589,7 +611,12 @@ func (c *checker) acceptsAt(ent *valueEnt, t types.Type) int {
 	if !ok {
 		return -1
 	}
-	return slices.IndexFunc(f.Params, func(p types.Type) bool { return types.Compatible(p, t) })
+	for i, p := range f.Params {
+		if _, any := types.Resolve(p).(*types.Meta); types.Compatible(p, t) && !(any && i > 0) {
+			return i
+		}
+	}
+	return -1
 }
 
 // writtenWithImport is how a function of a module is written, and the edit that

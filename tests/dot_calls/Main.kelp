@@ -36,7 +36,7 @@ functionsOfBuiltInTypes[Test]() {
 }
 
 aFieldInParentheses[Test]() {
-  Foldable.forEach(Store.find("pie"), (item) -> {
+  Store.find("pie").forEach((item) -> {
     Test.assertEqual(2, item.discount(50))
     Test.assertEqual(2, (item.discount)(50))
   })
@@ -62,5 +62,5 @@ effectsAndWith[Test]() {
 }
 
 aGoSliceReadAtOnce[Test]() {
-  Test.assertEqual(Some("hi"), toOption(try(() -> Digits.text("6869"))))
+  Test.assertEqual(Some("hi"), try(() -> Digits.text("6869")).toOption())
 }

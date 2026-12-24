@@ -15,13 +15,7 @@ effect Pick {
 type Problem = Missing(String) | Broken
 
 Int work[Fail<String>, Fail<Problem>, Ask<Int>, Ask<String>](Int n) {
-  if n == 0 {
-    fail("zero")
-  } else if n == 1 {
-    fail(Missing(Ask.ask()))
-  } else {
-    Ask.ask() + n
-  }
+  if n == 0 { fail("zero") } else if n == 1 { fail(Missing(Ask.ask())) } else { Ask.ask() + n }
 }
 
 String outcome(Int n) {
@@ -33,7 +27,7 @@ String outcome(Int n) {
     }),
     Ask.ask() -> 40,
     Ask.ask() -> "forty",
-    else total -> "done " ++ Show.show(total)
+    else total -> "done " ++ total.show()
   }
 }
 
@@ -48,7 +42,7 @@ String throughValue(Int n) {
     }),
     Ask.ask() -> 1,
     Ask.ask() -> "one",
-    else total -> "done " ++ Show.show(total)
+    else total -> "done " ++ total.show()
   }
 }
 
@@ -57,14 +51,14 @@ Int next[State<Int>]() {
 }
 
 String take[State<Array<String>>]() {
-  State.modify((xs) -> match Array.get(xs, 0) {
-    Some(first) -> (first, Array.filter(xs, (x) -> x != first)),
+  State.modify((xs) -> match xs.get(0) {
+    Some(first) -> (first, xs.filter((x) -> x != first)),
     None -> ("none", xs)
   })
 }
 
 Int choose[Pick](Bool b) {
-  Pick.pick(1, 2) + Array.length(Pick.both("a", "b"))
+  Pick.pick(1, 2) + Pick.both("a", "b").length()
 }
 
 Never forever[Fail<Never>](Never n) {
@@ -131,7 +125,7 @@ valuesOfAborts[Test]() {
       }
     }
     second = match finally(() -> say("cleanup"), () -> Quit.quit(2)) {
-      Quit.quit(code) -> abort code + Array.length(State.get())
+      Quit.quit(code) -> abort code + State.get().length()
     }
     first + second
   })

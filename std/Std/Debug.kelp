@@ -3,7 +3,7 @@
 
 /// Prints the value and the place of the call to standard error, and returns the value.
 a log[Show<a>](a value) {
-  _log(Show.show(value))
+  _log(value.show())
   value
 }
 

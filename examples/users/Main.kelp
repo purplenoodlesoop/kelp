@@ -1,6 +1,5 @@
 /// Creates and renames users in memory and prints what happened.
 
-import Std.Array
 import Std.Process
 import Users (User, UsersRepository)
 import InMemory
@@ -8,7 +7,7 @@ import InMemory
 main[Go]() {
   (result, users) = InMemory.runInMemory([], () -> try(setup))
   Process.print(describe(result))
-  Process.print("users in the store: ${Array.length(users)}")
+  Process.print("users in the store: ${users.length()}")
   (failed, _) = InMemory.runInMemory(users, () -> try(() -> Users.create("2", "Bea")))
   Process.print(describe(failed))
 }

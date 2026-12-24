@@ -14,8 +14,7 @@ type IsOwned(Bool)
 
 type Names(Array<String>)
 
-DBus itself =
-  DBus.interface(Object(...DBus.main("org.freedesktop.DBus"), family = "org.freedesktop"))
+DBus itself = Object(...DBus.main("org.freedesktop.DBus"), family = "org.freedesktop").interface()
 
 // What logind tells of itself.
 type Properties(
@@ -24,4 +23,4 @@ type Properties(
 )
 
 Properties ofLogind =
-  DBus.interface(Object(...DBus.main("org.freedesktop.login1"), family = "org.freedesktop.DBus"))
+  Object(...DBus.main("org.freedesktop.login1"), family = "org.freedesktop.DBus").interface()

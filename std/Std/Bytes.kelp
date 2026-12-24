@@ -35,33 +35,33 @@ Array<Byte> toArray(Bytes bytes) {
 
 /// The number of bytes.
 Int length(Bytes bytes) {
-  Array.length(toArray(bytes))
+  bytes.toArray().length()
 }
 
 /// Whether there are no bytes.
 Bool isEmpty(Bytes bytes) {
-  length(bytes) == 0
+  bytes.length() == 0
 }
 
 /// The byte at a position, `None` when it is out of range. Constant time.
 Option<Byte> get(Bytes bytes, Int index) {
-  Array.get(toArray(bytes), index)
+  bytes.toArray().get(index)
 }
 
 /// The bytes from `start` up to but not including `end`. Positions out of range are cut to the
 /// bytes.
 Bytes slice(Bytes bytes, Int start, Int end) {
-  fromArray(Array.slice(toArray(bytes), start, end))
+  fromArray(bytes.toArray().slice(start, end))
 }
 
 instance Eq<Bytes> {
-  eq(left, right) { _equal(toArray(left), toArray(right)) }
+  eq(left, right) { _equal(left.toArray(), right.toArray()) }
 }
 
 // By the first byte that differs; a beginning comes before the whole.
 instance Ord<Bytes> {
   compare(left, right) {
-    match _compare(toArray(left), toArray(right)) {
+    match _compare(left.toArray(), right.toArray()) {
       -1 -> Less,
       0 -> Equal,
       else -> Greater
@@ -70,15 +70,15 @@ instance Ord<Bytes> {
 }
 
 instance Show<Bytes> {
-  show(value) { "Bytes.fromArray(" ++ Show.show(toArray(value)) ++ ")" }
+  show(value) { "Bytes.fromArray(" ++ value.toArray().show() ++ ")" }
 }
 
 instance Hash<Bytes> {
-  hash(value, seed) { _hash(toArray(value), seed) }
+  hash(value, seed) { _hash(value.toArray(), seed) }
 }
 
 instance Append<Bytes> {
-  append(left, right) { fromArray(toArray(left) ++ toArray(right)) }
+  append(left, right) { fromArray(left.toArray() ++ right.toArray()) }
 }
 
 instance Empty<Bytes> {

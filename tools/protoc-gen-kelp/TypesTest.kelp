@@ -1,7 +1,6 @@
 // The file of types.
 
 import Std.Map
-import Std.String
 import Types (FieldType)
 
 linesAndCommentsAreRead[Test]() {
@@ -34,7 +33,7 @@ mistakesAreNamed[Test]() {
         Ok(_) -> "nothing",
         Err(error) -> error
       }
-      Test.assertEqual((text, True), (text, String.contains(said, message)))
+      Test.assertEqual((text, True), (text, said.contains(message)))
     }
   )
 }

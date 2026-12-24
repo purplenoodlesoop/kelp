@@ -8,13 +8,13 @@ type Item(Bool active, Int id, Float price, Float qty)
 
 Float pipeline(Array<Item> items) {
   items
-    |> Functor.map((i) -> Item(...i, qty = i.qty + 1.0))
-    |> Array.filter((i) -> i.active)
-    |> Foldable.fold(0.0, (acc, i) -> acc + i.qty * i.price)
+    .map((i) -> Item(...i, qty = i.qty + 1.0))
+    .filter((i) -> i.active)
+    .fold(0.0, (acc, i) -> acc + i.qty * i.price)
 }
 
 Array<Item> step(Array<Item> items) {
-  Functor.map(items, (i) -> Item(...i, qty = i.qty + 1.0))
+  items.map((i) -> Item(...i, qty = i.qty + 1.0))
 }
 
 Array<Item> simulate(Array<Item> items, Int k) {
@@ -22,7 +22,7 @@ Array<Item> simulate(Array<Item> items, Int k) {
 }
 
 Array<Item> made(Int n) {
-  Functor.map(Array.range(0, n), (i) -> Item(
+  Array.range(0, n).map((i) -> Item(
     active = i % 3 != 0,
     id = i,
     price = Float.fromInt(i % 17) + 0.5,

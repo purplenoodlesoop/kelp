@@ -25,14 +25,17 @@ effect Web {
 type Limits(Int depth, Int atOnce, Time.Duration patience)
 
 Map<String, Page> crawl[Web, Async](String start, Limits limits) {
-  level = (urls, seen, depth) -> if depth == 0 || Array.isEmpty(urls) {
+  level = (urls, seen, depth) -> if depth == 0 || urls.isEmpty() {
     seen
   } else {
     pages = Task.all(urls, limits.atOnce, (url) -> (url, visit(url, limits.patience)))
     known = seen ++ Map.fromArray(pages)
-    links = Monad.flatMap(pages, (entry) -> match entry { (_, Links(links)) -> links, else -> [] })
-    fresh = Array.filter(links, (url) -> !Map.contains(known, url))
-    level(Set.toArray(Set.fromArray(fresh)), known, depth - 1)
+    links = pages.flatMap((entry) -> match entry {
+      (_, Links(links)) -> links,
+      else -> []
+    })
+    fresh = links.filter((url) -> !known.contains(url))
+    level(Set.fromArray(fresh).toArray(), known, depth - 1)
   }
   level([start], Empty.empty(), limits.depth)
 }
@@ -54,29 +57,38 @@ crawling[Async, Test]() {
     ("e", []),
     ("f", ["g"])
   ])
-  (pages, (open, most, visits)) = runState((0, 0, 0), () -> match crawl("a", Limits(depth = 4, atOnce = 2, patience = Time.seconds(3))) {
-    Web.open(url) -> {
-      State.update(((Int, Int, Int) s) -> {
-        (open, most, visits) = s
-        (open + 1, Ord.max(most, open + 1), visits + 1)
-      })
-      using(() -> (), (_) -> State.update(((Int, Int, Int) s) -> {
-        (open, most, visits) = s
-        (open - 1, most, visits)
-      }), (_) -> {
-        if url == "slow" { Task.sleep(Time.minutes(5)) }
-        if url == "broken" { unreachable("404") }
-        Task.sleep(Time.milliseconds(1))
-        getOr(Map.get(site, url), [])
-      })
+  (pages, (open, most, visits)) = runState((0, 0, 0), () ->
+    match crawl("a", Limits(depth = 4, atOnce = 2, patience = Time.seconds(3))) {
+      Web.open(url) -> {
+        State.update(((Int, Int, Int) s) -> {
+          (open, most, visits) = s
+          (open + 1, most.max(open + 1), visits + 1)
+        })
+        using(
+          () -> (),
+          (_) -> State.update(((Int, Int, Int) s) -> {
+            (open, most, visits) = s
+            (open - 1, most, visits)
+          }),
+          (_) -> {
+            if url == "slow" { Task.sleep(Time.minutes(5)) }
+            if url == "broken" { unreachable("404") }
+            Task.sleep(Time.milliseconds(1))
+            site.get(url).getOr([])
+          }
+        )
+      }
     }
-  })
+  )
   Test.assertEqual(0, open)
   Test.assert(most <= 2)
   Test.assertEqual(8, visits)
-  Test.assertEqual(["a", "b", "broken", "c", "d", "e", "f", "slow"], Array.sort(Map.keys(pages), (url) -> url))
-  Test.assertEqual(Some(Slow), Map.get(pages, "slow"))
-  Test.assertEqual(Some(Broken(reason = "404")), Map.get(pages, "broken"))
+  Test.assertEqual(
+    ["a", "b", "broken", "c", "d", "e", "f", "slow"],
+    pages.keys().sort((url) -> url)
+  )
+  Test.assertEqual(Some(Slow), pages.get("slow"))
+  Test.assertEqual(Some(Broken(reason = "404")), pages.get("broken"))
 }
 
 // ---------------------------------------------------------------------------
@@ -86,15 +98,13 @@ crawling[Async, Test]() {
 type Stopped(Array<Int> done, Array<Int> left)
 
 Stopped pool[Async](Array<Int> jobs, Int workers, fn[State<Array<Int>>, Async]() stop) {
-  queue = Chan.make(Array.length(jobs))
-  Foldable.forEach(jobs, (job) -> {
-    Chan.send(queue, job)
-  })
-  Chan.close(queue)
-  (_, done) = runState([], () -> Task.race(() -> {
-    _ = Task.all(Array.range(0, workers), workers, (_) -> work(queue))
-  }, stop))
-  left = (rest) -> match Chan.receive(queue) {
+  queue = Chan.make(jobs.length())
+  jobs.forEach((job) -> queue.send(job))
+  queue.close()
+  (_, done) = runState([], () ->
+    Task.race(() -> { _ = Task.all(Array.range(0, workers), workers, (_) -> work(queue)) }, stop)
+  )
+  left = (rest) -> match queue.receive() {
     Some(job) -> left(rest ++ [job]),
     None -> rest
   }
@@ -104,7 +114,7 @@ Stopped pool[Async](Array<Int> jobs, Int workers, fn[State<Array<Int>>, Async]()
 // A job is received by what `using` acquires, so a worker that is cancelled either
 // has not taken it or finishes it: a release is not cancelled.
 work[State<Array<Int>>, Async](Chan<Int> queue) {
-  hasMore = using(() -> Chan.receive(queue), (job) -> Foldable.forEach(job, finish), (job) -> job != None)
+  hasMore = using(() -> queue.receive(), (job) -> job.forEach(finish), (job) -> job != None)
   if hasMore { work(queue) }
 }
 
@@ -115,7 +125,7 @@ finish[State<Array<Int>>, Async](Int job) {
 
 // Returns when a job is done.
 afterOne[State<Array<Int>>, Async]() {
-  if Array.isEmpty(State.get()) {
+  if State.get().isEmpty() {
     Task.sleep(Time.milliseconds(1))
     afterOne()
   }
@@ -124,11 +134,11 @@ afterOne[State<Array<Int>>, Async]() {
 workerPool[Async, Test]() {
   jobs = Array.range(0, 4000)
   Stopped(done, left) = pool(jobs, 4, afterOne)
-  Test.assert(Array.length(done) > 0)
-  Test.assert(Array.length(left) > 0)
+  Test.assert(done.length() > 0)
+  Test.assert(left.length() > 0)
   Test.assertEqual(jobs, Array.sort(done ++ left, (job) -> job))
   Stopped(done = all, left = none) = pool(Array.range(0, 40), 4, () -> Task.sleep(Time.minutes(10)))
-  Test.assertEqual(40, Array.length(all))
+  Test.assertEqual(40, all.length())
   Test.assertEqual([], none)
 }
 
@@ -156,10 +166,16 @@ handle[Orders, Go, Async](Http.ResponseWriter w, Go.Ptr<Http.Request> request) {
 (Int, String) answer[Orders, Go, Async](Go.Ptr<Http.Request> request) {
   match (request.Method, request.URL.Path) {
     ("POST", _) -> {
-      Orders.add(match try(() -> Go.bytesToString(Io.ReadAll(request.Body))) { Ok(name) -> name, Err(_) -> "" })
+      Orders.add(match try(() -> Io.ReadAll(request.Body).bytesToString()) {
+        Ok(name) -> name,
+        Err(_) -> ""
+      })
       (201, "added")
     },
-    (_, "/first") -> match Orders.find(0) { Some(name) -> (200, name), None -> (404, "none") },
+    (_, "/first") -> match Orders.find(0) {
+      Some(name) -> (200, name),
+      None -> (404, "none")
+    },
     (_, "/slow") -> {
       Task.sleep(Time.minutes(5))
       (200, "never")
@@ -175,7 +191,10 @@ handle[Orders, Go, Async](Http.ResponseWriter w, Go.Ptr<Http.Request> request) {
 
 // Serves until it is cancelled. Go's Serve cannot be interrupted, so the body
 // of the scope stops the server, which makes Serve return.
-serve[Go, Async, Fail<Go.Error>, r](Net.Listener listener, fn[Go, Async, r](Http.ResponseWriter, Go.Ptr<Http.Request>) handler) {
+serve[Go, Async, Fail<Go.Error>, r](
+  Net.Listener listener,
+  fn[Go, Async, r](Http.ResponseWriter, Go.Ptr<Http.Request>) handler
+) {
   server = Http.Server(Handler = Http.HandlerFunc(handler))
   Task.scope(() -> {
     Task.start(() -> server.Serve(listener))
@@ -185,12 +204,20 @@ serve[Go, Async, Fail<Go.Error>, r](Net.Listener listener, fn[Go, Async, r](Http
 
 (Int, String) get[Go, Async, Fail<Go.Error>](String url) {
   response = Http.Get(url)
-  using(() -> response.Body, (body) -> body.Close(), (body) -> (response.StatusCode, Go.bytesToString(Io.ReadAll(body))))
+  using(
+    () -> response.Body,
+    (body) -> body.Close(),
+    (body) -> (response.StatusCode, Io.ReadAll(body).bytesToString())
+  )
 }
 
 (Int, String) post[Go, Async, Fail<Go.Error>](String url, String _) {
   response = Http.Post(url, "text/plain", Go.nil)
-  using(() -> response.Body, (body) -> body.Close(), (body) -> (response.StatusCode, Go.bytesToString(Io.ReadAll(body))))
+  using(
+    () -> response.Body,
+    (body) -> body.Close(),
+    (body) -> (response.StatusCode, Io.ReadAll(body).bytesToString())
+  )
 }
 
 // Returns when the request for the steady page has arrived.
@@ -207,32 +234,40 @@ serving[Go, Async, Test]() {
     url = "http://" ++ listener.Addr().String()
     runState([], () -> match Task.scope(() -> {
       stop = Chan.make(1)
-      server = Task.spawn(() -> Task.race(() -> serve(listener, handle), () -> {
-        _ = Chan.receive(stop)
-      }))
+      server =
+        Task.spawn(() -> Task.race(() -> serve(listener, handle), () -> { _ = stop.receive() }))
       Test.assertEqual((404, "none"), get(url ++ "/first"))
       added = Task.all(Array.range(0, 20), 5, (_) -> post(url ++ "/", ""))
       Test.assertEqual(Array.repeat((201, "added"), 20), added)
       Test.assertEqual((200, ""), get(url ++ "/first"))
       Test.assertEqual((503, "too slow"), get(url ++ "/slow"))
       // The page crashes: Go drops the connection and the server goes on.
-      Test.assertEqual(True, match try(() -> get(url ++ "/missing")) { Err(_) -> True, Ok(_) -> False })
+      Test.assertEqual(True, match try(() -> get(url ++ "/missing")) {
+        Err(_) -> True,
+        Ok(_) -> False
+      })
       steady = Task.spawn(() -> get(url ++ "/steady"))
       untilTicked()
-      Chan.send(stop, ())
-      Test.assertEqual((200, "steady"), Task.await(steady))
-      Task.await(server)
-      Test.assertEqual(True, match try(() -> get(url ++ "/first")) { Err(_) -> True, Ok(_) -> False })
+      stop.send(())
+      Test.assertEqual((200, "steady"), steady.await())
+      server.await()
+      Test.assertEqual(True, match try(() -> get(url ++ "/first")) {
+        Err(_) -> True,
+        Ok(_) -> False
+      })
       Http.DefaultClient.CloseIdleConnections()
     }) {
       Orders.find(id) -> {
         Task.sleep(Time.milliseconds(1))
-        Array.get(State.get(), id)
+        State.get().get(id)
       },
       Orders.add(name) -> State.update((names) -> names ++ [name])
     })
   })
-  Test.assertEqual(20, match result { Ok((_, names)) -> Array.length(names), Err(error) -> unreachable(Go.errorMessage(error)) })
+  Test.assertEqual(20, match result {
+    Ok((_, names)) -> names.length(),
+    Err(error) -> unreachable(error.errorMessage())
+  })
 }
 
 // A port that is taken fails the server, and does not leave it waiting.
@@ -244,7 +279,10 @@ servingNothing[Go, Async, Test]() {
   }) {
     Orders.find(_) -> None,
     Orders.add(_) -> (),
-    else r -> match r { Ok(_) -> "", Err(error) -> Go.errorMessage(error) }
+    else r -> match r {
+      Ok(_) -> "",
+      Err(error) -> error.errorMessage()
+    }
   }
   Test.assertEqual(True, message != "")
 }
@@ -254,9 +292,7 @@ servingNothing[Go, Async, Test]() {
 
 again[Async, State<Int>](Int left) {
   State.update((n) -> n + 1)
-  if left > 0 {
-    Task.start(() -> again(left - 1))
-  }
+  if left > 0 { Task.start(() -> again(left - 1)) }
 }
 
 successors[Async, Test]() {
@@ -266,14 +302,14 @@ successors[Async, Test]() {
 
 // Maps and sets are shared by tasks that read and extend them.
 sharedCollections[Async, Test]() {
-  base = Map.fromArray(Functor.map(Array.range(0, 2000), (n) -> (n, n)))
+  base = Map.fromArray(Array.range(0, 2000).map((n) -> (n, n)))
   sums = Task.all(Array.range(0, 16), 16, (k) -> {
-    own = Foldable.fold(Array.range(0, 500), base, (map, n) -> Map.insert(map, n * 4, k))
-    Test.assertEqual(Some(k), Map.get(own, 4))
-    Foldable.sum(Map.values(own))
+    own = Array.range(0, 500).fold(base, (map, n) -> map.insert(n * 4, k))
+    Test.assertEqual(Some(k), own.get(4))
+    own.values().sum()
   })
-  Test.assertEqual(Some(4), Map.get(base, 4))
-  Test.assertEqual(Array.length(sums), Set.length(Set.fromArray(sums)))
+  Test.assertEqual(Some(4), base.get(4))
+  Test.assertEqual(sums.length(), Set.fromArray(sums).length())
 }
 
 nothingIsLeft[Go, Async, Test]() {

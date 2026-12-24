@@ -3,21 +3,21 @@
 import Std.Array
 
 Array<Int> sorted(Array<Int> xs) {
-  Array.sort(xs, (x) -> x)
+  xs.sort((x) -> x)
 }
 
 Array<Int> halves(Array<Int> xs) {
-  Array.filterMap(xs, (x) -> if x % 2 == 0 { Some(x / 2) } else { None })
+  xs.filterMap((x) -> if x % 2 == 0 { Some(x / 2) } else { None })
 }
 
 Array<Int> pairs(Array<Int> xs) {
-  Monad.flatMap(xs, (x) -> [x, x])
+  xs.flatMap((x) -> [x, x])
 }
 
 Int found(Array<Int> xs) {
-  getOr(Foldable.find(xs, (x) -> x == 1), -1)
+  xs.find((x) -> x == 1).getOr(-1)
 }
 
 Array<Int> traversed(Array<Int> xs) {
-  getOr(Traversable.traverse(xs, (x) -> Some(x)), [])
+  xs.traverse((x) -> Some(x)).getOr([])
 }

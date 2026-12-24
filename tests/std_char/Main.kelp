@@ -7,7 +7,7 @@ fromInt[Test]() {
   Test.assertEqual(Some('a'), Char.fromInt(97))
   Test.assertEqual(Some('\0'), Char.fromInt(0))
   Test.assertEqual(Some('퟿'), Char.fromInt(0xD7FF))
-  Test.assertEqual(Some(''), Char.fromInt(0xE000))
+  Test.assertEqual(Some('\u{e000}'), Char.fromInt(0xE000))
   Test.assertEqual(Some('􏿿'), Char.fromInt(0x10FFFF))
 }
 
@@ -32,22 +32,23 @@ intFromChar[Test]() {
 letters[Test]() {
   Array<Char> yes = ['a', 'Z', 'ж', '字', 'ß']
   Array<Char> no = ['1', ' ', '_', '́', '😀', '\0']
-  Foldable.forEach(yes, (c) -> Test.assertEqual((c, True), (c, Char.isLetter(c))))
-  Foldable.forEach(no, (c) -> Test.assertEqual((c, False), (c, Char.isLetter(c))))
+  yes.forEach((c) -> Test.assertEqual((c, True), (c, c.isLetter())))
+  no.forEach((c) -> Test.assertEqual((c, False), (c, c.isLetter())))
 }
 
 digitsAreAsciiOnly[Test]() {
   Test.assert(Char.isDigit('0'))
   Test.assert(Char.isDigit('9'))
   Array<Char> no = ['/', ':', 'a', '١', '１', '²']
-  Foldable.forEach(no, (c) -> Test.assertEqual((c, False), (c, Char.isDigit(c))))
+  no.forEach((c) -> Test.assertEqual((c, False), (c, c.isDigit())))
 }
 
 whiteSpace[Test]() {
-  Array<Char> yes = [' ', '\t', '\n', '\r', '\u{b}', '\u{c}', '', ' ', ' ', '　']
-  Array<Char> no = ['a', '\0', '​', '_']
-  Foldable.forEach(yes, (c) -> Test.assertEqual((c, True), (c, Char.isSpace(c))))
-  Foldable.forEach(no, (c) -> Test.assertEqual((c, False), (c, Char.isSpace(c))))
+  Array<Char> yes =
+    [' ', '\t', '\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{a0}', '\u{2028}', '\u{3000}']
+  Array<Char> no = ['a', '\0', '\u{200b}', '_']
+  yes.forEach((c) -> Test.assertEqual((c, True), (c, c.isSpace())))
+  no.forEach((c) -> Test.assertEqual((c, False), (c, c.isSpace())))
 }
 
 upperAndLower[Test]() {

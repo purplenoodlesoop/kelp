@@ -20,7 +20,9 @@ instance Whole<Int> {
 
 type Point(Int x, Int y)
 
-Int count[Plain<a>](Array<a> values) { Array.length(values) }
+Int count[Plain<a>](Array<a> values) {
+  values.length()
+}
 
 testAnonymous[Test]() {
   Array<(Int x, Int y)> points = [(x = 1, y = 2), (x = 3, y = 4)]

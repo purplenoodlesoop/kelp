@@ -65,10 +65,10 @@ theEndOfTheErrorsIsKept[Test, Go, Async]() {
     shell("i=0; while [ $i -lt 9000 ]; do echo 1234567890 >&2; i=$((i+1)); done; echo last >&2")
   match run(noisy) {
     Ok(Output(errors, ...)) -> {
-      Test.assertEqual(64 * 1024, Bytes.length(errors))
-      Test.assertEqual(Bytes.fromString("last\n"), Bytes.slice(errors, 64 * 1024 - 5, 64 * 1024))
+      Test.assertEqual(64 * 1024, errors.length())
+      Test.assertEqual(Bytes.fromString("last\n"), errors.slice(64 * 1024 - 5, 64 * 1024))
     },
-    Err(error) -> Test.assertEqual("", Command.noOutputMessage(error))
+    Err(error) -> Test.assertEqual("", error.noOutputMessage())
   }
 }
 
@@ -80,15 +80,14 @@ aProgramThatHasToSucceed[Test, Go, Async]() {
   Test.assertEqual(Ok(Bytes.fromString("x\n")), succeeding(Command.of("echo", ["x"])))
   Test.assertEqual(
     Err("sh failed with status 2: 3\n4\n5\n6\n7"),
-    Functor.map(succeeding(shell("printf '1\\n2\\n3\\n4\\n5\\n6\\n7\\n' >&2; exit 2")), (_) -> "")
-      |> messageOf
+    messageOf(succeeding(shell("printf '1\\n2\\n3\\n4\\n5\\n6\\n7\\n' >&2; exit 2")).map((_) -> ""))
   )
 }
 
 Result<String, a> messageOf(Result<CommandError, a> result) {
   match result {
     Ok(value) -> Ok(value),
-    Err(error) -> Err(Command.errorMessage(error))
+    Err(error) -> Err(error.errorMessage())
   }
 }
 
@@ -112,7 +111,7 @@ untilThere[Go, Async, Fail<FileError>](String path) {
 }
 
 aTestAnswersForPrograms[Test]() {
-  answered = match try(() -> Command.outputOf(Command.of("date", []))) {
+  answered = match try(() -> Command.of("date", []).outputOf()) {
     Commands.run(command) -> if command == Command.of("date", []) {
       Ok(output(0, "today", ""))
     } else {
@@ -136,7 +135,7 @@ Result<NoOutput, Output> run[Go, Async](Command command) {
 }
 
 Result<CommandError, Bytes> succeeding[Go, Async](Command command) {
-  Command.run(() -> try(() -> Command.outputOf(command)))
+  Command.run(() -> try(() -> command.outputOf()))
 }
 
 Output output(Int status, String output, String errors) {

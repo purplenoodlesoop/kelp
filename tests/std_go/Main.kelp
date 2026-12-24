@@ -7,7 +7,7 @@ import go "sort" as Sort
 import go "testing" as Testing
 
 errors[Test, Go]() {
-  Test.assertEqual("boom", Go.errorMessage(Errors.New("boom")))
+  Test.assertEqual("boom", Errors.New("boom").errorMessage())
 }
 
 sureGivesTheResultOrCrashesWithTheReason[Test, Go, Async]() {
@@ -20,55 +20,55 @@ sureGivesTheResultOrCrashesWithTheReason[Test, Go, Async]() {
 }
 
 pointers[Test, Go]() {
-  Test.assertEqual("a", Go.deref(Go.ptr("a")))
+  Test.assertEqual("a", Go.ptr("a").deref())
 }
 
 ints[Test]() {
-  Test.assertEqual(-5, Go.toInt(Go.fromInt(-5)))
+  Test.assertEqual(-5, Go.fromInt(-5).toInt())
 }
 
 bytes[Test, Go]() {
-  Test.assertEqual("héllo", Go.bytesToString(Go.stringToBytes("héllo")))
+  Test.assertEqual("héllo", Go.stringToBytes("héllo").bytesToString())
 }
 
 conversionsCopy[Test, Go]() {
   items = [3, 1, 2]
-  numbers = Go.arrayToSlice(Functor.map(items, Go.fromInt))
-  before = Go.sliceToArray(numbers)
+  numbers = Go.arrayToSlice(items.map(Go.fromInt))
+  before = numbers.sliceToArray()
   Sort.Ints(numbers)
   Test.assertEqual([3, 1, 2], items)
-  Test.assertEqual([3, 1, 2], Functor.map(before, Go.toInt))
-  Test.assertEqual([1, 2, 3], Functor.map(Go.sliceToArray(numbers), Go.toInt))
+  Test.assertEqual([3, 1, 2], before.map(Go.toInt))
+  Test.assertEqual([1, 2, 3], numbers.sliceToArray().map(Go.toInt))
 }
 
 slices[Test, Go]() {
   slice = Go.arrayToSlice(["a", "b"])
-  Test.assertEqual(2, Go.sliceLength(slice))
-  Test.assertEqual(Some("b"), Go.sliceGet(slice, 1))
-  Test.assertEqual(None, Go.sliceGet(slice, 2))
-  Test.assertEqual(None, Go.sliceGet(slice, -1))
-  Test.assert(Go.sliceSet(slice, 0, "z"))
-  Test.assert(!Go.sliceSet(slice, 2, "z"))
-  Test.assert(!Go.sliceSet(slice, -1, "z"))
-  Test.assertEqual(["z", "b"], Go.sliceToArray(slice))
-  Test.assertEqual(["z", "b", "c"], Go.sliceToArray(Go.sliceAppend(slice, "c")))
+  Test.assertEqual(2, slice.sliceLength())
+  Test.assertEqual(Some("b"), slice.sliceGet(1))
+  Test.assertEqual(None, slice.sliceGet(2))
+  Test.assertEqual(None, slice.sliceGet(-1))
+  Test.assert(slice.sliceSet(0, "z"))
+  Test.assert(!slice.sliceSet(2, "z"))
+  Test.assert(!slice.sliceSet(-1, "z"))
+  Test.assertEqual(["z", "b"], slice.sliceToArray())
+  Test.assertEqual(["z", "b", "c"], slice.sliceAppend("c").sliceToArray())
 }
 
 forEachInOrder[Test, Go]() {
   slice = Go.arrayToSlice([1, 2, 3])
-  ((), seen) = runState([], () -> Go.sliceForEach(slice, (n) -> State.update((s) -> s ++ [n])))
+  ((), seen) = runState([], () -> slice.sliceForEach((n) -> State.update((s) -> s ++ [n])))
   Test.assertEqual([1, 2, 3], seen)
 }
 
 readsBytes[Test, Go]() {
   bytes = Go.stringToBytes("hé")
-  Test.assertEqual(3, Go.bytesLength(bytes))
-  Test.assertEqual(Some(104), Go.bytesGet(bytes, 0))
-  Test.assertEqual(Some(169), Go.bytesGet(bytes, 2))
-  Test.assertEqual(None, Go.bytesGet(bytes, 3))
-  Test.assertEqual(None, Go.bytesGet(bytes, -1))
-  Test.assertEqual(0, Go.bytesLength(Go.stringToBytes("")))
-  Test.assertEqual(None, Go.bytesGet(Go.stringToBytes(""), 0))
+  Test.assertEqual(3, bytes.bytesLength())
+  Test.assertEqual(Some(104), bytes.bytesGet(0))
+  Test.assertEqual(Some(169), bytes.bytesGet(2))
+  Test.assertEqual(None, bytes.bytesGet(3))
+  Test.assertEqual(None, bytes.bytesGet(-1))
+  Test.assertEqual(0, Go.stringToBytes("").bytesLength())
+  Test.assertEqual(None, Go.stringToBytes("").bytesGet(0))
 }
 
 // Code that runs per packet reads a buffer in place.
@@ -81,7 +81,7 @@ readingBytesAllocatesNothing[Test, Go]() {
 }
 
 Int digits[Go](Go.Bytes bytes, Int index, Int count) {
-  match Go.bytesGet(bytes, index) {
+  match bytes.bytesGet(index) {
     Some(byte) -> digits(bytes, index + 1, if byte >= 48 { count + 1 } else { count }),
     None -> count
   }

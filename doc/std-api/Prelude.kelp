@@ -170,7 +170,7 @@ class Textual<a> {
 /// same seed; different seeds give unrelated hashes.
 class Hash<a>[Eq<a>] {
   /// For a value of several parts, the hash of one part is the seed of the next:
-  /// `Hash.hash(b, Hash.hash(a, seed))`.
+  /// `b.hash(a.hash(seed))`.
   Int hash(a value, Int seed)
 }
 
@@ -273,7 +273,7 @@ class Foldable<f> {
   a sum[Num<a>](f<a> items)
 }
 
-/// Turning a container of steps inside out: `Traversable.traverse(words, Int.parse)` is
+/// Turning a container of steps inside out: `words.traverse(Int.parse)` is
 /// `Some(numbers)` when every word is a number and `None` otherwise.
 class Traversable<t>[Functor<t>, Foldable<t>] {
   f<t<b>> traverse[Applicative<f>, r](t<a> items, f<b> fn[r](a) change)

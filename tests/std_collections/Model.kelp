@@ -19,7 +19,7 @@ instance Ord<Clash> {
   compare(left, right) {
     Clash(a) = left
     Clash(b) = right
-    Ord.compare(a, b)
+    a.compare(b)
   }
 }
 
@@ -38,7 +38,7 @@ Int next(Int state) {
 }
 
 Array<Int> numbers(Int seed, Int count) {
-  (made, _) = Foldable.fold(Array.range(0, count), ([], next(seed)), (result, _) -> {
+  (made, _) = Array.range(0, count).fold(([], next(seed)), (result, _) -> {
     (chunk, state) = result
     (chunk ++ [state / 65536], next(state))
   })
@@ -47,32 +47,33 @@ Array<Int> numbers(Int seed, Int count) {
 
 // Mostly insertions while `grow` is high, mostly removals when it is low.
 Array<Step<k>> steps(Int seed, Int count, Int grow, k fn(Int) key) {
-  Functor.map(Array.chunk(numbers(seed, count * 3), 3), (three) -> match three {
-    [kind, n, value] if kind % 1000 == 0 -> Keep(value % 4),
-    [kind, n, value] if kind % 1000 == 1 -> Join(key(n)),
-    [kind, n, value] if kind % 10 < grow -> Insert(key = key(n), value),
-    [kind, n, _] if kind % 2 == 0 -> Remove(key(n)),
-    [_, n, _] -> Toggle(key(n)),
-    else -> Keep(0)
-  })
+  numbers(seed, count * 3)
+    .chunk(3)
+    .map((three) -> match three {
+      [kind, n, value] if kind % 1000 == 0 -> Keep(value % 4),
+      [kind, n, value] if kind % 1000 == 1 -> Join(key(n)),
+      [kind, n, value] if kind % 10 < grow -> Insert(key = key(n), value),
+      [kind, n, _] if kind % 2 == 0 -> Remove(key(n)),
+      [_, n, _] -> Toggle(key(n)),
+      else -> Keep(0)
+    })
 }
 
 Option<v> find[Eq<k>](Array<(k, v)> entries, k key) {
-  Functor.map(
-    Foldable.find(entries, (entry) -> {
+  entries
+    .find((entry) -> {
       (other, _) = entry
       other == key
-    }),
-    (entry) -> {
+    })
+    .map((entry) -> {
       (_, value) = entry
       value
-    }
-  )
+    })
 }
 
 Array<(k, v)> insert[Eq<k>](Array<(k, v)> entries, k key, v value) {
   match find(entries, key) {
-    Some(_) -> Functor.map(entries, (entry) -> {
+    Some(_) -> entries.map((entry) -> {
       (other, old) = entry
       (other, if other == key { value } else { old })
     }),
@@ -81,7 +82,7 @@ Array<(k, v)> insert[Eq<k>](Array<(k, v)> entries, k key, v value) {
 }
 
 Array<(k, v)> remove[Eq<k>](Array<(k, v)> entries, k key) {
-  Array.filter(entries, (entry) -> {
+  entries.filter((entry) -> {
     (other, _) = entry
     other != key
   })
@@ -112,11 +113,11 @@ Array<(k, Int)> apply[Eq<k>](Array<(k, Int)> entries, Step<k> step) {
       Some(value) -> insert(entries, key, value),
       None -> remove(entries, key)
     },
-    Keep(remainder) -> Array.filter(entries, (entry) -> {
+    Keep(remainder) -> entries.filter((entry) -> {
       (_, value) = entry
       keeps(remainder, value)
     }),
-    Join(from) -> Foldable.fold(joined(from), entries, (all, entry) -> {
+    Join(from) -> joined(from).fold(entries, (all, entry) -> {
       (key, value) = entry
       insert(all, key, value)
     })
@@ -133,14 +134,16 @@ follows[Test, Eq<k>](
   Array<(k, Int)> fn(Array<(k, Int)>) order,
   Array<Step<k>> all
 ) {
-  (_, _, kept) = Foldable.fold(Array.indexed(all), (empty, [], []), (state, one) -> {
-    (collection, list, versions) = state
-    (index, step) = one
-    newer = change(collection, step)
-    expected = apply(list, step)
-    (newer, expected, if index % 50 == 0 { versions ++ [(newer, expected)] } else { versions })
-  })
-  Foldable.forEach(kept, (version) -> {
+  (_, _, kept) = all
+    .indexed()
+    .fold((empty, [], []), (state, one) -> {
+      (collection, list, versions) = state
+      (index, step) = one
+      newer = change(collection, step)
+      expected = apply(list, step)
+      (newer, expected, if index % 50 == 0 { versions ++ [(newer, expected)] } else { versions })
+    })
+  kept.forEach((version) -> {
     (collection, list) = version
     Test.assertEqual(order(list), entries(collection))
   })

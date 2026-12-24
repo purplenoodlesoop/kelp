@@ -4,13 +4,13 @@
 import Lib.Key
 
 givesWhatTheActionGives[Test, Go]() {
-  Test.assertEqual("key of 32 bytes", Key.name(Key.make(32)))
+  Test.assertEqual("key of 32 bytes", Key.make(32).name())
 }
 
 fails[Test, Go]() {
   reason = match Key.refuse() {
     Fail.raise(Key.NoKey(reason = text)) -> abort text,
-    else key -> Key.name(key)
+    else key -> key.name()
   }
   Test.assertEqual("refused", reason)
 }

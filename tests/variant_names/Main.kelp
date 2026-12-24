@@ -36,26 +36,26 @@ both[Test, ToJson<a>, FromJson<a>](String text, a value) {
 
 /// Any type with a text, without knowing which.
 String twice[Textual<a>](a value) {
-  "${Textual.toText(value)}+${Textual.toText(value)}"
+  "${value.toText()}+${value.toText()}"
 }
 
 theTextIsTheNameOutside[Test]() {
-  Test.assertEqual(["low", "medium", "High"], Functor.map([Low, Medium, High], Textual.toText))
+  Test.assertEqual(["low", "medium", "High"], [Low, Medium, High].map(Textual.toText))
   Test.assertEqual(
     [Some(Low), Some(High), None, None],
-    Functor.map(["low", "High", "Low", ""], Textual.parse)
+    ["low", "High", "Low", ""].map(Textual.parse)
   )
   Test.assertEqual("medium+medium", twice(Medium))
-  Test.assertEqual("Less", Textual.toText(Ord.compare(1, 2)))
+  Test.assertEqual("Less", Ord.compare(1, 2).toText())
 }
 
 everyTextReadsBack[Test]() {
-  Test.forAll((Risk risk) -> Test.assertEqual(Some(risk), Textual.parse(Textual.toText(risk))))
+  Test.forAll((Risk risk) -> Test.assertEqual(Some(risk), Textual.parse(risk.toText())))
 }
 
 whatIsPrintedIsKelp[Test]() {
   Test.assertEqual("Low", Show.show(Low))
-  Test.assertEqual("Circle(radius = 1.0)", Show.show(Circle(radius = 1.0)))
+  Test.assertEqual("Circle(radius = 1.0)", Circle(radius = 1.0).show())
 }
 
 aWrittenInstanceComesFirst[Test]() {
@@ -89,6 +89,6 @@ whatIsWrongIsSaidInOutsideNames[Test]() {
   Result<JsonError, Risk> read = try(() -> Json.decode("\"Low\""))
   Test.assertEqual(Err("expected one of low, medium, High, found \"Low\""), match read {
     Ok(risk) -> Ok(risk),
-    Err(error) -> Err(Json.errorMessage(error))
+    Err(error) -> Err(error.errorMessage())
   })
 }

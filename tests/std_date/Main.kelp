@@ -21,37 +21,37 @@ Zone kyiv() {
 }
 
 String at(String date, Int hour, Int minute, Zone zone) {
-  match Time.at(day(date), hour, minute, zone) {
-    Some(instant) -> Time.format(instant),
+  match day(date).at(hour, minute, zone) {
+    Some(instant) -> instant.format(),
     None -> "none"
   }
 }
 
 daysParseAndFormat[Test]() {
-  Test.assertEqual("2026-12-22", Time.formatDate(day("2026-12-22")))
-  Test.assertEqual("2028-02-29", Time.formatDate(day("2028-02-29")))
-  Test.assertEqual("1969-12-31", Time.formatDate(day("1969-12-31")))
-  Test.assertEqual("0001-01-01", Time.formatDate(day("0001-01-01")))
+  Test.assertEqual("2026-12-22", day("2026-12-22").formatDate())
+  Test.assertEqual("2028-02-29", day("2028-02-29").formatDate())
+  Test.assertEqual("1969-12-31", day("1969-12-31").formatDate())
+  Test.assertEqual("0001-01-01", day("0001-01-01").formatDate())
   wrong = ["2027-02-29", "2026-13-01", "2026-1-01", "26-01-01", "2026-12-22T00:00:00Z", ""]
-  Test.assert(Foldable.all(wrong, (text) -> Time.parseDate(text) == None))
+  Test.assert(wrong.all((text) -> Time.parseDate(text) == None))
 }
 
 daysAreCountedAndAdded[Test]() {
-  Test.assertEqual(10, Time.daysBetween(day("2026-12-22"), day("2027-01-01")))
-  Test.assertEqual(-1, Time.daysBetween(day("2027-01-01"), day("2026-12-31")))
-  Test.assertEqual(day("2027-03-01"), Time.addDays(day("2027-02-28"), 1))
-  Test.assertEqual(day("2026-12-31"), Time.addDays(day("2027-01-01"), -1))
+  Test.assertEqual(10, day("2026-12-22").daysBetween(day("2027-01-01")))
+  Test.assertEqual(-1, day("2027-01-01").daysBetween(day("2026-12-31")))
+  Test.assertEqual(day("2027-03-01"), day("2027-02-28").addDays(1))
+  Test.assertEqual(day("2026-12-31"), day("2027-01-01").addDays(-1))
   Test.assert(day("2026-12-31") < day("2027-01-01"))
 }
 
 theDayDependsOnTheZone[Test]() {
   instant = Time.fromUnix(1_798_761_600 - 3600)
-  Test.assertEqual(day("2026-12-31"), Time.dateIn(instant, Time.utc))
-  Test.assertEqual(day("2027-01-01"), Time.dateIn(instant, kyiv()))
+  Test.assertEqual(day("2026-12-31"), instant.dateIn(Time.utc))
+  Test.assertEqual(day("2027-01-01"), instant.dateIn(kyiv()))
 }
 
 unknownZonesAreRefused[Test]() {
-  Test.assert(Foldable.all(["Europe/Nowhere", "", "Local"], (name) -> match Time.zone(name) {
+  Test.assert(["Europe/Nowhere", "", "Local"].all((name) -> match Time.zone(name) {
     Some(_) -> False,
     None -> True
   }))
@@ -80,7 +80,7 @@ aRepeatedTimeIsTheFirst[Test]() {
 }
 
 todayComesFromTheClock[Test]() {
-  today = Time.runClockFrom(Time.fromUnix(1_798_761_600 - 3600), () -> Time.today(kyiv()))
+  today = Time.fromUnix(1_798_761_600 - 3600).runClockFrom(() -> kyiv().today())
   Test.assertEqual(day("2027-01-01"), today)
 }
 
@@ -95,25 +95,25 @@ daysAreTextInJson[Test]() {
 addingDaysAndCountingThemAgree[Test]() {
   Test.forAll(((Date, Int) v) -> {
     (date, days) = v
-    Test.assertEqual(days, Time.daysBetween(date, Time.addDays(date, days)))
-    Test.assertEqual(Some(date), Time.parseDate(Time.formatDate(date)))
+    Test.assertEqual(days, date.daysBetween(date.addDays(days)))
+    Test.assertEqual(Some(date), Time.parseDate(date.formatDate()))
   })
 }
 
 aDayHasItsParts[Test]() {
   date = day("2028-02-29")
-  Test.assertEqual((2028, 2, 29), (Time.year(date), Time.month(date), Time.day(date)))
+  Test.assertEqual((2028, 2, 29), (date.year(), date.month(), date.day()))
   Test.forAll((Date any) -> {
-    first = Time.addDays(any, 1 - Time.day(any))
-    Test.assertEqual((1, Time.month(any)), (Time.day(first), Time.month(first)))
-    Test.assertEqual(Time.year(any), Time.year(first))
-    Test.assert(Time.month(Time.addDays(first, -1)) != Time.month(any))
+    first = any.addDays(1 - any.day())
+    Test.assertEqual((1, any.month()), (first.day(), first.month()))
+    Test.assertEqual(any.year(), first.year())
+    Test.assert(first.addDays(-1).month() != any.month())
   })
 }
 
 String shown(String text, Zone zone) {
   match Time.parse(text) {
-    Some(instant) -> Time.formatIn(instant, zone),
+    Some(instant) -> instant.formatIn(zone),
     None -> "none"
   }
 }
@@ -124,8 +124,8 @@ instantsAreShownInAZone[Test]() {
   Test.assertEqual("2026-12-22T16:30:00Z", shown("2026-12-22T16:30:00Z", Time.utc))
   // Before 1924 Kyiv was 2:02:04 ahead.
   Test.assertEqual("1900-01-01T02:02:00+02:02", shown("1900-01-01T00:00:00Z", kyiv()))
-  west = Time.zone("America/New_York") |> getOr(Time.utc)
+  west = Time.zone("America/New_York").getOr(Time.utc)
   Test.forAll((Instant instant) ->
-    Test.assertEqual(Some(instant), Time.parse(Time.formatIn(instant, west)))
+    Test.assertEqual(Some(instant), Time.parse(instant.formatIn(west)))
   )
 }

@@ -12,8 +12,8 @@ Go.Ptr<GoTls.Config> pinned[Go](Certificate certificate) {
     MinVersion = GoTls.VersionTLS13,
     InsecureSkipVerify = True,
     VerifyConnection = (state) -> {
-      first = Go.sliceGet(state.PeerCertificates, 0)
-      if Functor.map(first, (own) -> Go.toBytes(own.Raw)) != Some(Certificate.toDer(certificate)) {
+      first = state.PeerCertificates.sliceGet(0)
+      if first.map((own) -> own.Raw.toBytes()) != Some(certificate.toDer()) {
         fail(Errors.New("the server has another certificate than the pinned one"))
       }
     }

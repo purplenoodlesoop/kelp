@@ -1,10 +1,9 @@
 /// Greets the person named by the first argument.
 
-import Std.Array
 import Std.Process
 import Greeting
 
 main[Go]() {
-  name = Array.get(Process.arguments(), 0) |> getOr("")
+  name = Process.arguments().get(0).getOr("")
   Process.print(Greeting.greeting(name))
 }

@@ -13,11 +13,11 @@ Result<String, Int> parse[Go](String s) {
 }
 
 Option<Go.Ptr<Acct.Acct>> find(Array<Go.Ptr<Acct.Acct>> table, Int id) {
-  Array.get(table, id)
+  table.get(id)
 }
 
 Int total[Go](Array<String> inputs, Array<Go.Ptr<Acct.Acct>> table) {
-  Foldable.fold(inputs, 0, (acc, s) -> match parse(s) {
+  inputs.fold(0, (acc, s) -> match parse(s) {
     Ok(id) -> match find(table, id) {
       Some(a) -> acc + a.Balance,
       None -> acc

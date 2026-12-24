@@ -37,8 +37,8 @@ Array<Route<[Sites, r]>> routes() {
 Response answer[r](Status status, Report fn[Fail<Refusal>, r]() action) {
   match action() {
     Fail.raise(refusal) ->
-      abort Http.answer(statusOf(refusal), Http.json(Problem(error = Site.errorMessage(refusal)))),
-    else report -> Http.answer(status, Http.json(report))
+      abort statusOf(refusal).answer(Http.json(Problem(error = refusal.errorMessage()))),
+    else report -> status.answer(Http.json(report))
   }
 }
 
@@ -51,9 +51,9 @@ Status statusOf(Refusal refusal) {
 }
 
 Report ask[Sites, Fail<Refusal>](Request request) {
-  orRaise(Sites.ask(request))
+  Sites.ask(request).orRaise()
 }
 
 Report find[Sites, Fail<Refusal>](Int id) {
-  Foldable.find(Sites.all(), (report) -> report.site.id == id) |> orFail(Site.NoSuchSite(id))
+  Sites.all().find((report) -> report.site.id == id).orFail(Site.NoSuchSite(id))
 }

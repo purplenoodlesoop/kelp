@@ -26,7 +26,7 @@ import Store (StoreError)
 Instant noon = Time.fromUnix(1_798_027_200)
 
 Instant later(Int seconds) {
-  Time.add(noon, Time.seconds(seconds))
+  noon.add(Time.seconds(seconds))
 }
 
 Url somewhere = Url.http("a.example", [])
@@ -43,9 +43,7 @@ Check found(Instant at, Outcome outcome) {
 
 /// What the events lead to, one after another, each at its time. The tickets are numbers.
 (Array<Action<Int>>, Monitor) after(Monitor start, Array<(Instant, Event<Int>)> events) {
-  Foldable.fold(events, ([], start), ((_, monitor), (now, event)) ->
-    Monitor.step(monitor, now, event)
-  )
+  events.fold(([], start), ((_, monitor), (now, event)) -> monitor.step(now, event))
 }
 
 // The rules
@@ -76,7 +74,7 @@ aSiteIsCheckedAgainWhenItsTimeHasCome[Test]() {
     (noon, Asked(ticket = 1, request = Watch(example))),
     (later(1), Checked(id = 1, check = found(noon, Up(status = 200))))
   ])
-  Test.assertEqual(Some(later(60)), Monitor.deadline(monitor))
+  Test.assertEqual(Some(later(60)), monitor.deadline())
   (early, _) = after(monitor, [(later(59), Woke)])
   Test.assertEqual([], early)
   (actions, _) = after(monitor, [(later(60), Woke)])
@@ -88,7 +86,7 @@ onlyAChangeIsAnnounced[Test]() {
     (noon, Asked(ticket = 1, request = Watch(example))),
     (noon, Checked(id = 1, check = found(noon, Up(status = 200))))
   ])
-  Test.assertEqual(1, Array.length(actions))
+  Test.assertEqual(1, actions.length())
   (again, _) = after(up, [(later(60), Checked(id = 1, check = found(later(60), Up(status = 204))))])
   Test.assertEqual([], again)
   down = found(later(60), Down(reason = "status 500"))
@@ -108,19 +106,19 @@ type Run(Monitor monitor, Instant now, Array<Int> started)
 Run make(Run run, Move move) {
   Run(monitor, now, started) = run
   site = (Int number) -> Num.abs(number % monitor.nextId)
-  asked = (Request request) -> happen(run, now, Asked(ticket = (), request))
+  asked = (Request request) -> run.happen(now, Asked(ticket = (), request))
   match move {
     Add -> asked(Watch(example)),
     Remove(number) -> asked(Forget(site(number))),
     Hurry(number) -> asked(CheckNow(site(number))),
-    Wait(seconds) -> happen(run, Time.add(now, Time.seconds(Num.abs(seconds % 100))), Woke),
+    Wait(seconds) -> run.happen(now.add(Time.seconds(Num.abs(seconds % 100))), Woke),
     Finish(number) -> {
-      index = if Array.isEmpty(started) { 0 } else { Num.abs(number % Array.length(started)) }
-      match Array.get(started, index) {
+      index = if started.isEmpty() { 0 } else { Num.abs(number % started.length()) }
+      match started.get(index) {
         None -> run,
         Some(id) -> {
-          left = Run(...run, started = Array.filter(started, (other) -> other != id))
-          happen(left, now, Checked(id, check = found(now, Up(status = 200))))
+          left = Run(...run, started = started.filter((other) -> other != id))
+          left.happen(now, Checked(id, check = found(now, Up(status = 200))))
         }
       }
     }
@@ -128,8 +126,8 @@ Run make(Run run, Move move) {
 }
 
 Run happen(Run run, Instant now, Event<()> event) {
-  (actions, monitor) = Monitor.step(run.monitor, now, event)
-  started = Array.filterMap(actions, (action) -> match action {
+  (actions, monitor) = run.monitor.step(now, event)
+  started = actions.filterMap((action) -> match action {
     StartCheck(site) -> Some(site.id),
     else -> None
   })
@@ -141,11 +139,11 @@ Run happen(Run run, Instant now, Event<()> event) {
 checksKeepToTheirLimit[Test]() {
   Test.forAll((Array<Move> moves) -> {
     start = Run(monitor = none, now = noon, started = [])
-    _ = Foldable.fold(moves, start, (run, move) -> {
-      after = make(run, move)
-      Test.assert(Array.length(after.started) <= 2)
-      Test.assertEqual(Array.length(after.started), Set.length(Set.fromArray(after.started)))
-      Foldable.forEach(Monitor.deadline(after.monitor), (moment) -> Test.assert(moment > after.now))
+    _ = moves.fold(start, (run, move) -> {
+      after = run.make(move)
+      Test.assert(after.started.length() <= 2)
+      Test.assertEqual(after.started.length(), Set.fromArray(after.started).length())
+      after.monitor.deadline().forEach((moment) -> Test.assert(moment > after.now))
       after
     })
   })
@@ -154,14 +152,14 @@ checksKeepToTheirLimit[Test]() {
 settingsHaveDefaultsAndSayWhatIsWrong[Test]() {
   read = (Array<(String, String)> variables) -> {
     set = Map.fromArray(variables)
-    try(() -> Settings.read((name) -> Map.get(set, name)))
+    try(() -> Settings.read((name) -> set.get(name)))
   }
-  Test.assertEqual(Ok(8), Functor.map(read([]), (settings) -> settings.checks))
+  Test.assertEqual(Ok(8), read([]).map((settings) -> settings.checks))
   Test.assertEqual(Err("UPTIME_CHECKS is 0, and has to be a number from 1"), match read(
     [("UPTIME_CHECKS", "0")]
   ) {
     Ok(settings) -> Ok(settings),
-    Err(error) -> Err(Settings.errorMessage(error))
+    Err(error) -> Err(error.errorMessage())
   })
 }
 
@@ -169,23 +167,23 @@ settingsHaveDefaultsAndSayWhatIsWrong[Test]() {
 
 a answering[r](a fn[Sites, r]() run) {
   (result, _) = runState(none, () -> match run() {
-    Sites.all() -> Monitor.reports(State.get()),
+    Sites.all() -> State.get().reports(),
     Sites.ask(request) -> State.modify((monitor) -> {
-      (actions, changed) = Monitor.step(monitor, noon, Asked(ticket = (), request))
-      answers = Array.filterMap(actions, (action) -> match action {
+      (actions, changed) = monitor.step(noon, Asked(ticket = (), request))
+      answers = actions.filterMap((action) -> match action {
         Reply(answer, ...) -> Some(answer),
         else -> None
       })
-      (getOr(Array.get(answers, 0), Err(Stopping)), changed)
+      (answers.get(0).getOr(Err(Stopping)), changed)
     })
   })
   result
 }
 
 (Status, String) requested[Go, Async, Sites](Method method, Array<String> path, String body) {
-  request = Http.request(method, Url.http("localhost", path), Http.text(body))
+  request = method.request(Url.http("localhost", path), Http.text(body))
   response = Server.respond(Api.routes(), request)
-  (response.status, getOr(Http.toText(response.content), "not text"))
+  (response.status, Http.toText(response.content).getOr("not text"))
 }
 
 requestsAndTheirAnswers[Test, Go, Async]() {
@@ -202,7 +200,7 @@ requestsAndTheirAnswers[Test, Go, Async]() {
       requested(Get, ["sites", "1"], "")
     )
     (status, why) = requested(Post, ["sites"], "{\"url\":\"ftp://a\",\"everySeconds\":60}")
-    Test.assertEqual((BadRequest, True), (status, String.startsWith(why, "url: ")))
+    Test.assertEqual((BadRequest, True), (status, why.startsWith("url: ")))
   })
 }
 
@@ -213,15 +211,14 @@ aSiteThatAnswersTooLateIsDown[Test, Go, Async]() {
   announced = Chan.make(1)
   story = () -> Service.run(settings, () -> {
     _ = Sites.ask(Watch(example))
-    Test.assertEqual(Some("no answer within 20ms"), Chan.receive(announced))
+    Test.assertEqual(Some("no answer within 20ms"), announced.receive())
   })
-  (_, saved) = Store.runMemory(Store.nothing, () -> match Time.runClockFrom(noon, story) {
+  (_, saved) = Store.runMemory(Store.nothing, () -> match noon.runClockFrom(story) {
     Http.send(_, patience) -> match patience {
       Within(duration) -> Err(TooSlow(patience = duration)),
       AsLongAsItTakes -> unreachable("a check has a time limit")
     },
-    Log.write(_, _, values) ->
-      Chan.send(announced, getOr(Map.get(Map.fromArray(values), "reason"), "up"))
+    Log.write(_, _, values) -> announced.send(Map.fromArray(values).get("reason").getOr("up"))
   })
   Test.assertEqual([first], saved.sites)
 }
@@ -243,16 +240,16 @@ theWholeService[Test, Go, Async]() {
       checks = 2,
       timeout = Time.seconds(5)
     )
-    sites = (Listen listen) -> Url.to(Server.url(listen), ["sites"])
+    sites = (Listen listen) -> Server.url(listen).to(["sites"])
     id = Main.serve(settings, (listen) -> {
-      wanted = NewSite(url = Url.to(Server.url(listen), ["health"]), everySeconds = 60)
+      wanted = NewSite(url = Server.url(listen).to(["health"]), everySeconds = 60)
       Report report = Http.ask(Http.post(sites(listen), Http.json(wanted)), soon)
-      Test.assertEqual(Some(True), Site.isUp(checked(Url.to(sites(listen), ["${report.site.id}"]))))
+      Test.assertEqual(Some(True), checked(sites(listen).to(["${report.site.id}"])).isUp())
       report.site.id
     })
     // It is still watched by the next run.
     Main.serve(settings, (listen) -> {
-      Report report = Http.ask(Http.get(Url.to(sites(listen), ["${id}"])), soon)
+      Report report = Http.get(sites(listen).to(["${id}"])).ask(soon)
       report.site.id == id
     })
   }))
@@ -264,7 +261,7 @@ Result<String, a> failing[r](
   a fn[Fail<FileError>, Fail<StoreError>, Fail<CannotListen>, Fail<HttpError>, r]() action
 ) {
   match action() {
-    Fail.raise(error) -> abort Err(File.errorMessage(error)),
+    Fail.raise(error) -> abort Err(error.errorMessage()),
     Fail.raise(error) -> abort Err(Store.errorMessage(error)),
     Fail.raise(error) -> abort Err(Server.errorMessage(error)),
     Fail.raise(error) -> abort Err(Http.errorMessage(error)),
@@ -276,8 +273,8 @@ Patience soon = Within(Time.seconds(10))
 
 /// The site once it has been checked.
 Report checked[Async, Http, Fail<HttpError>](Url url) {
-  Report report = Http.ask(Http.get(url), soon)
-  if Array.isEmpty(report.checks) {
+  Report report = Http.get(url).ask(soon)
+  if report.checks.isEmpty() {
     Task.sleep(Time.milliseconds(5))
     checked(url)
   } else {

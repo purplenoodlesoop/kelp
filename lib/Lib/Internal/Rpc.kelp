@@ -55,7 +55,7 @@ RpcError errorOf[Go, Async](Go.Error error) {
     } else {
       RpcError(status = _statusOf(own.Code()), message = own.Message())
     },
-    else -> RpcError(status = Unavailable, message = Go.errorMessage(error))
+    else -> RpcError(status = Unavailable, message = error.errorMessage())
   }
 }
 
@@ -69,8 +69,7 @@ _endIfCancelled[Async]() {
 // sent, and that the protocol was broken when a stream stopped in the middle.
 Bool _isLost[Go](Connect.Code code, Go.Error error) {
   isCutOff =
-    Errors.Is(error, Io.ErrUnexpectedEOF) ||
-    String.contains(Go.errorMessage(error), "incomplete envelope")
+    Errors.Is(error, Io.ErrUnexpectedEOF) || error.errorMessage().contains("incomplete envelope")
   !Connect.IsWireError(error) &&
     (code == Connect.CodeCanceled && !Errors.Is(error, Context.Canceled) ||
       code == Connect.CodeInternal && isCutOff)

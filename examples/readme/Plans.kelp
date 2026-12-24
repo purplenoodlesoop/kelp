@@ -9,7 +9,7 @@ effect UsersRepository {
 
 // Everything a function needs is in the brackets. No brackets: it is pure.
 User upgrade[UsersRepository, Fail<String>](String id, Int seats) {
-  user = UsersRepository.find(id) |> orFail("no user ${id}")
+  user = UsersRepository.find(id).orFail("no user ${id}")
   upgraded = User(...user, plan = Paid(seats))
   UsersRepository.save(upgraded)
   upgraded
@@ -28,6 +28,6 @@ Result<String, User> upgradeOnly(User user, String id) {
 // A test is a function that needs Test.
 upgradeSetsThePlan[Test]() {
   ann = User(id = "1", plan = Free)
-  Test.assertEqual(Ok(User(...ann, plan = Paid(seats = 5))), upgradeOnly(ann, "1"))
-  Test.assertEqual(Err("no user 2"), upgradeOnly(ann, "2"))
+  Test.assertEqual(Ok(User(...ann, plan = Paid(seats = 5))), ann.upgradeOnly("1"))
+  Test.assertEqual(Err("no user 2"), ann.upgradeOnly("2"))
 }

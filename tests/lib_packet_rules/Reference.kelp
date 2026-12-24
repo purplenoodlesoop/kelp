@@ -34,15 +34,13 @@ type Relation = Is | IsNot
 
 /// Whether one of the rules drops the IPv4 packet, as the kernel would decide. `byteAt` gives the
 /// byte at a position and `None` after the last one, so a packet is read where it lies:
-/// `PacketRules.drops(rules, (index) -> Bytes.get(packet, index))`.
+/// `rules.drops((index) -> packet.get(index))`.
 Bool drops[r](Array<Rule> rules, Option<Byte> fn[r](Int) byteAt) {
   packet = _packet(byteAt)
-  Foldable.any(rules, (rule) -> Foldable.all(rule.tests, (test) ->
-    match _numberIn(packet, test, byteAt) {
-      Some(number) -> _isOneOf(test, number) == (test.relation == Is),
-      None -> True
-    }
-  ))
+  rules.any((rule) -> rule.tests.all((test) -> match packet._numberIn(test, byteAt) {
+    Some(number) -> test._isOneOf(number) == (test.relation == Is),
+    None -> True
+  }))
 }
 
 /// The number of bytes.
@@ -58,10 +56,10 @@ Int bytesOf(Size size) {
 type _Packet(Int end, Option<Int> transport)
 
 _Packet _packet[r](Option<Byte> fn[r](Int) byteAt) {
-  headerLength = Bits.and(getOr(_number(byteAt, 0, 1), 0), 0x0F) * 4
-  fragmentOffset = Bits.and(getOr(_number(byteAt, 6, 2), 0), 0x1FFF)
+  headerLength = _number(byteAt, 0, 1).getOr(0).and(0x0F) * 4
+  fragmentOffset = _number(byteAt, 6, 2).getOr(0).and(0x1FFF)
   _Packet(
-    end = getOr(_number(byteAt, 2, 2), 0),
+    end = _number(byteAt, 2, 2).getOr(0),
     transport = if fragmentOffset == 0 { Some(headerLength) } else { None }
   )
 }
@@ -71,22 +69,20 @@ Option<Int> _numberIn[r](_Packet packet, PacketTest test, Option<Byte> fn[r](Int
     NetworkHeader -> Some(0),
     TransportHeader -> packet.transport
   }
-  Monad.flatMap(header, (start) -> {
+  header.flatMap((start) -> {
     first = start + Int.fromUInt8(test.offset)
-    size = bytesOf(test.size)
+    size = test.size.bytesOf()
     if first + size <= packet.end { _number(byteAt, first, size) } else { None }
   })
 }
 
 Option<Int> _number[r](Option<Byte> fn[r](Int) byteAt, Int first, Int size) {
-  Foldable.fold(Array.range(first, first + size), Some(0), (read, index) ->
-    Monad.flatMap(read, (high) ->
-      Functor.map(byteAt(index), (low) -> high * 256 + Int.fromUInt8(low))
-    )
+  Array.range(first, first + size).fold(Some(0), (read, index) ->
+    read.flatMap((high) -> byteAt(index).map((low) -> high * 256 + Int.fromUInt8(low)))
   )
 }
 
 Bool _isOneOf(PacketTest test, Int number) {
-  masked = Bits.and(number, Int.fromUInt32(test.mask))
-  Foldable.any(test.values, (value) -> Int.fromUInt32(value) == masked)
+  masked = number.and(Int.fromUInt32(test.mask))
+  test.values.any((value) -> Int.fromUInt32(value) == masked)
 }

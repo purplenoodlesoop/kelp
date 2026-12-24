@@ -23,71 +23,71 @@ Array<Player> players = [
 ]
 
 Array<String> names(Array<Player> items) {
-  Functor.map(items, (player) -> player.name)
+  items.map((player) -> player.name)
 }
 
 lengthAndIsEmpty[Test]() {
   Array<Int> none = []
-  Test.assertEqual(0, Array.length(none))
-  Test.assertEqual(3, Array.length([1, 2, 3]))
-  Test.assert(Array.isEmpty(none))
-  Test.assert(!Array.isEmpty([()]))
+  Test.assertEqual(0, none.length())
+  Test.assertEqual(3, [1, 2, 3].length())
+  Test.assert(none.isEmpty())
+  Test.assert(![()].isEmpty())
 }
 
 getIsNoneOutOfRange[Test]() {
   items = ["a", "b"]
-  Test.assertEqual(Some("a"), Array.get(items, 0))
-  Test.assertEqual(Some("b"), Array.get(items, 1))
-  Test.assertEqual(None, Array.get(items, 2))
-  Test.assertEqual(None, Array.get(items, -1))
-  Test.assertEqual(None, Array.get(items, Bounded.minimum()))
-  Test.assertEqual(None, Array.get(items, Bounded.maximum()))
+  Test.assertEqual(Some("a"), items.get(0))
+  Test.assertEqual(Some("b"), items.get(1))
+  Test.assertEqual(None, items.get(2))
+  Test.assertEqual(None, items.get(-1))
+  Test.assertEqual(None, items.get(Bounded.minimum()))
+  Test.assertEqual(None, items.get(Bounded.maximum()))
 }
 
 lastOfNoneIsNone[Test]() {
   Array<Int> none = []
-  Test.assertEqual(None, Array.last(none))
-  Test.assertEqual(Some(3), Array.last([1, 2, 3]))
+  Test.assertEqual(None, none.last())
+  Test.assertEqual(Some(3), [1, 2, 3].last())
 }
 
 setLeavesTheOriginal[Test]() {
   items = [1, 2, 3]
-  Test.assertEqual(Some([1, 9, 3]), Array.set(items, 1, 9))
+  Test.assertEqual(Some([1, 9, 3]), items.set(1, 9))
   Test.assertEqual([1, 2, 3], items)
-  Test.assertEqual(None, Array.set(items, 3, 9))
-  Test.assertEqual(None, Array.set(items, -1, 9))
+  Test.assertEqual(None, items.set(3, 9))
+  Test.assertEqual(None, items.set(-1, 9))
 }
 
 sliceCutsToTheArray[Test]() {
   items = [1, 2, 3, 4]
-  Test.assertEqual([2, 3], Array.slice(items, 1, 3))
-  Test.assertEqual(items, Array.slice(items, 0, 10))
-  Test.assertEqual([1], Array.slice(items, -5, 1))
-  Test.assertEqual([], Array.slice(items, 3, 1))
-  Test.assertEqual([], Array.slice(items, 2, 2))
-  Test.assertEqual([], Array.slice(items, 9, 12))
-  Test.assertEqual(items, Array.slice(items, Bounded.minimum(), Bounded.maximum()))
+  Test.assertEqual([2, 3], items.slice(1, 3))
+  Test.assertEqual(items, items.slice(0, 10))
+  Test.assertEqual([1], items.slice(-5, 1))
+  Test.assertEqual([], items.slice(3, 1))
+  Test.assertEqual([], items.slice(2, 2))
+  Test.assertEqual([], items.slice(9, 12))
+  Test.assertEqual(items, items.slice(Bounded.minimum(), Bounded.maximum()))
 }
 
 // A slice shares storage with its array; joining to it must not write there.
 joiningToASliceLeavesTheArray[Test]() {
   items = [1, 2, 3, 4]
-  part = Array.slice(items, 0, 2)
+  part = items.slice(0, 2)
   Test.assertEqual([1, 2, 9], part ++ [9])
   Test.assertEqual([1, 2, 3, 4], items)
 }
 
 containsComparesWithEq[Test]() {
-  Test.assert(Array.contains(["a", "b"], "b"))
-  Test.assert(!Array.contains(["a", "b"], "c"))
-  Test.assert(!Array.contains([], 1))
-  Test.assert(!Array.contains([0.0 / 0.0], 0.0 / 0.0))
+  Test.assert(["a", "b"].contains("b"))
+  Test.assert(!["a", "b"].contains("c"))
+  Test.assert(![].contains(1))
+  Test.assert(![0.0 / 0.0].contains(0.0 / 0.0))
 }
 
 findIndexIsTheFirst[Test]() {
-  Test.assertEqual(Some(1), Array.findIndex([1, 4, 6], (n) -> n > 3))
-  Test.assertEqual(None, Array.findIndex([1, 4, 6], (n) -> n > 9))
-  (found, seen) = traced(() -> Array.findIndex([1, 4, 6], (n) -> {
+  Test.assertEqual(Some(1), [1, 4, 6].findIndex((n) -> n > 3))
+  Test.assertEqual(None, [1, 4, 6].findIndex((n) -> n > 9))
+  (found, seen) = traced(() -> [1, 4, 6].findIndex((n) -> {
     Trace.note(n)
     n > 3
   }))
@@ -96,9 +96,9 @@ findIndexIsTheFirst[Test]() {
 }
 
 filterKeepsTheOrder[Test]() {
-  Test.assertEqual([4, 6], Array.filter([4, 1, 6], (n) -> n > 3))
-  Test.assertEqual([], Array.filter([4, 1, 6], (_) -> False))
-  (kept, seen) = traced(() -> Array.filter([3, 1, 2], (n) -> {
+  Test.assertEqual([4, 6], [4, 1, 6].filter((n) -> n > 3))
+  Test.assertEqual([], [4, 1, 6].filter((_) -> False))
+  (kept, seen) = traced(() -> [3, 1, 2].filter((n) -> {
     Trace.note(n)
     n != 1
   }))
@@ -108,17 +108,17 @@ filterKeepsTheOrder[Test]() {
 
 filterMapKeepsWhatIsSome[Test]() {
   half = (Int n) -> if n % 2 == 0 { Some(n / 2) } else { None }
-  Test.assertEqual([1, 3], Array.filterMap([2, 3, 6], half))
-  Test.assertEqual([], Array.filterMap([], half))
+  Test.assertEqual([1, 3], [2, 3, 6].filterMap(half))
+  Test.assertEqual([], [].filterMap(half))
   Test.assertEqual(
     [Some(1), None],
-    Array.filterMap([1, 2, 3], (n) -> match n {
+    [1, 2, 3].filterMap((n) -> match n {
       1 -> Some(Some(1)),
       2 -> Some(None),
       else -> None
     })
   )
-  (_, seen) = traced(() -> Array.filterMap([3, 1, 2], (n) -> {
+  (_, seen) = traced(() -> [3, 1, 2].filterMap((n) -> {
     Trace.note(n)
     Some(n)
   }))
@@ -126,27 +126,27 @@ filterMapKeepsWhatIsSome[Test]() {
 }
 
 reverseTwiceIsTheSame[Test]() {
-  Test.assertEqual([3, 2, 1], Array.reverse([1, 2, 3]))
+  Test.assertEqual([3, 2, 1], [1, 2, 3].reverse())
   Array<Int> none = []
-  Test.assertEqual([], Array.reverse(none))
-  Test.assertEqual([1, 2, 3], Array.reverse(Array.reverse([1, 2, 3])))
+  Test.assertEqual([], none.reverse())
+  Test.assertEqual([1, 2, 3], [1, 2, 3].reverse().reverse())
 }
 
 sortIsByKeyAndStable[Test]() {
-  Test.assertEqual([1, 2, 3], Array.sort([3, 1, 2], (n) -> n))
-  Test.assertEqual(["Bo", "Cy", "Al", "Di"], names(Array.sort(players, (p) -> p.score)))
-  Test.assertEqual(["Al", "Di", "Bo", "Cy"], names(Array.sort(players, (p) -> (-p.score, p.name))))
+  Test.assertEqual([1, 2, 3], [3, 1, 2].sort((n) -> n))
+  Test.assertEqual(["Bo", "Cy", "Al", "Di"], names(players.sort((p) -> p.score)))
+  Test.assertEqual(["Al", "Di", "Bo", "Cy"], names(players.sort((p) -> (-p.score, p.name))))
   Array<Int> none = []
-  Test.assertEqual([], Array.sort(none, (n) -> n))
+  Test.assertEqual([], none.sort((n) -> n))
 }
 
 sortPutsNaNLast[Test]() {
-  sorted = Array.sort([0.0 / 0.0, 2.0, -1.0 / 0.0, 1.0], (n) -> n)
-  Test.assertEqual("[-Infinity, 1.0, 2.0, NaN]", Show.show(sorted))
+  sorted = [0.0 / 0.0, 2.0, -1.0 / 0.0, 1.0].sort((n) -> n)
+  Test.assertEqual("[-Infinity, 1.0, 2.0, NaN]", sorted.show())
 }
 
 sortAsksForEachKeyOnce[Test]() {
-  (_, seen) = traced(() -> Array.sort([3, 1, 2], (n) -> {
+  (_, seen) = traced(() -> [3, 1, 2].sort((n) -> {
     Trace.note(n)
     n
   }))
@@ -154,18 +154,18 @@ sortAsksForEachKeyOnce[Test]() {
 }
 
 sortManyItems[Test]() {
-  items = Functor.map(Array.range(0, 5000), (n) -> n * 7919 % 5000)
-  Test.assertEqual(Array.range(0, 5000), Array.sort(items, (n) -> n))
+  items = Array.range(0, 5000).map((n) -> n * 7919 % 5000)
+  Test.assertEqual(Array.range(0, 5000), items.sort((n) -> n))
 }
 
 minimumAndMaximumTakeTheFirst[Test]() {
   name = (Player player) -> player.name
-  Test.assertEqual(Some("Bo"), Functor.map(Array.minimum(players, (p) -> p.score), name))
-  Test.assertEqual(Some("Al"), Functor.map(Array.maximum(players, (p) -> p.score), name))
+  Test.assertEqual(Some("Bo"), players.minimum((p) -> p.score).map(name))
+  Test.assertEqual(Some("Al"), players.maximum((p) -> p.score).map(name))
   Array<Int> none = []
-  Test.assertEqual(None, Array.minimum(none, (n) -> n))
-  Test.assertEqual(None, Array.maximum(none, (n) -> n))
-  (_, seen) = traced(() -> Array.maximum([3, 1, 2], (n) -> {
+  Test.assertEqual(None, none.minimum((n) -> n))
+  Test.assertEqual(None, none.maximum((n) -> n))
+  (_, seen) = traced(() -> [3, 1, 2].maximum((n) -> {
     Trace.note(n)
     n
   }))
@@ -173,24 +173,24 @@ minimumAndMaximumTakeTheFirst[Test]() {
 }
 
 zipStopsAtTheShorter[Test]() {
-  Test.assertEqual([(1, "a"), (2, "b")], Array.zip([1, 2, 3], ["a", "b"]))
-  Test.assertEqual([(1, "a")], Array.zip([1], ["a", "b"]))
+  Test.assertEqual([(1, "a"), (2, "b")], [1, 2, 3].zip(["a", "b"]))
+  Test.assertEqual([(1, "a")], [1].zip(["a", "b"]))
   Array<Int> none = []
-  Test.assertEqual([], Array.zip(none, ["a"]))
+  Test.assertEqual([], none.zip(["a"]))
 }
 
 indexedCountsFromZero[Test]() {
-  Test.assertEqual([(0, "a"), (1, "b")], Array.indexed(["a", "b"]))
+  Test.assertEqual([(0, "a"), (1, "b")], ["a", "b"].indexed())
 }
 
 chunkSizes[Test]() {
-  Test.assertEqual([[1, 2], [3, 4], [5]], Array.chunk([1, 2, 3, 4, 5], 2))
-  Test.assertEqual([[1, 2], [3, 4]], Array.chunk([1, 2, 3, 4], 2))
-  Test.assertEqual([[1], [2]], Array.chunk([1, 2], 0))
-  Test.assertEqual([[1], [2]], Array.chunk([1, 2], -3))
-  Test.assertEqual([[1, 2]], Array.chunk([1, 2], Bounded.maximum()))
+  Test.assertEqual([[1, 2], [3, 4], [5]], [1, 2, 3, 4, 5].chunk(2))
+  Test.assertEqual([[1, 2], [3, 4]], [1, 2, 3, 4].chunk(2))
+  Test.assertEqual([[1], [2]], [1, 2].chunk(0))
+  Test.assertEqual([[1], [2]], [1, 2].chunk(-3))
+  Test.assertEqual([[1, 2]], [1, 2].chunk(Bounded.maximum()))
   Array<Int> none = []
-  Test.assertEqual([], Array.chunk(none, 2))
+  Test.assertEqual([], none.chunk(2))
 }
 
 rangeLeavesOutItsEnd[Test]() {
@@ -209,27 +209,27 @@ repeatBelowOneIsNone[Test]() {
 
 aFailureInsideACallbackLeavesThrough[Test]() {
   check = (Int n) -> if n > 2 { fail("too large") } else { n }
-  Test.assertEqual(Err("too large"), try(() -> Array.sort([1, 3], check)))
-  Test.assertEqual(Ok([2, 1]), try(() -> Array.filter([2, 1], (n) -> check(n) > 0)))
+  Test.assertEqual(Err("too large"), try(() -> [1, 3].sort(check)))
+  Test.assertEqual(Ok([2, 1]), try(() -> [2, 1].filter((n) -> check(n) > 0)))
 }
 
 countIsTheNumberThatPass[Test]() {
   Array<Int> none = []
-  Test.assertEqual(0, Array.count(none, (item) -> True))
-  Test.assertEqual(2, Array.count([1, 2, 3, 4], (item) -> item % 2 == 0))
+  Test.assertEqual(0, none.count((item) -> True))
+  Test.assertEqual(2, [1, 2, 3, 4].count((item) -> item % 2 == 0))
 }
 
 descendingTurnsAKeyAround[Test]() {
   people = [("Oslo", "Bo"), ("Kyiv", "Al"), ("Oslo", "Al"), ("Bonn", "Cy")]
   Test.assertEqual(
     [("Oslo", "Al"), ("Oslo", "Bo"), ("Kyiv", "Al"), ("Bonn", "Cy")],
-    Array.sort(people, ((city, name)) -> (Descending(city), name))
+    people.sort(((city, name)) -> (Descending(city), name))
   )
   // Items with equal keys keep their order.
   Test.assertEqual(
     [("Oslo", "Bo"), ("Oslo", "Al"), ("Kyiv", "Al"), ("Bonn", "Cy")],
-    Array.sort(people, ((city, _)) -> Descending(city))
+    people.sort(((city, _)) -> Descending(city))
   )
-  Test.assertEqual(Some(1), Array.maximum([3, 1, 2], (n) -> Descending(n)))
-  Test.assertEqual([Some(2), Some(1), None], Array.sort([None, Some(1), Some(2)], Descending))
+  Test.assertEqual(Some(1), [3, 1, 2].maximum((n) -> Descending(n)))
+  Test.assertEqual([Some(2), Some(1), None], [None, Some(1), Some(2)].sort(Descending))
 }

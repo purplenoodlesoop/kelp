@@ -7,8 +7,8 @@ Int portion(Int whole, Int parts) {
 }
 
 main[Go]() {
-  say(Show.show(portion(10, 5)))
-  say(Show.show(portion(10, Foldable.sum([1, -1]))))
+  say(portion(10, 5).show())
+  say(portion(10, [1, -1].sum()).show())
   say("not reached")
 }
 

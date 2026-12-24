@@ -7,7 +7,7 @@ instance Eq<Pin>
 instance Ord<Pin>
 instance Hash<Pin>
 
-opaque type Box<item>(item value, String label) 
+opaque type Box<item>(item value, String label)
 
 instance Eq<Box<x>>[Eq<x>]
 instance Show<Box<x>>[Show<x>]
@@ -20,15 +20,21 @@ opaque type Pair<f>(f<Int> left, f<String> right)
 
 instance Eq<Pair<f>>[Eq<f<Int>>, Eq<f<String>>]
 
-Pin pin(Int number) { Pin(number) }
-
-Box<a> box(a value) { Box(value, label = "box") }
-
-Chain chain(Array<Int> numbers) {
-  Foldable.fold(numbers, End, (next, number) -> Link(pin = Pin(number), next))
+Pin pin(Int number) {
+  Pin(number)
 }
 
-Pair<Option> pair(Int left, String right) { Pair(left = Some(left), right = Some(right)) }
+Box<a> box(a value) {
+  Box(value, label = "box")
+}
+
+Chain chain(Array<Int> numbers) {
+  numbers.fold(End, (next, number) -> Link(pin = Pin(number), next))
+}
+
+Pair<Option> pair(Int left, String right) {
+  Pair(left = Some(left), right = Some(right))
+}
 
 // A class with a method that goes through the view: it gives a function a part of the view.
 class Twice<a> {
@@ -37,7 +43,7 @@ class Twice<a> {
 }
 
 instance Twice<Record<label, fields>> {
-  twice(value) { Functor.map([value, value], (copy) -> copy) },
+  twice(value) { [value, value].map((copy) -> copy) },
   count(value) { 2 }
 }
 
@@ -50,7 +56,7 @@ class Read<a> {
 
 instance Read<Int> {
   read(from, at) {
-    match Foldable.fold(from, (0, None), (state, number) -> {
+    match from.fold((0, None), (state, number) -> {
       (place, found) = state
       (place + 1, if place == at { Some(number) } else { found })
     }) {
@@ -99,7 +105,7 @@ class Grow<a> {
 instance Grow<Int> {
   grow(value, by) { if by < 0 { fail("shrinks") } else { value + by } },
   make(from) { from },
-  growTwice(value, by) { Grow.grow(Grow.grow(value, by), by) },
+  growTwice(value, by) { value.grow(by).grow(by) },
   growNew(from) { Grow.grow(Grow.make(from), 1) },
   grown(value, mark) { "${mark}${value}" },
   sameSize(left, right) { left == right },
@@ -107,16 +113,16 @@ instance Grow<Int> {
 }
 
 instance Grow<Record<label, fields>>[Known<label>, _GrowFields<fields>] {
-  grow(value, by) { Record(fields = _GrowFields.fields(value.fields, by)) },
+  grow(value, by) { Record(fields = value.fields.fields(by)) },
   make(from) { Record(fields = _GrowFields.new(from)) },
-  growTwice(value, by) { Grow.grow(Grow.grow(value, by), by) },
+  growTwice(value, by) { value.grow(by).grow(by) },
   growNew(from) { _next(Grow.make(from)) },
   grown(value, mark) {
     Label<label> label = Known.label()
-    "${mark}${label.name}${Grow.size(value)}"
+    "${mark}${label.name}${value.size()}"
   },
-  sameSize(left, right) { Grow.size(left) == Grow.size(right) },
-  size(value) { _GrowFields.sum(value.fields) }
+  sameSize(left, right) { left.size() == right.size() },
+  size(value) { value.fields.sum() }
 }
 
 // Its variable `b` is another than that of `grown`.
@@ -124,24 +130,24 @@ instance Grow<Result<a, b>>[Grow<b>] {
   grow(value, by) {
     match value {
       Err(error) -> Err(error),
-      Ok(content) -> Ok(Grow.grow(content, by))
+      Ok(content) -> Ok(content.grow(by))
     }
   },
   make(from) { Ok(Grow.make(from)) },
-  growTwice(value, by) { Grow.grow(Grow.grow(value, by), by) },
+  growTwice(value, by) { value.grow(by).grow(by) },
   growNew(from) { Grow.make(from) },
-  grown(value, mark) { "${mark}${Grow.size(value)}" },
-  sameSize(left, right) { Grow.size(left) == Grow.size(right) },
+  grown(value, mark) { "${mark}${value.size()}" },
+  sameSize(left, right) { left.size() == right.size() },
   size(value) {
     match value {
       Err(_) -> 0,
-      Ok(content) -> Grow.size(content)
+      Ok(content) -> content.size()
     }
   }
 }
 
 a _next[Grow<a>, Fail<String>](a value) {
-  Grow.grow(value, 1)
+  value.grow(1)
 }
 
 class _GrowFields<a> {
@@ -157,9 +163,7 @@ instance _GrowFields<NoFields> {
 }
 
 instance _GrowFields<Field<label, t, rest>>[Grow<t>, _GrowFields<rest>] {
-  fields(value, by) {
-    Field(value = Grow.grow(value.value, by), rest = _GrowFields.fields(value.rest, by))
-  },
+  fields(value, by) { Field(value = value.value.grow(by), rest = value.rest.fields(by)) },
   new(from) { Field(value = Grow.make(from), rest = _GrowFields.new(from + 1)) },
-  sum(value) { Grow.size(value.value) + _GrowFields.sum(value.rest) }
+  sum(value) { value.value.size() + value.rest.sum() }
 }

@@ -10,14 +10,14 @@ type Perfect<a> = Leaf(Int size, a value) | Branch(Perfect<Array<a>> next, a sam
 Int depth(Nested<a> n) {
   match n {
     Flat(_) -> 0,
-    Deeper(m) -> 1 + depth(m)
+    Deeper(m) -> 1 + m.depth()
   }
 }
 
 Bool hasFlat(Nested<a> n) {
   match n {
     Flat(_) -> True,
-    Deeper(m) -> hasFlat(m)
+    Deeper(m) -> m.hasFlat()
   }
 }
 
@@ -25,7 +25,7 @@ a first(Nested<a> n) {
   match n {
     Flat(x) -> x,
     Deeper(m) -> {
-      (x, _) = first(m)
+      (x, _) = m.first()
       x
     }
   }
@@ -34,17 +34,19 @@ a first(Nested<a> n) {
 Array<a> flatten(Nested<a> n) {
   match n {
     Flat(x) -> [x],
-    Deeper(m) -> Monad.flatMap(flatten(m), (both) -> {
-      (x, y) = both
-      [x, y]
-    })
+    Deeper(m) -> m
+      .flatten()
+      .flatMap((both) -> {
+        (x, y) = both
+        [x, y]
+      })
   }
 }
 
 Nested<b> mapNested(Nested<a> n, b fn(a) change) {
   match n {
     Flat(x) -> Flat(change(x)),
-    Deeper(m) -> Deeper(mapNested(m, (both) -> {
+    Deeper(m) -> Deeper(m.mapNested((both) -> {
       (x, y) = both
       (change(x), change(y))
     }))
@@ -54,23 +56,23 @@ Nested<b> mapNested(Nested<a> n, b fn(a) change) {
 instance Show<Nested<a>>[Show<a>] {
   show(value) {
     match value {
-      Flat(x) -> Show.show(x),
-      Deeper(m) -> "<" ++ Show.show(m) ++ ">"
+      Flat(x) -> x.show(),
+      Deeper(m) -> "<" ++ m.show() ++ ">"
     }
   }
 }
 
 String shown[Show<a>](a x, Int n) {
-  if n == 0 { Show.show(x) } else { shown((x, x), n - 1) }
+  if n == 0 { x.show() } else { shown((x, x), n - 1) }
 }
 
 // Mutual, through two functions and a dictionary.
 String describe[Show<a>](a x, Int n) {
-  if n == 0 { Show.show([x]) } else { describeSome(Some(x), n - 1) }
+  if n == 0 { [x].show() } else { describeSome(Some(x), n - 1) }
 }
 
 String describeSome[Show<a>](Option<a> x, Int n) {
-  if n == 0 { Show.show(x) } else { describe((x, n), n - 1) }
+  if n == 0 { x.show() } else { describe((x, n), n - 1) }
 }
 
 effect Emit<a> {
@@ -93,23 +95,23 @@ emitAll[Emit<a>](a x, Int n, fn[Emit<a>](a) extra) {
 Nested<Int> three = Deeper(Deeper(Flat(((1, 2), (3, 4)))))
 
 functions[Test]() {
-  Test.assertEqual(2, depth(three))
-  Test.assert(hasFlat(three))
-  Test.assertEqual(1, first(three))
-  Test.assertEqual([1, 2, 3, 4], flatten(three))
-  Test.assertEqual("a", first(Flat("a")))
+  Test.assertEqual(2, three.depth())
+  Test.assert(three.hasFlat())
+  Test.assertEqual(1, three.first())
+  Test.assertEqual([1, 2, 3, 4], three.flatten())
+  Test.assertEqual("a", Flat("a").first())
 }
 
 rebuilt[Test]() {
-  doubled = mapNested(three, (x) -> x * 2)
-  Test.assertEqual([2, 4, 6, 8], flatten(doubled))
-  Test.assertEqual(Deeper(Flat(("1", "2"))), mapNested(Deeper(Flat((1, 2))), (x) -> Show.show(x)))
-  Test.assertEqual((1, "a"), first(Deeper(Flat(((1, "a"), (2, "b"))))))
+  doubled = three.mapNested((x) -> x * 2)
+  Test.assertEqual([2, 4, 6, 8], doubled.flatten())
+  Test.assertEqual(Deeper(Flat(("1", "2"))), Deeper(Flat((1, 2))).mapNested((x) -> x.show()))
+  Test.assertEqual((1, "a"), Deeper(Flat(((1, "a"), (2, "b")))).first())
 }
 
 dictionaries[Test]() {
-  Test.assertEqual("<<((1, 2), (3, 4))>>", Show.show(three))
-  Test.assertEqual("[<(1, 2)>]", Show.show([Deeper(Flat((1, 2)))]))
+  Test.assertEqual("<<((1, 2), (3, 4))>>", three.show())
+  Test.assertEqual("[<(1, 2)>]", [Deeper(Flat((1, 2)))].show())
   Test.assertEqual("((1, 1), (1, 1))", shown(1, 2))
   Test.assertEqual("Some(\"a\")", describe("a", 1))
   Test.assertEqual("[(Some(1), 1)]", describe(1, 2))
@@ -126,7 +128,7 @@ growingArrays[Test]() {
   t = Branch(next = Leaf(size = 2, value = [1, 2]), sample = 7)
   n = match t {
     Leaf(value, ...) -> value,
-    Branch(next = Leaf(value, ...), sample) -> getOr(Array.get(value, 1), 0) + sample,
+    Branch(next = Leaf(value, ...), sample) -> value.get(1).getOr(0) + sample,
     Branch(sample, ...) -> sample
   }
   Test.assertEqual(9, n)

@@ -16,12 +16,12 @@ class Describe<a> {
 }
 
 instance Describe<Shape> {
-  describe(value) { _describe(value) }
+  describe(value) { value._describe() }
 }
 
 String _describe(Shape shape) {
   match shape {
-    Circle(radius) -> "circle of " ++ Show.show(radius),
-    Rect(width, height) -> Show.show(width) ++ " by " ++ Show.show(height)
+    Circle(radius) -> "circle of " ++ radius.show(),
+    Rect(width, height) -> width.show() ++ " by " ++ height.show()
   }
 }

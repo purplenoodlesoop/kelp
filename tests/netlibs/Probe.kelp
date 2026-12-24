@@ -27,13 +27,13 @@ InterfaceName interface = Names.of("probe")
 
 /// Runs the action with a probe.
 a use[Go, r](a fn[Go, r](Probe) action) {
-  using(() -> sure(_open), (probe) -> sure(() -> _close(probe)), action)
+  using(() -> sure(_open), (probe) -> sure(() -> probe._close()), action)
 }
 
 /// An IPv4 packet to an address behind the probe. The header length is in words of 4 bytes, and
 /// `fragment` is the header's flags and fragment offset.
 Bytes packet(Int headerLength, Byte protocol, Int fragment, Bytes body) {
-  length = headerLength * 4 + Bytes.length(body)
+  length = headerLength * 4 + body.length()
   before =
     [Num.fromInt(0x40 + headerLength), 0] ++
     _twoBytes(length) ++
@@ -41,8 +41,8 @@ Bytes packet(Int headerLength, Byte protocol, Int fragment, Bytes body) {
     _twoBytes(fragment) ++
     [64, protocol]
   after = [10, 98, 0, 2, 10, 99, 0, 2] ++ Array.repeat(1, headerLength * 4 - 20)
-  sum = Foldable.fold(Array.chunk(before ++ after, 2), 0, (total, pair) ->
-    total + Foldable.fold(pair, 0, (high, low) -> high * 256 + Int.fromUInt8(low))
+  sum = Array.chunk(before ++ after, 2).fold(0, (total, pair) ->
+    total + pair.fold(0, (high, low) -> high * 256 + Int.fromUInt8(low))
   )
   folded = sum % 65535
   Bytes.fromArray(before ++ _twoBytes((65535 - folded) % 65535) ++ after) ++ body
@@ -54,7 +54,7 @@ Bytes packetV6(Byte next, Bytes rest) {
   Bytes.fromArray(
     [0x60, 0] ++
       _twoBytes(_identification) ++
-      _twoBytes(Bytes.length(rest)) ++
+      _twoBytes(rest.length()) ++
       [next, 64] ++
       address(0x98) ++
       address(0x99)
@@ -64,7 +64,7 @@ Bytes packetV6(Byte next, Bytes rest) {
 
 /// Whether the packet gets to the second counter. It crashes when it does not get to the first.
 Bool passes[Go](Probe probe, Direction direction, Bytes packet) {
-  match send(probe, direction, packet) {
+  match probe.send(direction, packet) {
     (1, passed) -> passed == 1,
     else -> unreachable("${direction}: refused ${packet}")
   }
@@ -72,17 +72,17 @@ Bool passes[Go](Probe probe, Direction direction, Bytes packet) {
 
 /// Sends the packet and says how many the first and the second counter then saw.
 (Int, Int) send[Go](Probe probe, Direction direction, Bytes packet) {
-  isV6 = Foldable.any(Bytes.get(packet, 0), (first) -> first / 16 == 6)
+  isV6 = packet.get(0).any((first) -> first / 16 == 6)
   side = if isV6 { probe.six } else { probe.four }
   counted = () -> match direction {
-    Inbound -> (_count(side, "in-before"), _count(side, "in-after")),
-    Outbound -> (_count(side, "out-before"), _count(side, "out-after"))
+    Inbound -> (side._count("in-before"), side._count("in-after")),
+    Outbound -> (side._count("out-before"), side._count("out-after"))
   }
   sure(() -> {
     (arrivedBefore, passedBefore) = counted()
     match direction {
       Inbound -> { _ = probe.wire.Write(Go.fromBytes(packet)) },
-      Outbound -> if isV6 { _sendV6(side, packet) } else { _send(side, packet) }
+      Outbound -> if isV6 { side._sendV6(packet) } else { side._send(packet) }
     }
     (arrived, passed) = counted()
     (arrived - arrivedBefore, passed - passedBefore)
@@ -93,7 +93,7 @@ Bool passes[Go](Probe probe, Direction direction, Bytes packet) {
 a sure[r](a fn[Fail<Go.Error>, r]() action) {
   match try(action) {
     Ok(value) -> value,
-    Err(error) -> unreachable(Go.errorMessage(error))
+    Err(error) -> unreachable(error.errorMessage())
   }
 }
 
@@ -111,7 +111,7 @@ _send[Go](Side side, Bytes packet) {
 }
 
 _sendV6[Go](Side side, Bytes packet) {
-  address = Bytes.toArray(Bytes.slice(packet, 24, 40))
+  address = packet.slice(24, 40).toArray()
   target = Unix.SockaddrInet6(Addr = Go.arrayToFixed(address))
   _ = try(() -> Unix.Sendto(side.socket, Go.fromBytes(packet), 0, Go.ptr(target)))
 }
@@ -132,7 +132,7 @@ Probe _open[Go, Fail<Go.Error>]() {
   Go.update(six, (Flags = Unix.IFA_F_NODAD))
   Netlink.AddrAdd(link, six)
   Netlink.LinkSetUp(link)
-  wire = match Go.sliceGet(link.Fds, 0) {
+  wire = match link.Fds.sliceGet(0) {
     Some(file) -> file,
     None -> unreachable("the interface was made with one queue")
   }
@@ -151,9 +151,9 @@ Probe _open[Go, Fail<Go.Error>]() {
 
 _close[Go, Fail<Go.Error>](Probe probe) {
   connection = Nftables.New()
-  Foldable.forEach([probe.four, probe.six], (side) -> connection.DelTable(side.counters))
+  [probe.four, probe.six].forEach((side) -> connection.DelTable(side.counters))
   connection.Flush()
-  Foldable.forEach([probe.four, probe.six], (side) -> Unix.Close(side.socket))
+  [probe.four, probe.six].forEach((side) -> Unix.Close(side.socket))
   probe.wire.Close()
 }
 
@@ -209,10 +209,9 @@ Go.Slice<Expr.Any> _counting[Go](Int identificationAt) {
 
 Int _count[Go, Fail<Go.Error>](Side side, String chain) {
   rules = Nftables.New().GetRules(side.counters, Go.ptr(Nftables.Chain(Name = chain)))
-  expressions =
-    Foldable.fold(Go.sliceToArray(rules), [], (all, rule) -> all ++ Go.sliceToArray(rule.Exprs))
-  Foldable.fold(expressions, 0, (total, expression) -> match expression {
-    Go.Ptr<Expr.Counter> counter -> total + getOr(Int.fromUInt64(counter.Packets), 0),
+  expressions = rules.sliceToArray().fold([], (all, rule) -> all ++ rule.Exprs.sliceToArray())
+  expressions.fold(0, (total, expression) -> match expression {
+    Go.Ptr<Expr.Counter> counter -> total + Int.fromUInt64(counter.Packets).getOr(0),
     else -> total
   })
 }

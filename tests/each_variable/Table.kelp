@@ -32,7 +32,7 @@ instance Columns<NoFields> {
 instance Columns<Field<label, column, rest>>[Known<label>, _IsColumn<column>, Columns<rest>] {
   columns() {
     Label<label> label = Known.label()
-    Field(value = _IsColumn.named(getOr(label.external, label.name)), rest = Columns.columns())
+    Field(value = _IsColumn.named(label.external.getOr(label.name)), rest = Columns.columns())
   }
 }
 
@@ -75,7 +75,7 @@ Each<Column, row> columnsOf(Shelf<row> shelf) {
 }
 
 Array<Shelf<row>> twice(Shelf<row> shelf) {
-  [shelf, Shelf(...shelf, label = String.toUpper(shelf.label))]
+  [shelf, Shelf(...shelf, label = shelf.label.toUpper())]
 }
 
 /// Either one or the other, through a function that knows neither.

@@ -6,9 +6,9 @@
 ///
 /// `type Manager(Method<(Link, Bool), ()> setLinkDefaultRoute, Method<Link, ()> revertLink)`
 ///
-/// `Manager resolved = DBus.interface(DBus.main("org.freedesktop.resolve1"))`
+/// `Manager resolved = DBus.main("org.freedesktop.resolve1").interface()`
 ///
-/// `DBus.call(resolved.revertLink, Link(2))`
+/// `resolved.revertLink.call(Link(2))`
 
 import Std.Array
 import Std.Bytes (Bytes)
@@ -114,7 +114,7 @@ type BusError =
 
 /// The main object of a service, whose path is its name with `/` for the dots.
 Object main(String service) {
-  text = "/${String.replace(service, ".", "/")}"
+  text = "/${service.replace(".", "/")}"
   Object(service, path = ObjectPath(text), family = service)
 }
 
@@ -136,8 +136,8 @@ answer call[DBus, Fail<BusError>, Values<arguments>, Values<answer>](
   arguments arguments
 ) {
   given = _listOf(arguments)
-  Reply(values) = orRaise(DBus.ask(Question(member = method.member, arguments = given)))
-  _read(method.member, values)
+  Reply(values) = DBus.ask(Question(member = method.member, arguments = given)).orRaise()
+  method.member._read(values)
 }
 
 /// Handles `DBus` on the system's bus. Each call has a connection of its own, so a service that acts
@@ -164,11 +164,11 @@ a watch[Go, Async, Fail<BusError>, Values<values>, r](Signal<values> signal, fn[
       Dbus.WithMatchInterface(interface),
       Dbus.WithMatchMember(name)
     ))
-    Chan.forEach(signals, (Go.Ptr<Dbus.Signal> sent) -> {
+    signals.forEach((Go.Ptr<Dbus.Signal> sent) -> {
       // Any program can send a signal straight to this connection, whatever was asked for.
       isTheOne = sent.Name == "${interface}.${name}" && Go.underlying(sent.Path) == path
       if isTheOne && _isFrom(connection, object.service, sent.Sender) {
-        action(_read(signal.member, Functor.map(Go.sliceToArray(sent.Body), _fromGo)))
+        action(signal.member._read(sent.Body.sliceToArray().map(_fromGo)))
       }
     })
     fail(NoBus(message = "it closed the connection"))
@@ -187,7 +187,7 @@ Option<a> valueOf[OnBus<a>](Variant variant) {
 }
 
 Content contentOf(Variant variant) {
-  inside = (Array<Value> values) -> Functor.map(values, (value) -> Variant(value))
+  inside = (Array<Value> values) -> values.map((value) -> Variant(value))
   match variant.value {
     OfBool(flag) -> IsBool(flag),
     OfByte(number) -> IsByte(number),
@@ -204,14 +204,14 @@ Content contentOf(Variant variant) {
     OfArray(values, ...) -> IsArray(inside(values)),
     OfStruct(values) -> IsStruct(inside(values)),
     OfDictionary(entries, ...) ->
-      IsDictionary(Functor.map(entries, ((key, value)) -> (Variant(value = key), Variant(value)))),
+      IsDictionary(entries.map(((key, value)) -> (Variant(value = key), Variant(value)))),
     OfVariant(value) -> IsVariant(Variant(value))
   }
 }
 
 /// The type of what is in a variant.
 Type typeOf(Variant variant) {
-  _typeOf(variant.value)
+  variant.value._typeOf()
 }
 
 String errorMessage(BusError error) {
@@ -219,7 +219,7 @@ String errorMessage(BusError error) {
     NoBus(message) -> "the system bus: ${message}",
     NoService(service) -> "${service} is not on the system bus",
     ServiceRefused(error = name, message) ->
-      if String.isEmpty(message) { name } else { "${message} (${name})" },
+      if message.isEmpty() { name } else { "${message} (${name})" },
     UnexpectedTypes(member, found = Signature(types)) ->
       "${member} gave values of other types than this program knows: ${_written(types)}"
   }
@@ -239,12 +239,12 @@ opaque type Answering<r>(Option<Result<BusError, Reply>> fn[r](Question) answer)
 /// Answers in the place of the services, each question with what stands there for its method. The
 /// service of any other is not on the bus.
 ///
-/// `DBus.ask(question) -> DBus.answer(question, [DBus.on(resolved.revertLink, (link) -> Ok(()))])`
+/// `DBus.ask(question) -> question.answer([resolved.revertLink.on((link) -> Ok(()))])`
 Result<BusError, Reply> answer[r](Question question, Array<Answering<r>> methods) {
   match methods {
     [first, ...rest] -> match first.answer(question) {
       Some(reply) -> reply,
-      None -> answer(question, rest)
+      None -> question.answer(rest)
     },
     [] -> Err(NoService(service = question.member.object.service))
   }
@@ -256,9 +256,8 @@ Answering<r> on[Values<arguments>, Values<answer>](
 ) {
   Answering(answer = (Question question) ->
     if question.member == method.member {
-      match try(() -> _read(question.member, question.arguments)) {
-        Ok(arguments) ->
-          Some(Functor.map(answer(arguments), (given) -> Reply(values = _listOf(given)))),
+      match try(() -> question.member._read(question.arguments)) {
+        Ok(arguments) -> Some(answer(arguments).map((given) -> Reply(values = _listOf(given)))),
         Err(error) -> Some(Err(error))
       }
     } else {
@@ -290,7 +289,7 @@ Form<a> through[OnBus<b>](b fn(a) to, Option<a> fn(b) from) {
   Form(
     kind = goesBy,
     write = (value) -> write(to(value)),
-    read = (value) -> Monad.flatMap(read(value), from)
+    read = (value) -> read(value).flatMap(from)
   )
 }
 
@@ -348,8 +347,8 @@ Array<Value> _listOf[Values<a>](a values) {
 
 a _read[Fail<BusError>, Values<a>](Member member, Array<Value> values) {
   Parts(read, ...) = Values.parts()
-  found = Signature(Functor.map(values, _typeOf))
-  orFail(read(values), UnexpectedTypes(member = "${member.interface}.${member.name}", found))
+  found = Signature(values.map(_typeOf))
+  read(values).orFail(UnexpectedTypes(member = "${member.interface}.${member.name}", found))
 }
 
 Type _typeOf(Value value) {
@@ -367,7 +366,7 @@ Type _typeOf(Value value) {
     OfObject(_) -> Basic(Path),
     OfSignature(_) -> Basic(TypeSignature),
     OfArray(items, ...) -> ArrayOf(items),
-    OfStruct(values) -> Struct(Functor.map(values, _typeOf)),
+    OfStruct(values) -> Struct(values.map(_typeOf)),
     OfDictionary(keys, values, ...) -> Dictionary(keys, values),
     OfVariant(_) -> AnyType
   }
@@ -507,9 +506,9 @@ instance OnBus<Array<a>>[OnBus<a>] {
     Form(kind = items, write, read) = OnBus.form()
     Form(
       kind = ArrayOf(items),
-      write = (values) -> OfArray(items, values = Functor.map(values, write)),
+      write = (values) -> OfArray(items, values = values.map(write)),
       read = (value) -> match value {
-        OfArray(values, ...) -> Traversable.traverse(values, read),
+        OfArray(values, ...) -> values.traverse(read),
         else -> None
       }
     )
@@ -531,13 +530,11 @@ instance OnBus<Map<k, v>>[KeyOnBus<k>, OnBus<v>, Hash<k>] {
       write = (map) -> OfDictionary(
         keys,
         values,
-        entries = Functor.map(Map.toArray(map), ((key, one)) -> (writeKey(key), write(one)))
+        entries = map.toArray().map(((key, one)) -> (writeKey(key), write(one)))
       ),
       read = (value) -> match value {
-        OfDictionary(entries, ...) -> Functor.map(
-          Traversable.traverse(entries, ((key, one)) -> _both(readKey(key), read(one))),
-          Map.fromArray
-        ),
+        OfDictionary(entries, ...) ->
+          entries.traverse(((key, one)) -> _both(readKey(key), read(one))).map(Map.fromArray),
         else -> None
       }
     )
@@ -556,13 +553,13 @@ instance OnBus<Record<label, fields>>[Known<label>, _Fields<fields>] {
           [one, ...] -> one,
           [] -> unreachable("a field has a value")
         },
-        read = (value) -> Functor.map(read([value]), record)
+        read = (value) -> read([value]).map(record)
       ),
       else -> Form(
         kind = Struct(types),
         write = (value) -> OfStruct(write(value.fields)),
         read = (value) -> match value {
-          OfStruct(values) -> Functor.map(read(values), record),
+          OfStruct(values) -> read(values).map(record),
           else -> None
         }
       )
@@ -573,8 +570,8 @@ instance OnBus<Record<label, fields>>[Known<label>, _Fields<fields>] {
 instance OnBus<AsText<label, a>>[Textual<a>] {
   form() {
     through(
-      (AsText<label, a> one) -> Textual.toText(one.value),
-      (text) -> Functor.map(Textual.parse(text), (value) -> AsText(value))
+      (AsText<label, a> one) -> one.value.toText(),
+      (text) -> Textual.parse(text).map((value) -> AsText(value))
     )
   }
 }
@@ -587,7 +584,7 @@ instance OnBus<Properties<record>>[_Entries<record>] {
         Properties(record) = properties
         Map.fromArray(write(record))
       },
-      (Map<String, Variant> entries) -> Functor.map(read(entries), Properties)
+      (Map<String, Variant> entries) -> read(entries).map(Properties)
     )
   }
 }
@@ -649,7 +646,7 @@ instance Values<()> {
     Parts(
       types = [],
       write = (_) -> [],
-      read = (values) -> if Array.isEmpty(values) { Some(()) } else { None }
+      read = (values) -> if values.isEmpty() { Some(()) } else { None }
     )
   }
 }
@@ -658,8 +655,8 @@ instance Values<AnyValues> {
   parts() {
     Parts(
       types = [],
-      write = (AnyValues(variants)) -> Functor.map(variants, (one) -> one.value),
-      read = (values) -> Some(AnyValues(Functor.map(values, (value) -> Variant(value))))
+      write = (AnyValues(variants)) -> variants.map((one) -> one.value),
+      read = (values) -> Some(AnyValues(values.map((value) -> Variant(value))))
     )
   }
 }
@@ -670,7 +667,7 @@ instance Values<Record<label, fields>>[_Fields<fields>] {
     Parts(
       types,
       write = (record) -> write(record.fields),
-      read = (values) -> Functor.map(read(values), (fields) -> Record(fields))
+      read = (values) -> read(values).map((fields) -> Record(fields))
     )
   }
 }
@@ -684,7 +681,7 @@ instance _Fields<NoFields> {
     Parts(
       types = [],
       write = (_) -> [],
-      read = (values) -> if Array.isEmpty(values) { Some(NoFields) } else { None }
+      read = (values) -> if values.isEmpty() { Some(NoFields) } else { None }
     )
   }
 }
@@ -698,7 +695,7 @@ instance _Fields<Field<label, t, rest>>[OnBus<t>, _Fields<rest>] {
       write = (fields) -> [write(fields.value)] ++ writeRest(fields.rest),
       read = (values) -> match values {
         [one, ...others] ->
-          Functor.map(_both(read(one), readRest(others)), ((value, rest)) -> Field(value, rest)),
+          _both(read(one), readRest(others)).map(((value, rest)) -> Field(value, rest)),
         [] -> None
       }
     )
@@ -724,7 +721,7 @@ instance _Entries<Record<label, fields>>[_Entries<fields>] {
     _Named(write, read) = _Entries.named()
     _Named(
       write = (record) -> write(record.fields),
-      read = (entries) -> Functor.map(read(entries), (fields) -> Record(fields))
+      read = (entries) -> read(entries).map((fields) -> Record(fields))
     )
   }
 }
@@ -736,13 +733,13 @@ instance _Entries<NoFields> {
 instance _Entries<Field<label, t, rest>>[Known<label>, OnBus<t>, _Entries<rest>] {
   named() {
     Label<label> label = Known.label()
-    name = getOr(label.external, label.name)
+    name = label.external.getOr(label.name)
     _Named(write, read) = _Entries.named()
     _Named(
       write = (fields) -> [(name, variant(fields.value))] ++ write(fields.rest),
       read = (entries) -> {
-        found = Monad.flatMap(Map.get(entries, name), valueOf)
-        Functor.map(_both(found, read(entries)), ((value, rest)) -> Field(value, rest))
+        found = entries.get(name).flatMap(valueOf)
+        _both(found, read(entries)).map(((value, rest)) -> Field(value, rest))
       }
     )
   }
@@ -770,10 +767,8 @@ instance _Members<Field<label, member, rest>>[
 ] {
   on(object, interface) {
     Label<label> label = Known.label()
-    capital =
-      String.toUpper(String.slice(label.name, 0, 1)) ++
-      String.slice(label.name, 1, String.length(label.name))
-    member = Member(object, interface, name = getOr(label.external, capital))
+    capital = label.name.slice(0, 1).toUpper() ++ label.name.slice(1, label.name.length())
+    member = Member(object, interface, name = label.external.getOr(capital))
     Field(value = MethodOrSignal.of(member), rest = _Members.on(object, interface))
   }
 }
@@ -798,9 +793,8 @@ instance Show<ObjectPath> {
 
 instance Textual<ObjectPath> {
   parse(text) {
-    isNamed = (String part) ->
-      !String.isEmpty(part) && Foldable.all(String.toArray(part), _isInPath)
-    match String.split(text, "/") {
+    isNamed = (String part) -> !part.isEmpty() && part.toArray().all(_isInPath)
+    match text.split("/") {
       ["", ""] -> Some(ObjectPath(text)),
       ["", first, ...rest] if Foldable.all([first] ++ rest, isNamed) -> Some(ObjectPath(text)),
       else -> None
@@ -830,21 +824,21 @@ instance Eq<Member>
 
 // As the bus writes a signature.
 String _written(Array<Type> types) {
-  String.join(Functor.map(types, _writtenType), "")
+  String.join(types.map(_writtenType), "")
 }
 
 String _writtenType(Type one) {
   match one {
-    Basic(basic) -> _letterOf(basic),
-    ArrayOf(items) -> "a${_writtenType(items)}",
+    Basic(basic) -> basic._letterOf(),
+    ArrayOf(items) -> "a${items._writtenType()}",
     Struct(fields) -> "(${_written(fields)})",
-    Dictionary(keys, values) -> "a{${_letterOf(keys)}${_writtenType(values)}}",
+    Dictionary(keys, values) -> "a{${keys._letterOf()}${values._writtenType()}}",
     AnyType -> "v"
   }
 }
 
 String _letterOf(BasicType basic) {
-  match Foldable.find(_letters, ((_, one)) -> one == basic) {
+  match _letters.find(((_, one)) -> one == basic) {
     Some((letter, _)) -> String.fromArray([letter]),
     None -> unreachable("${basic} has no letter")
   }
@@ -866,7 +860,7 @@ Array<(Char, BasicType)> _letters = [
 ]
 
 Array<Type> _typesIn(String signature) {
-  (types, _) = _typesAt(String.toArray(signature))
+  (types, _) = _typesAt(signature.toArray())
   types
 }
 
@@ -892,7 +886,7 @@ Array<Type> _typesIn(String signature) {
     },
     ['a', '{', key, ...rest] -> {
       (values, after) = _typeAt(rest)
-      (Dictionary(keys = _basicFor(key), values), Array.slice(after, 1, Array.length(after)))
+      (Dictionary(keys = _basicFor(key), values), after.slice(1, after.length()))
     },
     ['a', ...rest] -> {
       (items, after) = _typeAt(rest)
@@ -904,7 +898,7 @@ Array<Type> _typesIn(String signature) {
 }
 
 BasicType _basicFor(Char letter) {
-  match Foldable.find(_letters, ((one, _)) -> one == letter) {
+  match _letters.find(((one, _)) -> one == letter) {
     Some((_, basic)) -> basic,
     None -> unreachable("the bus has no type ${letter}")
   }
@@ -920,7 +914,7 @@ a _connected[Go, Async, Fail<BusError>, r](
   connect = Dbus.ConnectSystemBus
   using(
     () -> mapError(
-      (error) -> NoBus(message = Go.errorMessage(error)),
+      (error) -> NoBus(message = error.errorMessage()),
       () -> connect(Go.arrayToSlice([Dbus.WithContext()]))
     ),
     (connection) -> {
@@ -940,11 +934,11 @@ Array<Value> _call[Go, Async, Fail<BusError>](
   object = connection.Object(service, Dbus.ObjectPath(path.text))
   call = object.CallWithContext
   _asked(service, () -> {
-    given = Go.arrayToSlice(Functor.map(arguments, (value) -> _toGo(value).Interface()))
+    given = Go.arrayToSlice(arguments.map((value) -> value._toGo().Interface()))
     answer = call("${interface}.${name}", Dbus.Flags(0), given)
     match Go.optional(answer.Err) {
       Some(error) -> fail(error),
-      None -> Functor.map(Go.sliceToArray(answer.Body), _fromGo)
+      None -> answer.Body.sliceToArray().map(_fromGo)
     }
   })
 }
@@ -968,16 +962,16 @@ BusError _errorOf[Go](String service, Go.Error error) {
     Dbus.Error refusal -> match refusal.Name {
       "org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner" ->
         NoService(service),
-      else name -> ServiceRefused(error = name, message = Go.errorMessage(error))
+      else name -> ServiceRefused(error = name, message = error.errorMessage())
     },
-    else -> NoBus(message = Go.errorMessage(error))
+    else -> NoBus(message = error.errorMessage())
   }
 }
 
 // Values for the bus. Its library takes the types from Go's, so they are made to measure.
 
 Reflect.Value _toGo[Go, Fail<Go.Error>](Value value) {
-  made = Reflect.New(_goType(_typeOf(value))).Elem()
+  made = Reflect.New(value._typeOf()._goType()).Elem()
   match value {
     OfBool(flag) -> made.SetBool(flag),
     OfByte(number) -> made.SetUint(UInt64.fromUInt8(number)),
@@ -991,17 +985,16 @@ Reflect.Value _toGo[Go, Fail<Go.Error>](Value value) {
     OfText(text) | OfObject(text) -> made.SetString(text),
     OfSignature(Signature(types)) ->
       made.Set(Reflect.ValueOf(Dbus.ParseSignature(_written(types)))),
-    OfVariant(inner) -> made.Set(Reflect.ValueOf(Dbus.MakeVariant(_toGo(inner).Interface()))),
-    OfStruct(values) -> Foldable.forEach(Array.indexed(values), ((index, field)) ->
-      made.Field(index).Set(_toGo(field))
-    ),
+    OfVariant(inner) -> made.Set(Reflect.ValueOf(Dbus.MakeVariant(inner._toGo().Interface()))),
+    OfStruct(values) ->
+      values.indexed().forEach(((index, field)) -> made.Field(index).Set(field._toGo())),
     OfArray(values, ...) -> {
-      made.Set(Reflect.MakeSlice(made.Type(), Array.length(values), Array.length(values)))
-      Foldable.forEach(Array.indexed(values), ((index, item)) -> made.Index(index).Set(_toGo(item)))
+      made.Set(Reflect.MakeSlice(made.Type(), values.length(), values.length()))
+      values.indexed().forEach(((index, item)) -> made.Index(index).Set(item._toGo()))
     },
     OfDictionary(entries, ...) -> {
       made.Set(Reflect.MakeMap(made.Type()))
-      Foldable.forEach(entries, ((key, one)) -> made.SetMapIndex(_toGo(key), _toGo(one)))
+      entries.forEach(((key, one)) -> made.SetMapIndex(key._toGo(), one._toGo()))
     }
   }
   made
@@ -1009,14 +1002,17 @@ Reflect.Value _toGo[Go, Fail<Go.Error>](Value value) {
 
 Reflect.Type _goType[Go](Type wanted) {
   match wanted {
-    Basic(basic) -> _goBasic(basic),
+    Basic(basic) -> basic._goBasic(),
     AnyType -> Reflect.TypeOf(Dbus.Variant()),
-    ArrayOf(items) -> Reflect.SliceOf(_goType(items)),
-    Dictionary(keys, values) -> Reflect.MapOf(_goBasic(keys), _goType(values)),
-    Struct(fields) -> Reflect.StructOf(Go.arrayToSlice(Functor.map(
-      Array.indexed(fields),
-      ((index, field)) -> Reflect.StructField(Name = "Field${index}", Type = _goType(field))
-    )))
+    ArrayOf(items) -> Reflect.SliceOf(items._goType()),
+    Dictionary(keys, values) -> Reflect.MapOf(keys._goBasic(), values._goType()),
+    Struct(fields) -> Reflect.StructOf(Go.arrayToSlice(
+      fields
+        .indexed()
+        .map(((index, field)) ->
+          Reflect.StructField(Name = "Field${index}", Type = field._goType())
+        )
+    ))
   }
 }
 
@@ -1067,8 +1063,8 @@ Value _fromGo[Go](Go.Any value) {
     Dbus.Signature signature -> OfSignature(Signature(_typesIn(signature.String()))),
     // One without a value stands in an empty dictionary for the type of its values.
     Dbus.Variant variant ->
-      OfVariant(getOr(Functor.map(Go.optional(variant.Value()), _fromGo), OfBool(False))),
-    Go.Slice<Go.Any> fields -> OfStruct(Functor.map(Go.sliceToArray(fields), _fromGo)),
+      OfVariant(Go.optional(variant.Value()).map(_fromGo).getOr(OfBool(False))),
+    Go.Slice<Go.Any> fields -> OfStruct(fields.sliceToArray().map(_fromGo)),
     else -> _fromGoCollection(Reflect.ValueOf(value))
   }
 }
@@ -1076,15 +1072,15 @@ Value _fromGo[Go](Go.Any value) {
 Value _fromGoCollection[Go](Reflect.Value found) {
   held = found.Type()
   if found.Kind() == Reflect.Map {
-    entries = Functor.map(Go.sliceToArray(found.MapKeys()), (key) ->
-      (_fromGo(key.Interface()), _fromGo(found.MapIndex(key).Interface()))
-    )
-    (key, value) = getOr(Array.get(entries, 0), (_zeroOf(held.Key()), _zeroOf(held.Elem())))
-    OfDictionary(keys = _basicOf(_typeOf(key)), values = _typeOf(value), entries)
+    entries = found
+      .MapKeys()
+      .sliceToArray()
+      .map((key) -> (_fromGo(key.Interface()), _fromGo(found.MapIndex(key).Interface())))
+    (key, value) = entries.get(0).getOr((_zeroOf(held.Key()), _zeroOf(held.Elem())))
+    OfDictionary(keys = key._typeOf()._basicOf(), values = value._typeOf(), entries)
   } else {
-    values =
-      Functor.map(Array.range(0, found.Len()), (index) -> _fromGo(found.Index(index).Interface()))
-    items = _typeOf(getOr(Array.get(values, 0), _zeroOf(held.Elem())))
+    values = Array.range(0, found.Len()).map((index) -> _fromGo(found.Index(index).Interface()))
+    items = values.get(0).getOr(_zeroOf(held.Elem()))._typeOf()
     OfArray(items, values)
   }
 }
@@ -1097,6 +1093,6 @@ Value _zeroOf[Go](Reflect.Type items) {
 BasicType _basicOf(Type one) {
   match one {
     Basic(basic) -> basic,
-    else -> unreachable("the bus has no dictionary with keys of ${_writtenType(one)}")
+    else -> unreachable("the bus has no dictionary with keys of ${one._writtenType()}")
   }
 }

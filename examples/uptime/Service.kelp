@@ -38,15 +38,15 @@ a run[Async, SiteStore, Http, Clock, Log, r](
   (result, _) = runState(monitor, () -> Task.scope(() -> {
     Task.start(() -> Task.uncancelled(() -> own(monitor, events, checks)))
     finally(
-      () -> Chan.close(events),
+      () -> events.close(),
       () -> Task.scope(() -> {
-        Foldable.forEach(Array.range(0, settings.checks), (_) ->
+        Array.range(0, settings.checks).forEach((_) ->
           Task.start(() -> work(settings.timeout, checks, events))
         )
         finally(
-          () -> Chan.close(checks),
+          () -> checks.close(),
           () -> match action() {
-            Sites.all() -> Monitor.reports(State.get()),
+            Sites.all() -> State.get().reports(),
             Sites.ask(request) -> ask(events, request)
           }
         )
@@ -62,12 +62,12 @@ own[Async, SiteStore, Clock, Log, State<Monitor>](
   Chan<Event<Ticket>> events,
   Chan<Site> checks
 ) {
-  match next(events, Monitor.deadline(monitor)) {
+  match next(events, monitor.deadline()) {
     None -> (),
     Some(event) -> {
-      (actions, changed) = Monitor.step(monitor, Clock.now(), event)
+      (actions, changed) = monitor.step(Clock.now(), event)
       State.update((_) -> changed)
-      Foldable.forEach(actions, (action) -> perform(checks, action))
+      actions.forEach((action) -> perform(checks, action))
       own(changed, events, checks)
     }
   }
@@ -75,11 +75,11 @@ own[Async, SiteStore, Clock, Log, State<Monitor>](
 
 // The next event, `None` when there will be no more.
 Option<Event<Ticket>> next[Async, Clock](Chan<Event<Ticket>> events, Option<Instant> deadline) {
-  event = Chan.onReceive(events, (event) -> event)
+  event = events.onReceive((event) -> event)
   match deadline {
     None -> Chan.select([event]),
     Some(moment) -> {
-      left = Time.elapsed(Clock.now(), moment)
+      left = Clock.now().elapsed(moment)
       Chan.select([event, Chan.onTimeout(left, () -> Some(Monitor.Woke))])
     }
   }
@@ -88,9 +88,9 @@ Option<Event<Ticket>> next[Async, Clock](Chan<Event<Ticket>> events, Option<Inst
 perform[Async, SiteStore, Log](Chan<Site> checks, Action<Ticket> action) {
   match action {
     Monitor.Save(saved) -> SiteStore.save(saved),
-    Monitor.Reply(ticket, answer) -> Chan.send(ticket, answer),
-    Monitor.StartCheck(site) -> Chan.send(checks, site),
-    Monitor.Announce(Report(site, checks = found)) -> match Array.get(found, 0) {
+    Monitor.Reply(ticket, answer) -> ticket.send(answer),
+    Monitor.StartCheck(site) -> checks.send(site),
+    Monitor.Announce(Report(site, checks = found)) -> match found.get(0) {
       Some(Check(outcome = Site.Up(status), ...)) ->
         Log.info("up", [("url", "${site.url}"), ("status", "${status}")]),
       Some(Check(outcome = Site.Down(reason), ...)) ->
@@ -102,24 +102,24 @@ perform[Async, SiteStore, Log](Chan<Site> checks, Action<Ticket> action) {
 
 Result<Refusal, Report> ask[Async](Chan<Event<Ticket>> events, Monitor.Request request) {
   ticket = Chan.make(1)
-  Chan.send(events, Monitor.Asked(ticket, request))
-  getOr(Chan.receive(ticket), Err(Site.Stopping))
+  events.send(Monitor.Asked(ticket, request))
+  ticket.receive().getOr(Err(Site.Stopping))
 }
 
 work[Async, Http, Clock](Duration timeout, Chan<Site> checks, Chan<Event<Ticket>> events) {
-  Chan.forEach(checks, (site) ->
-    Chan.send(events, Monitor.Checked(id = site.id, check = check(timeout, site.url)))
+  checks.forEach((site) ->
+    events.send(Monitor.Checked(id = site.id, check = check(timeout, site.url)))
   )
 }
 
 Check check[Http, Clock](Duration timeout, Url url) {
   at = Clock.now()
-  outcome = match try(() -> Http.fetch(Http.get(url), Within(timeout))) {
-    Ok(response) -> match Http.kindOf(response.status) {
-      Success | Redirection -> Site.Up(status = Http.numberOf(response.status)),
-      ClientError | ServerError -> Site.Down(reason = "status ${Http.numberOf(response.status)}")
+  outcome = match try(() -> Http.get(url).fetch(Within(timeout))) {
+    Ok(response) -> match response.status.kindOf() {
+      Success | Redirection -> Site.Up(status = response.status.numberOf()),
+      ClientError | ServerError -> Site.Down(reason = "status ${response.status.numberOf()}")
     },
     Err(why) -> Site.Down(reason = Http.noAnswerMessage(why))
   }
-  Check(at, milliseconds = Time.toMilliseconds(Time.elapsed(at, Clock.now())), outcome)
+  Check(at, milliseconds = at.elapsed(Clock.now()).toMilliseconds(), outcome)
 }

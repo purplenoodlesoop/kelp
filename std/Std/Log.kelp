@@ -46,12 +46,12 @@ error[Log](String message, Array<(String, String)> values) {
 String _line(String time, LogLevel level, String message, Array<(String, String)> values) {
   entry = [
     ("time", JsonString(time)),
-    ("level", JsonString(_nameOf(level))),
+    ("level", JsonString(level._nameOf())),
     ("message", JsonString(message))
   ]
-  more = Functor.map(values, ((name, text)) -> (name, JsonString(text)))
+  more = values.map(((name, text)) -> (name, JsonString(text)))
   all = if values == [] { entry } else { entry ++ [("values", JsonObject(Map.fromArray(more)))] }
-  Json.encode(JsonObject(Map.fromArray(all)))
+  JsonObject(Map.fromArray(all)).encode()
 }
 
 String _nameOf(LogLevel level) {

@@ -42,11 +42,11 @@ type FirewallError =
 /// Handles `Firewall` in the kernel.
 a run[Go, r](a fn[Firewall, r]() action) {
   match action() {
-    Firewall.replace(table) -> _changed((connection) -> Foldable.forEach([IPv4, IPv6], (family) ->
+    Firewall.replace(table) -> _changed((connection) -> [IPv4, IPv6].forEach((family) ->
       _fill(connection, family, _emptied(connection, family, table.name), table)
     )),
     Firewall.remove(name) -> _changed((connection) ->
-      Foldable.forEach([IPv4, IPv6], (family) -> { _ = _emptied(connection, family, name) })
+      [IPv4, IPv6].forEach((family) -> { _ = _emptied(connection, family, name) })
     )
   }
 }
@@ -73,7 +73,7 @@ Result<FirewallError, ()> _changed[Go](fn[Go](Go.Ptr<Nftables.Conn>) action) {
     Err(error) -> Err(if Errors.Is(error, Fs.ErrPermission) {
       FirewallDenied
     } else {
-      FirewallFailed(message = Go.errorMessage(error))
+      FirewallFailed(message = error.errorMessage())
     })
   }
 }
@@ -129,7 +129,7 @@ _fill[Go](
 // comparison that does not hold and then leave the chain. A packet that gets to the end is dropped.
 
 Array<Array<Comparison>> _ways(Family family, Array<Rule> rules) {
-  Monad.flatMap(rules, (rule) -> PacketConditions.ways(PacketConditions.dropped(family, rule)))
+  rules.flatMap((rule) -> family.dropped(rule).ways())
 }
 
 _addWays[Go](
@@ -144,25 +144,25 @@ _addWays[Go](
       Nftables.Rule(Table = chain.Table, Chain = chain, Exprs = Go.arrayToSlice(expressions))
     ))
   }
-  Foldable.forEach(Array.indexed(ways), ((index, way)) -> {
-    name = "${hooked.Name}-${index + 1}"
-    chain = connection.AddChain(Go.ptr(Nftables.Chain(Name = name, Table = hooked.Table)))
-    leaveUnless = (Array<Comparison> comparisons) -> Foldable.forEach(comparisons, (comparison) ->
-      Foldable.forEach(_escapes(comparison), (escape) ->
-        add(chain, escape ++ _verdict(Expr.VerdictReturn, ""))
-      )
-    )
-    upper = Array.filter(way, _isAfterHeader)
-    leaveUnless(Array.filter(way, (comparison) -> !_isAfterHeader(comparison)))
-    if !Array.isEmpty(upper) {
-      // Not every kernel looks for a later fragment: Linux 6.18 takes what it has in the place of
-      // the header after that of IP for this header.
-      add(chain, _laterFragment(family) ++ _verdict(Expr.VerdictDrop, ""))
-      leaveUnless(upper)
-    }
-    add(chain, _verdict(Expr.VerdictDrop, ""))
-    add(hooked, isInterface ++ _verdict(Expr.VerdictJump, name))
-  })
+  ways
+    .indexed()
+    .forEach(((index, way)) -> {
+      name = "${hooked.Name}-${index + 1}"
+      chain = connection.AddChain(Go.ptr(Nftables.Chain(Name = name, Table = hooked.Table)))
+      leaveUnless = (Array<Comparison> comparisons) -> comparisons.forEach((comparison) -> _escapes(
+        comparison
+      ).forEach((escape) -> add(chain, escape ++ _verdict(Expr.VerdictReturn, ""))))
+      upper = way.filter(_isAfterHeader)
+      leaveUnless(way.filter((comparison) -> !_isAfterHeader(comparison)))
+      if !upper.isEmpty() {
+        // Not every kernel looks for a later fragment: Linux 6.18 takes what it has in the place of
+        // the header after that of IP for this header.
+        add(chain, _laterFragment(family) ++ _verdict(Expr.VerdictDrop, ""))
+        leaveUnless(upper)
+      }
+      add(chain, _verdict(Expr.VerdictDrop, ""))
+      add(hooked, isInterface ++ _verdict(Expr.VerdictJump, name))
+    })
 }
 
 Bool _isAfterHeader(Comparison comparison) {
@@ -239,7 +239,7 @@ Expr.Any _payload[Go](Expr.PayloadBase base, Int offset, Int size) {
 
 // What was loaded, and only its bits under the mask.
 Array<Expr.Any> _masked[Go](Expr.Any load, Bytes mask) {
-  size = Bytes.length(mask)
+  size = mask.length()
   [
     load,
     Go.ptr(Expr.Bitwise(
@@ -253,8 +253,8 @@ Array<Expr.Any> _masked[Go](Expr.Any load, Bytes mask) {
 }
 
 Array<Expr.Any> _isInterface[Go](Expr.MetaKey key, Table table) {
-  name = Bytes.fromString(InterfaceName.format(table.interface))
-  padding = Bytes.fromArray(Array.repeat(0, _interfaceNameSize - Bytes.length(name)))
+  name = Bytes.fromString(table.interface.format())
+  padding = Bytes.fromArray(Array.repeat(0, _interfaceNameSize - name.length()))
   Array<Expr.Any> load = [Go.ptr(Expr.Meta(Key = key, Register = _register))]
   load ++ _compare(Expr.CmpOpEq, name ++ padding)
 }

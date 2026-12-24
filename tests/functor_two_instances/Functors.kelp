@@ -18,15 +18,15 @@ a unbox(Box<a> box) {
 }
 
 f<Int> increment[Functor<f>](f<Int> values) {
-  Functor.map(values, (x) -> x + 1)
+  values.map((x) -> x + 1)
 }
 
 mapOverOptionAndArray[Test]() {
-  Test.assertEqual(Some(40), Functor.map(Some(4), (x) -> x * 10))
-  Test.assertEqual(["a!", "b!"], Functor.map(["a", "b"], (s) -> s ++ "!"))
+  Test.assertEqual(Some(40), Some(4).map((x) -> x * 10))
+  Test.assertEqual(["a!", "b!"], ["a", "b"].map((s) -> s ++ "!"))
 }
 
 genericInTheFunctor[Test]() {
   Test.assertEqual(Some(2), increment(Some(1)))
-  Test.assertEqual(42, unbox(increment(Box(41))))
+  Test.assertEqual(42, Box(41).increment().unbox())
 }

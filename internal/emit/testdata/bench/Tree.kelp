@@ -6,9 +6,9 @@ Tree insert(Tree t, Int k) {
   match t {
     Leaf -> Node(left = Leaf, key = k, right = Leaf),
     Node(left = l, key = x, right = r) -> if k < x {
-      Node(left = insert(l, k), key = x, right = r)
+      Node(left = l.insert(k), key = x, right = r)
     } else if k > x {
-      Node(left = l, key = x, right = insert(r, k))
+      Node(left = l, key = x, right = r.insert(k))
     } else {
       t
     }
@@ -19,11 +19,11 @@ Bool member(Tree t, Int k) {
   match t {
     Leaf -> False,
     Node(left = l, key = x, right = r) ->
-      if k < x { member(l, k) } else if k > x { member(r, k) } else { True }
+      if k < x { l.member(k) } else if k > x { r.member(k) } else { True }
   }
 }
 
 Int workload(Array<Int> ins, Array<Int> look) {
-  t = Foldable.fold(ins, Leaf, (acc, k) -> insert(acc, k))
-  Foldable.fold(look, 0, (n, k) -> if member(t, k) { n + 1 } else { n })
+  t = ins.fold(Leaf, (acc, k) -> acc.insert(k))
+  look.fold(0, (n, k) -> if t.member(k) { n + 1 } else { n })
 }

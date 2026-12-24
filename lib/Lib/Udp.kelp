@@ -26,11 +26,11 @@ Option<Address> address(String host, UInt16 port) {
 /// Sends the question, and gives the first thing the server sends back. Nobody else can answer.
 ///
 /// UDP loses packets without a word, and this waits for as long as nothing comes:
-/// `Task.timeout(Time.seconds(3), () -> Udp.ask(server, question))`.
+/// `Task.timeout(Time.seconds(3), () -> server.ask(question))`.
 Bytes ask[Go, Async, Fail<UdpError>](Address server, Bytes question) {
   Address(text) = server
   mapError(
-    (error) -> UdpError(message = Go.errorMessage(error)),
+    (error) -> UdpError(message = error.errorMessage()),
     () -> using(
       () -> Net.Dial("udp", text),
       _close,
@@ -44,7 +44,7 @@ Bytes _asked[Go, Fail<Go.Error>](Net.Conn connection, Bytes question) {
   _ = connection.Write(Go.fromBytes(question))
   buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, _longest)))
   size = connection.Read(buffer)
-  Bytes.slice(Go.toBytes(buffer), 0, size)
+  buffer.toBytes().slice(0, size)
 }
 
 // No datagram is longer.

@@ -19,7 +19,7 @@ String errorMessage(Error error)
 a sure[r](String reason, a fn[Fail<Error>, r]() action) {
   match try(action) {
     Ok(value) -> value,
-    Err(error) -> unreachable("${reason}: ${errorMessage(error)}")
+    Err(error) -> unreachable("${reason}: ${error.errorMessage()}")
   }
 }
 
@@ -95,12 +95,12 @@ Complex complex(Float real, Float imaginary)
 
 /// An immutable copy of a Go byte slice.
 KelpBytes.Bytes toBytes[Go](Bytes bytes) {
-  KelpBytes.fromArray(_bytesToArray(bytes))
+  KelpBytes.fromArray(bytes._bytesToArray())
 }
 
 /// A new Go byte slice.
 Bytes fromBytes[Go](KelpBytes.Bytes bytes) {
-  _arrayToBytes(KelpBytes.toArray(bytes))
+  _arrayToBytes(bytes.toArray())
 }
 
 /// The text in UTF-8 bytes. Invalid bytes become U+FFFD.
@@ -115,7 +115,7 @@ Prelude.Int bytesLength[Go](Bytes bytes)
 /// The byte at a position, `None` when it is out of range. Reading one copies and allocates
 /// nothing.
 Option<Byte> bytesGet[Go](Bytes bytes, Prelude.Int index) {
-  if index >= 0 && index < bytesLength(bytes) { Some(_byteAt(bytes, index)) } else { None }
+  if index >= 0 && index < bytes.bytesLength() { Some(bytes._byteAt(index)) } else { None }
 }
 
 // Slices
@@ -131,7 +131,7 @@ Prelude.Int sliceLength[Go](Slice<a> slice)
 
 /// The item at a position, `None` when it is out of range.
 Option<a> sliceGet[Go](Slice<a> slice, Prelude.Int index) {
-  if index >= 0 && index < sliceLength(slice) { Some(_sliceAt(slice, index)) } else { None }
+  if index >= 0 && index < slice.sliceLength() { Some(slice._sliceAt(index)) } else { None }
 }
 
 /// Changes the item at a position. False when it is out of range, and then nothing changed.
@@ -159,7 +159,7 @@ Prelude.Int mapLength[Go](Map<k, v> map)
 
 /// The value of a key, `None` when it is missing.
 Option<v> mapGet[Go](Map<k, v> map, k key) {
-  if _mapHas(map, key) { Some(_mapAt(map, key)) } else { None }
+  if map._mapHas(key) { Some(map._mapAt(key)) } else { None }
 }
 
 /// Sets the key to the value.

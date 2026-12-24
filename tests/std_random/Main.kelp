@@ -5,7 +5,7 @@ import Std.Random (Random)
 
 // Numbers from a seed, the first ones written down: they must never change.
 Array<Int> six[Random]() {
-  Functor.map(Array.range(0, 6), (_) -> Random.between(1, 7))
+  Array.range(0, 6).map((_) -> Random.between(1, 7))
 }
 
 theSameSeedGivesTheSameNumbers[Test]() {
@@ -21,7 +21,7 @@ theFirstFraction[Test]() {
 }
 
 betweenStaysInItsRange[Test]() {
-  Random.runSeeded(7, () -> Foldable.forEach(Array.range(0, 500), (_) -> {
+  Random.runSeeded(7, () -> Array.range(0, 500).forEach((_) -> {
     small = Random.between(-3, 2)
     Test.assert(small >= -3 && small < 2)
     wide = Random.between(Bounded.minimum(), Bounded.maximum())
@@ -41,12 +41,12 @@ anEmptyRangeGivesItsStart[Test]() {
 }
 
 Int count[Eq<a>](Array<a> items, a value) {
-  Array.length(Array.filter(items, (item) -> item == value))
+  items.filter((item) -> item == value).length()
 }
 
 everyNumberIsAsLikely[Test]() {
-  draws = Random.runSeeded(3, () -> Functor.map(Array.range(0, 6000), (_) -> Random.between(0, 6)))
-  Foldable.forEach(Array.range(0, 6), (face) -> {
+  draws = Random.runSeeded(3, () -> Array.range(0, 6000).map((_) -> Random.between(0, 6)))
+  Array.range(0, 6).forEach((face) -> {
     times = count(draws, face)
     Test.assert(times > 850 && times < 1150)
   })
@@ -57,8 +57,8 @@ pickTakesOneOrNone[Test]() {
     Array<Int> none = []
     Test.assertEqual(None, Random.pick(none))
     Test.assertEqual(Some("only"), Random.pick(["only"]))
-    picks = Functor.map(Array.range(0, 300), (_) -> Random.pick([1, 2, 3]))
-    Foldable.forEach([1, 2, 3], (item) -> Test.assert(count(picks, Some(item)) > 60))
+    picks = Array.range(0, 300).map((_) -> Random.pick([1, 2, 3]))
+    [1, 2, 3].forEach((item) -> Test.assert(count(picks, Some(item)) > 60))
   })
 }
 
@@ -70,16 +70,15 @@ shuffleKeepsTheItems[Test]() {
     many = Array.range(0, 100)
     mixed = Random.shuffle(many)
     Test.assertNotEqual(many, mixed)
-    Test.assertEqual(many, Array.sort(mixed, (item) -> item))
+    Test.assertEqual(many, mixed.sort((item) -> item))
     Test.assertEqual(["a", "a"], Random.shuffle(["a", "a"]))
   })
 }
 
 everyOrderIsAsLikely[Test]() {
-  orders =
-    Random.runSeeded(11, () -> Functor.map(Array.range(0, 6000), (_) -> Random.shuffle([1, 2, 3])))
+  orders = Random.runSeeded(11, () -> Array.range(0, 6000).map((_) -> Random.shuffle([1, 2, 3])))
   all = [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]
-  Foldable.forEach(all, (order) -> {
+  all.forEach((order) -> {
     times = count(orders, order)
     Test.assert(times > 850 && times < 1150)
   })
@@ -103,7 +102,7 @@ theSecureSource[Test, Go]() {
     second = Random.between(0, Bounded.maximum())
     Test.assertNotEqual(first, second)
     Test.assertEqual(4, Random.between(4, 4))
-    Foldable.forEach(Array.range(0, 200), (_) -> {
+    Array.range(0, 200).forEach((_) -> {
       die = Random.between(1, 7)
       Test.assert(die >= 1 && die < 7)
       part = Random.fraction()

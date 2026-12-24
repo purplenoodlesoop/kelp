@@ -16,5 +16,5 @@ Result<Array<String>, Result<e, Int>> nested[r](Int fn[Fail<e>, Fail<Array<Strin
 }
 
 Result<e, Int> through[Runner<f>](f<e> job) {
-  Runner.attempt(job)
+  job.attempt()
 }

@@ -11,13 +11,13 @@ import Users (User, UsersRepository)
 }
 
 Option<User> lookup(Array<User> users, String id) {
-  Foldable.find(users, (user) -> user.id == id)
+  users.find((user) -> user.id == id)
 }
 
 Array<User> _upsert(Array<User> users, User user) {
   if lookup(users, user.id) == None {
     users ++ [user]
   } else {
-    Functor.map(users, (old) -> if old.id == user.id { user } else { old })
+    users.map((old) -> if old.id == user.id { user } else { old })
   }
 }

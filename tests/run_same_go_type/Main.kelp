@@ -21,25 +21,25 @@ Int risky[Go, Fail<Array<String>>, Fail<Go.Slice<String>>](Int n) {
 String valued[Go](Int n) {
   f = (k) -> risky(k)
   match f(n) {
-    Fail.raise(array) -> abort "array of " ++ Show.show(Array.length(array)),
-    Fail.raise(slice) -> abort "slice of " ++ Show.show(Array.length(Go.sliceToArray(slice))),
-    else k -> "number " ++ Show.show(k)
+    Fail.raise(array) -> abort "array of " ++ array.length().show(),
+    Fail.raise(slice) -> abort "slice of " ++ Go.sliceToArray(slice).length().show(),
+    else k -> "number " ++ k.show()
   }
 }
 
 String generic[Go](Int n) {
   match Attempts.nested(() -> risky(n)) {
-    Err(array) -> "array of " ++ Show.show(Array.length(array)),
-    Ok(Err(slice)) -> "slice of " ++ Show.show(Array.length(Go.sliceToArray(slice))),
-    Ok(Ok(k)) -> "number " ++ Show.show(k)
+    Err(array) -> "array of " ++ array.length().show(),
+    Ok(Err(slice)) -> "slice of " ++ slice.sliceToArray().length().show(),
+    Ok(Ok(k)) -> "number " ++ k.show()
   }
 }
 
 main[Go]() {
   say(valued(0) ++ ", " ++ valued(1) ++ ", " ++ valued(2))
   say(generic(0) ++ ", " ++ generic(1) ++ ", " ++ generic(2))
-  say(match Attempts.through(Attempts.Job(run = () -> fail(["x"]))) {
-    Err(texts) -> getOr(Array.get(texts, 0), "none"),
+  say(match Attempts.Job(run = () -> fail(["x"])).through() {
+    Err(texts) -> texts.get(0).getOr("none"),
     Ok(_) -> "no failure"
   })
 }

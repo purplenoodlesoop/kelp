@@ -22,16 +22,16 @@ main[Go]() {
   match try(() -> run(Process.arguments())) {
     Ok(text) -> Process.print(text),
     Err(problem) -> {
-      Process.printError(explain(problem))
+      Process.printError(problem.explain())
       Process.exit(1)
     }
   }
 }
 
 String run[Go, Fail<Problem>](Array<String> arguments) {
-  path = Array.get(arguments, 0) |> orFail(NoFile)
-  count = match Array.get(arguments, 1) {
-    Some(text) -> Int.parse(text) |> orFail(BadCount(text)),
+  path = arguments.get(0).orFail(NoFile)
+  count = match arguments.get(1) {
+    Some(text) -> Int.parse(text).orFail(BadCount(text)),
     None -> 10
   }
   input = mapError(BadFile, () -> File.read(path))
@@ -40,36 +40,35 @@ String run[Go, Fail<Problem>](Array<String> arguments) {
 }
 
 String report(Array<Order> orders, Int count) {
-  totals(orders)
-    |> Array.sort((total) -> (-total.amount, total.customer))
-    |> Array.slice(0, count)
-    |> Functor.map(row)
-    |> String.join("\n")
+  String.join(
+    totals(orders).sort((total) -> (-total.amount, total.customer)).slice(0, count).map(row),
+    "\n"
+  )
 }
 
 Array<Total> totals(Array<Order> orders) {
-  groups = Map.toArray(Map.groupBy(orders, (order) -> order.customer))
-  Functor.map(groups, ((customer, placed)) -> {
-    amounts = Functor.map(placed, amount)
-    Total(customer, orders = Array.length(placed), amount = Foldable.sum(amounts))
+  groups = Map.groupBy(orders, (order) -> order.customer).toArray()
+  groups.map(((customer, placed)) -> {
+    amounts = placed.map(amount)
+    Total(customer, orders = placed.length(), amount = amounts.sum())
   })
 }
 
 Float amount(Order order) {
-  Foldable.sum(Functor.map(order.items, (item) -> Float.fromInt(item.quantity) * item.price))
+  order.items.map((item) -> Float.fromInt(item.quantity) * item.price).sum()
 }
 
 String row(Total total) {
-  name = String.padEnd(total.customer, 20, ' ')
-  amount = String.padStart(Float.format(total.amount, 2), 10, ' ')
+  name = total.customer.padEnd(20, ' ')
+  amount = total.amount.format(2).padStart(10, ' ')
   "${name} ${amount}  ${total.orders} orders"
 }
 
 String explain(Problem problem) {
   match problem {
     NoFile -> "usage: orders FILE [COUNT]",
-    BadFile(error) -> File.errorMessage(error),
+    BadFile(error) -> error.errorMessage(),
     BadCount(text) -> "the count must be a whole number, not ${text}",
-    BadInput(error) -> "the input is not a list of orders: ${Json.errorMessage(error)}"
+    BadInput(error) -> "the input is not a list of orders: ${error.errorMessage()}"
   }
 }

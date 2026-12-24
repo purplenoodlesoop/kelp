@@ -87,7 +87,7 @@ func (c *checker) outerPipes(s diag.Span) []*syntax.Pipe {
 		}
 		inside := false
 		for _, o := range c.mod.Pipes {
-			inside = inside || o != p && within(o.Range, s) && within(p.Range, o.Range)
+			inside = inside || o != p && c.pipes[o] != nil && within(o.Range, s) && within(p.Range, o.Range)
 		}
 		if !inside {
 			out = append(out, p)

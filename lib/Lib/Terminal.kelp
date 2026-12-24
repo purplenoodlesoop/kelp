@@ -24,7 +24,7 @@ Bool isThere[Go]() {
 /// end. The terminal shows what is typed again afterwards, also when the task is cancelled.
 Option<Secret<String>> readSecret[Go, Async]() {
   line = if isThere() { _withoutEcho(() -> Process.readLine()) } else { Process.readLine() }
-  Functor.map(line, Prelude.secret)
+  line.map(Prelude.secret)
 }
 
 /// Runs a program for the person to watch, and gives its status: it has the input and the output of
@@ -45,7 +45,7 @@ Int watched[Go, Async, Fail<Unfinished>](
     Stdin = Os.Stdin,
     Stdout = Os.Stdout,
     Stderr = Os.Stderr,
-    Dir = getOr(folder, ""),
+    Dir = folder.getOr(""),
     SysProcAttr =
       Go.ptr(Syscall.SysProcAttr(Setpgid = True, Foreground = isInFront, Ctty = _standardInput))
   ))
@@ -57,7 +57,7 @@ Int watched[Go, Async, Fail<Unfinished>](
 // Whether the terminal listens to this program, and not to one that runs in front of it.
 Bool _isInFront[Go]() {
   isThere() &&
-    toOption(try(() -> Unix.IoctlGetInt(_standardInput, Num.fromInt(Unix.TIOCGPGRP)))) ==
+    try(() -> Unix.IoctlGetInt(_standardInput, Num.fromInt(Unix.TIOCGPGRP))).toOption() ==
       Some(Unix.Getpgrp())
 }
 
@@ -81,11 +81,10 @@ a _withoutEcho[Go, Async, r](a fn[r]() action) {
     // It went away: reading says so.
     Err(_) -> action(),
     Ok(_) -> {
-      before = Go.deref(settings)
+      before = settings.deref()
       using(
-        () -> _set(
-          Unix.Termios(...before, Lflag = Bits.and(before.Lflag, Bits.not(Num.fromInt(Unix.ECHO))))
-        ),
+        () ->
+          _set(Unix.Termios(...before, Lflag = before.Lflag.and(Bits.not(Num.fromInt(Unix.ECHO))))),
         (_) -> {
           _set(before)
           // The end of the line was not shown either.

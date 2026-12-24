@@ -22,7 +22,7 @@ Int each = 5000
 
 // Runs the action on 64 tasks, 5,000 times on each.
 often[Async, r](fn[r]() action) {
-  _ = Task.all(Array.range(0, tasks), tasks, (_) -> Foldable.forEach(Array.range(0, each), (_) -> action()))
+  _ = Task.all(Array.range(0, tasks), tasks, (_) -> Array.range(0, each).forEach((_) -> action()))
 }
 
 Int all = tasks * each
@@ -33,9 +33,7 @@ direct[Async, Test]() {
 }
 
 throughAnArm[Async, Test]() {
-  (_, n) = runState(0, () -> match often(() -> {
-    _ = Counter.next()
-  }) {
+  (_, n) = runState(0, () -> match often(() -> { _ = Counter.next() }) {
     Counter.next() -> State.modify((n) -> (n, n + 1))
   })
   Test.assertEqual(all, n)
@@ -43,9 +41,7 @@ throughAnArm[Async, Test]() {
 
 // The arm of one effect performs another, whose arm has the State.
 throughTwoEffects[Async, Test]() {
-  (_, n) = runState(0, () -> match (match often(() -> {
-    _ = Desk.ticket()
-  }) {
+  (_, n) = runState(0, () -> match (match often(() -> { _ = Desk.ticket() }) {
     Desk.ticket() -> Counter.next() + Counter.next()
   }) {
     Counter.next() -> State.modify((n) -> (n, n + 1))
@@ -55,16 +51,16 @@ throughTwoEffects[Async, Test]() {
 
 // The State is between the two handlers.
 stateBetween[Async, Test]() {
-  ((_, inner), outer) = runState(0, () -> match runState("", () -> match often(() -> {
-    _ = Desk.ticket()
-  }) {
-    Desk.ticket() -> {
-      State.update((String s) -> if s == "" { "seen" } else { s })
-      Counter.next()
+  ((_, inner), outer) = runState(0, () ->
+    match runState("", () -> match often(() -> { _ = Desk.ticket() }) {
+      Desk.ticket() -> {
+        State.update((String s) -> if s == "" { "seen" } else { s })
+        Counter.next()
+      }
+    }) {
+      Counter.next() -> State.modify((Int n) -> (n, n + 1))
     }
-  }) {
-    Counter.next() -> State.modify((Int n) -> (n, n + 1))
-  })
+  )
   Test.assertEqual("seen", inner)
   Test.assertEqual(all, outer)
 }
@@ -87,16 +83,18 @@ severalOperations[Async, Test]() {
 }
 
 goCallback[Go, Async, Test]() {
-  (_, n) = runState(0, () -> Help.Each(tasks, (_) -> Foldable.forEach(Array.range(0, each), (_) -> State.update((n) -> n + 1))))
+  (_, n) = runState(0, () ->
+    Help.Each(tasks, (_) -> Array.range(0, each).forEach((_) -> State.update((n) -> n + 1)))
+  )
   Test.assertEqual(all, n)
 }
 
 goCallbackThroughAnArm[Go, Async, Test]() {
-  (_, n) = runState(0, () -> match Help.Each(tasks, (_) -> Foldable.forEach(Array.range(0, each), (_) -> {
-    _ = Counter.next()
-  })) {
-    Counter.next() -> State.modify((n) -> (n, n + 1))
-  })
+  (_, n) = runState(0, () ->
+    match Help.Each(tasks, (_) -> Array.range(0, each).forEach((_) -> { _ = Counter.next() })) {
+      Counter.next() -> State.modify((n) -> (n, n + 1))
+    }
+  )
   Test.assertEqual(all, n)
 }
 
@@ -105,11 +103,11 @@ goInterface[Go, Async, Test]() {
   (_, n) = runState(0, () -> match {
     writer = Io.Writer(Write = (bytes) -> {
       _ = Counter.next()
-      Go.bytesLength(bytes)
+      bytes.bytesLength()
     })
-    Help.Each(tasks, (_) -> Foldable.forEach(Array.range(0, each), (_) -> {
-      _ = try(() -> writer.Write(Go.stringToBytes("x")))
-    }))
+    Help.Each(tasks, (_) ->
+      Array.range(0, each).forEach((_) -> { _ = try(() -> writer.Write(Go.stringToBytes("x"))) })
+    )
   } {
     Counter.next() -> State.modify((n) -> (n, n + 1))
   })
@@ -119,9 +117,7 @@ goInterface[Go, Async, Test]() {
 // The State belongs to one task, and its arm runs on others.
 stateInATask[Async, Test]() {
   counts = Task.all([1, 2], 2, (_) -> {
-    (_, n) = runState(0, () -> match often(() -> {
-      _ = Counter.next()
-    }) {
+    (_, n) = runState(0, () -> match often(() -> { _ = Counter.next() }) {
       Counter.next() -> State.modify((n) -> (n, n + 1))
     })
     n
@@ -131,9 +127,7 @@ stateInATask[Async, Test]() {
 
 // A State of more than one word is never seen half written.
 wholeValues[Async, Test]() {
-  (_, (left, right)) = runState((0, 0), () -> match often(() -> {
-    _ = Counter.next()
-  }) {
+  (_, (left, right)) = runState((0, 0), () -> match often(() -> { _ = Counter.next() }) {
     Counter.next() -> {
       (a, b) = State.get()
       Test.assertEqual(a, b)

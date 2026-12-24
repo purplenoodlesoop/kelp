@@ -19,7 +19,7 @@ instance FromFlag<Serve> {
   form(_) {
     Flags.described((serve) -> (
       ...serve,
-      listenPort = Flags.about("Where to listen") |> Flags.or(80),
+      listenPort = Flags.about("Where to listen").or(80),
       address = Flags.of("PLACE", "Listen on this `address` alone"),
       kind = Flags.about("Which kind")
     ))
@@ -67,7 +67,7 @@ Command<Asked> program() {
 type _Nothing
 
 Result<Stopped, Asked> asked(String line) {
-  try(() -> Flags.parse(program(), String.words(line)))
+  try(() -> program().parse(line.words()))
 }
 
 Serve usual = Serve(verbose = False, listenPort = 80, address = None, peer = [], kind = None)
@@ -92,19 +92,19 @@ type Days(Date since, Option<DayKind> only, Float share, Int weekDay)
 
 everyTypeThatIsATextIsAnOption[Test]() {
   days = Flags.command("days", "Counts.", (Days days) -> days)
-  read = (String line) -> try(() -> Flags.parse(days, String.words(line)))
+  read = (String line) -> try(() -> days.parse(line.words()))
   match read("--since 2026-12-22 --only free --share 0.5 --week-day -3") {
     Ok(Days(since, only = Some(FreeDay), share, weekDay)) ->
-      Test.assertEqual(("2026-12-22", 0.5, -3), (Time.formatDate(since), share, weekDay)),
+      Test.assertEqual(("2026-12-22", 0.5, -3), (since.formatDate(), share, weekDay)),
     else -> Test.assert(False)
   }
   match read("--help") {
-    Err(HelpAsked(text)) -> Test.assert(String.contains(text, "--only DAY-KIND")),
+    Err(HelpAsked(text)) -> Test.assert(text.contains("--only DAY-KIND")),
     else -> Test.assert(False)
   }
   match read("--since yesterday") {
     Err(Misused(text)) ->
-      Test.assert(String.startsWith(text, "days: --since takes DATE, not \"yesterday\"")),
+      Test.assert(text.startsWith("days: --since takes DATE, not \"yesterday\"")),
     else -> Test.assert(False)
   }
 }
@@ -122,12 +122,11 @@ optionsThatSeveralCommandsShareAreOneType[Test]() {
     (Fetch fetch) -> fetch,
     (fetch) -> (
       ...fetch,
-      from = Flags.within((from) -> (...from, host = Flags.about("Where from"))) |> Flags.ifGiven,
-      limits =
-        Flags.within((limits) -> (...limits, most = Flags.about("At most so many") |> Flags.or(3)))
+      from = Flags.within((from) -> (...from, host = Flags.about("Where from"))).ifGiven(),
+      limits = Flags.within((limits) -> (...limits, most = Flags.about("At most so many").or(3)))
     )
   )
-  read = (String line) -> try(() -> Flags.parse(fetch, String.words(line)))
+  read = (String line) -> try(() -> fetch.parse(line.words()))
   usual = Fetch(from = None, limits = Limits(most = 3, strict = False), name = "x")
   Test.assertEqual(Ok(usual), read("--name x"))
   Test.assertEqual(
@@ -140,14 +139,14 @@ optionsThatSeveralCommandsShareAreOneType[Test]() {
   )
   match read("--help") {
     Err(HelpAsked(text)) -> {
-      Test.assert(String.contains(text, "--host TEXT     Where from"))
-      Test.assert(String.contains(text, "At most so many (default 3)"))
+      Test.assert(text.contains("--host TEXT     Where from"))
+      Test.assert(text.contains("At most so many (default 3)"))
     },
     else -> Test.assert(False)
   }
   // Options that go together are given together or not at all.
   match read("--name x --host a") {
-    Err(Misused(text)) -> Test.assert(String.startsWith(text, "fetch: --port is needed")),
+    Err(Misused(text)) -> Test.assert(text.startsWith("fetch: --port is needed")),
     else -> Test.assert(False)
   }
 }
@@ -177,7 +176,7 @@ optionsOfAGroupComeBeforeTheCommand[Test]() {
 
 String refused(String line) {
   match asked(line) {
-    Err(Misused(text)) -> getOr(Array.get(String.lines(text), 0), ""),
+    Err(Misused(text)) -> text.lines().get(0).getOr(""),
     Err(HelpAsked(_)) -> "help",
     Ok(_) -> "nothing"
   }
@@ -204,7 +203,7 @@ whatIsWrongIsSaid[Test]() {
 aSecretIsNotRepeated[Test]() {
   match asked("login --code 12 34") {
     Ok(LoggingIn(Login(code, pin = Some(Argument(pin))))) ->
-      Test.assertEqual((12, 34), (expose(code), expose(pin))),
+      Test.assertEqual((12, 34), (code.expose(), pin.expose())),
     else -> Test.assert(False)
   }
   Test.assertEqual("tool login: --code takes NUMBER", refused("login --code hunter2"))
@@ -262,7 +261,7 @@ helpShowsTheOptions[Test]() {
 }
 
 String usageIn(String help) {
-  getOr(Array.get(String.lines(help), 2), "")
+  help.lines().get(2).getOr("")
 }
 
 type Merge(Argument<String> into, Array<String> parts as "part", Bool isQuiet)
@@ -271,24 +270,23 @@ instance FromFlag<Merge> {
   form(_) {
     Flags.described((merge) -> (
       ...merge,
-      into = Flags.of("FILE", "Where to") |> Flags.or(Argument("all")),
-      parts = Flags.of("PART", "What to") |> Flags.or(["a", "b"]),
-      isQuiet = Flags.about("Say nothing") |> Flags.or(True)
+      into = Flags.of("FILE", "Where to").or(Argument("all")),
+      parts = Flags.of("PART", "What to").or(["a", "b"]),
+      isQuiet = Flags.about("Say nothing").or(True)
     ))
   }
 }
 
 everyKindOfOptionHasAUsualValue[Test]() {
   merge = Flags.command("merge", "Merge.", (Merge merge) -> merge)
-  read = (String line) -> try(() -> Flags.parse(merge, String.words(line)))
+  read = (String line) -> try(() -> merge.parse(line.words()))
   Test.assertEqual(Ok(Merge(into = Argument("all"), parts = ["a", "b"], isQuiet = True)), read(""))
   Test.assertEqual(
     Ok(Merge(into = Argument("x"), parts = ["c"], isQuiet = False)),
     read("x --part c --is-quiet=false")
   )
   match read("--help") {
-    Err(HelpAsked(text)) ->
-      Test.assert(String.contains(text, "--part PART   What to (default a, b)")),
+    Err(HelpAsked(text)) -> Test.assert(text.contains("--part PART   What to (default a, b)")),
     else -> Test.assert(False)
   }
 }
@@ -299,15 +297,14 @@ aCommandHasHelpOfItsOwn[Test]() {
     "again",
     "Serve again.",
     (Serve serve) -> serve,
-    (serve) ->
-      (...serve, address = Flags.about("Once more"), listenPort = Flags.blank() |> Flags.or(81))
+    (serve) -> (...serve, address = Flags.about("Once more"), listenPort = Flags.blank().or(81))
   )
-  Test.assertEqual(Ok(Serve(...usual, listenPort = 81)), try(() -> Flags.parse(again, [])))
-  match try(() -> Flags.parse(again, ["--help"])) {
+  Test.assertEqual(Ok(Serve(...usual, listenPort = 81)), try(() -> again.parse([])))
+  match try(() -> again.parse(["--help"])) {
     Err(HelpAsked(text)) -> {
-      Test.assert(String.contains(text, "--address PLACE        Once more"))
-      Test.assert(String.contains(text, "Where to listen (default 81)"))
-      Test.assert(String.contains(text, "Which kind"))
+      Test.assert(text.contains("--address PLACE        Once more"))
+      Test.assert(text.contains("Where to listen (default 81)"))
+      Test.assert(text.contains("Which kind"))
     },
     else -> Test.assert(False)
   }
@@ -322,10 +319,10 @@ sharedOptionsHaveHelpOfTheirOwn[Test]() {
     (Shared _, String change) -> change,
     (shared) -> (...shared, dry = Flags.about("Change nothing"))
   )
-  match try(() -> Flags.parse(change, ["--help"])) {
+  match try(() -> change.parse(["--help"])) {
     Err(HelpAsked(text)) -> {
-      Test.assert(String.contains(text, "--dry          Change nothing"))
-      Test.assert(String.contains(text, "--trust FILE   Whom to trust"))
+      Test.assert(text.contains("--dry          Change nothing"))
+      Test.assert(text.contains("--trust FILE   Whom to trust"))
     },
     else -> Test.assert(False)
   }
@@ -340,7 +337,7 @@ aTypeWithOptionsIsNoOption[Test, Async]() {
       (Fetch fetch) -> fetch,
       (fetch) -> (...fetch, limits = Flags.about("How much"))
     )
-    try(() -> Flags.parse(fetch, []))
+    try(() -> fetch.parse([]))
   })
   match made {
     Err(crash) ->
@@ -364,9 +361,8 @@ type Every(Interval pause, Int32 times)
 // `Interval` begins as `Int` does, and is no number.
 helpCallsAValueByItsType[Test]() {
   every = Flags.command("every", "Again.", (Every every) -> every)
-  match try(() -> Flags.parse(every, ["--help"])) {
-    Err(HelpAsked(text)) ->
-      Test.assert(String.contains(text, "every --pause INTERVAL --times NUMBER")),
+  match try(() -> every.parse(["--help"])) {
+    Err(HelpAsked(text)) -> Test.assert(text.contains("every --pause INTERVAL --times NUMBER")),
     else -> Test.assert(False)
   }
 }

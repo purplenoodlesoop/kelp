@@ -205,10 +205,6 @@ User asFunction(String id, String name) {
   f(id, name)
 }
 
-User piped(String id) {
-  id |> User(name = "x")
-}
-
 Float severalField(Shape s) {
   s.radius
 }

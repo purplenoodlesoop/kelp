@@ -4,5 +4,5 @@ import Lib.Terminal
 
 withoutATerminalASecretIsALineOfTheInput[Test, Go, Async]() {
   Test.assert(!Terminal.isThere())
-  Test.assertEqual(None, Functor.map(Terminal.readSecret(), expose))
+  Test.assertEqual(None, Terminal.readSecret().map(expose))
 }

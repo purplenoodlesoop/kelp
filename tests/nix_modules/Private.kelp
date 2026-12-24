@@ -19,20 +19,20 @@ instance _Weight<Int> {
 
 String read(Int day) {
   letters = [_Happened(day, note = Some("rain")), _Numbered(day), _Nothing]
-  Foldable.fold(letters, "", (text, letter) -> text ++ _show(letter))
+  letters.fold("", (text, letter) -> text ++ letter._show())
 }
 
 String _show(_Letter letter) {
   match letter {
-    _Happened(day, note = Some(note)) -> note ++ " on " ++ Show.show(day) ++ ", ",
+    _Happened(day, note = Some(note)) -> note ++ " on " ++ day.show() ++ ", ",
     _Happened(...) -> "a day, ",
-    _Numbered(number) -> Show.show(_Weight.weigh(number)) ++ ", ",
+    _Numbered(number) -> number.weigh().show() ++ ", ",
     _Nothing -> "nothing"
   }
 }
 
 Int sum(Int depth) {
-  _sum(_tree(depth))
+  _tree(depth)._sum()
 }
 
 _Tree _tree(Int depth) {
@@ -42,7 +42,7 @@ _Tree _tree(Int depth) {
 Int _sum(_Tree tree) {
   match tree {
     _Leaf -> 0,
-    _Node(left, value, right) -> _sum(left) + value + _sum(right)
+    _Node(left, value, right) -> left._sum() + value + right._sum()
   }
 }
 

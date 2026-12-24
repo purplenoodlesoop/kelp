@@ -6,9 +6,9 @@ import Std.Array
 import Values (Tree)
 
 eqLaws[Eq<a>, Test](Array<a> values) {
-  Foldable.forEach(values, (x) -> {
+  values.forEach((x) -> {
     Test.assert(x == x)
-    Foldable.forEach(values, (y) -> {
+    values.forEach((y) -> {
       Test.assertEqual(x == y, y == x)
       Test.assertEqual(x == y, !(x != y))
     })
@@ -26,38 +26,42 @@ Int sign(Ordering order) {
 // The values are given in order, all different.
 ordLaws[Ord<a>, Test](Array<a> ascending) {
   eqLaws(ascending)
-  Foldable.forEach(Array.indexed(ascending), (one) -> {
-    (i, x) = one
-    Foldable.forEach(Array.indexed(ascending), (other) -> {
-      (j, y) = other
-      Test.assertEqual(sign(Ord.compare(i, j)), sign(Ord.compare(x, y)))
-      Test.assertEqual(i == j, x == y)
-      Test.assertEqual(i < j, x < y)
-      Test.assertEqual(i <= j, x <= y)
-      Test.assertEqual(i > j, x > y)
-      Test.assertEqual(i >= j, x >= y)
-      Test.assertEqual(if i <= j { x } else { y }, Ord.min(x, y))
-      Test.assertEqual(if i >= j { x } else { y }, Ord.max(x, y))
+  ascending
+    .indexed()
+    .forEach((one) -> {
+      (i, x) = one
+      ascending
+        .indexed()
+        .forEach((other) -> {
+          (j, y) = other
+          Test.assertEqual(sign(i.compare(j)), sign(x.compare(y)))
+          Test.assertEqual(i == j, x == y)
+          Test.assertEqual(i < j, x < y)
+          Test.assertEqual(i <= j, x <= y)
+          Test.assertEqual(i > j, x > y)
+          Test.assertEqual(i >= j, x >= y)
+          Test.assertEqual(if i <= j { x } else { y }, x.min(y))
+          Test.assertEqual(if i >= j { x } else { y }, x.max(y))
+        })
     })
-  })
 }
 
 // Pairs of equal values that were made differently.
 hashLaw[Hash<a>, Test](Array<(a, a)> equals) {
-  Foldable.forEach(equals, (pair) -> {
+  equals.forEach((pair) -> {
     (x, y) = pair
     Test.assert(x == y)
-    Test.assertEqual(Hash.hash(x, 7), Hash.hash(y, 7))
+    Test.assertEqual(x.hash(7), y.hash(7))
   })
 }
 
 hashesDiffer[Hash<a>, Test](Array<a> values) {
-  Foldable.forEach(Array.indexed(values), (one) -> {
-    (i, x) = one
-    Foldable.forEach(Array.slice(values, i + 1, Array.length(values)), (y) ->
-      Test.assertNotEqual(Hash.hash(x, 7), Hash.hash(y, 7))
-    )
-  })
+  values
+    .indexed()
+    .forEach((one) -> {
+      (i, x) = one
+      values.slice(i + 1, values.length()).forEach((y) -> Test.assertNotEqual(x.hash(7), y.hash(7)))
+    })
 }
 
 joinLaws[Append<a>, Empty<a>, Test](a x, a y, a z) {
@@ -69,53 +73,47 @@ joinLaws[Append<a>, Empty<a>, Test](a x, a y, a z) {
 functorLaws[Functor<f>, Test](f<Int> value) {
   add = (Int n) -> n + 1
   double = (Int n) -> n * 2
-  Test.assertEqual(value, Functor.map(value, (n) -> n))
-  Test.assertEqual(
-    Functor.map(value, (n) -> double(add(n))),
-    Functor.map(Functor.map(value, add), double)
-  )
+  Test.assertEqual(value, value.map((n) -> n))
+  Test.assertEqual(value.map((n) -> double(add(n))), value.map(add).map(double))
 }
 
 applicativeLaws[Applicative<f>, Test](f<Int> value) {
   add = (Int n) -> n + 1
   Test.assertEqual(value, Applicative.apply(Applicative.pure((Int n) -> n), value))
-  Test.assertEqual(Functor.map(value, add), Applicative.apply(Applicative.pure(add), value))
+  Test.assertEqual(value.map(add), Applicative.apply(Applicative.pure(add), value))
 }
 
 monadLaws[Monad<m>, Test](m<Int> value, m<Int> fn(Int) f, m<Int> fn(Int) g) {
   Test.assertEqual(f(3), Monad.flatMap(Applicative.pure(3), f))
-  Test.assertEqual(value, Monad.flatMap(value, (n) -> Applicative.pure(n)))
-  Test.assertEqual(
-    Monad.flatMap(Monad.flatMap(value, f), g),
-    Monad.flatMap(value, (n) -> Monad.flatMap(f(n), g))
-  )
+  Test.assertEqual(value, value.flatMap((n) -> Applicative.pure(n)))
+  Test.assertEqual(value.flatMap(f).flatMap(g), value.flatMap((n) -> f(n).flatMap(g)))
 }
 
 // Every method agrees with going through the items one by one.
 foldableLaws[Foldable<f>, Test](f<Int> items, Array<Int> expected) {
-  Test.assertEqual(expected, Foldable.fold(items, [], (seen, n) -> seen ++ [n]))
-  ((), seen) = runState([], () -> Foldable.forEach(items, (n) -> State.update((s) -> s ++ [n])))
+  Test.assertEqual(expected, items.fold([], (seen, n) -> seen ++ [n]))
+  ((), seen) = runState([], () -> items.forEach((n) -> State.update((s) -> s ++ [n])))
   Test.assertEqual(expected, seen)
-  Test.assertEqual(Foldable.sum(expected), Foldable.sum(items))
-  Foldable.forEach([0, 1, 2, 3], (limit) -> {
+  Test.assertEqual(expected.sum(), items.sum())
+  [0, 1, 2, 3].forEach((limit) -> {
     passes = (Int n) -> n >= limit
-    Test.assertEqual(Array.filter(expected, passes) != [], Foldable.any(items, passes))
-    Test.assertEqual(Array.filter(expected, passes) == expected, Foldable.all(items, passes))
-    Test.assertEqual(Array.get(Array.filter(expected, passes), 0), Foldable.find(items, passes))
+    Test.assertEqual(expected.filter(passes) != [], items.any(passes))
+    Test.assertEqual(expected.filter(passes) == expected, items.all(passes))
+    Test.assertEqual(expected.filter(passes).get(0), items.find(passes))
   })
   // Only as far as the first that passes.
-  (_, asked) = runState(0, () -> Foldable.any(items, (_) -> {
+  (_, asked) = runState(0, () -> items.any((_) -> {
     State.update((n) -> n + 1)
     True
   }))
-  Test.assertEqual(Ord.min(1, Array.length(expected)), asked)
+  Test.assertEqual(Ord.min(1, expected.length()), asked)
 }
 
 traversableLaws[Traversable<t>, Test](t<Int> items) {
-  Test.assertEqual(Some(items), Traversable.traverse(items, (n) -> Some(n)))
-  Test.assertEqual([items], Traversable.traverse(items, (n) -> [n]))
+  Test.assertEqual(Some(items), items.traverse((n) -> Some(n)))
+  Test.assertEqual([items], items.traverse((n) -> [n]))
   Result<String, t<Int>> kept = Ok(items)
-  Test.assertEqual(kept, Traversable.traverse(items, (n) -> Ok(n)))
+  Test.assertEqual(kept, items.traverse((n) -> Ok(n)))
 }
 
 equalityAndOrder[Test]() {
@@ -157,10 +155,10 @@ hashesOfDifferentValuesDiffer[Test]() {
 }
 
 seedsChangeHashes[Test]() {
-  Foldable.forEach(Array.range(0, 100), (n) -> {
-    Test.assertNotEqual(Hash.hash(n, 1), Hash.hash(n, 2))
-    Test.assertNotEqual(Hash.hash([n], 1), Hash.hash([n], 2))
-    Test.assertNotEqual(Hash.hash(Show.show(n), 1), Hash.hash(Show.show(n), 2))
+  Array.range(0, 100).forEach((n) -> {
+    Test.assertNotEqual(n.hash(1), n.hash(2))
+    Test.assertNotEqual([n].hash(1), [n].hash(2))
+    Test.assertNotEqual(n.show().hash(1), n.show().hash(2))
   })
 }
 
@@ -170,14 +168,14 @@ joining[Test]() {
 }
 
 containers[Test]() {
-  Foldable.forEach([[], [1], [3, 1, 2]], (items) -> {
+  [[], [1], [3, 1, 2]].forEach((items) -> {
     functorLaws(items)
     applicativeLaws(items)
     monadLaws(items, (n) -> [n, n + 1], (n) -> if n > 2 { [] } else { [n * 10] })
     foldableLaws(items, items)
     traversableLaws(items)
   })
-  Foldable.forEach([Some(1), Some(3), None], (item) -> {
+  [Some(1), Some(3), None].forEach((item) -> {
     functorLaws(item)
     applicativeLaws(item)
     monadLaws(item, (n) -> Some(n + 1), (n) -> if n > 2 { None } else { Some(n * 10) })
@@ -185,7 +183,7 @@ containers[Test]() {
   })
   foldableLaws(Some(2), [2])
   foldableLaws(None, [])
-  Foldable.forEach([Ok(1), Ok(3), Err("e")], (result) -> {
+  [Ok(1), Ok(3), Err("e")].forEach((result) -> {
     functorLaws(result)
     applicativeLaws(result)
     monadLaws(result, (n) -> Ok(n + 1), (n) -> if n > 2 { Err("large") } else { Ok(n * 10) })

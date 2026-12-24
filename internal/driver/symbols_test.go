@@ -20,7 +20,7 @@ func TestReleaseWithoutSymbolsNamesPlaces(t *testing.T) {
 	for name, src := range map[string]string{
 		"go.mod":      "module example.org/p\n\ngo 1.23\n",
 		"Halves.kelp": "import Std.Array\n\nInt share(Int whole, Array<Int> among) {\n  // Nobody to share with.\n  whole / Array.length(among)\n}\n",
-		"Main.kelp":   "import Halves\nimport Std.Process\n\nmain[Go]() {\n  Process.print(\"${Halves.share(10, Process.arguments() |> Functor.map((_) -> 1))}\")\n}\n",
+		"Main.kelp":   "import Halves\nimport Std.Process\n\nmain[Go]() {\n  Process.print(\"${Halves.share(10, Process.arguments().map((_) -> 1))}\")\n}\n",
 	} {
 		writeFile(t, filepath.Join(dir, name), src)
 	}

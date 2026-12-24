@@ -10,7 +10,7 @@ main[Go]() {
     (_) -> using(
       () -> "inner",
       (name) -> say("release " ++ name),
-      (name) -> say(name ++ Show.show(1 / Foldable.sum([1, -1])))
+      (name) -> say(name ++ Show.show(1 / [1, -1].sum()))
     )
   )
   say("not reached")

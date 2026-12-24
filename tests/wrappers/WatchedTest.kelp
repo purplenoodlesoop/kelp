@@ -33,13 +33,13 @@ aProgramAtATerminal[Test, Go, Async]() {
     Some("asking") -> Some("echo name?; read name; echo hello $name; exit 3"),
     else -> None
   }
-  Foldable.forEach(script, (words) -> {
+  script.forEach((words) -> {
     Process.print(match _watched(words) {
       Ok(status) -> "ended with ${status}",
       Err(error) -> Command.unfinishedMessage(error)
     })
     // The terminal is this program's again.
-    Process.print("then ${getOr(Process.readLine(), "nothing")}")
+    Process.print("then ${Process.readLine().getOr("nothing")}")
   })
 }
 
@@ -47,8 +47,8 @@ Array<String> _shown[Go](String scenario, Array<String> steps) {
   match try(() ->
     Peer.AtATerminal("WatchedTest", "aProgramAtATerminal", scenario, Go.arrayToSlice(steps))
   ) {
-    Ok(text) -> String.lines(text),
-    Err(error) -> unreachable(Go.errorMessage(error))
+    Ok(text) -> text.lines(),
+    Err(error) -> unreachable(error.errorMessage())
   }
 }
 
@@ -59,31 +59,31 @@ String _suspend = "\u{1a}"
 ctrlCEndsTheProgramAndAllThatItStarted[Test, Go, Async]() {
   shown = _shown("interrupted", ["ready", _interrupt, "ended", "on\n"])
   // Some shells die of the signal here, and others end with a number.
-  child = Array.filterMap(shown, (line) -> match String.words(line) {
+  child = shown.filterMap((line) -> match line.words() {
     ["child", number, "."] -> Int.parse(number),
     else -> None
   })
-  Test.assertEqual([False], Functor.map(child, (process) -> Peer.IsRunning(process)))
-  Test.assert(Array.contains(shown, "then on"))
+  Test.assertEqual([False], child.map((process) -> Peer.IsRunning(process)))
+  Test.assert(shown.contains("then on"))
 }
 
 ctrlCReachesTheProgramOnce[Test, Go, Async]() {
   shown = _shown("trapped", ["ready", _interrupt, "ended", "on\n"])
-  heard = Array.filter(shown, (line) -> String.contains(line, "got "))
+  heard = shown.filter((line) -> line.contains("got "))
   Test.assertEqual(["^Cgot INT"], heard)
-  Test.assert(Array.contains(shown, "ended with 7"))
+  Test.assert(shown.contains("ended with 7"))
 }
 
 theProgramHasTheKeyboard[Test, Go, Async]() {
   shown = _shown("asking", ["name?", _suspend ++ "ann\n", "ended", "on\n"])
-  Test.assert(Array.contains(shown, "hello ann"))
-  Test.assert(Array.contains(shown, "ended with 3"))
-  Test.assert(Array.contains(shown, "then on"))
+  Test.assert(shown.contains("hello ann"))
+  Test.assert(shown.contains("ended with 3"))
+  Test.assert(shown.contains("then on"))
 }
 
 aProgramThatCtrlCKillsWasKilled[Test, Go, Async]() {
   shown = _shown("waiting", ["ready", _interrupt, "ended", "on\n"])
-  Test.assert(Array.contains(shown, "^C/bin/sh was ended by a signal: interrupt"))
+  Test.assert(shown.contains("^C/bin/sh was ended by a signal: interrupt"))
 }
 
 withoutATerminalTheStatusTells[Test, Go, Async]() {
@@ -107,13 +107,13 @@ Result<FileError, Option<Bool>> _afterCancelling[Go, Async](
   try(() -> {
     with folder = File.temporary()
     Task.race(() -> run("cd ${folder}; ${script}"), () -> _untilThere("${folder}/child"))
-    child = Int.parse(String.trim(File.read("${folder}/child")))
-    Functor.map(child, (process) -> Peer.IsRunning(process))
+    child = Int.parse(File.read("${folder}/child").trim())
+    child.map((process) -> Peer.IsRunning(process))
   })
 }
 
 _untilThere[Go, Async, Fail<FileError>](String path) {
-  written = Functor.map(File.info(path), (found) -> found.size > 0)
+  written = File.info(path).map((found) -> found.size > 0)
   if written != Some(True) {
     Task.sleep(Time.milliseconds(5))
     _untilThere(path)
@@ -142,5 +142,5 @@ whatEndsWhenAskedIsNotWaitedFor[Test, Go, Async]() {
   with Time.runClock()
   start = Clock.now()
   _ = _afterCancelling("sleep 300 & echo $! > child; wait", (all) -> { _ = _watched(all) })
-  Test.assert(Time.elapsed(start, Clock.now()) < Time.seconds(4))
+  Test.assert(start.elapsed(Clock.now()) < Time.seconds(4))
 }

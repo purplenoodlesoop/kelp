@@ -46,11 +46,11 @@ Float fromUInt32(UInt32 value) {
 Float fromFloat32(Float32 value)
 
 /// The whole part, `None` for NaN and for numbers that do not fit in `Int`. To round instead,
-/// `Float.truncate(Fractional.round(value))`.
+/// `value.round().truncate()`.
 Option<Int> truncate(Float value) {
   // The bounds are -2^63 and 2^63; NaN passes neither.
   if value >= -9223372036854775808.0 && value < 9223372036854775808.0 {
-    Some(_truncate(value))
+    Some(value._truncate())
   } else {
     None
   }

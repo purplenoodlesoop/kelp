@@ -1,4 +1,4 @@
-/// Bitwise operations: `import Std.Bits (Bits)`, then `Bits.and(flags, 0xFF)`.
+/// Bitwise operations: `import Std.Bits (Bits)`, then `flags.and(0xFF)`.
 
 /// The integer types. Every method takes constant time.
 class Bits<a>[Integral<a>] {

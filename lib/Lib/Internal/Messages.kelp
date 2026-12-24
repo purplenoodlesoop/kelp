@@ -24,7 +24,7 @@ opaque type MediaType(String text)
 Headers none = Headers(fields = [])
 
 Headers headersOf(Array<(String, String)> fields) {
-  Headers(fields = Functor.map(fields, ((name, value)) -> (String.toLower(name), value)))
+  Headers(fields = fields.map(((name, value)) -> (name.toLower(), value)))
 }
 
 Array<(String, String)> fieldsOf(Headers headers) {
@@ -33,15 +33,14 @@ Array<(String, String)> fieldsOf(Headers headers) {
 
 /// The value of a header, `a, b` when it is there more than once.
 Option<String> read(Headers headers, String name) {
-  values = Array.filterMap(headers.fields, ((other, value)) ->
-    if other == name { Some(value) } else { None }
-  )
+  values =
+    headers.fields.filterMap(((other, value)) -> if other == name { Some(value) } else { None })
   if values == [] { None } else { Some(String.join(values, ", ")) }
 }
 
 /// The headers with this one in place of those of its name.
 Headers replaced(Headers headers, String name, String value) {
-  others = Array.filter(headers.fields, ((other, _)) -> other != name)
+  others = headers.fields.filter(((other, _)) -> other != name)
   Headers(fields = others ++ [(name, value)])
 }
 
@@ -63,17 +62,15 @@ MediaType mediaTypeOf(String text) {
 
 /// The headers of a message that arrived.
 Headers received[Go](GoHttp.Header headers) {
-  all = Array.sort(Go.mapToArray(Go.underlying(headers)), ((name, _)) -> name)
-  headersOf(Monad.flatMap(all, ((name, values)) ->
-    Functor.map(Go.sliceToArray(values), (value) -> (name, value))
-  ))
+  all = Go.underlying(headers).mapToArray().sort(((name, _)) -> name)
+  headersOf(all.flatMap(((name, values)) -> values.sliceToArray().map((value) -> (name, value))))
 }
 
 /// Puts the headers of a message among Go's, and what its content is.
 send[Go](GoHttp.Header to, Headers headers, Option<MediaType> kind) {
-  Foldable.forEach(headers.fields, ((name, _)) -> to.Del(name))
-  Foldable.forEach(headers.fields, ((name, value)) -> to.Add(name, value))
-  Foldable.forEach(kind, (one) -> to.Set("content-type", one.text))
+  headers.fields.forEach(((name, _)) -> to.Del(name))
+  headers.fields.forEach(((name, value)) -> to.Add(name, value))
+  kind.forEach((one) -> to.Set("content-type", one.text))
 }
 
 /// Why there is no answer.
@@ -95,7 +92,7 @@ Parts partsOf(Chan<Result<NoAnswer, Bytes>> arriving) {
 }
 
 Option<Result<NoAnswer, Bytes>> receive[Async](Parts parts) {
-  Chan.receive(parts.arriving)
+  parts.arriving.receive()
 }
 
 /// Hands over a body part by part as it arrives, until its end or until nobody takes more.
@@ -108,7 +105,7 @@ _handOver[Go, Async, Fail<Go.Error>](
   Chan<Result<NoAnswer, Bytes>> parts
 ) {
   match _nextOf(body) {
-    Some(part) -> if Chan.offer(parts, Ok(part)) { _handOver(body, parts) },
+    Some(part) -> if parts.offer(Ok(part)) { _handOver(body, parts) },
     None -> ()
   }
 }
@@ -117,8 +114,8 @@ _handOver[Go, Async, Fail<Go.Error>](
 Option<Bytes> _nextOf[Go, Fail<Go.Error>](Go.Ptr<Bufio.Reader> body) {
   read = try(() -> {
     _ = body.Peek(1)
-    part = Go.toBytes(body.Peek(body.Buffered()))
-    _ = body.Discard(Bytes.length(part))
+    part = body.Peek(body.Buffered()).toBytes()
+    _ = body.Discard(part.length())
     part
   })
   match read {
@@ -137,13 +134,13 @@ a arriving[Go, Async, r](Io.Reader body, fn[Go]() stop, a fn[Go, Async, r](Parts
     Task.start(() -> {
       match try(() -> handOver(body, parts)) {
         Ok(_) -> (),
-        Err(error) -> Chan.send(parts, Err(BrokenOff(message = Go.errorMessage(error))))
+        Err(error) -> parts.send(Err(BrokenOff(message = error.errorMessage())))
       }
-      Chan.close(parts)
+      parts.close()
     })
     finally(
       () -> {
-        Chan.close(parts)
+        parts.close()
         stop()
       },
       () -> action(Parts(arriving = parts))
@@ -157,9 +154,9 @@ instance Eq<Headers>
 instance Show<Headers> {
   show(headers) {
     secrets = ["authorization", "cookie", "proxy-authorization", "set-cookie"]
-    Show.show(Functor.map(headers.fields, ((name, value)) ->
-      (name, if Array.contains(secrets, name) { "***" } else { value })
-    ))
+    headers.fields
+      .map(((name, value)) -> (name, if secrets.contains(name) { "***" } else { value }))
+      .show()
   }
 }
 
@@ -168,7 +165,7 @@ instance Eq<Content>
 /// What it is and how large.
 instance Show<Content> {
   show(content) {
-    size = "${Bytes.length(content.bytes)} bytes"
+    size = "${content.bytes.length()} bytes"
     match content.kind {
       Some(kind) -> "${size} of ${kind}",
       None -> size
@@ -184,9 +181,9 @@ instance Show<MediaType> {
 
 instance Textual<MediaType> {
   parse(text) {
-    essence = getOr(Functor.map(String.splitOnce(text, ";"), ((essence, _)) -> essence), text)
-    match String.split(String.trim(essence), "/") {
-      [kind, subtype] if kind != "" && subtype != "" -> Some(MediaType(text = String.trim(text))),
+    essence = text.splitOnce(";").map(((essence, _)) -> essence).getOr(text)
+    match essence.trim().split("/") {
+      [kind, subtype] if kind != "" && subtype != "" -> Some(MediaType(text = text.trim())),
       else -> None
     }
   },

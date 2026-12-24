@@ -23,7 +23,7 @@
         "pure": false,
         "status": "fail",
         "line": 14,
-        "message": "Checks.kelp:15:35: no"
+        "message": "Checks.kelp:15:24: no"
       }
     ],
     "diagnostics": []

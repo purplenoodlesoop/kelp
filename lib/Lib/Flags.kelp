@@ -58,9 +58,9 @@ Detail<a> of(String placeholder, String text) {
 }
 
 /// The option has this value when it is left out, and help shows it:
-/// `Flags.about("Where to listen") |> Flags.or(80)`.
+/// `Flags.about("Where to listen").or(80)`.
 Detail<a> or[UsualValue<a>](Detail<a> detail, a usual) {
-  Detail(...detail, otherwise = Some(UsualValue.texts(usual)))
+  Detail(...detail, otherwise = Some(usual.texts()))
 }
 
 /// For a field whose type has options of its own: what help says about those.
@@ -72,7 +72,7 @@ Detail<a> within[Details<Each<Detail, a>>](Each<Detail, a> fn(Each<Detail, a>) h
   Detail(...blank(), within = Details.all(help(Details.blank())))
 }
 
-/// The same for a field that may be left out: `Flags.within(...) |> Flags.ifGiven`.
+/// The same for a field that may be left out: `Flags.within(...).ifGiven()`.
 Detail<Option<a>> ifGiven(Detail<a> detail) {
   Detail(placeholder, text, otherwise, within) = detail
   Detail(placeholder, text, otherwise, within)
@@ -103,7 +103,7 @@ Command<a> commandWith[FromFlag<o>, Details<Each<Detail, o>>](
   a fn[Fail<Misuse>](o) meaning,
   Each<Detail, o> fn(Each<Detail, o>) help
 ) {
-  _command(name, about, _detailed(FromFlag.form("value"), help), meaning)
+  _command(name, about, FromFlag.form("value")._detailed(help), meaning)
 }
 
 Command<a> _command(String name, String about, Form<o> form, a fn[Fail<Misuse>](o) meaning) {
@@ -112,8 +112,8 @@ Command<a> _command(String name, String about, Form<o> form, a fn[Fail<Misuse>](
     about,
     read = (path, arguments) -> {
       page = _Page(path, about, options = form.options, commands = [])
-      (given, rest) = _scan(page, arguments)
-      _understood(page, form, _withArguments(page, given, rest), meaning)
+      (given, rest) = page._scan(arguments)
+      page._understood(form, page._withArguments(given, rest), meaning)
     }
   )
 }
@@ -125,8 +125,8 @@ Command<a> group(String name, String about, Array<Command<a>> commands) {
     about,
     read = (path, arguments) -> {
       page = _Page(path, about, options = [], commands = _named(commands))
-      (_, rest) = _scan(page, arguments)
-      _chosen(page, commands, rest)
+      (_, rest) = page._scan(arguments)
+      page._chosen(commands, rest)
     }
   )
 }
@@ -150,7 +150,7 @@ Command<b> sharingWith[FromFlag<o>, Details<Each<Detail, o>>](
   b fn[Fail<Misuse>](o, a) meaning,
   Each<Detail, o> fn(Each<Detail, o>) help
 ) {
-  _sharing(name, about, _detailed(FromFlag.form("value"), help), commands, meaning)
+  _sharing(name, about, FromFlag.form("value")._detailed(help), commands, meaning)
 }
 
 Command<b> _sharing(
@@ -165,10 +165,10 @@ Command<b> _sharing(
     about,
     read = (path, arguments) -> {
       page = _Page(path, about, options = form.options, commands = _named(commands))
-      (given, rest) = _scan(page, arguments)
+      (given, rest) = page._scan(arguments)
       // First the command, whose help needs no options of this one.
-      chosen = _chosen(page, commands, rest)
-      _understood(page, form, given, (shared) -> meaning(shared, chosen))
+      chosen = page._chosen(commands, rest)
+      page._understood(form, given, (shared) -> meaning(shared, chosen))
     }
   )
 }
@@ -182,7 +182,7 @@ a parse[Fail<Stopped>](Command<a> program, Array<String> arguments) {
 /// or says what is wrong and ends it with status 1.
 a run[Go](Command<a> program) {
   arguments = Process.arguments()
-  match try(() -> parse(program, arguments)) {
+  match try(() -> program.parse(arguments)) {
     Ok(value) -> value,
     Err(HelpAsked(text)) -> {
       Process.print(text)
@@ -227,16 +227,16 @@ type _Problem(String option, String words)
 
 /// Reads one value with the function. Help calls it by the placeholder, `ADDRESS`.
 Form<a> one(String name, String placeholder, Option<a> fn(String) parse) {
-  _single(name, placeholder, _Once, (values) -> match Array.last(values) {
+  _single(name, placeholder, _Once, (values) -> match values.last() {
     Some(text) ->
-      orFail(parse(text), _Problem(option = name, words = "takes ${placeholder}, not \"${text}\"")),
+      parse(text).orFail(_Problem(option = name, words = "takes ${placeholder}, not \"${text}\"")),
     None -> fail(_Problem(option = name, words = "is needed"))
   })
 }
 
 instance FromFlag<Bool> {
   form(name) {
-    _single(name, "", _Switch, (values) -> match Array.last(values) {
+    _single(name, "", _Switch, (values) -> match values.last() {
       None | Some("false") -> False,
       Some("true") -> True,
       Some(other) -> fail(_Problem(option = name, words = "takes no value, not \"${other}\""))
@@ -249,12 +249,12 @@ instance FromFlag<Bool> {
 instance FromFlag<Option<a>>[FromFlag<a>] {
   form(name) {
     Form<a> inner = FromFlag.form(name)
-    options = Functor.map(inner.options, (option) ->
+    options = inner.options.map((option) ->
       if option.count == _Once { _Option(...option, count = _AtMostOnce) } else { option }
     )
     Form(
       options,
-      read = (given) -> if Foldable.any(options, (option) -> Map.contains(given, option.name)) {
+      read = (given) -> if options.any((option) -> given.contains(option.name)) {
         Some(inner.read(given))
       } else {
         None
@@ -267,12 +267,11 @@ instance FromFlag<Option<a>>[FromFlag<a>] {
 instance FromFlag<Array<a>>[FromFlag<a>] {
   form(name) {
     Form<a> inner = FromFlag.form(name)
-    option = _onlyOption(inner, "an Array")
+    option = inner._onlyOption("an Array")
     Form(
       options = [_Option(...option, count = _AnyNumber)],
-      read = (given) -> Functor.map(getOr(Map.get(given, name), []), (value) ->
-        inner.read(Map.insert(given, name, [value]))
-      )
+      read = (given) ->
+        given.get(name).getOr([]).map((value) -> inner.read(given.insert(name, [value])))
     )
   }
 }
@@ -280,7 +279,7 @@ instance FromFlag<Array<a>>[FromFlag<a>] {
 instance FromFlag<Argument<a>>[FromFlag<a>] {
   form(name) {
     Form<a> inner = FromFlag.form(name)
-    option = _onlyOption(inner, "an Argument")
+    option = inner._onlyOption("an Argument")
     Form(
       options = [_Option(...option, isArgument = True)],
       read = (given) -> Argument(inner.read(given))
@@ -293,12 +292,12 @@ instance FromFlag<Argument<a>>[FromFlag<a>] {
 instance FromFlag<Secret<a>>[FromFlag<a>] {
   form(name) {
     Form<a> inner = FromFlag.form(name)
-    option = _onlyOption(inner, "a Secret")
+    option = inner._onlyOption("a Secret")
     Form(
       options = inner.options,
       read = (given) -> match try(() -> inner.read(given)) {
         Ok(value) -> secret(value),
-        Err(problem) -> if Map.contains(given, name) {
+        Err(problem) -> if given.contains(name) {
           fail(_Problem(option = name, words = "takes ${option.placeholder}"))
         } else {
           fail(problem)
@@ -313,7 +312,7 @@ instance FromFlag<AsText<label, a>>[Known<label>, Textual<a>] {
   form(name) {
     Label<label> label = Known.label()
     one(name, _placeholderFor(label.name), (text) ->
-      Functor.map(Textual.parse(text), (value) -> AsText(value))
+      Textual.parse(text).map((value) -> AsText(value))
     )
   }
 }
@@ -332,7 +331,7 @@ Form<a> _single(
 ) {
   Form(
     options = [_Option(name, placeholder, count, isArgument = False, text = "", otherwise = None)],
-    read = (given) -> read(getOr(Map.get(given, name), []))
+    read = (given) -> read(given.get(name).getOr([]))
   )
 }
 
@@ -349,7 +348,7 @@ String _placeholderFor(String type_) {
     "String" -> "TEXT",
     "Int" | "Int8" | "Int16" | "Int32" | "UInt8" | "UInt16" | "UInt32" | "UInt64" -> "NUMBER",
     "Float" -> "NUMBER",
-    else -> String.toUpper(Names.kebabOf(type_))
+    else -> Names.kebabOf(type_).toUpper()
   }
 }
 
@@ -363,7 +362,7 @@ String _placeholderFor(String type_) {
 ///   form(_) {
 ///     Flags.described((serve) -> (
 ///       ...serve,
-///       port = Flags.about("Where to listen") |> Flags.or(80)
+///       port = Flags.about("Where to listen").or(80)
 ///     ))
 ///   }
 /// }
@@ -371,7 +370,7 @@ String _placeholderFor(String type_) {
 Form<a> described[Described<a>, Details<Each<Detail, a>>](
   Each<Detail, a> fn(Each<Detail, a>) help
 ) {
-  _detailed(Described.plain(), help)
+  Described.plain()._detailed(help)
 }
 
 Form<a> _detailed[Details<Each<Detail, a>>](
@@ -382,18 +381,18 @@ Form<a> _detailed[Details<Each<Detail, a>>](
 }
 
 Array<_Option> _helped(Array<_Option> options, Array<(String, Detail<()>)> details) {
-  Foldable.fold(details, options, (all, (name, detail)) -> {
+  details.fold(options, (all, (name, detail)) -> {
     Detail(placeholder, text, otherwise, within) = detail
     isSilent = placeholder == None && text == None && otherwise == None
-    if !isSilent && !Foldable.any(all, (option) -> option.name == name) {
+    if !isSilent && !all.any((option) -> option.name == name) {
       unreachable("${name} has options of its own: Flags.within describes them")
     }
-    told = Functor.map(all, (option) ->
+    told = all.map((option) ->
       if option.name == name {
         _Option(
           ...option,
-          placeholder = getOr(placeholder, option.placeholder),
-          text = getOr(text, option.text),
+          placeholder = placeholder.getOr(option.placeholder),
+          text = text.getOr(option.text),
           otherwise = match otherwise {
             Some(_) -> otherwise,
             None -> option.otherwise
@@ -449,7 +448,7 @@ class Details<a> {
 
 instance Details<Record<label, fields>>[Details<fields>] {
   blank() { Record(fields = Details.blank()) },
-  all(details) { Details.all(details.fields) }
+  all(details) { details.fields.all() }
 }
 
 instance Details<NoFields> {
@@ -461,7 +460,7 @@ instance Details<Field<label, detail, rest>>[Known<label>, _OneDetail<detail>, D
   blank() { Field(value = _OneDetail.blank(), rest = Details.blank()) },
   all(details) {
     Label<label> label = Known.label()
-    [(Names.kebab(label), _OneDetail.plain(details.value))] ++ Details.all(details.rest)
+    [(Names.kebab(label), details.value.plain())] ++ details.rest.all()
   }
 }
 
@@ -486,16 +485,16 @@ class UsualValue<a> {
 instance UsualValue<Argument<a>>[UsualValue<a>] {
   texts(value) {
     Argument(inner) = value
-    UsualValue.texts(inner)
+    inner.texts()
   }
 }
 
 instance UsualValue<Array<a>>[UsualValue<a>] {
-  texts(value) { Monad.flatMap(value, UsualValue.texts) }
+  texts(value) { value.flatMap(UsualValue.texts) }
 }
 
 instance UsualValue<AsText<label, a>>[Textual<a>] {
-  texts(value) { [Textual.toText(value.value)] }
+  texts(value) { [value.value.toText()] }
 }
 
 a _understood[Fail<Stopped>](
@@ -504,48 +503,47 @@ a _understood[Fail<Stopped>](
   _Given given,
   a fn[Fail<Misuse>](o) meaning
 ) {
-  defaults = Array.filterMap(page.options, (option) ->
-    Functor.map(option.otherwise, (values) -> (option.name, values))
-  )
+  defaults =
+    page.options.filterMap((option) -> option.otherwise.map((values) -> (option.name, values)))
   match try(() -> form.read(Map.fromArray(defaults) ++ given)) {
     Ok(options) -> match try(() -> meaning(options)) {
       Ok(value) -> value,
-      Err(Misuse(reason)) -> _misused(page, reason)
+      Err(Misuse(reason)) -> page._misused(reason)
     },
     Err(_Problem(option, words)) -> {
-      isArgument = Foldable.any(page.options, (one) -> one.name == option && one.isArgument)
-      _misused(page, "${if isArgument { option } else { "--${option}" }} ${words}")
+      isArgument = page.options.any((one) -> one.name == option && one.isArgument)
+      page._misused("${if isArgument { option } else { "--${option}" }} ${words}")
     }
   }
 }
 
 // The arguments go to the fields for them in order, and one for many takes all that are left.
 _Given _withArguments[Fail<Stopped>](_Page page, _Given given, Array<String> arguments) {
-  fields = Array.filter(page.options, (option) -> option.isArgument)
-  (all, left) = Foldable.fold(fields, (given, arguments), ((before, rest), field) -> {
-    count = if field.count == _AnyNumber { Array.length(rest) } else { 1 }
-    mine = Array.slice(rest, 0, count)
-    after = if Array.isEmpty(mine) { before } else { Map.insert(before, field.name, mine) }
-    (after, Array.slice(rest, count, Array.length(rest)))
+  fields = page.options.filter((option) -> option.isArgument)
+  (all, left) = fields.fold((given, arguments), ((before, rest), field) -> {
+    count = if field.count == _AnyNumber { rest.length() } else { 1 }
+    mine = rest.slice(0, count)
+    after = if mine.isEmpty() { before } else { before.insert(field.name, mine) }
+    (after, rest.slice(count, rest.length()))
   })
   match left {
     [] -> all,
-    [first, ...] -> _misused(page, "unexpected argument: ${first}")
+    [first, ...] -> page._misused("unexpected argument: ${first}")
   }
 }
 
 // Commands in commands
 
 Array<(String, String)> _named(Array<Command<a>> commands) {
-  Functor.map(commands, (command) -> (command.name, command.about))
+  commands.map((command) -> (command.name, command.about))
 }
 
 a _chosen[Fail<Stopped>](_Page page, Array<Command<a>> commands, Array<String> arguments) {
   match arguments {
-    [] -> _misused(page, "a command is needed"),
-    [name, ...rest] -> match Foldable.find(commands, (command) -> command.name == name) {
+    [] -> page._misused("a command is needed"),
+    [name, ...rest] -> match commands.find((command) -> command.name == name) {
       Some(command) -> command.read("${page.path} ${name}", rest),
-      None -> _misused(page, "unknown command: ${name}")
+      None -> page._misused("unknown command: ${name}")
     }
   }
 }
@@ -561,19 +559,19 @@ type _Page(
 )
 
 a _misused[Fail<Stopped>](_Page page, String problem) {
-  fail(Misused("${page.path}: ${problem}\n\n${_usage(page)}\n${page.path} --help says more."))
+  fail(Misused("${page.path}: ${problem}\n\n${page._usage()}\n${page.path} --help says more."))
 }
 
 String _usage(_Page page) {
   isNeeded = (_Option option) -> option.count == _Once && option.otherwise == None
-  named = Array.filter(page.options, (option) -> !option.isArgument)
-  needed = Array.filter(named, isNeeded)
-  arguments = Array.filter(page.options, (option) -> option.isArgument)
+  named = page.options.filter((option) -> !option.isArgument)
+  needed = named.filter(isNeeded)
+  arguments = page.options.filter((option) -> option.isArgument)
   parts =
     [page.path] ++
-    Functor.map(needed, (option) -> "--${option.name} ${option.placeholder}") ++
-    (if Array.length(named) > Array.length(needed) { ["[options]"] } else { [] }) ++
-    Functor.map(arguments, (option) -> {
+    needed.map((option) -> "--${option.name} ${option.placeholder}") ++
+    (if named.length() > needed.length() { ["[options]"] } else { [] }) ++
+    arguments.map((option) -> {
       called = option.placeholder
       if isNeeded(option) {
         called
@@ -583,22 +581,19 @@ String _usage(_Page page) {
         "[${called}]"
       }
     }) ++
-    (if Array.isEmpty(page.commands) { [] } else { ["COMMAND"] })
+    (if page.commands.isEmpty() { [] } else { ["COMMAND"] })
   "Usage: ${String.join(parts, " ")}"
 }
 
 String _help(_Page page, String options) {
-  width = Foldable.fold(page.commands, 0, (most, (name, _)) -> Ord.max(most, String.length(name)))
-  commands = Functor.map(page.commands, ((name, about)) ->
-    "  ${String.padEnd(name, width, ' ')}   ${about}\n"
-  )
-  part = (String title, String text) ->
-    if String.isEmpty(text) { "" } else { "\n\n${title}:\n${text}" }
+  width = page.commands.fold(0, (most, (name, _)) -> most.max(name.length()))
+  commands = page.commands.map(((name, about)) -> "  ${name.padEnd(width, ' ')}   ${about}\n")
+  part = (String title, String text) -> if text.isEmpty() { "" } else { "\n\n${title}:\n${text}" }
   whole =
-    "${page.about}\n\n${_usage(page)}" ++
+    "${page.about}\n\n${page._usage()}" ++
     part("Commands", String.join(commands, "")) ++
     part("Options", options)
-  String.trim(whole)
+  whole.trim()
 }
 
 // pflag
@@ -608,27 +603,27 @@ String _help(_Page page, String options) {
 (_Given, Array<String>) _scan[Fail<Stopped>](_Page page, Array<String> arguments) {
   scanned = Go.pure("reads its arguments with a set of flags made here", () ->
     runState(Empty.empty(), () -> {
-      flags = _flags(page)
+      flags = page._flags()
       match try(() -> flags.Parse(Go.arrayToSlice(arguments))) {
-        Ok(_) -> Ok(Go.sliceToArray(flags.Args())),
+        Ok(_) -> Ok(flags.Args().sliceToArray()),
         Err(error) -> if Errors.Is(error, Pflag.ErrHelp) {
-          Err(HelpAsked(_help(page, String.replace(flags.FlagUsagesWrapped(100), _quote, "`"))))
+          Err(HelpAsked(page._help(flags.FlagUsagesWrapped(100).replace(_quote, "`"))))
         } else {
-          Err(Misused(Go.errorMessage(error)))
+          Err(Misused(error.errorMessage()))
         }
       }
     })
   )
   match scanned {
     (Ok(rest), given) -> (given, rest),
-    (Err(Misused(problem)), _) -> _misused(page, problem),
+    (Err(Misused(problem)), _) -> page._misused(problem),
     (Err(asked), _) -> fail(asked)
   }
 }
 
 // pflag takes a word between backquotes for the value's, so it is not shown any.
 String _unquoted(String text) {
-  String.replace(text, "`", _quote)
+  text.replace("`", _quote)
 }
 
 String _quote = "\u{e000}"
@@ -636,20 +631,22 @@ String _quote = "\u{e000}"
 Go.Ptr<Pflag.FlagSet> _flags[Go, State<_Given>](_Page page) {
   flags = Pflag.NewFlagSet(page.path, Pflag.ContinueOnError)
   Go.update(flags, (SortFlags = False, Usage = () -> ()))
-  flags.SetInterspersed(Array.isEmpty(page.commands))
-  Foldable.forEach(Array.filter(page.options, (option) -> !option.isArgument), (option) -> {
-    flag = flags.VarPF(_recorded(option), option.name, "", _unquoted(option.text))
-    if option.count == _Switch { Go.update(flag, (NoOptDefVal = "true")) }
-  })
+  flags.SetInterspersed(page.commands.isEmpty())
+  page.options
+    .filter((option) -> !option.isArgument)
+    .forEach((option) -> {
+      flag = flags.VarPF(option._recorded(), option.name, "", _unquoted(option.text))
+      if option.count == _Switch { Go.update(flag, (NoOptDefVal = "true")) }
+    })
   flags
 }
 
 // Keeps each value that is given. pflag takes the text of a flag before parsing as its default.
 Pflag.Value _recorded[Go, State<_Given>](_Option option) {
   Pflag.Value(
-    String = () -> String.join(getOr(option.otherwise, []), ", "),
+    String = () -> String.join(option.otherwise.getOr([]), ", "),
     Set = (text) -> State.update((given) ->
-      Map.update(given, option.name, (before) -> Some(getOr(before, []) ++ [text]))
+      given.update(option.name, (before) -> Some(before.getOr([]) ++ [text]))
     ),
     Type = () -> if option.count == _Switch { "bool" } else { option.placeholder }
   )

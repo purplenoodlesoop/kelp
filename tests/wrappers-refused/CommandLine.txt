@@ -3,12 +3,12 @@ CommandLine.kelp:13:3: error[E0300]: type mismatch: expected (Detail<Option<Ip>>
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     note: field adress is not expected
 CommandLine.kelp:17:3: error[E0300]: type mismatch: expected (Detail<Option<Ip>> address, Detail<UInt16> port), found (Detail<Option<Ip>> address, Detail<String> port)
-17 |   (...serve, port = Flags.about("Where to listen") |> Flags.or("eighty"))
-   |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+17 |   (...serve, port = Flags.about("Where to listen").or("eighty"))
+   |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     note: UInt16 does not match String
-CommandLine.kelp:21:64: error[E0304]: no instance Flags.UsualValue<Option<Ip>>
-21 |   (...serve, address = Flags.about("On this address alone") |> Flags.or(None))
-   |                                                                ^~~~~~~~
+CommandLine.kelp:21:61: error[E0304]: no instance Flags.UsualValue<Option<Ip>>
+21 |   (...serve, address = Flags.about("On this address alone").or(None))
+   |                                                             ^~
     note: Flags.UsualValue is for types that are a text: an instance of Textual gives it to one
 CommandLine.kelp:26:47: error[E0300]: type mismatch: expected (Detail<Option<Ip>> address, Detail<UInt16> port), found (Detail<Bool> force, Detail<UInt16> port)
 26 |   Flags.commandWith("serve", "Serve.", same, (Each<Detail, Copy> copy) -> copy)

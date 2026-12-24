@@ -15,52 +15,54 @@ opaque type SortedMap<k, v>(_Tree<k, v>)
 
 /// A map of the pairs. A later pair replaces the value of an earlier one with the same key.
 SortedMap<k, v> fromArray[Ord<k>](Array<(k, v)> entries) {
-  sorted = Array.sort(entries, _first)
-  items = Array.filterMap(Array.indexed(sorted), ((index, entry)) -> {
-    following = Array.get(sorted, index + 1)
-    match following {
-      Some(next) -> if _isSame(_first(next), _first(entry)) { None } else { Some(entry) },
-      None -> Some(entry)
-    }
-  })
+  sorted = entries.sort(_first)
+  items = sorted
+    .indexed()
+    .filterMap(((index, entry)) -> {
+      following = sorted.get(index + 1)
+      match following {
+        Some(next) -> if _isSame(_first(next), _first(entry)) { None } else { Some(entry) },
+        None -> Some(entry)
+      }
+    })
   _ofSorted(items)
 }
 
 /// The entries, from the smallest key to the largest.
 Array<(k, v)> toArray(SortedMap<k, v> map) {
-  _entries(map, (key, value) -> (key, value))
+  map._entries((key, value) -> (key, value))
 }
 
 /// The keys, from the smallest to the largest.
 Array<k> keys(SortedMap<k, v> map) {
-  _entries(map, (key, _) -> key)
+  map._entries((key, _) -> key)
 }
 
 /// The values, in the order of their keys.
 Array<v> values(SortedMap<k, v> map) {
-  _entries(map, (_, value) -> value)
+  map._entries((_, value) -> value)
 }
 
 /// The number of entries.
 Int length(SortedMap<k, v> map) {
   SortedMap(tree) = map
-  _size(tree)
+  tree._size()
 }
 
 /// Whether there are no entries.
 Bool isEmpty(SortedMap<k, v> map) {
-  length(map) == 0
+  map.length() == 0
 }
 
 /// The value of a key, `None` when it is missing.
 Option<v> get[Ord<k>](SortedMap<k, v> map, k key) {
   SortedMap(tree) = map
-  _get(tree, key)
+  tree._get(key)
 }
 
 /// Whether the key is present.
 Bool contains[Ord<k>](SortedMap<k, v> map, k key) {
-  match get(map, key) {
+  match map.get(key) {
     Some(_) -> True,
     None -> False
   }
@@ -69,48 +71,48 @@ Bool contains[Ord<k>](SortedMap<k, v> map, k key) {
 /// The map with the key set to the value.
 SortedMap<k, v> insert[Ord<k>](SortedMap<k, v> map, k key, v value) {
   SortedMap(tree) = map
-  SortedMap(_insert(tree, key, value))
+  SortedMap(tree._insert(key, value))
 }
 
 /// The map without the key; the same map when it is missing.
 SortedMap<k, v> remove[Ord<k>](SortedMap<k, v> map, k key) {
   SortedMap(tree) = map
-  if contains(map, key) { SortedMap(_remove(tree, key)) } else { map }
+  if map.contains(key) { SortedMap(tree._remove(key)) } else { map }
 }
 
 /// Changes the value of one key. The function receives `None` when the key is missing, and
 /// returning `None` removes it.
 SortedMap<k, v> update[Ord<k>, r](SortedMap<k, v> map, k key, Option<v> fn[r](Option<v>) change) {
-  old = get(map, key)
+  old = map.get(key)
   match (old, change(old)) {
-    (_, Some(value)) -> insert(map, key, value),
-    (Some(_), None) -> remove(map, key),
+    (_, Some(value)) -> map.insert(key, value),
+    (Some(_), None) -> map.remove(key),
     (None, None) -> map
   }
 }
 
 /// The entries that pass, in order.
 SortedMap<k, v> filter[Ord<k>, r](SortedMap<k, v> map, Bool fn[r](k, v) keep) {
-  kept = Array.filter(toArray(map), ((key, value)) -> keep(key, value))
-  if Array.length(kept) == length(map) { map } else { _ofSorted(kept) }
+  kept = map.toArray().filter(((key, value)) -> keep(key, value))
+  if kept.length() == map.length() { map } else { _ofSorted(kept) }
 }
 
 /// The entry with the smallest key, `None` when the map is empty.
 Option<(k, v)> first(SortedMap<k, v> map) {
   SortedMap(tree) = map
-  _firstOf(tree)
+  tree._firstOf()
 }
 
 /// The entry with the largest key, `None` when the map is empty.
 Option<(k, v)> last(SortedMap<k, v> map) {
   SortedMap(tree) = map
-  _lastOf(tree)
+  tree._lastOf()
 }
 
 /// The entries whose keys are at least `start` and less than `end`.
 SortedMap<k, v> slice[Ord<k>](SortedMap<k, v> map, k start, k end) {
   SortedMap(tree) = map
-  SortedMap(_below(_from(tree, start), end))
+  SortedMap(tree._from(start)._below(end))
 }
 
 // Helpers
@@ -122,7 +124,7 @@ k _first((k, v) pair) {
 
 // By `compare` and not `==`, which is false for NaN.
 Bool _isSame[Ord<k>](k left, k right) {
-  match Ord.compare(left, right) {
+  match left.compare(right) {
     Equal -> True,
     else -> False
   }
@@ -130,7 +132,7 @@ Bool _isSame[Ord<k>](k left, k right) {
 
 Array<a> _entries(SortedMap<k, v> map, a fn(k, v) change) {
   SortedMap(tree) = map
-  _list(tree, _size(tree), _isLeaf, _left, _right, (node) -> match node {
+  tree._list(tree._size(), _isLeaf, _left, _right, (node) -> match node {
     _Node(key, value, ...) -> change(key, value),
     _Leaf -> unreachable("a leaf has no entry")
   })
@@ -138,12 +140,12 @@ Array<a> _entries(SortedMap<k, v> map, a fn(k, v) change) {
 
 // Entries in order, no key twice.
 SortedMap<k, v> _ofSorted(Array<(k, v)> items) {
-  SortedMap(_build(items, 0, Array.length(items)))
+  SortedMap(_build(items, 0, items.length()))
 }
 
 _Tree<k, v> _build(Array<(k, v)> items, Int start, Int end) {
   middle = start + (end - start) / 2
-  match Array.get(items, middle) {
+  match items.get(middle) {
     Some((key, value)) if start < end ->
       _node(key, value, _build(items, start, middle), _build(items, middle + 1, end)),
     else -> _Leaf
@@ -179,16 +181,16 @@ _Tree<k, v> _right(_Tree<k, v> tree) {
 }
 
 _Tree<k, v> _node(k key, v value, _Tree<k, v> left, _Tree<k, v> right) {
-  _Node(size = _size(left) + _size(right) + 1, key, value, left, right)
+  _Node(size = left._size() + right._size() + 1, key, value, left, right)
 }
 
 // A node whose subtrees were balanced before one entry came or went.
 _Tree<k, v> _balance(k key, v value, _Tree<k, v> left, _Tree<k, v> right) {
-  if _size(left) + _size(right) <= 1 {
+  if left._size() + right._size() <= 1 {
     _node(key, value, left, right)
-  } else if _size(right) > 3 * _size(left) {
+  } else if right._size() > 3 * left._size() {
     _turnLeft(key, value, left, right)
-  } else if _size(left) > 3 * _size(right) {
+  } else if left._size() > 3 * right._size() {
     _turnRight(key, value, left, right)
   } else {
     _node(key, value, left, right)
@@ -203,7 +205,7 @@ _Tree<k, v> _turnLeft(k key, v value, _Tree<k, v> left, _Tree<k, v> right) {
       left = _Node(key = k1, value = v1, left = a, right = b, ...) as inner,
       right = c,
       ...
-    ) if _size(inner) >= 2 * _size(c) ->
+    ) if inner._size() >= 2 * c._size() ->
       _node(k1, v1, _node(key, value, left, a), _node(k2, v2, b, c)),
     _Node(key = k2, value = v2, left = inner, right = c, ...) ->
       _node(k2, v2, _node(key, value, left, inner), c),
@@ -219,7 +221,7 @@ _Tree<k, v> _turnRight(k key, v value, _Tree<k, v> left, _Tree<k, v> right) {
       left = a,
       right = _Node(key = k2, value = v2, left = b, right = c, ...) as inner,
       ...
-    ) if _size(inner) >= 2 * _size(a) ->
+    ) if inner._size() >= 2 * a._size() ->
       _node(k2, v2, _node(k1, v1, a, b), _node(key, value, c, right)),
     _Node(key = k1, value = v1, left = a, right = inner, ...) ->
       _node(k1, v1, a, _node(key, value, inner, right)),
@@ -231,10 +233,10 @@ _Tree<k, v> _turnRight(k key, v value, _Tree<k, v> left, _Tree<k, v> right) {
 _Tree<k, v> _join(k key, v value, _Tree<k, v> left, _Tree<k, v> right) {
   match (left, right) {
     (_, _Node(key = k2, value = v2, left = a, right = b, size))
-        if size > 3 * _size(left) && _size(left) + size > 1 ->
+        if size > 3 * left._size() && left._size() + size > 1 ->
       _balance(k2, v2, _join(key, value, left, a), b),
     (_Node(key = k1, value = v1, left = a, right = b, size), _)
-        if size > 3 * _size(right) && _size(right) + size > 1 ->
+        if size > 3 * right._size() && right._size() + size > 1 ->
       _balance(k1, v1, a, _join(key, value, b, right)),
     else -> _node(key, value, left, right)
   }
@@ -242,14 +244,14 @@ _Tree<k, v> _join(k key, v value, _Tree<k, v> left, _Tree<k, v> right) {
 
 // The entries of two balanced neighbours, the left ones first.
 _Tree<k, v> _glue(_Tree<k, v> left, _Tree<k, v> right) {
-  if _size(left) > _size(right) {
-    match _lastOf(left) {
-      Some((key, value)) -> _balance(key, value, _withoutLast(left), right),
+  if left._size() > right._size() {
+    match left._lastOf() {
+      Some((key, value)) -> _balance(key, value, left._withoutLast(), right),
       None -> right
     }
   } else {
-    match _firstOf(right) {
-      Some((key, value)) -> _balance(key, value, left, _withoutFirst(right)),
+    match right._firstOf() {
+      Some((key, value)) -> _balance(key, value, left, right._withoutFirst()),
       None -> left
     }
   }
@@ -259,7 +261,7 @@ Option<(k, v)> _firstOf(_Tree<k, v> tree) {
   match tree {
     _Leaf -> None,
     _Node(key, value, left = _Leaf, ...) -> Some((key, value)),
-    _Node(left, ...) -> _firstOf(left)
+    _Node(left, ...) -> left._firstOf()
   }
 }
 
@@ -267,7 +269,7 @@ Option<(k, v)> _lastOf(_Tree<k, v> tree) {
   match tree {
     _Leaf -> None,
     _Node(key, value, right = _Leaf, ...) -> Some((key, value)),
-    _Node(right, ...) -> _lastOf(right)
+    _Node(right, ...) -> right._lastOf()
   }
 }
 
@@ -275,7 +277,7 @@ _Tree<k, v> _withoutFirst(_Tree<k, v> tree) {
   match tree {
     _Leaf -> _Leaf,
     _Node(left = _Leaf, right, ...) -> right,
-    _Node(key, value, left, right, ...) -> _balance(key, value, _withoutFirst(left), right)
+    _Node(key, value, left, right, ...) -> _balance(key, value, left._withoutFirst(), right)
   }
 }
 
@@ -283,17 +285,17 @@ _Tree<k, v> _withoutLast(_Tree<k, v> tree) {
   match tree {
     _Leaf -> _Leaf,
     _Node(right = _Leaf, left, ...) -> left,
-    _Node(key, value, left, right, ...) -> _balance(key, value, left, _withoutLast(right))
+    _Node(key, value, left, right, ...) -> _balance(key, value, left, right._withoutLast())
   }
 }
 
 Option<v> _get[Ord<k>](_Tree<k, v> tree, k wanted) {
   match tree {
     _Leaf -> None,
-    _Node(key, value, left, right, ...) -> match Ord.compare(wanted, key) {
-      Less -> _get(left, wanted),
+    _Node(key, value, left, right, ...) -> match wanted.compare(key) {
+      Less -> left._get(wanted),
       Equal -> Some(value),
-      Greater -> _get(right, wanted)
+      Greater -> right._get(wanted)
     }
   }
 }
@@ -301,10 +303,10 @@ Option<v> _get[Ord<k>](_Tree<k, v> tree, k wanted) {
 _Tree<k, v> _insert[Ord<k>](_Tree<k, v> tree, k newKey, v newValue) {
   match tree {
     _Leaf -> _node(newKey, newValue, _Leaf, _Leaf),
-    _Node(key, value, left, right, size) -> match Ord.compare(newKey, key) {
-      Less -> _balance(key, value, _insert(left, newKey, newValue), right),
+    _Node(key, value, left, right, size) -> match newKey.compare(key) {
+      Less -> _balance(key, value, left._insert(newKey, newValue), right),
       Equal -> _Node(size, key, value = newValue, left, right),
-      Greater -> _balance(key, value, left, _insert(right, newKey, newValue))
+      Greater -> _balance(key, value, left, right._insert(newKey, newValue))
     }
   }
 }
@@ -312,10 +314,10 @@ _Tree<k, v> _insert[Ord<k>](_Tree<k, v> tree, k newKey, v newValue) {
 _Tree<k, v> _remove[Ord<k>](_Tree<k, v> tree, k oldKey) {
   match tree {
     _Leaf -> _Leaf,
-    _Node(key, value, left, right, ...) -> match Ord.compare(oldKey, key) {
-      Less -> _balance(key, value, _remove(left, oldKey), right),
-      Equal -> _glue(left, right),
-      Greater -> _balance(key, value, left, _remove(right, oldKey))
+    _Node(key, value, left, right, ...) -> match oldKey.compare(key) {
+      Less -> _balance(key, value, left._remove(oldKey), right),
+      Equal -> left._glue(right),
+      Greater -> _balance(key, value, left, right._remove(oldKey))
     }
   }
 }
@@ -324,10 +326,10 @@ _Tree<k, v> _remove[Ord<k>](_Tree<k, v> tree, k oldKey) {
 _Tree<k, v> _from[Ord<k>](_Tree<k, v> tree, k start) {
   match tree {
     _Leaf -> _Leaf,
-    _Node(key, value, left, right, ...) -> match Ord.compare(key, start) {
-      Less -> _from(right, start),
-      Equal -> _insert(right, key, value),
-      Greater -> _join(key, value, _from(left, start), right)
+    _Node(key, value, left, right, ...) -> match key.compare(start) {
+      Less -> right._from(start),
+      Equal -> right._insert(key, value),
+      Greater -> _join(key, value, left._from(start), right)
     }
   }
 }
@@ -336,9 +338,9 @@ _Tree<k, v> _from[Ord<k>](_Tree<k, v> tree, k start) {
 _Tree<k, v> _above[Ord<k>](_Tree<k, v> tree, k start) {
   match tree {
     _Leaf -> _Leaf,
-    _Node(key, value, left, right, ...) -> match Ord.compare(key, start) {
-      Greater -> _join(key, value, _above(left, start), right),
-      else -> _above(right, start)
+    _Node(key, value, left, right, ...) -> match key.compare(start) {
+      Greater -> _join(key, value, left._above(start), right),
+      else -> right._above(start)
     }
   }
 }
@@ -347,9 +349,9 @@ _Tree<k, v> _above[Ord<k>](_Tree<k, v> tree, k start) {
 _Tree<k, v> _below[Ord<k>](_Tree<k, v> tree, k end) {
   match tree {
     _Leaf -> _Leaf,
-    _Node(key, value, left, right, ...) -> match Ord.compare(key, end) {
-      Less -> _join(key, value, left, _below(right, end)),
-      else -> _below(left, end)
+    _Node(key, value, left, right, ...) -> match key.compare(end) {
+      Less -> _join(key, value, left, right._below(end)),
+      else -> left._below(end)
     }
   }
 }
@@ -360,23 +362,23 @@ _Tree<k, v> _union[Ord<k>](_Tree<k, v> left, _Tree<k, v> right) {
     (_Leaf, _) -> right,
     (_, _Leaf) -> left,
     (_, _Node(key, value, left = a, right = b, ...)) ->
-      _join(key, value, _union(_below(left, key), a), _union(_above(left, key), b))
+      _join(key, value, left._below(key)._union(a), left._above(key)._union(b))
   }
 }
 
 b _fold[r](_Tree<k, v> tree, b initial, b fn[r](b, v) step) {
   match tree {
     _Leaf -> initial,
-    _Node(value, left, right, ...) -> _fold(right, step(_fold(left, initial, step), value), step)
+    _Node(value, left, right, ...) -> right._fold(step(left._fold(initial, step), value), step)
   }
 }
 
 Option<v> _find[r](_Tree<k, v> tree, Bool fn[r](v) test) {
   match tree {
     _Leaf -> None,
-    _Node(value, left, right, ...) -> match _find(left, test) {
+    _Node(value, left, right, ...) -> match left._find(test) {
       Some(found) -> Some(found),
-      None -> if test(value) { Some(value) } else { _find(right, test) }
+      None -> if test(value) { Some(value) } else { right._find(test) }
     }
   }
 }
@@ -385,9 +387,9 @@ _Tree<k, b> _change[r](_Tree<k, v> tree, b fn[r](v) change) {
   match tree {
     _Leaf -> _Leaf,
     _Node(size, key, value, left, right) -> {
-      first = _change(left, change)
+      first = left._change(change)
       changed = change(value)
-      _Node(size, key, value = changed, left = first, right = _change(right, change))
+      _Node(size, key, value = changed, left = first, right = right._change(change))
     }
   }
 }
@@ -398,22 +400,22 @@ Array<b> _list(t tree, Int count, Bool fn(t) isLeaf, t fn(t) left, t fn(t) right
 // Instances
 
 instance Eq<SortedMap<k, v>>[Eq<k>, Eq<v>] {
-  eq(left, right) { length(left) == length(right) && toArray(left) == toArray(right) }
+  eq(left, right) { left.length() == right.length() && left.toArray() == right.toArray() }
 }
 
 instance Show<SortedMap<k, v>>[Show<k>, Show<v>] {
-  show(map) { "SortedMap.fromArray(" ++ Show.show(toArray(map)) ++ ")" }
+  show(map) { "SortedMap.fromArray(" ++ map.toArray().show() ++ ")" }
 }
 
 instance Hash<SortedMap<k, v>>[Hash<k>, Hash<v>] {
-  hash(map, seed) { Hash.hash(toArray(map), seed) }
+  hash(map, seed) { map.toArray().hash(seed) }
 }
 
 instance Append<SortedMap<k, v>>[Ord<k>] {
   append(left, right) {
     SortedMap(first) = left
     SortedMap(second) = right
-    SortedMap(_union(first, second))
+    SortedMap(first._union(second))
   }
 }
 
@@ -424,33 +426,31 @@ instance Empty<SortedMap<k, v>> {
 instance Functor<SortedMap<k>> {
   map(map, change) {
     SortedMap(tree) = map
-    SortedMap(_change(tree, change))
+    SortedMap(tree._change(change))
   }
 }
 
 instance Foldable<SortedMap<k>> {
   fold(map, initial, step) {
     SortedMap(tree) = map
-    _fold(tree, initial, step)
+    tree._fold(initial, step)
   },
   any(map, test) {
-    match Foldable.find(map, test) {
+    match map.find(test) {
       Some(_) -> True,
       None -> False
     }
   },
-  all(map, test) { !Foldable.any(map, (value) -> !test(value)) },
+  all(map, test) { !map.any((value) -> !test(value)) },
   find(map, test) {
     SortedMap(tree) = map
-    _find(tree, test)
+    tree._find(test)
   }
 }
 
 instance Traversable<SortedMap<k>> {
   traverse(map, change) {
-    names = keys(map)
-    Functor.map(Traversable.traverse(values(map), change), (changed) ->
-      _ofSorted(Array.zip(names, changed))
-    )
+    names = map.keys()
+    map.values().traverse(change).map((changed) -> _ofSorted(names.zip(changed)))
   }
 }

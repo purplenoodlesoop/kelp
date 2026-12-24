@@ -15,19 +15,19 @@ Name name(String text) {
 }
 
 aTextIsACell[Test]() {
-  Test.assertEqual(Written("ann"), Cell.toCell(name("ann")))
+  Test.assertEqual(Written("ann"), name("ann").toCell())
   Test.assertEqual(Some(name("ann")), Cell.ofCell(Written("ann")))
   Option<Name> none = Cell.ofCell(Written(""))
   Test.assertEqual(None, none)
-  Test.assertEqual(Written("7"), Cell.toCell(Port(number = 7)))
-  Test.assertEqual(Number(7), Cell.toCell(seven))
+  Test.assertEqual(Written("7"), Port(number = 7).toCell())
+  Test.assertEqual(Number(7), seven.toCell())
   Test.assertEqual(Written("true"), Cell.toCell(True))
 }
 
 itsNameIsKnown[Test]() {
-  Test.assertEqual("Name", Cell.called(name("ann")))
-  Test.assertEqual("Quoted", Cell.called(Quoted(content = seven)))
-  Test.assertEqual("anything", Cell.called(seven))
+  Test.assertEqual("Name", name("ann").called())
+  Test.assertEqual("Quoted", Quoted(content = seven).called())
+  Test.assertEqual("anything", seven.called())
 }
 
 defaultsWork[Test]() {
@@ -36,16 +36,16 @@ defaultsWork[Test]() {
 }
 
 variablesHaveRequirements[Test]() {
-  Test.assertEqual(Written("''x"), Cell.toCell(Quoted(content = Quoted(content = "x"))))
+  Test.assertEqual(Written("''x"), Quoted(content = Quoted(content = "x")).toCell())
   Test.assertEqual(Some(Quoted(content = seven)), Cell.ofCell(Written("'7")))
 }
 
 String quotedShape[Textual<a>](a value) {
-  Shape.shape(Quoted(content = value))
+  Quoted(content = value).shape()
 }
 
 theTextComesBeforeTheStructure[Test]() {
-  Test.assertEqual("text", Shape.shape(Port(number = 1)))
+  Test.assertEqual("text", Port(number = 1).shape())
   Test.assertEqual("{text number text .}", Shape.shape((name("a"), seven, Port(number = 2))))
   Test.assertEqual("own", Shape.shape(Red))
   Test.assertEqual("text", quotedShape(Port(number = 1)))

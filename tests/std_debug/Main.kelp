@@ -9,11 +9,11 @@ Int double(Int x) {
 }
 
 main[Go]() {
-  Process.print(Show.show(double(21)))
+  Process.print(double(21).show())
   _ = Debug.log("unused")
   kept = Debug.log("kept")
   Process.print(kept)
-  Array<Option<Int>> items = Functor.map([1, 2], (n) -> Debug.log(Some(n)))
-  Process.print(Show.show(items))
-  Process.print(Show.show(Functor.map([True], Debug.log)))
+  Array<Option<Int>> items = [1, 2].map((n) -> Debug.log(Some(n)))
+  Process.print(items.show())
+  Process.print([True].map(Debug.log).show())
 }

@@ -18,32 +18,32 @@ fromStringIsUtf8[Test]() {
 
 arraysRoundTrip[Test]() {
   Array<Byte> items = [0, 127, 128, 255]
-  Test.assertEqual(items, Bytes.toArray(of(items)))
+  Test.assertEqual(items, of(items).toArray())
 }
 
 lengthAndIsEmpty[Test]() {
-  Test.assertEqual(0, Bytes.length(of([])))
-  Test.assertEqual(2, Bytes.length(Bytes.fromString("ж")))
-  Test.assert(Bytes.isEmpty(of([])))
-  Test.assert(!Bytes.isEmpty(of([0])))
+  Test.assertEqual(0, of([]).length())
+  Test.assertEqual(2, Bytes.fromString("ж").length())
+  Test.assert(of([]).isEmpty())
+  Test.assert(!of([0]).isEmpty())
 }
 
 getIsNoneOutOfRange[Test]() {
   bytes = of([1, 2])
   Byte second = 2
-  Test.assertEqual(Some(second), Bytes.get(bytes, 1))
-  Test.assertEqual(None, Bytes.get(bytes, 2))
-  Test.assertEqual(None, Bytes.get(bytes, -1))
-  Test.assertEqual(None, Bytes.get(bytes, Bounded.maximum()))
-  Test.assertEqual(None, Bytes.get(of([]), 0))
+  Test.assertEqual(Some(second), bytes.get(1))
+  Test.assertEqual(None, bytes.get(2))
+  Test.assertEqual(None, bytes.get(-1))
+  Test.assertEqual(None, bytes.get(Bounded.maximum()))
+  Test.assertEqual(None, of([]).get(0))
 }
 
 sliceCutsToTheBytes[Test]() {
   bytes = of([1, 2, 3])
-  Test.assertEqual(of([2]), Bytes.slice(bytes, 1, 2))
-  Test.assertEqual(bytes, Bytes.slice(bytes, Bounded.minimum(), Bounded.maximum()))
-  Test.assertEqual(of([]), Bytes.slice(bytes, 2, 1))
-  Test.assertEqual(of([]), Bytes.slice(bytes, 3, 9))
+  Test.assertEqual(of([2]), bytes.slice(1, 2))
+  Test.assertEqual(bytes, bytes.slice(Bounded.minimum(), Bounded.maximum()))
+  Test.assertEqual(of([]), bytes.slice(2, 1))
+  Test.assertEqual(of([]), bytes.slice(3, 9))
 }
 
 equality[Test]() {
@@ -58,18 +58,18 @@ orderByTheFirstDifference[Test]() {
   Test.assert(of([1]) < of([1, 0]))
   Test.assert(of([]) < of([0]))
   Test.assert(of([128]) > of([127]))
-  Test.assertEqual(Equal, Ord.compare(of([5]), of([5])))
+  Test.assertEqual(Equal, of([5]).compare(of([5])))
 }
 
 shown[Test]() {
-  Test.assertEqual("Bytes.fromArray([])", Show.show(of([])))
-  Test.assertEqual("Bytes.fromArray([0, 255])", Show.show(of([0, 255])))
+  Test.assertEqual("Bytes.fromArray([])", of([]).show())
+  Test.assertEqual("Bytes.fromArray([0, 255])", of([0, 255]).show())
 }
 
 equalBytesHashEqually[Test]() {
-  Test.assertEqual(Hash.hash(of([1, 2]), 7), Hash.hash(Bytes.slice(of([0, 1, 2]), 1, 3), 7))
-  Test.assert(Hash.hash(of([1, 2]), 7) != Hash.hash(of([2, 1]), 7))
-  Test.assert(Hash.hash(of([1, 2]), 7) != Hash.hash(of([1, 2]), 8))
+  Test.assertEqual(of([1, 2]).hash(7), of([0, 1, 2]).slice(1, 3).hash(7))
+  Test.assert(of([1, 2]).hash(7) != of([2, 1]).hash(7))
+  Test.assert(of([1, 2]).hash(7) != of([1, 2]).hash(8))
 }
 
 joiningAndEmpty[Test]() {
@@ -78,7 +78,7 @@ joiningAndEmpty[Test]() {
   Test.assertEqual(of([1, 2, 3]), of([1]) ++ of([2, 3]))
   Test.assertEqual(of([1]), none ++ of([1]))
   Test.assertEqual(of([1]), of([1]) ++ none)
-  left = Bytes.slice(of([1, 9]), 0, 1)
+  left = of([1, 9]).slice(0, 1)
   Test.assertEqual(of([1, 2]), left ++ of([2]))
   Test.assertEqual(of([1, 3]), left ++ of([3]))
 }
@@ -101,6 +101,6 @@ noTextFromInvalidBytes[Test]() {
     [237, 160, 128],
     [244, 144, 128, 128]
   ]
-  Foldable.forEach(bad, (items) -> Test.assertEqual(None, String.fromBytes(of(items))))
-  Test.assertEqual(None, String.fromBytes(Bytes.slice(Bytes.fromString("ж"), 0, 1)))
+  bad.forEach((items) -> Test.assertEqual(None, String.fromBytes(of(items))))
+  Test.assertEqual(None, String.fromBytes(Bytes.fromString("ж").slice(0, 1)))
 }

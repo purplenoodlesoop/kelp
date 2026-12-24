@@ -118,9 +118,9 @@ Int started[r](Job<r> job) {
 }
 
 aFunctionInARecordAndAState[Test]() {
-  Test.assertEqual(105, echoed(() -> started(Job(start = () -> Ask.ask(5)))))
+  Test.assertEqual(105, echoed(() -> Job(start = () -> Ask.ask(5)).started()))
   Job<[Ask]> job = Job(start = () -> Ask.ask(5))
-  Test.assertEqual(105, echoed(() -> started(job)))
+  Test.assertEqual(105, echoed(() -> job.started()))
 }
 
 class Runner<f> {
@@ -138,12 +138,12 @@ instance Runner<Held> {
 }
 
 Int throughAClass[Runner<f>, r](f<Int> value, Int fn[r](Int) action) {
-  Runner.running(value, action)
+  value.running(action)
 }
 
 aMethodWithARow[Test]() {
-  Test.assertEqual(105, echoed(() -> Runner.running(Held(value = 5), Ask.ask)))
-  Test.assertEqual(105, echoed(() -> throughAClass(Held(value = 5), Ask.ask)))
+  Test.assertEqual(105, echoed(() -> Held(value = 5).running(Ask.ask)))
+  Test.assertEqual(105, echoed(() -> Held(value = 5).throughAClass(Ask.ask)))
 }
 
 Result<String, a> guarded[r](a fn[r]() action) {
@@ -241,7 +241,7 @@ Int inTasks[Async, r](Int fn[r]() action) {
   match Task.scope(() -> {
     first = Task.spawn(() -> action() + Ask.ask(1))
     second = Task.spawn(() -> Task.scope(action))
-    Task.await(first) + Task.await(second) + Foldable.sum(Task.all([1, 2], 2, (_) -> action()))
+    first.await() + second.await() + Task.all([1, 2], 2, (_) -> action()).sum()
   }) {
     Ask.ask(_) -> 100
   }
@@ -250,11 +250,11 @@ Int inTasks[Async, r](Int fn[r]() action) {
 tasks[Test, Async]() {
   Test.assertEqual(120, echoed(() -> inTasks(() -> Ask.ask(5))))
   channel = Chan.make(3)
-  Chan.send(channel, 1)
-  Chan.send(channel, 2)
-  Chan.close(channel)
+  channel.send(1)
+  channel.send(2)
+  channel.close()
   // `forEach` runs the action, whose state is that of the test.
-  ((), sum) = runState(0, () -> Chan.forEach(channel, (n) -> State.update((all) -> all + n)))
+  ((), sum) = runState(0, () -> channel.forEach((n) -> State.update((all) -> all + n)))
   Test.assertEqual(3, sum)
 }
 
@@ -285,7 +285,7 @@ walked[Go, Fail<Go.Error>, r](fn[r]() visit) {
 String failure[Go, r](fn[Go, Fail<Go.Error>, r]() action) {
   match try(action) {
     Ok(()) -> "none",
-    Err(error) -> Go.errorMessage(error)
+    Err(error) -> error.errorMessage()
   }
 }
 
@@ -300,8 +300,7 @@ aFailureOfTheVariableIsNotForGo[Test, Go]() {
   Result<Go.Error, String> outer =
     try(() -> failure(() -> walked(() -> fail(Errors.New("the variable's")))))
   match outer {
-    Ok(crash) ->
-      Test.assert(String.contains(crash, "an abort cannot leave a function that Go called")),
+    Ok(crash) -> Test.assert(crash.contains("an abort cannot leave a function that Go called")),
     Err(_) -> Test.assert(False)
   }
 }

@@ -14,14 +14,14 @@ import Known (Known)
 
 Bytes random[Go](Int seed, Bool withChoices) {
   match Compare.Random(seed, withChoices) {
-    Fail.raise(error) -> abort unreachable(Go.errorMessage(error)),
-    else bytes -> Go.toBytes(bytes)
+    Fail.raise(error) -> abort unreachable(error.errorMessage()),
+    else bytes -> bytes.toBytes()
   }
 }
 
 String difference[Go](Bytes left, Bytes right) {
   match Compare.Difference(Go.fromBytes(left), Go.fromBytes(right)) {
-    Fail.raise(error) -> abort Go.errorMessage(error),
+    Fail.raise(error) -> abort error.errorMessage(),
     else text -> text
   }
 }
@@ -31,7 +31,7 @@ Result<ProtobufError, Everything> read(Bytes bytes) {
 }
 
 readsWhatGoWritesAndWritesTheSame[Test, Go]() {
-  Foldable.forEach(Array.range(0, 1500), (seed) -> {
+  Array.range(0, 1500).forEach((seed) -> {
     withChoices = seed % 2 == 0
     bytes = random(seed, withChoices)
     match read(bytes) {
@@ -47,16 +47,16 @@ readsWhatGoWritesAndWritesTheSame[Test, Go]() {
 // The order of fields, numbers that are not packed, fields given twice or in
 // parts, and fields nobody knows.
 readsEveryFormThatGoReads[Test, Go]() {
-  Foldable.forEach(Array.range(0, 3000), (seed) -> {
-    bytes = Go.toBytes(Compare.Rewritten(Go.fromBytes(random(seed, True)), seed))
+  Array.range(0, 3000).forEach((seed) -> {
+    bytes = Compare.Rewritten(Go.fromBytes(random(seed, True)), seed).toBytes()
     Test.assertEqual((seed, True), (seed, agrees(seed, bytes)))
   })
 }
 
 // Bytes that are damaged are read by both or by neither, and as the same message.
 agreesWithGoOnDamagedBytes[Test, Go]() {
-  Foldable.forEach(Array.range(0, 6000), (seed) -> {
-    _ = agrees(seed, Go.toBytes(Compare.Damaged(Go.fromBytes(random(seed, True)), seed)))
+  Array.range(0, 6000).forEach((seed) -> {
+    _ = agrees(seed, Compare.Damaged(Go.fromBytes(random(seed, True)), seed).toBytes())
   })
 }
 
@@ -66,7 +66,7 @@ Bool agrees[Test, Go](Int seed, Bytes bytes) {
   match read(bytes) {
     Ok(message) -> Test.assertEqual(
       (seed, True, ""),
-      (seed, accepted, difference(Go.toBytes(again), Protobuf.encode(message)))
+      (seed, accepted, difference(again.toBytes(), Protobuf.encode(message)))
     ),
     Err(_) -> Test.assertEqual((seed, False), (seed, accepted))
   }
@@ -76,16 +76,16 @@ Bool agrees[Test, Go](Int seed, Bytes bytes) {
 // The time grows with the bytes, not with their square.
 aMessageInManyPartsIsReadQuickly[Test, Go]() {
   part = Go.fromBytes(Bytes.fromArray([0x92, 1, 2, 0x10, 1]))
-  bytes = Go.toBytes(GoBytes.Repeat(part, 400_000))
+  bytes = GoBytes.Repeat(part, 400_000).toBytes()
   Test.assertEqual(
     Ok(Some(1)),
-    Functor.map(read(bytes), (message) -> Functor.map(message.inner, (inner) -> inner.size))
+    read(bytes).map((message) -> message.inner.map((inner) -> inner.size))
   )
 }
 
 nothingIsWrittenForDefaults[Test]() {
   Result<ProtobufError, Everything> empty = read(Empty.empty())
-  Test.assertEqual(Ok(Empty.empty()), Functor.map(empty, (message) -> Protobuf.encode(message)))
+  Test.assertEqual(Ok(Empty.empty()), empty.map((message) -> Protobuf.encode(message)))
 }
 
 equalMapsGiveEqualBytes[Test]() {
@@ -117,8 +117,7 @@ textThatIsNotUtf8IsRefused[Test]() {
 }
 
 nestingHasALimit[Test]() {
-  nested = (Int depth) -> Foldable.fold(
-    Array.range(0, depth),
+  nested = (Int depth) -> Array.range(0, depth).fold(
     EverythingInner(name = "x", size = 0, inners = []),
     (inner, _) -> EverythingInner(name = "", size = 0, inners = [inner])
   )
@@ -135,13 +134,13 @@ nestingHasALimit[Test]() {
 
 String goesToJson[Go](String name, Bytes bytes) {
   match Compare.ToJson(name, Go.fromBytes(bytes)) {
-    Fail.raise(error) -> abort Go.errorMessage(error),
+    Fail.raise(error) -> abort error.errorMessage(),
     else text -> text
   }
 }
 
 writesTheJsonThatGoWrites[Test, Go]() {
-  Foldable.forEach(Array.range(0, 300), (seed) -> {
+  Array.range(0, 300).forEach((seed) -> {
     bytes = random(seed, True)
     match read(bytes) {
       Ok(message) -> Test.assertEqual(
@@ -155,7 +154,7 @@ writesTheJsonThatGoWrites[Test, Go]() {
 
 // JSON as Go writes it, and damaged, is read by both or by neither.
 readsTheJsonThatGoReads[Test, Go]() {
-  Foldable.forEach(Array.range(0, 1500), (seed) -> {
+  Array.range(0, 1500).forEach((seed) -> {
     written = goesToJson("Everything", random(seed, True))
     agreesOnJson(seed, written)
     agreesOnJson(seed, Compare.DamagedJson(written, seed))
@@ -168,7 +167,7 @@ agreesOnJson[Test, Go](Int seed, String text) {
   match message {
     Ok(found) -> Test.assertEqual(
       (seed, True, ""),
-      (seed, accepted, difference(Go.toBytes(bytes), Protobuf.encode(found)))
+      (seed, accepted, difference(bytes.toBytes(), Protobuf.encode(found)))
     ),
     Err(_) -> Test.assertEqual((seed, text, False), (seed, text, accepted))
   }
@@ -180,7 +179,7 @@ readsJsonTheSameWayEveryTime[Test]() {
   Result<ProtobufError, Everything> read =
     try(() -> Protobuf.fromJson("{\"byName\":{\"e\":1,\"c\":2,\"a\":3,\"d\":4,\"b\":5,\"f\":6}}"))
   match read {
-    Ok(message) -> Test.assertEqual(["a", "b", "c", "d", "e", "f"], Map.keys(message.byName)),
+    Ok(message) -> Test.assertEqual(["a", "b", "c", "d", "e", "f"], message.byName.keys()),
     Err(error) -> Test.assertEqual("", Protobuf.errorMessage(error))
   }
   Test.assertEqual(Err(ProtobufMalformed(message = "proto: unexpected EOF")), known("{"))
@@ -195,7 +194,7 @@ messagesOfGooglesHaveTheirForms[Test, Go]() {
   text = "{\"at\":\"2026-12-22T10:00:00.500Z\",\"lasting\":\"1.500s\",\"mask\":\"a,bC\",\"object\":{\"x\":[1,null,\"y\",{}]},\"value\":true,\"large\":\"9007199254740993\",\"text\":\"t\",\"any\":{\"@type\":\"type.googleapis.com/google.protobuf.Duration\",\"value\":\"3s\"},\"otherName\":\"r\",\"snakeCase1\":\"s\"}"
   match known(text) {
     Ok(message) -> {
-      Test.assertEqual(Some(500_000_000), Functor.map(message.at, (at) -> at.nanos))
+      Test.assertEqual(Some(500_000_000), message.at.map((at) -> at.nanos))
       Test.assertEqual(Ok(text), try(() -> Protobuf.toJson(message)))
       Test.assertEqual(text, goesToJson("Known", Protobuf.encode(message)))
     },
@@ -205,7 +204,7 @@ messagesOfGooglesHaveTheirForms[Test, Go]() {
 }
 
 whatHasNoJsonFormFails[Test]() {
-  late = Functor.map(known("{}"), (empty) ->
+  late = known("{}").map((empty) ->
     Known(...empty, at = Some(Timestamp(seconds = 999_999_999_999, nanos = 0)))
   )
   match late {

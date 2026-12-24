@@ -17,28 +17,28 @@ type Family = V4(Int) | V6
 
 type Place(Int32 x, Int32 y)
 
-Manager manager = DBus.interface(DBus.main("org.example.Names"))
+Manager manager = DBus.main("org.example.Names").interface()
 
 anArgumentOfAnotherType[DBus, Fail<BusError>](Link link) {
-  DBus.call(manager.setLinkDefaultRoute, (link, "yes"))
+  manager.setLinkDefaultRoute.call((link, "yes"))
 }
 
 aMethodThatIsNotThere[DBus, Fail<BusError>](Link link) {
-  DBus.call(manager.revertLnk, link)
+  manager.revertLnk.call(link)
 }
 
 aTypeThatDoesNotSayHowItGoes[DBus, Fail<BusError>]() {
-  DBus.call(manager.setServer, (V4(2), "a"))
+  manager.setServer.call((V4(2), "a"))
 }
 
 aStructAsAKey[DBus, Fail<BusError>](Map<Place, String> places) {
-  DBus.call(manager.setPlaces, (places, True))
+  manager.setPlaces.call((places, True))
 }
 
 aSignalThatIsCalled[DBus, Fail<BusError>]() {
-  DBus.call(manager.prepareForSleep, (isStart = True))
+  manager.prepareForSleep.call((isStart = True))
 }
 
 type Unit(Method<(), ()> restart, Int timeout)
 
-Unit unit = DBus.interface(DBus.main("org.example.Units"))
+Unit unit = DBus.main("org.example.Units").interface()

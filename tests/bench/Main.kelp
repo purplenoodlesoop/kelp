@@ -8,13 +8,13 @@ import Std.Task
 // Setup before the call is not measured, and a result that is not used elsewhere is still made.
 oneArray[Bench]() {
   items = Array.range(0, 1000)
-  Bench.measure(() -> Array.reverse(items))
+  Bench.measure(() -> items.reverse())
 }
 
 // A result that needs no memory adds no allocation of the runner's own.
 noAllocation[Bench]() {
   items = Array.range(0, 1000)
-  Bench.measure(() -> Array.length(items) * 1000)
+  Bench.measure(() -> items.length() * 1000)
 }
 
 two[Bench]() {
@@ -28,12 +28,12 @@ tasks[Bench]() {
 }
 
 tasksAround[Async, Bench]() {
-  n = Task.await(Task.spawn(() -> 3))
+  n = Task.spawn(() -> 3).await()
   Bench.measure(() -> Task.scope(() -> n))
 }
 
 crashInATask[Bench]() {
-  Bench.measure(() -> Task.await(Task.spawn(() -> if True { unreachable("in a task") } else { 1 })))
+  Bench.measure(() -> Task.spawn(() -> if True { unreachable("in a task") } else { 1 }).await())
 }
 
 crashes[Bench]() {
@@ -43,7 +43,7 @@ crashes[Bench]() {
 
 crashesBefore[Bench]() {
   Array<Int> none = []
-  length = 10 / Array.length(none)
+  length = 10 / none.length()
   Bench.measure(() -> length)
 }
 

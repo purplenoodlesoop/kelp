@@ -40,7 +40,7 @@ Saved loadFile[Go, Fail<StoreError>](String path) {
 
 String errorMessage(StoreError error) {
   match error {
-    CannotAccess(problem) -> File.errorMessage(problem),
-    Damaged(path, problem) -> "${path}: ${Json.errorMessage(problem)}"
+    CannotAccess(problem) -> problem.errorMessage(),
+    Damaged(path, problem) -> "${path}: ${problem.errorMessage()}"
   }
 }

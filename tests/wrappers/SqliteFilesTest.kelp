@@ -3,7 +3,6 @@
 
 import Lib.Sqlite (Deletion, Misfit, Numbered, Schema, Sqlite, SqliteError, Table, Unkeyed)
 import SqliteTest
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Go
 import Std.Time (Instant)
@@ -33,7 +32,7 @@ type Member(
 )
 
 Table<String, Member> members =
-  Sqlite.table("members", (member) -> member.publicKey) |> Sqlite.unique((member) -> member.address)
+  Sqlite.table("members", (member) -> member.publicKey).unique((member) -> member.address)
 
 type Roster(Int version, Bytes signed)
 
@@ -59,15 +58,15 @@ aFileFromSqliteInCIsTakenOver[Test, Go, Async]() {
           joined = Time.fromUnix(1_700_000_001),
           rejoined = Time.fromUnix(1_700_000_100)
         )),
-        Array.last(Sqlite.all(members))
+        members.all().last()
       )
-      Test.assertEqual([True, False], Functor.map(Sqlite.all(networks), (row) -> row.first))
+      Test.assertEqual([True, False], networks.all().map((row) -> row.first))
       Test.assertEqual(
         [
           Roster(version = 3, signed = Bytes.fromArray([0, 255, 16])),
           Roster(version = 4, signed = Empty.empty())
         ],
-        Sqlite.all(rosters)
+        rosters.all()
       )
     })
     Test.assertEqual(before, ask(path, allThere))
@@ -79,10 +78,10 @@ aFileFromSqliteInCIsTakenOver[Test, Go, Async]() {
 type Note(Int number, String text, Option<Int> at, Bool isOpen)
 
 Numbered<Int, Note> notes = Sqlite.numbered("notes", (note) -> note.number)
-  |> Sqlite.unique((note) -> note.text)
-  |> Sqlite.index((note) -> Sqlite.both(note.isOpen, note.at))
-  |> Sqlite.indexWhere((note) -> note.at.isNot(None), (note) -> note.at)
-  |> Sqlite.indexWhere((note) -> note.isOpen.is(True), (note) -> note.number)
+  .unique((note) -> note.text)
+  .index((note) -> note.isOpen.both(note.at))
+  .indexWhere((note) -> note.at.isNot(None), (note) -> note.at)
+  .indexWhere((note) -> note.isOpen.is(True), (note) -> note.number)
 
 aTableThatFitsStaysAsItIs[Test, Go, Async]() {
   made = [
@@ -108,19 +107,19 @@ aTableThatFitsStaysAsItIs[Test, Go, Async]() {
       PRAGMA user_version = 3;
       """
   ]
-  Foldable.forEach(made, (statements) -> SqliteTest.inFolder((path) -> {
+  made.forEach((statements) -> SqliteTest.inFolder((path) -> {
     run(path, statements)
     before = ask(path, allThere)
-    Sqlite.open(path, Sqlite.schema(notes), () -> {
+    Sqlite.open(path, notes.schema(), () -> {
       Test.assertEqual(
         [Note(number = 4, text = "a", at = None, isOpen = True)],
-        Sqlite.all(notes |> Sqlite.where((note) -> note.isOpen.is(True)))
+        notes.where((note) -> note.isOpen.is(True)).all()
       )
-      new = Sqlite.add(notes, (number) -> Note(number, text = "b", at = Some(1), isOpen = False))
+      new = notes.add((number) -> Note(number, text = "b", at = Some(1), isOpen = False))
       Test.assertEqual(5, new.number)
       // The number of the last does not come back, whoever made the table.
-      _ = Sqlite.delete(notes |> Sqlite.at(5))
-      again = Sqlite.add(notes, (number) -> Note(number, text = "b", at = Some(1), isOpen = False))
+      _ = notes.at(5).delete()
+      again = notes.add((number) -> Note(number, text = "b", at = Some(1), isOpen = False))
       Test.assertEqual(6, again.number)
     })
     Test.assertEqual(before, ask(path, allThere))
@@ -137,7 +136,7 @@ theFileThatDoesNotFitIsRefused[Test, Go, Async]() {
     SqliteTest.inFolder((path) -> {
       run(path, "${statements}; CREATE TABLE left_alone (a);")
       before = ask(path, allThere)
-      opened = try(() -> Sqlite.open(path, schema ++ Sqlite.schema(marks), () -> ()))
+      opened = try(() -> Sqlite.open(path, schema ++ marks.schema(), () -> ()))
       State.update((all) ->
         all ++
         [
@@ -152,7 +151,7 @@ theFileThatDoesNotFitIsRefused[Test, Go, Async]() {
     })
   }
   plain = "number INTEGER PRIMARY KEY, text TEXT NOT NULL, at INTEGER"
-  all = Sqlite.schema(notes)
+  all = notes.schema()
   (_, whys) = runState([], () -> {
     refused(all, "CREATE TABLE notes (${plain})")
     refused(all, "CREATE TABLE notes (${plain}, is_open INTEGER NOT NULL, more TEXT NOT NULL)")
@@ -175,16 +174,13 @@ theFileThatDoesNotFitIsRefused[Test, Go, Async]() {
     )
     refused(all, "CREATE TABLE notes (/* step 1 */ ${plain}, is_open INTEGER)")
     refused(all, "CREATE VIEW notes AS SELECT 1 AS number, '' AS text, 1 AS at, 1 AS is_open")
-    refused(
-      Sqlite.schema(members),
-      "CREATE TABLE members (public_key TEXT PRIMARY KEY) WITHOUT ROWID"
-    )
-    refused(Sqlite.schema(marks), "CREATE TABLE marks (name TEXT PRIMARY KEY) WITHOUT ROWID")
+    refused(members.schema(), "CREATE TABLE members (public_key TEXT PRIMARY KEY) WITHOUT ROWID")
+    refused(marks.schema(), "CREATE TABLE marks (name TEXT PRIMARY KEY) WITHOUT ROWID")
     refused(
       Sqlite.schema((SqliteTest.owners, SqliteTest.items(True))),
       "CREATE TABLE items (name TEXT NOT NULL, owner TEXT NOT NULL REFERENCES owners)"
     )
-    refused(Sqlite.schema(maybe), "SELECT 1")
+    refused(maybe.schema(), "SELECT 1")
   })
   Test.assertEqual(
     Functor.map(
@@ -219,12 +215,12 @@ aCellThatDoesNotReadIsNamed[Test, Go, Async]() {
       CREATE TABLE notes (number INTEGER PRIMARY KEY, text TEXT NOT NULL, at INTEGER, is_open INTEGER NOT NULL);
       INSERT INTO notes VALUES (1, 'a', 'monday', 1);
       """)
-    Sqlite.open(path, Sqlite.schema(notes), () -> {
+    Sqlite.open(path, notes.schema(), () -> {
       Test.assertEqual(
         Err(SqliteUnreadable(table = "notes", column = "at")),
-        try(() -> Sqlite.all(notes))
+        try(() -> notes.all())
       )
-      Test.assertEqual(["a"], Sqlite.all(notes |> Sqlite.pick((note) -> note.text)))
+      Test.assertEqual(["a"], notes.pick((note) -> note.text).all())
     })
   })
 }
@@ -239,35 +235,35 @@ type Person(Int number, String name, Int age, Option<String> city)
 
 Table<String, Person0> people0 = Sqlite.table("people", (one) -> one.name)
 
-Table<String, Person1> people1 = Sqlite.table("people", (one) -> one.name)
-  |> Sqlite.replacing(people0, (old) -> Person1(...old, age = 1))
+Table<String, Person1> people1 =
+  Sqlite.table("people", (one) -> one.name).replacing(people0, (old) -> Person1(...old, age = 1))
 
-Numbered<Int, Person> people2 = Sqlite.numbered("people", (one) -> one.number)
-  |> Sqlite.unique((one) -> one.name)
-  |> Sqlite.index((one) -> one.city)
+Numbered<Int, Person> people2 =
+  Sqlite.numbered("people", (one) -> one.number).unique((one) -> one.name).index((one) -> one.city)
 
 type Pet(String name, String owner)
 
-Table<String, Pet> pets = Sqlite.table("pets", (pet) -> pet.name)
-  |> Sqlite.references((pet) -> pet.owner, people1, Followed)
+Table<String, Pet> pets =
+  Sqlite.table("pets", (pet) -> pet.name).references((pet) -> pet.owner, people1, Followed)
 
 Schema first = Sqlite.schema((people0, pets))
 
 Schema second = Sqlite.schema((people1, pets))
 
 Schema numbering(Schema schema) {
-  schema
-    |> Sqlite.step((people1, pets), people2, ((old, animals), new) ->
-      Foldable.forEach(Sqlite.all(old), (person) -> {
-        owned = Sqlite.count(animals |> Sqlite.where((pet) -> pet.owner.is(person.name)))
-        _ = Sqlite.add(new, (number) ->
+  schema.step((people1, pets), people2, ((old, animals), new) ->
+    old
+      .all()
+      .forEach((person) -> {
+        owned = animals.where((pet) -> pet.owner.is(person.name)).count()
+        _ = new.add((number) ->
           Person(number, name = person.name, age = person.age + owned, city = None)
         )
       })
-    )
+  )
 }
 
-Schema third = numbering(Sqlite.schema(people2))
+Schema third = numbering(people2.schema())
 
 type Life(Int person, Int age)
 
@@ -275,34 +271,39 @@ type Named(Int number, String name)
 
 Numbered<Int, Named> people = Sqlite.numbered("people", (one) -> one.number)
 
-Table<Int, Life> lives = Sqlite.table("lives", (life) -> life.person)
-  |> Sqlite.references((life) -> life.person, people, Refused)
+Table<Int, Life> lives =
+  Sqlite.table("lives", (life) -> life.person).references((life) -> life.person, people, Refused)
 
 // One table becomes two.
-Schema fourth = numbering(Sqlite.schema((people, lives)))
-  |> Sqlite.step(people2, (people, lives), (old, (named, aged)) ->
-    Foldable.forEach(Sqlite.all(old), (person) -> {
-      Sqlite.restore(named, [Named(number = person.number, name = person.name)])
-      Sqlite.insert(aged, Life(person = person.number, age = person.age))
+Schema fourth = numbering(Sqlite.schema((people, lives))).step(
+  people2,
+  (people, lives),
+  (old, (named, aged)) -> old
+    .all()
+    .forEach((person) -> {
+      named.restore([Named(number = person.number, name = person.name)])
+      aged.insert(Life(person = person.number, age = person.age))
     })
-  )
+)
 
 fill[Sqlite, Fail<SqliteError>]() {
-  Sqlite.insert(people0, Person0(name = "Zoe"))
-  Sqlite.insert(people0, Person0(name = "Ann"))
-  Sqlite.insert(pets, Pet(name = "Rex", owner = "Ann"))
+  people0.insert(Person0(name = "Zoe"))
+  people0.insert(Person0(name = "Ann"))
+  pets.insert(Pet(name = "Rex", owner = "Ann"))
 }
 
 everyStepHappensOnce[Test, Go, Async]() {
-  Foldable.forEach([[1, 2, 3, 4], [1, 4], [1, 1, 3, 3, 4, 4], [1, 2, 4], [1, 3]], (versions) ->
+  [[1, 2, 3, 4], [1, 4], [1, 1, 3, 3, 4, 4], [1, 2, 4], [1, 3]].forEach((versions) ->
     SqliteTest.inFolder((path) -> {
-      Foldable.forEach(Array.indexed(versions), ((index, version)) -> match version {
-        1 -> Sqlite.open(path, first, () -> if index == 0 { fill() }),
-        2 -> Sqlite.open(path, second, () -> ()),
-        3 -> Sqlite.open(path, third, () -> ()),
-        else -> Sqlite.open(path, fourth, () -> ())
-      })
-      if Array.last(versions) == Some(3) {
+      versions
+        .indexed()
+        .forEach(((index, version)) -> match version {
+          1 -> Sqlite.open(path, first, () -> if index == 0 { fill() }),
+          2 -> Sqlite.open(path, second, () -> ()),
+          3 -> Sqlite.open(path, third, () -> ()),
+          else -> Sqlite.open(path, fourth, () -> ())
+        })
+      if versions.last() == Some(3) {
         Test.assertEqual("1|Zoe|1|-\n2|Ann|2|-", ask(path, "SELECT * FROM people"))
         // One that is not as new says so.
         Test.assertEqual(
@@ -317,9 +318,9 @@ everyStepHappensOnce[Test, Go, Async]() {
           ask(path, "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
         )
         Sqlite.open(path, fourth, () -> {
-          added = Sqlite.add(people, (number) -> Named(number, name = "Bo"))
+          added = people.add((number) -> Named(number, name = "Bo"))
           Test.assertEqual(3, added.number)
-          Test.assertEqual(Err(SqliteReferred), try(() -> Sqlite.delete(people |> Sqlite.at(1))))
+          Test.assertEqual(Err(SqliteReferred), try(() -> people.at(1).delete()))
         })
       }
     })
@@ -327,17 +328,18 @@ everyStepHappensOnce[Test, Go, Async]() {
 }
 
 aNewFileHasNothingToChange[Test, Go, Async]() {
-  counted = try(() -> Sqlite.inMemory(second, () -> Sqlite.count(people1)))
+  counted = try(() -> second.inMemory(() -> people1.count()))
   Test.assertEqual(Ok(0), counted)
 }
 
 aStepThatFailsUndoesAll[Test, Go, Async]() {
-  broken = Sqlite.schema(people2)
-    |> Sqlite.step((people1, pets), people2, (_, new) -> {
-      _ = Sqlite.add(new, (number) -> Person(number, name = "x", age = 1, city = None))
+  broken = people2
+    .schema()
+    .step((people1, pets), people2, (_, new) -> {
+      _ = new.add((number) -> Person(number, name = "x", age = 1, city = None))
       fail(SqliteTest.no)
     })
-  dangling = Sqlite.schema(pets) |> Sqlite.step(people0, (), (_, _) -> ())
+  dangling = pets.schema().step(people0, (), (_, _) -> ())
   SqliteTest.inFolder((path) -> {
     Sqlite.open(path, first, fill)
     before = ask(path, allThere)

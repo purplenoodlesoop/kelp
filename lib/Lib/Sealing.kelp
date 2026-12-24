@@ -16,37 +16,37 @@ opaque type Nonce(Bytes bytes)
 Nonce random[Go]() {
   buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, Chacha.NonceSize)))
   _ = Go.sure("the system always has random bytes", () -> Rand.Read(buffer))
-  Nonce(bytes = Go.toBytes(buffer))
+  Nonce(bytes = buffer.toBytes())
 }
 
 /// `None` unless there are twelve bytes.
 Option<Nonce> parse(Bytes bytes) {
-  if Bytes.length(bytes) == Chacha.NonceSize { Some(Nonce(bytes)) } else { None }
+  if bytes.length() == Chacha.NonceSize { Some(Nonce(bytes)) } else { None }
 }
 
 /// The nonce, the encrypted message and a tag of 16 bytes, one after the other.
 Bytes seal(Key key, Nonce nonce, Bytes message) {
   sealed = Go.sure("a key has the right length", () ->
-    Go.pure("computed from copies of its arguments", () -> Go.toBytes(
-      _cipher(key).Seal(Go.nil, Go.fromBytes(nonce.bytes), Go.fromBytes(message), Go.nil)
-    ))
+    Go.pure("computed from copies of its arguments", () ->
+      _cipher(key).Seal(Go.nil, Go.fromBytes(nonce.bytes), Go.fromBytes(message), Go.nil).toBytes()
+    )
   )
   nonce.bytes ++ sealed
 }
 
 /// The message in what `seal` made, `None` when the key is another or a byte was changed.
 Option<Bytes> open(Key key, Bytes sealed) {
-  nonce = Bytes.slice(sealed, 0, Chacha.NonceSize)
-  rest = Bytes.slice(sealed, Chacha.NonceSize, Bytes.length(sealed))
-  if Bytes.length(sealed) < Chacha.NonceSize + Chacha.Overhead {
+  nonce = sealed.slice(0, Chacha.NonceSize)
+  rest = sealed.slice(Chacha.NonceSize, sealed.length())
+  if sealed.length() < Chacha.NonceSize + Chacha.Overhead {
     None
   } else {
     toOption(try(() -> Go.pure("computed from copies of its arguments", () ->
-      Go.toBytes(_cipher(key).Open(Go.nil, Go.fromBytes(nonce), Go.fromBytes(rest), Go.nil))
+      _cipher(key).Open(Go.nil, Go.fromBytes(nonce), Go.fromBytes(rest), Go.nil).toBytes()
     )))
   }
 }
 
 Cipher.AEAD _cipher[Go, Fail<Go.Error>](Key key) {
-  Chacha.New(Go.fromBytes(expose(Key.toBytes(key))))
+  Chacha.New(Go.fromBytes(key.toBytes().expose()))
 }

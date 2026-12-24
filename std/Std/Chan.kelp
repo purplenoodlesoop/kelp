@@ -31,17 +31,17 @@ send[Async, Sink<c>](c<a> channel, a value) {
 /// Sends a value as `send` does, waiting in the same way, and returns whether it was sent: False
 /// when the channel is closed.
 Bool offer[Async, Sink<c>](c<a> channel, a value) {
-  _send(_sink(channel), value)
+  _sink(channel)._send(value)
 }
 
 /// The next value, waiting for one. `None` when the channel is closed and empty.
 Option<a> receive[Async, Source<c>](c<a> channel) {
-  _receive(_source(channel), Some, () -> None)
+  _source(channel)._receive(Some, () -> None)
 }
 
 /// Closes the channel. Values already sent can still be received; closing again does nothing.
 close[Async, Sink<c>](c<a> channel) {
-  _close(_sink(channel))
+  _sink(channel)._close()
 }
 
 /// Runs the action on each value until the channel is closed and empty.
@@ -61,12 +61,12 @@ b select[Async](Array<Case<b>> cases)
 
 /// The case of receiving from a channel, `None` when it is closed.
 Case<b> onReceive[Source<c>](c<a> channel, b fn(Option<a>) result) {
-  _onReceive(_source(channel), (value) -> result(Some(value)), () -> result(None))
+  _source(channel)._onReceive((value) -> result(Some(value)), () -> result(None))
 }
 
 /// The case of sending to a channel, false when it is closed.
 Case<b> onSend[Sink<c>](c<a> channel, a value, b fn(Bool) result) {
-  _onSend(_sink(channel), value, result)
+  _sink(channel)._onSend(value, result)
 }
 
 /// The case of this much time going by since the `select` began: a task that waits for a message or
@@ -77,7 +77,7 @@ Case<b> onTimeout(Duration duration, b fn() result) {
 }
 
 instance Source<Chan> {
-  receiving(channel) { _receiving(channel) }
+  receiving(channel) { channel._receiving() }
 }
 
 instance Source<Receive> {
@@ -85,7 +85,7 @@ instance Source<Receive> {
 }
 
 instance Sink<Chan> {
-  sending(channel) { _sending(channel) }
+  sending(channel) { channel._sending() }
 }
 
 instance Sink<Send> {
@@ -95,11 +95,11 @@ instance Sink<Send> {
 // The two sides of a channel. The methods work on boxed elements, so they are
 // only for types from outside this module.
 Receive<a> _source[Source<c>](c<a> channel) {
-  if _isChannel(channel) { _receiving(channel) } else { Source.receiving(channel) }
+  if _isChannel(channel) { _receiving(channel) } else { channel.receiving() }
 }
 
 Send<a> _sink[Sink<c>](c<a> channel) {
-  if _isChannel(channel) { _sending(channel) } else { Sink.sending(channel) }
+  if _isChannel(channel) { _sending(channel) } else { channel.sending() }
 }
 
 Bool _isChannel(c<a> channel)

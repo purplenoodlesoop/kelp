@@ -25,8 +25,8 @@ opaque type PublicKey(Bytes bytes)
 (PrivateKey, PublicKey) fromSeed(Key seed) {
   (ownBytes, publicBytes) = Go.sure("a key can always be written", () ->
     Go.pure("computed from a copy of the seed", () -> {
-      (public, private) = Mldsa65.Scheme().DeriveKey(Go.fromBytes(expose(Key.toBytes(seed))))
-      (Go.toBytes(private.MarshalBinary()), Go.toBytes(public.MarshalBinary()))
+      (public, private) = Mldsa65.Scheme().DeriveKey(Go.fromBytes(seed.toBytes().expose()))
+      (private.MarshalBinary().toBytes(), public.MarshalBinary().toBytes())
     })
   )
   (PrivateKey(bytes = secret(ownBytes)), PublicKey(bytes = publicBytes))
@@ -35,8 +35,8 @@ opaque type PublicKey(Bytes bytes)
 /// The key in a file, `None` unless it is one.
 Option<PrivateKey> parsePrivate(Secret<Bytes> bytes) {
   key = PrivateKey(bytes)
-  valid = try(() -> Go.pure("checks a copy of the bytes", () -> { _ = _private(key) }))
-  Functor.map(toOption(valid), (_) -> key)
+  valid = try(() -> Go.pure("checks a copy of the bytes", () -> { _ = key._private() }))
+  valid.toOption().map((_) -> key)
 }
 
 /// The key as its file holds it.
@@ -46,7 +46,7 @@ Secret<Bytes> privateToBytes(PrivateKey key) {
 
 /// `None` unless there are 1,952 bytes.
 Option<PublicKey> parse(Bytes bytes) {
-  if Bytes.length(bytes) == Mldsa.MLDSA65PublicKeySize { Some(PublicKey(bytes)) } else { None }
+  if bytes.length() == Mldsa.MLDSA65PublicKeySize { Some(PublicKey(bytes)) } else { None }
 }
 
 Bytes toBytes(PublicKey key) {
@@ -57,9 +57,9 @@ Bytes toBytes(PublicKey key) {
 Bytes sign[Go](PrivateKey key, Bytes message) {
   signature = Go.fromBytes(Bytes.fromArray(Array.repeat(0, Mldsa.MLDSA65SignatureSize)))
   Go.sure("the key was checked when parsed", () ->
-    Mldsa65.SignTo(_private(key), Go.fromBytes(message), Go.nil, True, signature)
+    Mldsa65.SignTo(key._private(), Go.fromBytes(message), Go.nil, True, signature)
   )
-  Go.toBytes(signature)
+  signature.toBytes()
 }
 
 /// Whether the signature is the key's for this message.
@@ -76,7 +76,7 @@ Bool isSigned(PublicKey key, Bytes message, Bytes signature) {
 
 Go.Ptr<Mldsa65.PrivateKey> _private[Go, Fail<Go.Error>](PrivateKey key) {
   private = Go.ptr(Mldsa65.PrivateKey())
-  private.UnmarshalBinary(Go.fromBytes(expose(key.bytes)))
+  private.UnmarshalBinary(Go.fromBytes(key.bytes.expose()))
   private
 }
 

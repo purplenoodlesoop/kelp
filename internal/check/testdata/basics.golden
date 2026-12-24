@@ -60,45 +60,42 @@
   (def Main.pipeline : Int fn(Int) exported
     (n#16)
     (call (global Main.double) (call (global Main.add) n#16 (lit Int 1))))
-  (def Main.pipeToVariant : Option<Int> fn(Int) exported
-    (n#17)
-    (con Std.Prelude.Option Some #1 <Int> n#17))
   (def Main.swap : (b, a) fn((a, b)) exported
-    (pair#18)
-    (block (let (tuple x#19 y#20) pair#18) (tuple y#20 x#19)))
+    (pair#17)
+    (block (let (tuple x#18 y#19) pair#17) (tuple y#19 x#18)))
   (def Main.describe : String fn(Int) exported
-    (n#21)
-    (match n#21
+    (n#20)
+    (match n#20
       (arm (lit Int 0) (lit String "zero"))
       (arm (lit Int 1) (lit String "one"))
-      (arm other#22
-        (call (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Int)) other#22))))
+      (arm other#21
+        (call (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Int)) other#21))))
   (def Main.both : Bool fn(Bool, Bool) exported
-    (a#23 b#24)
-    (or (and a#23 (not b#24)) (and b#24 (not a#23))))
+    (a#22 b#23)
+    (or (and a#22 (not b#23)) (and b#23 (not a#22))))
   (def Main.nothing : fn() exported
     ()
-    (block (let sum#25 (call (global Main.add) (lit Int 1) (lit Int 2))) (lit () ())))
+    (block (let sum#24 (call (global Main.add) (lit Int 1) (lit Int 2))) (lit () ())))
   (def Main.showAll : String fn[Show<a>](Array<a>) exported
-    (dicts ($dshow#26 Show<a>))
-    (xs#27)
+    (dicts ($dshow#25 Show<a>))
+    (xs#26)
     (call
-      (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Array <a> $dshow#26))
-      xs#27))
+      (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Array <a> $dshow#25))
+      xs#26))
   (def Main.twice : a fn(a fn(a), a) exported
-    (change#28 x#29)
-    (call change#28 (call change#28 x#29)))
+    (change#27 x#28)
+    (call change#27 (call change#27 x#28)))
   (def Main.useTwice : Int fn() exported
     ()
     (call (global Main.twice <Int>) (global Main.double) (lit Int 3)))
   (def Main.typedLambda : Int fn() exported
     ()
     (block
-      (let f#30
+      (let f#29
         (lambda
-          (x#31 y#32)
-          (call (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int)) x#31 y#32)))
-      (call f#30 (lit Int 1) (lit Int 2))))
+          (x#30 y#31)
+          (call (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int)) x#30 y#31)))
+      (call f#29 (lit Int 1) (lit Int 2))))
   (def Main.parity : Bool fn() exported
     ()
     (call
@@ -109,35 +106,35 @@
         (lit Int 2))
       (lit Int 1)))
   (def Main.small : Int32 fn(Int32) exported
-    (n#33)
+    (n#32)
     (call
       (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int32))
       (call
         (method Std.Prelude.Integral mod #0 (inst Std.Prelude.Integral@Std.Prelude.Int32))
-        n#33
+        n#32
         (lit Int32 2))
       (lit Int32 1)))
   (def Main.factorial : Int fn(Int) exported
-    (n#34)
+    (n#33)
     (block
-      (letrec go#35
+      (letrec go#34
         (lambda
-          (k#36)
+          (k#35)
           (if
             (call
               (method Std.Prelude.Ord le #2 (inst Std.Prelude.Ord@Std.Prelude.Int))
-              k#36
+              k#35
               (lit Int 1))
             (lit Int 1)
             (call
               (method Std.Prelude.Num mul #2 (inst Std.Prelude.Num@Std.Prelude.Int))
-              k#36
-              (call go#35
+              k#35
+              (call go#34
                 (call
                   (method Std.Prelude.Num sub #1 (inst Std.Prelude.Num@Std.Prelude.Int))
-                  k#36
+                  k#35
                   (lit Int 1)))))))
-      (call go#35 n#34)))
+      (call go#34 n#33)))
   (def Main.impossible : Int fn() exported
     ()
     (call (global Std.Prelude.unreachable <Int>) (lit String "never called")))

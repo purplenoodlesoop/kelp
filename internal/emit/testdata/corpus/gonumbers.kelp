@@ -30,7 +30,7 @@ durations[Go, Test]() {
   Test.assertEqual("250ms", (Time.Duration(n) * Time.Millisecond).String())
   Test.assertEqual("-1s", (-Time.Second).String())
   ds = sorted2(Time.Hour, Time.Minute)
-  Test.assertEqual("1m0s", getOr(Array.get(ds, 0), Time.Second).String())
+  Test.assertEqual("1m0s", ds.get(0).getOr(Time.Second).String())
 }
 
 // The underlying type is uint32.
@@ -42,10 +42,10 @@ modes[Go, Test]() {
 }
 
 containers[Go, Test]() {
-  xs = Functor.map([3, 1], Go.fromInt)
-  Test.assertEqual(4, Go.toInt(Foldable.fold(xs, 0, (n, x) -> n + x)))
-  Test.assertEqual("[3, 1]", Show.show(xs))
-  Test.assert(getOr(Array.get(xs, 0), 0) > getOr(Array.get(xs, 1), 0))
+  xs = [3, 1].map(Go.fromInt)
+  Test.assertEqual(4, xs.fold(0, (n, x) -> n + x).toInt())
+  Test.assertEqual("[3, 1]", xs.show())
+  Test.assert(xs.get(0).getOr(0) > xs.get(1).getOr(0))
   Go.Int top = Bounded.maximum()
   Test.assertEqual(Bounded.minimum(), top + 1)
 }
@@ -57,7 +57,7 @@ untyped[Go, Test]() {
   Test.assertEqual(127, small)
   Test.assertEqual(9223372036854775807, Math.MaxInt64)
   Float32 pi = Math.Pi
-  Test.assertEqual("3.1415927", Show.show(pi))
+  Test.assertEqual("3.1415927", pi.show())
   Test.assertEqual(3.141592653589793, Math.Pi)
   Float whole = Math.MaxInt8
   Test.assertEqual(127.0, whole)
@@ -71,7 +71,7 @@ byWidth[Go, Test]() {
   Test.assertEqual(1065353216, Math.Float32bits(1))
   (hi, lo) = Bits.Mul64(Math.MaxUint64, 2)
   Test.assertEqual((1, 18446744073709551614), (hi, lo))
-  Test.assertEqual(Ok(200), try(() -> Strconv.ParseUint("200", 10, 8)) |> quiet)
+  Test.assertEqual(Ok(200), quiet(try(() -> Strconv.ParseUint("200", 10, 8))))
   UInt16 port = 8080
   Test.assertEqual("8080 uint16", Fmt.Sprintf("%d %T", port, port))
 }
@@ -79,6 +79,6 @@ byWidth[Go, Test]() {
 Result<String, UInt64> quiet(Result<Go.Error, UInt64> r) {
   match r {
     Ok(n) -> Ok(n),
-    Err(e) -> Err(Go.errorMessage(e))
+    Err(e) -> Err(e.errorMessage())
   }
 }

@@ -35,9 +35,9 @@ opaque type JsonForm(Go.Ptr<DynamicPb.Types> types, Reflect.MessageDescriptor me
 
 JsonForm of[Go](Schema<a> schema) {
   // A file is there once, however many use it.
-  files = Set.toArray(Set.fromArray(_contents(schema.file)))
+  files = Set.fromArray(schema.file._contents()).toArray()
   Go.sure("protoc made the file", () -> {
-    set = DescriptorPb.FileDescriptorSet(File = Go.arrayToSlice(Functor.map(files, _described)))
+    set = DescriptorPb.FileDescriptorSet(File = Go.arrayToSlice(files.map(_described)))
     registry = ProtoDesc.NewFiles(set)
     match registry.FindDescriptorByName(Reflect.FullName(schema.name)) {
       Reflect.MessageDescriptor message -> JsonForm(types = DynamicPb.NewTypes(registry), message),
@@ -66,7 +66,7 @@ Bytes read[Go, Fail<ProtobufError>](JsonForm form, String text) {
     options = ProtoJson.UnmarshalOptions(DiscardUnknown = True, Resolver = form.types)
     options.Unmarshal(Go.stringToBytes(text), message)
     // Otherwise the order of fields and of the keys of a map is a matter of chance.
-    Go.toBytes(Proto.MarshalOptions(Deterministic = True).Marshal(message))
+    Proto.MarshalOptions(Deterministic = True).Marshal(message).toBytes()
   })
 }
 
@@ -77,11 +77,11 @@ Go.Ptr<DescriptorPb.FileDescriptorProto> _described[Go, Fail<Go.Error>](String c
 }
 
 Array<String> _contents(ProtoFile file) {
-  [file.content] ++ Monad.flatMap(file.imports, _contents)
+  [file.content] ++ file.imports.flatMap(_contents)
 }
 
 Bytes _fromBase64(String text) {
-  match Base64.decode(String.join(String.words(text), "")) {
+  match Base64.decode(String.join(text.words(), "")) {
     Some(bytes) -> bytes,
     None -> unreachable("the text of a compiled file is base64")
   }
@@ -90,7 +90,7 @@ Bytes _fromBase64(String text) {
 a _orMalformed[Go, Fail<ProtobufError>, r](a fn[Fail<Go.Error>, r]() action) {
   // The space after "proto:" is another character in some builds of a program.
   mapError(
-    (error) -> ProtobufMalformed(message = String.replace(Go.errorMessage(error), "\u{a0}", " ")),
+    (error) -> ProtobufMalformed(message = error.errorMessage().replace("\u{a0}", " ")),
     action
   )
 }

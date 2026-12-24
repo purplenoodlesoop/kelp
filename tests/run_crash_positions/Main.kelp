@@ -26,7 +26,7 @@ instance Halve<Point> {
 }
 
 Int zero() {
-  Foldable.sum([1, -1])
+  [1, -1].sum()
 }
 
 Int first((Int, Int) pair, Int other) {
@@ -61,7 +61,7 @@ afterAGenericCallWithATupleType[Test]() {
 
 aTupleArgumentOfTheCallThatCrashes[Test]() {
   pairs = [(1, 0)]
-  x = Functor.map(pairs, (pair) -> {
+  x = pairs.map((pair) -> {
     (a, b) = pair
     a / b // here
   })
@@ -89,14 +89,14 @@ onTheLineOfTheStatementAfterACallBelow[Test]() {
 }
 
 afterALambdaArgument[Test]() {
-  x = first(same((Foldable.sum(Functor.map([1], (n) -> { // here
+  x = first(same(([1].map((n) -> { // here
     n + 1
-  })), 2)), 0) / zero()
+  }).sum(), 2)), 0) / zero()
   Test.assertEqual(0, x)
 }
 
 insideALambda[Test]() {
-  x = Functor.map([(1, 2)], (pair) -> {
+  x = [(1, 2)].map((pair) -> {
     first(pair, 1 / zero()) // here
   })
   Test.assertEqual([], x)
@@ -146,7 +146,7 @@ inAnOperationArm[Test]() {
 }
 
 inAnInstanceMethod[Test]() {
-  Test.assertEqual(0, Halve.halve(Point(x = 1, y = 2)))
+  Test.assertEqual(0, Point(x = 1, y = 2).halve())
 }
 
 inAnInterpolation[Test]() {
@@ -168,7 +168,7 @@ inATailRecursion[Test]() {
 }
 
 inAFunctionUsedAsAValue[Test]() {
-  x = Functor.map([(1, 0)], (pair) -> {
+  x = [(1, 0)].map((pair) -> {
     (a, b) = pair
     a / b // here
   })
@@ -202,7 +202,7 @@ inATask[Async, Test]() {
   x = Task.scope(() -> {
     task = Task.spawn(() -> same((1, 2))
       == (1 / zero(), 2)) // here
-    Task.await(task)
+    task.await()
   })
   Test.assert(x)
 }
@@ -230,9 +230,9 @@ underATimeout[Async, Test]() {
 
 onTheWayToAChannel[Async, Test]() {
   channel = Chan.make(1)
-  Chan.send(channel, first((1, 2),
+  channel.send(first((1, 2),
     1 / zero())) // here
-  Test.assertEqual(None, Chan.receive(channel))
+  Test.assertEqual(None, channel.receive())
 }
 
 inACallbackOfGo[Test, Go]() {

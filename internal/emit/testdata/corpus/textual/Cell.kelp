@@ -9,7 +9,7 @@ class Cell<a> {
   Option<a> ofCell(Value value),
   /// Goes through the view when the program runs: `Functor.map` gets a part of it.
   Array<a> several(Value value) {
-    Array.filterMap([value, value], (one) -> Cell.ofCell(one))
+    [value, value].filterMap((one) -> Cell.ofCell(one))
   },
   String called(a value) {
     "anything"
@@ -27,10 +27,10 @@ instance Cell<Int> {
 }
 
 instance Cell<AsText<label, a>>[Known<label>, Textual<a>] {
-  toCell(value) { Written(Textual.toText(value.value)) },
+  toCell(value) { Written(value.value.toText()) },
   ofCell(value) {
     match value {
-      Written(text) -> Functor.map(Textual.parse(text), (read) -> AsText(value = read)),
+      Written(text) -> Textual.parse(text).map((read) -> AsText(value = read)),
       Number(_) -> None
     }
   },
@@ -54,11 +54,11 @@ instance Shape<AsText<label, a>> {
 }
 
 instance Shape<Record<label, fields>>[Shape<fields>] {
-  shape(value) { "{${Shape.shape(value.fields)}}" }
+  shape(value) { "{${value.fields.shape()}}" }
 }
 
 instance Shape<Field<label, t, rest>>[Shape<t>, Shape<rest>] {
-  shape(value) { "${Shape.shape(value.value)} ${Shape.shape(value.rest)}" }
+  shape(value) { "${value.value.shape()} ${value.rest.shape()}" }
 }
 
 instance Shape<NoFields> {

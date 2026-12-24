@@ -40,7 +40,7 @@ Ip ip(Array<Byte> bytes) {
 }
 
 Bytes written(Sample sample) {
-  addresses = Bytes.toArray(Ip.toBytes(sample.from) ++ Ip.toBytes(sample.to))
+  addresses = Bytes.toArray(sample.from.toBytes() ++ sample.to.toBytes())
   start =
     [Num.fromInt(sample.version * 16 + sample.words), 0] ++
     twoBytes(sample.length) ++
@@ -50,20 +50,19 @@ Bytes written(Sample sample) {
     addresses
   behind = Array.repeat(1, 68)
   at = sample.words * 4
-  start ++ behind
-    |> over(at, twoBytes(sample.fromPort) ++ twoBytes(sample.toPort))
-    |> over(at + 13, [sample.flags])
-    |> Bytes.fromArray
+  Bytes.fromArray(over(
+    over(start ++ behind, at, twoBytes(sample.fromPort) ++ twoBytes(sample.toPort)),
+    at + 13,
+    [sample.flags]
+  ))
 }
 
 Array<Byte> over(Array<Byte> packet, Int at, Array<Byte> bytes) {
-  Array.slice(packet, 0, at) ++
-    bytes ++
-    Array.slice(packet, at + Array.length(bytes), Array.length(packet))
+  packet.slice(0, at) ++ bytes ++ packet.slice(at + bytes.length(), packet.length())
 }
 
 Array<Byte> twoBytes(Int number) {
-  [Num.fromInt(number / 256), Num.fromInt(Bits.and(number, 0xFF))]
+  [Num.fromInt(number / 256), Num.fromInt(number.and(0xFF))]
 }
 
 /// Every combination of what matters to a filter by protocol, address, port and flags, with lengths
@@ -71,14 +70,13 @@ Array<Byte> twoBytes(Int number) {
 Array<Sample> edgeCases(Array<Byte> flags) {
   parts = [(server, device), (device, server), (stranger, device)]
   ports = [(7400, 7401), (22, 22), (7401, 7400)]
-  Monad.flatMap([0, 1, 2, 3, 4, 5, 6, 15], (words) -> {
+  [0, 1, 2, 3, 4, 5, 6, 15].flatMap((words) -> {
     header = words * 4
     ends =
-      [0, 7, 8, 9, 10, 15, 16, 19, 20] ++
-      Functor.map([0, 1, 2, 3, 4, 13, 14, 20], (more) -> header + more)
-    Monad.flatMap(ends, (length) -> Monad.flatMap([0, 1, 0x1FFF, 0x2000, 0x4000], (fragment) ->
-      Monad.flatMap([6, 17], (protocol) -> Monad.flatMap(parts, ((from, to)) ->
-        Monad.flatMap(ports, ((fromPort, toPort)) -> Functor.map(flags, (flag) -> Sample(
+      [0, 7, 8, 9, 10, 15, 16, 19, 20] ++ [0, 1, 2, 3, 4, 13, 14, 20].map((more) -> header + more)
+    ends.flatMap((length) -> [0, 1, 0x1FFF, 0x2000, 0x4000].flatMap((fragment) -> [6, 17].flatMap(
+      (protocol) -> parts.flatMap(((from, to)) -> ports.flatMap(((fromPort, toPort)) ->
+        flags.map((flag) -> Sample(
           version = 4,
           words,
           length,
@@ -90,9 +88,9 @@ Array<Sample> edgeCases(Array<Byte> flags) {
           fromPort,
           toPort,
           flags = flag
-        )))
+        ))
       ))
-    ))
+    )))
   })
 }
 
@@ -102,34 +100,31 @@ instance Arbitrary<Sample> {
     mostly = (first, others) -> Test.oneOf(first, [first, first, first, first] ++ others)
     port = Test.oneOf(7400, [22, 22, 7400, 80, 0, 65_535])
     address = Test.oneOf(server, [server, device, stranger, ip([10, 21, 0, 3])])
-    Monad.flatMap(mostly(5, Array.range(0, 16)), (words) ->
-      Monad.flatMap(mostly(words * 4 + 20, Array.range(0, 89) ++ [65_535]), (length) ->
-        Monad.flatMap(mostly(0, [1, 0x1FFF, 0x2000, 0x2001, 0x4000]), (fragment) ->
-          Monad.flatMap(mostly(6, [17, 17, 1, 1, 0, 47, 255]), (protocol) ->
-            Monad.flatMap(address, (from) -> Monad.flatMap(address, (to) ->
-              Monad.flatMap(port, (fromPort) -> Monad.flatMap(port, (toPort) ->
-                Monad.flatMap(Test.between(0, 256), (flags) ->
-                  Monad.flatMap(mostly(4, [0, 5, 15]), (version) ->
-                    Functor.map(Test.oneOf(64, [1, 255]), (hops) -> Sample(
-                      version,
-                      words,
-                      length,
-                      fragment,
-                      hops,
-                      protocol = Num.fromInt(protocol),
-                      from,
-                      to,
-                      fromPort,
-                      toPort,
-                      flags = Num.fromInt(flags)
-                    ))
-                  )
-                )
-              ))
-            ))
-          )
-        )
-      )
-    )
+    mostly(5, Array.range(0, 16)).flatMap((words) -> mostly(
+      words * 4 + 20,
+      Array.range(0, 89) ++ [65_535]
+    ).flatMap((length) -> mostly(0, [1, 0x1FFF, 0x2000, 0x2001, 0x4000]).flatMap((fragment) ->
+      mostly(6, [17, 17, 1, 1, 0, 47, 255]).flatMap((protocol) -> address.flatMap((from) ->
+        address.flatMap((to) -> port.flatMap((fromPort) -> port.flatMap((toPort) -> Test.between(
+          0,
+          256
+        ).flatMap((flags) -> mostly(4, [0, 5, 15]).flatMap((version) -> Test.oneOf(
+          64,
+          [1, 255]
+        ).map((hops) -> Sample(
+          version,
+          words,
+          length,
+          fragment,
+          hops,
+          protocol = Num.fromInt(protocol),
+          from,
+          to,
+          fromPort,
+          toPort,
+          flags = Num.fromInt(flags)
+        )))))))
+      ))
+    )))
   }
 }

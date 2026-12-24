@@ -4,7 +4,7 @@
 /// A persistent hash set. Looking up, inserting and removing take about constant time.
 opaque type Set<a>(Array<a> items)
 
-/// A set of the items, each kept once. `Set.toArray(Set.fromArray(items))` removes duplicates.
+/// A set of the items, each kept once. `Set.fromArray(items).toArray()` removes duplicates.
 Set<a> fromArray[Hash<a>](Array<a> items)
 
 /// The items, in order.

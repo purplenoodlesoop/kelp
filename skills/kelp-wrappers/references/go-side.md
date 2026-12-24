@@ -41,9 +41,9 @@ whole, such as an object that is made, written to and read. In a module of `Lib`
 /// The HMAC-SHA256 of the message.
 Bytes authenticate(Key key, Bytes message) {
   Go.pure("an HMAC of copies of its arguments, in an object made here", () -> {
-    mac = Hmac.New(() -> Sha256.New(), Go.fromBytes(expose(key.bytes)))
+    mac = Hmac.New(() -> Sha256.New(), Go.fromBytes(key.bytes.expose()))
     _ = Go.sure("a hash takes every byte", () -> mac.Write(Go.fromBytes(message)))
-    Go.toBytes(mac.Sum(Go.nil))
+    mac.Sum(Go.nil).toBytes()
   })
 }
 ```

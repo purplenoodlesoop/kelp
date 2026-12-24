@@ -30,7 +30,7 @@ Float fromUInt32(UInt32 value)
 Float fromFloat32(Float32 value)
 
 /// The whole part, `None` for NaN and for numbers that do not fit in `Int`. To round instead,
-/// `Float.truncate(Fractional.round(value))`.
+/// `value.round().truncate()`.
 Option<Int> truncate(Float value)
 
 /// The number with exactly this many decimals, rounded: `Float.format(2.5, 2)` is `"2.50"`. An

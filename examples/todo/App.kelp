@@ -16,7 +16,7 @@ String perform[TaskStore, Clock, Fail<TaskError>](Command command, Zone zone) {
       TaskStore.save(tasks)
       "added ${task.id}: ${task.title}"
     },
-    Command.ShowList(all) -> listing(TaskStore.load(), all, Time.today(zone)),
+    Command.ShowList(all) -> listing(TaskStore.load(), all, zone.today()),
     Command.Complete(id) -> {
       (tasks, task) = Todo.complete(TaskStore.load(), id, Clock.now())
       TaskStore.save(tasks)
@@ -33,7 +33,7 @@ String perform[TaskStore, Clock, Fail<TaskError>](Command command, Zone zone) {
       "removed ${count} done"
     },
     Command.Stats -> {
-      counts = Todo.count(TaskStore.load(), Time.today(zone))
+      counts = Todo.count(TaskStore.load(), zone.today())
       "${counts.open} open (${counts.overdue} overdue), ${counts.done} done"
     },
     Command.Help -> Command.usage
@@ -41,21 +41,20 @@ String perform[TaskStore, Clock, Fail<TaskError>](Command command, Zone zone) {
 }
 
 String listing(Array<Task> tasks, Bool all, Date today) {
-  shown = Array.filter(Todo.ordered(tasks), (task) -> all || Todo.isOpen(task))
-  if Array.isEmpty(shown) {
+  shown = Todo.ordered(tasks).filter((task) -> all || task.isOpen())
+  if shown.isEmpty() {
     "nothing to do"
   } else {
-    width =
-      Foldable.fold(shown, 1, (width, task) -> Ord.max(width, String.length(Show.show(task.id))))
-    String.join(Functor.map(shown, (task) -> line(task, width, today)), "\n")
+    width = shown.fold(1, (width, task) -> width.max(task.id.show().length()))
+    String.join(shown.map((task) -> line(task, width, today)), "\n")
   }
 }
 
 // `  3  [ ]  2026-12-24  buy milk  (overdue)`
 String line(Task task, Int width, Date today) {
-  number = String.padStart(Show.show(task.id), width, ' ')
-  mark = if Todo.isOpen(task) { " " } else { "x" }
-  day = task.due |> Functor.map(Time.formatDate) |> getOr(String.repeat(" ", 10))
-  late = if Todo.isOverdue(task, today) { "  (overdue)" } else { "" }
+  number = task.id.show().padStart(width, ' ')
+  mark = if task.isOpen() { " " } else { "x" }
+  day = task.due.map(Time.formatDate).getOr(" ".repeat(10))
+  late = if task.isOverdue(today) { "  (overdue)" } else { "" }
   "${number}  [${mark}]  ${day}  ${task.title}${late}"
 }

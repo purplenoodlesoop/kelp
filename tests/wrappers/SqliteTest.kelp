@@ -42,18 +42,15 @@ Member bo = Member(...ann, publicKey = "b", name = "Bo")
 Table<String, Member> members = Sqlite.table("members", (member) -> member.publicKey)
 
 add[Stored](Member member) {
-  Sqlite.insert(members, member)
+  members.insert(member)
 }
 
 Array<String> names[Stored]() {
-  members
-    |> Sqlite.sortedBy((member) -> [Sqlite.ascending(member.name)])
-    |> Sqlite.pick((member) -> member.name)
-    |> Sqlite.all
+  members.sortedBy((member) -> [member.name.ascending()]).pick((member) -> member.name).all()
 }
 
 Result<SqliteError, a> inMemory[Go, Async, r](a fn[Sqlite, Fail<SqliteError>, r]() action) {
-  try(() -> Sqlite.inMemory(Sqlite.schema(members), action))
+  try(() -> members.schema().inMemory(action))
 }
 
 rowsAreRecords[Test, Go, Async]() {
@@ -61,9 +58,9 @@ rowsAreRecords[Test, Go, Async]() {
   Test.assertEqual(
     Ok(([ann, full], Some(full), None)),
     inMemory(() -> {
-      add(ann)
-      add(full)
-      (Sqlite.all(members), Sqlite.get(members, "b"), Sqlite.get(members, "c"))
+      ann.add()
+      full.add()
+      (members.all(), members.get("b"), members.get("c"))
     })
   )
 }
@@ -119,21 +116,28 @@ everyKindOfValueIsKept[Test, Go, Async]() {
     isNew = None,
     score = None
   )
-  found = try(() -> Sqlite.inMemory(Sqlite.schema(things), () -> {
-    Sqlite.insert(things, thing)
-    Sqlite.insert(things, other)
-    ask = (Condition fn(Each<Column, Thing>) condition) ->
-      Functor.map(Sqlite.all(things |> Sqlite.where(condition)), (one) -> one.mail)
-    Test.assertEqual([thing, other], Sqlite.all(things))
-    Test.assertEqual([thing.mail], ask((one) -> one.plan.is(thing.plan)))
-    Test.assertEqual([thing.mail, other.mail], ask((one) -> one.address.is(thing.address)))
-    Test.assertEqual([other.mail], ask((one) -> one.before.is(Some(Done))))
-    Test.assertEqual([thing.mail], ask((one) -> one.isNew.is(Some(False))))
-    Test.assertEqual([other.mail], ask((one) -> one.isNew.isNot(Some(False))))
-    Test.assertEqual([thing.mail, other.mail], ask((one) -> one.isNew.isIn([None, Some(False)])))
-    Test.assertEqual([thing.mail], ask((one) -> Sqlite.isAbove(one.born, None)))
-    Sqlite.all(things |> Sqlite.pick((one) -> Sqlite.content(one.plan)))
-  }))
+  found = try(() ->
+    things
+      .schema()
+      .inMemory(() -> {
+        things.insert(thing)
+        things.insert(other)
+        ask = (Condition fn(Each<Column, Thing>) condition) ->
+          things.where(condition).all().map((one) -> one.mail)
+        Test.assertEqual([thing, other], things.all())
+        Test.assertEqual([thing.mail], ask((one) -> one.plan.is(thing.plan)))
+        Test.assertEqual([thing.mail, other.mail], ask((one) -> one.address.is(thing.address)))
+        Test.assertEqual([other.mail], ask((one) -> one.before.is(Some(Done))))
+        Test.assertEqual([thing.mail], ask((one) -> one.isNew.is(Some(False))))
+        Test.assertEqual([other.mail], ask((one) -> one.isNew.isNot(Some(False))))
+        Test.assertEqual(
+          [thing.mail, other.mail],
+          ask((one) -> one.isNew.isIn([None, Some(False)]))
+        )
+        Test.assertEqual([thing.mail], ask((one) -> one.born.isAbove(None)))
+        things.pick((one) -> one.plan.content()).all()
+      })
+  )
   Test.assertEqual(Ok([Send(to = "it's \"me\"", tries = 2), Forget]), found)
 }
 
@@ -145,76 +149,77 @@ Numbered<Int, Point> points = Sqlite.numbered("points", (point) -> point.id)
 
 comparisonsAreThoseOfKelp[Test, Go, Async]() {
   options = [None, Some(-1), Some(0), Some(2)]
-  drafts = Monad.flatMap(options, (x) -> Functor.map([0, 1, 2], (y) -> (x, y)))
-  result = try(() -> Sqlite.inMemory(Sqlite.schema(points), () -> {
-    Foldable.forEach(drafts, ((x, y)) -> {
-      _ = Sqlite.add(points, (id) -> Point(id, x, y, word = ""))
-    })
-    all = Sqlite.all(points)
-    same = (Condition fn(Each<Column, Point>) condition, Bool fn(Point) test) ->
-      Test.assertEqual(Array.filter(all, test), Sqlite.all(points |> Sqlite.where(condition)))
-    Foldable.forEach(options, (x) -> {
-      same((point) -> point.x.is(x), (point) -> point.x == x)
-      same((point) -> point.x.isNot(x), (point) -> point.x != x)
-      same((point) -> point.x.isIn([x, Some(2)]), (point) -> Array.contains([x, Some(2)], point.x))
-      same((point) -> Sqlite.isAbove(point.x, x), (point) -> point.x > x)
-      same((point) -> Sqlite.isBelow(point.x, x), (point) -> point.x < x)
-      same((point) -> Sqlite.isAtLeast(point.x, x), (point) -> point.x >= x)
-      same((point) -> Sqlite.isAtMost(point.x, x), (point) -> point.x <= x)
-      Foldable.forEach([0, 1, 2], (y) -> {
-        pair = (Point point) -> (point.x, point.y)
-        both = (Each<Column, Point> point) -> Sqlite.both(point.x, point.y)
-        turned = (Each<Column, Point> point) -> Sqlite.both(point.y, point.id)
-        same((point) -> both(point).is((x, y)), (point) -> pair(point) == (x, y))
-        same((point) -> both(point).isNot((x, y)), (point) -> pair(point) != (x, y))
+  drafts = options.flatMap((x) -> [0, 1, 2].map((y) -> (x, y)))
+  result = try(() ->
+    points
+      .schema()
+      .inMemory(() -> {
+        drafts.forEach(((x, y)) -> { _ = points.add((id) -> Point(id, x, y, word = "")) })
+        all = points.all()
+        same = (Condition fn(Each<Column, Point>) condition, Bool fn(Point) test) ->
+          Test.assertEqual(all.filter(test), points.where(condition).all())
+        options.forEach((x) -> {
+          same((point) -> point.x.is(x), (point) -> point.x == x)
+          same((point) -> point.x.isNot(x), (point) -> point.x != x)
+          same((point) -> point.x.isIn([x, Some(2)]), (point) -> [x, Some(2)].contains(point.x))
+          same((point) -> point.x.isAbove(x), (point) -> point.x > x)
+          same((point) -> point.x.isBelow(x), (point) -> point.x < x)
+          same((point) -> point.x.isAtLeast(x), (point) -> point.x >= x)
+          same((point) -> point.x.isAtMost(x), (point) -> point.x <= x)
+          [0, 1, 2].forEach((y) -> {
+            pair = (Point point) -> (point.x, point.y)
+            both = (Each<Column, Point> point) -> point.x.both(point.y)
+            turned = (Each<Column, Point> point) -> point.y.both(point.id)
+            same((point) -> both(point).is((x, y)), (point) -> pair(point) == (x, y))
+            same((point) -> both(point).isNot((x, y)), (point) -> pair(point) != (x, y))
+            same(
+              (point) -> both(point).isIn([(x, y), (Some(2), 1)]),
+              (point) -> [(x, y), (Some(2), 1)].contains(pair(point))
+            )
+            same((point) -> both(point).isAbove((x, y)), (point) -> pair(point) > (x, y))
+            same((point) -> both(point).isBelow((x, y)), (point) -> pair(point) < (x, y))
+            same((point) -> both(point).isAtLeast((x, y)), (point) -> pair(point) >= (x, y))
+            same((point) -> both(point).isAtMost((x, y)), (point) -> pair(point) <= (x, y))
+            same((point) -> turned(point).isBelow((y, 5)), (point) -> (point.y, point.id) < (y, 5))
+          })
+        })
+        same((point) -> All([]), (_) -> True)
+        same((point) -> Any([]), (_) -> False)
+        same((point) -> point.y.isIn([]), (_) -> False)
         same(
-          (point) -> both(point).isIn([(x, y), (Some(2), 1)]),
-          (point) -> Array.contains([(x, y), (Some(2), 1)], pair(point))
+          (point) -> Any([All([point.y.is(1), point.x.is(None)]), point.id.is(1)]),
+          (point) -> point.y == 1 && point.x == None || point.id == 1
         )
-        same((point) -> Sqlite.isAbove(both(point), (x, y)), (point) -> pair(point) > (x, y))
-        same((point) -> Sqlite.isBelow(both(point), (x, y)), (point) -> pair(point) < (x, y))
-        same((point) -> Sqlite.isAtLeast(both(point), (x, y)), (point) -> pair(point) >= (x, y))
-        same((point) -> Sqlite.isAtMost(both(point), (x, y)), (point) -> pair(point) <= (x, y))
-        same(
-          (point) -> Sqlite.isBelow(turned(point), (y, 5)),
-          (point) -> (point.y, point.id) < (y, 5)
-        )
+        many = Array.range(3, 40_000)
+        same((point) -> point.id.isIn(many), (point) -> point.id >= 3)
+        same((point) -> point.x.equal(point.x), (_) -> True)
       })
-    })
-    same((point) -> All([]), (_) -> True)
-    same((point) -> Any([]), (_) -> False)
-    same((point) -> point.y.isIn([]), (_) -> False)
-    same(
-      (point) -> Any([All([point.y.is(1), point.x.is(None)]), point.id.is(1)]),
-      (point) -> point.y == 1 && point.x == None || point.id == 1
-    )
-    many = Array.range(3, 40_000)
-    same((point) -> point.id.isIn(many), (point) -> point.id >= 3)
-    same((point) -> Sqlite.equal(point.x, point.x), (_) -> True)
-  }))
+  )
   Test.assertEqual(Ok(()), result)
 }
 
 textsAreSearchedAsTheyAre[Test, Go, Async]() {
   words = ["100%", "100x", "a_b", "acb", "[a]*", "it's", "Üb", "üb", "z􏿿", "z", "", "퟿"]
   parts = words ++ ["b", "%", "_", "*", "'", "\"", "u"]
-  result = try(() -> Sqlite.inMemory(Sqlite.schema(points), () -> {
-    Foldable.forEach(words, (word) -> {
-      _ = Sqlite.add(points, (id) -> Point(id, x = None, y = 0, word))
-    })
-    found = (Condition fn(Each<Column, Point>) condition) ->
-      points |> Sqlite.where(condition) |> Sqlite.pick((point) -> point.word) |> Sqlite.all
-    Foldable.forEach(parts, (part) -> {
-      Test.assertEqual(
-        Array.filter(words, (word) -> String.contains(word, part)),
-        found((point) -> Sqlite.contains(point.word, part))
-      )
-      Test.assertEqual(
-        Array.filter(words, (word) -> String.startsWith(word, part)),
-        found((point) -> Sqlite.startsWith(point.word, part))
-      )
-    })
-  }))
+  result = try(() ->
+    points
+      .schema()
+      .inMemory(() -> {
+        words.forEach((word) -> { _ = points.add((id) -> Point(id, x = None, y = 0, word)) })
+        found = (Condition fn(Each<Column, Point>) condition) ->
+          points.where(condition).pick((point) -> point.word).all()
+        parts.forEach((part) -> {
+          Test.assertEqual(
+            words.filter((word) -> word.contains(part)),
+            found((point) -> point.word.contains(part))
+          )
+          Test.assertEqual(
+            words.filter((word) -> word.startsWith(part)),
+            found((point) -> point.word.startsWith(part))
+          )
+        })
+      })
+  )
   Test.assertEqual(Ok(()), result)
 }
 
@@ -224,59 +229,60 @@ type Pick = Where(Int) | Sorted | Backwards | Take(Int) | Skip(Int) | Firsts
 
 Array<Point> picked(Array<Point> rows, Pick pick) {
   match pick {
-    Where(y) -> Array.filter(rows, (point) -> point.y != y),
-    Sorted -> Array.sort(rows, (point) -> point.x),
-    Backwards -> Array.reverse(rows),
-    Take(count) -> Array.slice(rows, 0, Ord.max(count, 0)),
-    Skip(count) -> Array.slice(rows, Ord.max(count, 0), Array.length(rows)),
-    Firsts -> Foldable.fold(rows, [], (kept, point) ->
-      if Foldable.any(kept, (other) -> other.y == point.y) { kept } else { kept ++ [point] }
+    Where(y) -> rows.filter((point) -> point.y != y),
+    Sorted -> rows.sort((point) -> point.x),
+    Backwards -> rows.reverse(),
+    Take(count) -> rows.slice(0, count.max(0)),
+    Skip(count) -> rows.slice(count.max(0), rows.length()),
+    Firsts -> rows.fold([], (kept, point) ->
+      if kept.any((other) -> other.y == point.y) { kept } else { kept ++ [point] }
     )
   }
 }
 
 View<Int, Point, Point> asked(View<Int, Point, Point> rows, Pick pick) {
   match pick {
-    Where(y) -> rows |> Sqlite.where((point) -> point.y.isNot(y)),
-    Sorted -> rows |> Sqlite.sortedBy((point) -> [Sqlite.ascending(point.x)]),
-    Backwards -> Sqlite.reversed(rows),
-    Take(count) -> Sqlite.take(rows, count),
-    Skip(count) -> Sqlite.skip(rows, count),
-    Firsts -> rows |> Sqlite.firstOfEach((point) -> point.y)
+    Where(y) -> rows.where((point) -> point.y.isNot(y)),
+    Sorted -> rows.sortedBy((point) -> [point.x.ascending()]),
+    Backwards -> rows.reversed(),
+    Take(count) -> rows.take(count),
+    Skip(count) -> rows.skip(count),
+    Firsts -> rows.firstOfEach((point) -> point.y)
   }
 }
 
 stepsFollowEachOther[Test, Go, Async]() {
   steps = [Where(1), Sorted, Backwards, Take(5), Take(-1), Skip(2), Firsts]
-  result = try(() -> Sqlite.inMemory(Sqlite.schema(points), () -> {
-    Foldable.forEach(Array.range(0, 12), (n) -> {
-      x = if n % 5 == 0 { None } else { Some(n * 7 % 4) }
-      _ = Sqlite.add(points, (id) -> Point(id, x, y = n % 3, word = ""))
-    })
-    rows = Sqlite.all(points)
-    every = points |> Sqlite.where((_) -> All([]))
-    Foldable.forEach(steps, (one) -> Foldable.forEach(steps, (two) ->
-      Foldable.forEach(steps, (three) -> {
-        chosen = every |> asked(one) |> asked(two) |> asked(three)
-        expected = rows |> picked(one) |> picked(two) |> picked(three)
-        Test.assertEqual(expected, Sqlite.all(chosen))
-        Test.assertEqual(Array.length(expected), Sqlite.count(chosen))
-        Test.assertEqual(Array.get(expected, 0), Sqlite.first(chosen))
-        // What is chosen is what is deleted.
-        gone = Functor.map(expected, (point) -> point.id)
-        undone = try(() -> Sqlite.transaction(() -> {
-          deleted = Sqlite.delete(chosen)
-          left = Sqlite.all(points |> Sqlite.pick((point) -> point.id))
-          fail((deleted = deleted, left = left))
-        }))
-        left =
-          Array.filter(Functor.map(rows, (point) -> point.id), (id) -> !Array.contains(gone, id))
-        Result<(Int deleted, Array<Int> left), ()> asExpected =
-          Err((deleted = Array.length(gone), left = left))
-        Test.assertEqual(asExpected, undone)
+  result = try(() ->
+    points
+      .schema()
+      .inMemory(() -> {
+        Array.range(0, 12).forEach((n) -> {
+          x = if n % 5 == 0 { None } else { Some(n * 7 % 4) }
+          _ = points.add((id) -> Point(id, x, y = n % 3, word = ""))
+        })
+        rows = points.all()
+        every = points.where((_) -> All([]))
+        steps.forEach((one) -> steps.forEach((two) -> steps.forEach((three) -> {
+          chosen = asked(asked(asked(every, one), two), three)
+          expected = picked(picked(picked(rows, one), two), three)
+          Test.assertEqual(expected, chosen.all())
+          Test.assertEqual(expected.length(), chosen.count())
+          Test.assertEqual(expected.get(0), chosen.first())
+          // What is chosen is what is deleted.
+          gone = expected.map((point) -> point.id)
+          undone = try(() -> Sqlite.transaction(() -> {
+            deleted = chosen.delete()
+            left = points.pick((point) -> point.id).all()
+            fail((deleted = deleted, left = left))
+          }))
+          left = rows.map((point) -> point.id).filter((id) -> !gone.contains(id))
+          Result<(Int deleted, Array<Int> left), ()> asExpected =
+            Err((deleted = gone.length(), left = left))
+          Test.assertEqual(asExpected, undone)
+        })))
       })
-    ))
-  }))
+  )
   Test.assertEqual(Ok(()), result)
 }
 
@@ -286,11 +292,11 @@ rowsAreWrittenOnceOrAnew[Test, Go, Async]() {
   Test.assertEqual(
     Ok((1, 0, [Member(...ann, name = "Anna"), bo])),
     inMemory(() -> {
-      add(ann)
-      new = Sqlite.insertMissing(members, [ann, bo, bo])
-      Sqlite.put(members, Member(...ann, name = "Anna"))
-      again = Sqlite.insertMissing(members, [])
-      (new, again, Sqlite.all(members))
+      ann.add()
+      new = members.insertMissing([ann, bo, bo])
+      members.put(Member(...ann, name = "Anna"))
+      again = members.insertMissing([])
+      (new, again, members.all())
     })
   )
 }
@@ -299,14 +305,14 @@ changesAreCounted[Test, Go, Async]() {
   Test.assertEqual(
     Ok((2, 0, 1, 0, True, False, ["Bo", "Cy"])),
     inMemory(() -> {
-      add(ann)
-      add(bo)
-      both = Sqlite.change(members, (member) -> [member.name.set("Bo"), member.joined.set(3)])
-      gone = Sqlite.delete(members |> Sqlite.where((member) -> member.name.is("Ann")))
-      one = Sqlite.change(members |> Sqlite.at("a"), (member) -> [member.name.set("Cy")])
-      none = Sqlite.change(members, (_) -> [])
-      there = Sqlite.replace(members, Member(...bo, joined = 9))
-      missing = Sqlite.replace(members, Member(...bo, publicKey = "c"))
+      ann.add()
+      bo.add()
+      both = members.change((member) -> [member.name.set("Bo"), member.joined.set(3)])
+      gone = members.where((member) -> member.name.is("Ann")).delete()
+      one = members.at("a").change((member) -> [member.name.set("Cy")])
+      none = members.change((_) -> [])
+      there = members.replace(Member(...bo, joined = 9))
+      missing = members.replace(Member(...bo, publicKey = "c"))
       (both, gone, one, none, there, missing, names())
     })
   )
@@ -316,14 +322,11 @@ errorsAreOfTheirKind[Test, Go, Async]() {
   Test.assertEqual(
     Err(SqliteTaken(table = "members", columns = ["public_key"])),
     inMemory(() -> {
-      add(ann)
-      add(ann)
+      ann.add()
+      ann.add()
     })
   )
-  Test.assertEqual(
-    Err(SqliteUndeclared(table = "things")),
-    inMemory(() -> Sqlite.insert(things, thing))
-  )
+  Test.assertEqual(Err(SqliteUndeclared(table = "things")), inMemory(() -> things.insert(thing)))
 }
 
 // Numbers that a table gives
@@ -331,51 +334,51 @@ errorsAreOfTheirKind[Test, Go, Async]() {
 type Line(Int number, String text, Bool isKept)
 
 Numbered<Int, Line> lines =
-  Sqlite.numbered("lines", (line) -> line.number) |> Sqlite.unique((line) -> line.text)
+  Sqlite.numbered("lines", (line) -> line.number).unique((line) -> line.text)
 
 type StepOf(Int job, Int number, String what)
 
-Numbered<(Int, Int), StepOf> steps =
-  Sqlite.numbered("steps", (step) -> Sqlite.both(step.job, step.number))
+Numbered<(Int, Int), StepOf> steps = Sqlite.numbered("steps", (step) -> step.job.both(step.number))
 
 numbersAreGivenOnce[Test, Go, Async]() {
   line = (String text) -> (Int number) -> Line(number, text, isKept = False)
-  result = try(() -> Sqlite.inMemory(Sqlite.schema((lines, steps)), () -> {
-    first = Sqlite.add(lines, line("a"))
-    second = Sqlite.add(lines, line("b"))
-    _ = Sqlite.delete(lines |> Sqlite.at(2))
+  result = try(() -> Sqlite.schema((lines, steps)).inMemory(() -> {
+    first = lines.add(line("a"))
+    second = lines.add(line("b"))
+    _ = lines.at(2).delete()
     // The number of a row that is gone does not come back, and one of the caller's own does not count.
-    third = Sqlite.add(lines, (_) -> Line(number = 1, text = "c", isKept = True))
-    Test.assertEqual([1, 2, 3], Functor.map([first, second, third], (row) -> row.number))
-    added = Sqlite.addMissing(lines, ["c", "d", "a", "d", "e"], (number, text) ->
+    third = lines.add((_) -> Line(number = 1, text = "c", isKept = True))
+    Test.assertEqual([1, 2, 3], [first, second, third].map((row) -> row.number))
+    added = lines.addMissing(["c", "d", "a", "d", "e"], (number, text) ->
       Line(number, text, isKept = False)
     )
-    Test.assertEqual([(4, "d"), (5, "e")], Functor.map(added, (row) -> (row.number, row.text)))
-    Sqlite.countFrom(lines, 9)
-    Test.assertEqual(10, Sqlite.add(lines, line("f")).number)
-    Sqlite.restore(lines, [Line(number = 20, text = "g", isKept = True)])
-    Test.assertEqual(21, Sqlite.add(lines, line("h")).number)
+    Test.assertEqual([(4, "d"), (5, "e")], added.map((row) -> (row.number, row.text)))
+    lines.countFrom(9)
+    Test.assertEqual(10, lines.add(line("f")).number)
+    lines.restore([Line(number = 20, text = "g", isKept = True)])
+    Test.assertEqual(21, lines.add(line("h")).number)
     step = (Int job, String what) -> {
-      _ = Sqlite.addWithin(steps, job, (number) -> StepOf(job, number, what))
+      _ = steps.addWithin(job, (number) -> StepOf(job, number, what))
     }
     step(7, "x")
     step(3, "y")
     step(7, "z")
-    Functor.map(Sqlite.all(steps), (one) -> (one.job, one.number, one.what))
+    steps.all().map((one) -> (one.job, one.number, one.what))
   }))
   Test.assertEqual(Ok([(3, 1, "y"), (7, 1, "x"), (7, 2, "z")]), result)
 }
 
 manyLinesAtOnce[Test, Go, Async]() {
-  texts = Functor.map(Array.range(0, 40_000), (n) -> "line ${n}")
-  add = (Array<String> some) -> Array.length(
-    Sqlite.addMissing(lines, some, (number, text) -> Line(number, text, isKept = False))
-  )
+  texts = Array.range(0, 40_000).map((n) -> "line ${n}")
+  add = (Array<String> some) ->
+    lines.addMissing(some, (number, text) -> Line(number, text, isKept = False)).length()
   Test.assertEqual(
     Ok((20_000, 20_000, 0, 40_000)),
-    try(() -> Sqlite.inMemory(Sqlite.schema(lines), () ->
-      (add(Array.slice(texts, 0, 20_000)), add(texts), add(texts), Sqlite.count(lines))
-    ))
+    try(() ->
+      lines
+        .schema()
+        .inMemory(() -> (add(texts.slice(0, 20_000)), add(texts), add(texts), lines.count()))
+    )
   )
 }
 
@@ -387,13 +390,13 @@ type Said(Int number, String chat, Option<String> sender, String text, Int at)
 
 Table<String, Chat> chats = Sqlite.table("chats", (chat) -> chat.address)
 
-Numbered<Int, Said> messages = Sqlite.numbered("messages", (message) -> message.number)
-  |> Sqlite.index((message) -> Sqlite.both(message.chat, message.at))
+Numbered<Int, Said> messages = Sqlite.numbered("messages", (message) -> message.number).index(
+  (message) -> message.chat.both(message.at)
+)
 
 talking[Stored]() {
-  Foldable.forEach(
-    [("a", "Ann", False), ("b", "Bo", True), ("c", "Cy", False)],
-    ((address, name, isGroup)) -> Sqlite.insert(chats, Chat(address, name, isGroup))
+  [("a", "Ann", False), ("b", "Bo", True), ("c", "Cy", False)].forEach(((address, name, isGroup)) ->
+    chats.insert(Chat(address, name, isGroup))
   )
   said = [
     ("a", None, "one", 5),
@@ -402,13 +405,13 @@ talking[Stored]() {
     ("a", Some("x"), "four", 2),
     ("d", None, "five", 1)
   ]
-  Foldable.forEach(said, ((chat, sender, text, at)) -> {
-    _ = Sqlite.add(messages, (number) -> Said(number, chat, sender, text, at))
+  said.forEach(((chat, sender, text, at)) -> {
+    _ = messages.add((number) -> Said(number, chat, sender, text, at))
   })
 }
 
 Result<SqliteError, a> amongChats[Go, Async, r](a fn[Sqlite, Fail<SqliteError>, r]() action) {
-  try(() -> Sqlite.inMemory(Sqlite.schema((chats, messages)), () -> {
+  try(() -> Sqlite.schema((chats, messages)).inMemory(() -> {
     talking()
     action()
   }))
@@ -416,36 +419,28 @@ Result<SqliteError, a> amongChats[Go, Async, r](a fn[Sqlite, Fail<SqliteError>, 
 
 rowsOfTwoTablesAreRead[Test, Go, Async]() {
   result = amongChats(() -> {
-    pairs =
-      Sqlite.join(messages, chats, (message, chat) -> Sqlite.equal(message.chat, chat.address))
-    read = Functor.map(Sqlite.all(pairs), ((message, chat)) -> (message.text, chat.name))
+    pairs = messages.join(chats, (message, chat) -> message.chat.equal(chat.address))
+    read = pairs.all().map(((message, chat)) -> (message.text, chat.name))
     Test.assertEqual([("one", "Ann"), ("two", "Bo"), ("three", "Ann"), ("four", "Ann")], read)
     direct = pairs
-      |> Sqlite.where(((message, chat)) ->
-        All([chat.isGroup.is(False), Sqlite.isAbove(message.at, 2)])
-      )
-      |> Sqlite.sortedBy(((message, _)) -> [Sqlite.descending(message.at)])
-      |> Sqlite.pick(((message, chat)) -> Sqlite.both(message.text, chat.name))
-    Test.assertEqual([("three", "Ann"), ("one", "Ann")], Sqlite.all(direct))
-    Test.assertEqual(2, Sqlite.count(direct))
+      .where(((message, chat)) -> All([chat.isGroup.is(False), message.at.isAbove(2)]))
+      .sortedBy(((message, _)) -> [message.at.descending()])
+      .pick(((message, chat)) -> message.text.both(chat.name))
+    Test.assertEqual([("three", "Ann"), ("one", "Ann")], direct.all())
+    Test.assertEqual(2, direct.count())
     Test.assertEqual(
       Some(("two", "Bo")),
-      Functor.map(Sqlite.get(pairs, (2, "b")), ((message, chat)) -> (message.text, chat.name))
+      pairs.get((2, "b")).map(((message, chat)) -> (message.text, chat.name))
     )
     // What was chosen on either side before stays chosen, and a table can stand beside itself.
-    latest = messages |> Sqlite.reversed |> Sqlite.take(3)
-    groups = chats |> Sqlite.where((chat) -> chat.isGroup.is(False))
-    few = Sqlite.join(latest, groups, (message, chat) -> Sqlite.equal(message.chat, chat.address))
-    Test.assertEqual(
-      ["four", "three"],
-      Functor.map(Sqlite.all(few), ((message, _)) -> message.text)
+    latest = messages.reversed().take(3)
+    groups = chats.where((chat) -> chat.isGroup.is(False))
+    few = latest.join(groups, (message, chat) -> message.chat.equal(chat.address))
+    Test.assertEqual(["four", "three"], few.all().map(((message, _)) -> message.text))
+    others = pairs.join(messages, ((message, _), other) ->
+      All([message.sender.equal(other.sender), message.chat.equal(other.chat)])
     )
-    others = Sqlite.join(pairs, messages, ((message, _), other) ->
-      All([Sqlite.equal(message.sender, other.sender), Sqlite.equal(message.chat, other.chat)])
-    )
-    Functor.map(Sqlite.all(others), (((message, chat), other)) ->
-      (message.text, chat.name, other.text)
-    )
+    others.all().map((((message, chat), other)) -> (message.text, chat.name, other.text))
   })
   Test.assertEqual(
     Ok([
@@ -461,46 +456,31 @@ rowsOfTwoTablesAreRead[Test, Go, Async]() {
 aRowMayBeAlone[Test, Go, Async]() {
   result = amongChats(() -> {
     latest = messages
-      |> Sqlite.sortedBy((message) -> [Sqlite.descending(message.at)])
-      |> Sqlite.firstOfEach((message) -> message.chat)
-    pairs = Sqlite.joinOptional(chats, latest, (chat, message) ->
-      Sqlite.equal(chat.address, message.chat)
-    )
-    at = pairs
-      |> Sqlite.sortedBy(((_, message)) ->
-        [Sqlite.descending(Sqlite.perhaps(message, (its) -> its.at))]
-      )
-    names = Functor.map(Sqlite.all(at), ((chat, message)) ->
-      (chat.name, Functor.map(message, (its) -> its.text))
-    )
+      .sortedBy((message) -> [message.at.descending()])
+      .firstOfEach((message) -> message.chat)
+    pairs = chats.joinOptional(latest, (chat, message) -> chat.address.equal(message.chat))
+    at = pairs.sortedBy(((_, message)) -> [message.perhaps((its) -> its.at).descending()])
+    names = at.all().map(((chat, message)) -> (chat.name, message.map((its) -> its.text)))
     Test.assertEqual([("Bo", Some("two")), ("Ann", Some("three")), ("Cy", None)], names)
-    asked = (Condition fn(Column<Option<String>>) condition) -> Functor.map(
-      Sqlite.all(
-        pairs
-          |> Sqlite.where(((_, message)) -> condition(Sqlite.perhaps(message, (its) -> its.text)))
-      ),
-      ((chat, _)) -> chat.name
-    )
+    asked = (Condition fn(Column<Option<String>>) condition) -> pairs
+      .where(((_, message)) -> condition(message.perhaps((its) -> its.text)))
+      .all()
+      .map(((chat, _)) -> chat.name)
     Test.assertEqual(["Cy"], asked((text) -> text.is(None)))
     Test.assertEqual(["Ann"], asked((text) -> text.is(Some("three"))))
     Test.assertEqual(["Bo", "Cy"], asked((text) -> text.isNot(Some("three"))))
     // A column that may be empty in a row that may be missing.
-    Sqlite.all(pairs |> Sqlite.pick(((_, message)) -> Sqlite.perhaps(message, (its) -> its.sender)))
+    pairs.pick(((_, message)) -> message.perhaps((its) -> its.sender)).all()
   })
   Test.assertEqual(Ok([Some(Some("y")), Some(Some("x")), None]), result)
 }
 
 rowsAreGrouped[Test, Go, Async]() {
   result = amongChats(() -> {
-    byChat = Sqlite.groupBy(
-      messages,
+    byChat = messages.groupBy(
       (message) -> message.chat,
-      (message) -> Sqlite.together(
-        Sqlite.size,
-        Sqlite.together(
-          Sqlite.sum(message.at),
-          Sqlite.together(Sqlite.smallest(message.sender), Sqlite.largest(message.sender))
-        )
+      (message) -> Sqlite.size.together(
+        message.at.sum().together(message.sender.smallest().together(message.sender.largest()))
       )
     )
     Test.assertEqual(
@@ -509,22 +489,22 @@ rowsAreGrouped[Test, Go, Async]() {
         ("b", (1, (9, (Some("x"), Some("x"))))),
         ("d", (1, (1, (None, None))))
       ],
-      Sqlite.all(byChat)
+      byChat.all()
     )
-    latest =
-      Sqlite.groupBy(messages, (message) -> message.chat, (message) -> Sqlite.largest(message.at))
+    latest = messages.groupBy((message) -> message.chat, (message) -> message.at.largest())
     busy = latest
-      |> Sqlite.where((group) -> Sqlite.isAbove(group.value, 1))
-      |> Sqlite.sortedBy((group) -> [Sqlite.descending(group.value)])
-    Test.assertEqual([("b", 9), ("a", 7)], Sqlite.all(busy))
-    Test.assertEqual(Some(("a", 7)), Sqlite.get(latest, "a"))
-    named = Sqlite.join(latest, chats, (group, chat) -> Sqlite.equal(group.by, chat.address))
-      |> Sqlite.pick(((group, chat)) -> Sqlite.both(chat.name, group.value))
-    Test.assertEqual([("Ann", 7), ("Bo", 9)], Sqlite.all(named))
-    few = messages |> Sqlite.take(2)
-    old = messages |> Sqlite.where((message) -> Sqlite.isBelow(message.at, 0))
+      .where((group) -> group.value.isAbove(1))
+      .sortedBy((group) -> [group.value.descending()])
+    Test.assertEqual([("b", 9), ("a", 7)], busy.all())
+    Test.assertEqual(Some(("a", 7)), latest.get("a"))
+    named = latest
+      .join(chats, (group, chat) -> group.by.equal(chat.address))
+      .pick(((group, chat)) -> chat.name.both(group.value))
+    Test.assertEqual([("Ann", 7), ("Bo", 9)], named.all())
+    few = messages.take(2)
+    old = messages.where((message) -> message.at.isBelow(0))
     whole = (View<Int, Said, Said> rows) ->
-      Sqlite.summary(rows, (message) -> Sqlite.together(Sqlite.size, Sqlite.largest(message.at)))
+      rows.summary((message) -> Sqlite.size.together(message.at.largest()))
     (whole(few), whole(old))
   })
   Test.assertEqual(Ok((Some((2, 9)), None)), result)
@@ -539,8 +519,8 @@ aTransactionIsWholeOrNothing[Test, Go, Async]() {
     Ok((Err(no), [])),
     inMemory(() -> {
       Result<SqliteError, ()> failed = try(() -> Sqlite.transaction(() -> {
-        add(ann)
-        if Array.length(names()) == 1 { fail(no) }
+        ann.add()
+        if names().length() == 1 { fail(no) }
       }))
       (failed, names())
     })
@@ -549,8 +529,8 @@ aTransactionIsWholeOrNothing[Test, Go, Async]() {
     Ok(["Ann", "Bo"]),
     inMemory(() -> {
       Sqlite.transaction(() -> {
-        add(ann)
-        Sqlite.transaction(() -> add(bo))
+        ann.add()
+        Sqlite.transaction(() -> bo.add())
       })
       names()
     })
@@ -562,8 +542,8 @@ theFileKeepsWhatWasCommitted[Test, Go, Async]() {
     File.temporary((folder) -> {
       path = folder ++ "/a b?#%.db"
       try(() -> {
-        Sqlite.open(path, Sqlite.schema(members), () -> add(ann))
-        Sqlite.open(path, Sqlite.schema(members), names)
+        Sqlite.open(path, members.schema(), () -> ann.add())
+        Sqlite.open(path, members.schema(), names)
       })
     })
   )
@@ -575,35 +555,39 @@ type Tally(Int number, Int seen)
 Numbered<Int, Tally> tallies = Sqlite.numbered("tallies", (tally) -> tally.number)
 
 tasksWaitForATransaction[Test, Go, Async]() {
-  result = try(() -> Sqlite.inMemory(Sqlite.schema(tallies), () -> Task.scope(() -> {
-    _ = Task.all(Array.range(0, 8), 8, (_) -> Foldable.forEach(Array.range(0, 25), (_) ->
-      Sqlite.transaction(() -> {
-        seen = Sqlite.count(tallies)
-        _ = Sqlite.add(tallies, (number) -> Tally(number, seen))
-      })
-    ))
-    Sqlite.all(tallies)
-  })))
-  Test.assertEqual(
-    Ok(Functor.map(Array.range(0, 200), (seen) -> Tally(number = seen + 1, seen))),
-    result
+  result = try(() ->
+    tallies
+      .schema()
+      .inMemory(() -> Task.scope(() -> {
+        _ = Task.all(Array.range(0, 8), 8, (_) -> Array.range(0, 25).forEach((_) ->
+          Sqlite.transaction(() -> {
+            seen = tallies.count()
+            _ = tallies.add((number) -> Tally(number, seen))
+          })
+        ))
+        tallies.all()
+      }))
   )
+  Test.assertEqual(Ok(Array.range(0, 200).map((seen) -> Tally(number = seen + 1, seen))), result)
 }
 
 numbersAreGivenOnceToManyTasks[Test, Go, Async]() {
-  result = try(() -> Sqlite.inMemory(Sqlite.schema(tallies), () -> Task.scope(() -> {
-    rows = Task.all(Array.range(0, 100), 10, (seen) ->
-      Sqlite.add(tallies, (number) -> Tally(number, seen))
-    )
-    Array.sort(Functor.map(rows, (row) -> row.number), (number) -> number)
-  })))
+  result = try(() ->
+    tallies
+      .schema()
+      .inMemory(() -> Task.scope(() -> {
+        rows =
+          Task.all(Array.range(0, 100), 10, (seen) -> tallies.add((number) -> Tally(number, seen)))
+        rows.map((row) -> row.number).sort((number) -> number)
+      }))
+  )
   Test.assertEqual(Ok(Array.range(1, 101)), result)
 }
 
 aNewFileIsItsOwners[Test, Go, Async]() {
   Result<FileError, String> result = try(() -> File.temporary((folder) -> {
     path = folder ++ "/a.db"
-    _ = try(() -> Sqlite.open(path, Sqlite.schema(members), () -> ()))
+    _ = try(() -> Sqlite.open(path, members.schema(), () -> ()))
     match try(() -> Os.Stat(path)) {
       Ok(info) -> info.Mode().String(),
       Err(_) -> "missing"
@@ -619,9 +603,9 @@ anInnerFailureUndoesTheOuter[Test, Go, Async]() {
     Ok((False, [])),
     inMemory(() -> {
       outer = try(() -> Sqlite.transaction(() -> {
-        add(ann)
+        ann.add()
         Result<SqliteError, ()> inner = try(() -> Sqlite.transaction(() -> {
-          add(bo)
+          bo.add()
           fail(no)
         }))
         inner
@@ -647,7 +631,7 @@ anAbortUndoesTheChange[Test, Go, Async]() {
     Ok(("left", [])),
     inMemory(() -> {
       how = match Sqlite.transaction(() -> {
-        add(ann)
+        ann.add()
         Leaving.leave()
         "stayed"
       }) {
@@ -663,10 +647,10 @@ aCrashUndoesTheChange[Test, Go, Async]() {
     Ok((False, ["Bo"])),
     inMemory(() -> {
       crashed = Task.attempt(() -> Sqlite.transaction(() -> {
-        add(ann)
-        if Array.length(names()) == 1 { unreachable("a bug") }
+        ann.add()
+        if names().length() == 1 { unreachable("a bug") }
       }))
-      add(bo)
+      bo.add()
       (succeeded(crashed), names())
     })
   )
@@ -677,10 +661,10 @@ aCancelledTaskUndoesItsChange[Test, Go, Async]() {
     Ok((None, ["Bo"])),
     inMemory(() -> {
       timedOut = Task.timeout(Time.milliseconds(50), () -> Sqlite.transaction(() -> {
-        add(ann)
+        ann.add()
         Task.sleep(Time.minutes(5))
       }))
-      add(bo)
+      bo.add()
       (timedOut, names())
     })
   )
@@ -688,16 +672,18 @@ aCancelledTaskUndoesItsChange[Test, Go, Async]() {
 
 // 2,000 rows beside themselves twice are 8,000,000,000.
 aLongStatementIsCancelled[Test, Go, Async]() {
-  result = try(() -> Sqlite.inMemory(Sqlite.schema(tallies), () -> {
-    Sqlite.restore(tallies, Functor.map(Array.range(1, 2001), (number) -> Tally(number, seen = 0)))
-    every = Sqlite.join(
-      Sqlite.join(tallies, tallies, (one, other) -> Sqlite.equal(one.seen, other.seen)),
-      tallies,
-      ((one, _), other) -> Sqlite.equal(one.seen, other.seen)
-    )
-    timedOut = Task.timeout(Time.milliseconds(50), () -> Sqlite.count(every))
-    (timedOut, Sqlite.count(tallies))
-  }))
+  result = try(() ->
+    tallies
+      .schema()
+      .inMemory(() -> {
+        tallies.restore(Array.range(1, 2001).map((number) -> Tally(number, seen = 0)))
+        every = tallies
+          .join(tallies, (one, other) -> one.seen.equal(other.seen))
+          .join(tallies, ((one, _), other) -> one.seen.equal(other.seen))
+        timedOut = Task.timeout(Time.milliseconds(50), () -> every.count())
+        (timedOut, tallies.count())
+      })
+  )
   Test.assertEqual(Ok((None, 2000)), result)
 }
 
@@ -721,17 +707,17 @@ Option<a> stoppedAt[Sqlite, r](Int last, Bool isAfter, a fn[Sqlite, r]() action)
 }
 
 aTestStopsAtAWrite[Test, Go, Async]() {
-  result = inMemory(() ->
-    Functor.map([(1, False), (1, True), (2, False), (2, True), (3, False)], ((last, isAfter)) -> {
+  result = inMemory(() -> [(1, False), (1, True), (2, False), (2, True), (3, False)].map(
+    ((last, isAfter)) -> {
       how = stoppedAt(last, isAfter, () -> Sqlite.transaction(() -> {
-        add(ann)
-        add(bo)
+        ann.add()
+        bo.add()
       }))
       left = names()
-      _ = Sqlite.delete(members)
+      _ = members.delete()
       (how, left)
-    })
-  )
+    }
+  ))
   Test.assertEqual(
     Ok([(None, []), (None, []), (None, []), (None, []), (Some(()), ["Ann", "Bo"])]),
     result
@@ -750,19 +736,19 @@ inFolder[Test, Go, Async, r](fn[Test, Fail<SqliteError>, r](String) action) {
 a sure[Go, r](a fn[Fail<Go.Error>, r]() action) {
   match try(action) {
     Ok(value) -> value,
-    Err(error) -> unreachable(Go.errorMessage(error))
+    Err(error) -> unreachable(error.errorMessage())
   }
 }
 
 anotherProcessIsWaitedFor[Test, Go, Async]() {
-  inFolder((path) -> Sqlite.open(path, Sqlite.schema(members), () -> {
+  inFolder((path) -> Sqlite.open(path, members.schema(), () -> {
     lock = sure(() -> Peer.Take(path))
-    Test.assertEqual(Err(SqliteBusy), try(() -> Sqlite.transaction(() -> add(ann))))
-    Test.assertEqual(Err(SqliteBusy), try(() -> add(ann)))
-    timedOut = Task.timeout(Time.milliseconds(50), () -> add(ann))
+    Test.assertEqual(Err(SqliteBusy), try(() -> Sqlite.transaction(() -> ann.add())))
+    Test.assertEqual(Err(SqliteBusy), try(() -> ann.add()))
+    timedOut = Task.timeout(Time.milliseconds(50), () -> ann.add())
     Test.assertEqual(None, timedOut)
     Task.scope(() -> {
-      Task.start(() -> add(bo))
+      Task.start(() -> bo.add())
       Task.sleep(Time.milliseconds(50))
       lock.Release()
     })
@@ -775,28 +761,26 @@ aKilledProgramLeavesNoHalfChange[Test, Go, Async]() {
   inFolder((path) -> {
     copy = "${path}-copy"
     sure(() -> Os.Mkdir(copy, 0o700))
-    many = Functor.map(Array.range(0, 50_000), (n) ->
+    many = Array.range(0, 50_000).map((n) ->
       Member(...ann, publicKey = "${n}", name = "half written ${n}")
     )
-    Sqlite.open(path, Sqlite.schema(members), () -> {
-      add(ann)
+    Sqlite.open(path, members.schema(), () -> {
+      ann.add()
       Sqlite.transaction(() -> {
-        _ = Sqlite.insertMissing(members, many)
+        _ = members.insertMissing(many)
         Test.assert(sure(() -> Peer.Killed(path, copy)))
       })
     })
-    Test.assertEqual(["Ann"], Sqlite.open("${copy}/a.db", Sqlite.schema(members), names))
+    Test.assertEqual(["Ann"], Sqlite.open("${copy}/a.db", members.schema(), names))
   })
 }
 
 whatIsDeletedIsOverwritten[Test, Go, Async]() {
   inFolder((path) -> {
-    Sqlite.open(path, Sqlite.schema(members), () ->
-      add(Member(...ann, note = Some("not for long")))
-    )
+    Sqlite.open(path, members.schema(), () -> Member(...ann, note = Some("not for long")).add())
     Test.assert(sure(() -> Peer.Contains(path, "not for long")))
-    Sqlite.open(path, Sqlite.schema(members), () -> {
-      _ = Sqlite.delete(members)
+    Sqlite.open(path, members.schema(), () -> {
+      _ = members.delete()
       Test.assert(Sqlite.wipe())
       Test.assert(Sqlite.isSound())
     })
@@ -813,20 +797,23 @@ type Item(String name, String owner)
 Table<String, Owner> owners = Sqlite.table("owners", (owner) -> owner.name)
 
 Unkeyed<Item> items(Bool isFollowed) {
-  Sqlite.unkeyed("items")
-    |> Sqlite.references((item) -> item.owner, owners, if isFollowed { Followed } else { Refused })
+  Sqlite.unkeyed("items").references(
+    (item) -> item.owner,
+    owners,
+    if isFollowed { Followed } else { Refused }
+  )
 }
 
 rowsReferToRows[Test, Go, Async]() {
   outcome = (Bool isFollowed) -> {
     table = items(isFollowed)
-    try(() -> Sqlite.inMemory(Sqlite.schema((owners, table)), () -> {
-      Sqlite.insert(owners, Owner(name = "Ann", age = 30))
-      Sqlite.insert(table, Item(name = "bike", owner = "Ann"))
-      lost = try(() -> Sqlite.insert(table, Item(name = "car", owner = "Bo")))
+    try(() -> Sqlite.schema((owners, table)).inMemory(() -> {
+      owners.insert(Owner(name = "Ann", age = 30))
+      table.insert(Item(name = "bike", owner = "Ann"))
+      lost = try(() -> table.insert(Item(name = "car", owner = "Bo")))
       Test.assertEqual(Err(SqliteReferred), lost)
-      gone = try(() -> Sqlite.delete(owners))
-      (gone, Sqlite.count(table))
+      gone = try(() -> owners.delete())
+      (gone, table.count())
     }))
   }
   Test.assertEqual(Ok((Err(SqliteReferred), 1)), outcome(False))

@@ -25,21 +25,21 @@ Each<Array, Pair<a, b>> pairs(a left, b right) {
 }
 
 testColumns[Test]() {
-  Test.assertEqual("user_id", Columns.nameOf(users.id))
-  Test.assertEqual("age", Columns.nameOf(users.age))
-  Test.assertEqual("roles", Columns.nameOf(users.roles))
+  Test.assertEqual("user_id", users.id.nameOf())
+  Test.assertEqual("age", users.age.nameOf())
+  Test.assertEqual("roles", users.roles.nameOf())
 }
 
 testAlias[Test]() {
   Each<Column, Named> columns = Columns.columns()
-  Test.assertEqual("user_id", Columns.nameOf(columns.id))
+  Test.assertEqual("user_id", columns.id.nameOf())
   (Column<String> id, Column<Option<Int>> age, Column<Array<String>> roles) same = columns
-  Test.assertEqual("age", Columns.nameOf(same.age))
+  Test.assertEqual("age", same.age.nameOf())
 }
 
 testAnonymous[Test]() {
   Each<Column, (Int b, String a)> columns = Columns.columns()
-  Test.assertEqual("b", Columns.nameOf(columns.b))
+  Test.assertEqual("b", columns.b.nameOf())
 }
 
 testOptions[Test]() {
@@ -49,9 +49,9 @@ testOptions[Test]() {
 }
 
 testGeneric[Test]() {
-  Test.assertEqual("(left = [1], right = [\"a\", \"a\"])", Show.show(pairs(1, "a")))
+  Test.assertEqual("(left = [1], right = [\"a\", \"a\"])", pairs(1, "a").show())
   board = Board(rows = (x = [1, 2], y = []), size = 2)
-  Test.assertEqual("Board(rows = (x = [1, 2], y = []), size = 2)", Show.show(board))
+  Test.assertEqual("Board(rows = (x = [1, 2], y = []), size = 2)", board.show())
   Each<Result<String>, Later> results = (x = Ok(1), y = Err("no"))
-  Test.assertEqual("(x = Ok(1), y = Err(\"no\"))", Show.show(results))
+  Test.assertEqual("(x = Ok(1), y = Err(\"no\"))", results.show())
 }

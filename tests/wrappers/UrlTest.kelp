@@ -12,38 +12,31 @@ import Std.Time (Date)
 Url news = Url.https("Example.org", ["news", "to day"])
 
 anAddressIsMadeOfItsParts[Test]() {
-  Test.assertEqual("https://example.org/news/to%20day", Url.format(news))
-  Test.assertEqual("https://example.org", Url.format(Url.https("example.org", [])))
-  Test.assertEqual("https://example.org:8443", "${Url.onPort(Url.https("example.org", []), 8443)}")
-  Test.assertEqual(
-    "http://[2001:db8::1]:8080/a",
-    "${Url.onPort(Url.http("2001:db8::1", ["a"]), 8080)}"
-  )
-  full =
-    news |> Url.asking((page = "2")) |> Url.asking((words = "a&b")) |> Url.atFragment("the end")
+  Test.assertEqual("https://example.org/news/to%20day", news.format())
+  Test.assertEqual("https://example.org", Url.https("example.org", []).format())
+  Test.assertEqual("https://example.org:8443", "${Url.https("example.org", []).onPort(8443)}")
+  Test.assertEqual("http://[2001:db8::1]:8080/a", "${Url.http("2001:db8::1", ["a"]).onPort(8080)}")
+  full = news.asking((page = "2")).asking((words = "a&b")).atFragment("the end")
   Test.assertEqual("https://example.org/news/to%20day?page=2&words=a%26b#the%20end", "${full}")
-  Test.assertEqual(
-    "https://example.org/api/v1",
-    "${Url.to(known("https://example.org/api/"), ["v1"])}"
-  )
+  Test.assertEqual("https://example.org/api/v1", "${known("https://example.org/api/").to(["v1"])}")
 }
 
 aPasswordIsNotShown[Test]() {
-  url = Url.signedIn(news, "ann", secret("p@ss:/word"))
+  url = news.signedIn("ann", secret("p@ss:/word"))
   Test.assertEqual("https://ann:***@example.org/news/to%20day", "${url}")
-  Test.assertEqual("https://ann:p%40ss%3A%2Fword@example.org/news/to%20day", Url.format(url))
-  Test.assert(Url.parse(Url.format(url)) == Some(url))
+  Test.assertEqual("https://ann:p%40ss%3A%2Fword@example.org/news/to%20day", url.format())
+  Test.assert(Url.parse(url.format()) == Some(url))
 }
 
 whatIsWrittenIsReadBack[Test]() {
   Test.forAll(((String, Array<String>) both) -> {
     (word, path) = both
     url = Url.https("example.org", path)
-      |> Url.signedIn(word, secret(word))
-      |> Url.asking((word = word))
-      |> Url.atFragment(word)
-    Test.assertEqual(Some(url), Url.parse(Url.format(url)))
-    Test.assertEqual(Some((word = word)), Url.query(url))
+      .signedIn(word, secret(word))
+      .asking((word = word))
+      .atFragment(word)
+    Test.assertEqual(Some(url), Url.parse(url.format()))
+    Test.assertEqual(Some((word = word)), url.query())
   })
 }
 
@@ -60,7 +53,7 @@ whatIsNoAddressIsNotRead[Test]() {
     "mailto:a@example.org",
     "http://a/%zz"
   ]
-  Test.assertEqual([], Array.filterMap(wrong, Url.parse))
+  Test.assertEqual([], wrong.filterMap(Url.parse))
 }
 
 oneAddressHasOneForm[Test]() {
@@ -69,28 +62,25 @@ oneAddressHasOneForm[Test]() {
   same("http://example.org:80/a", "http://example.org/a")
   same("https://example.org/b", "https://example.org/a/../b")
   Test.assertEqual(Some(Url.https("example.org", ["a", ""])), Url.parse("https://example.org/a/"))
-  Test.assertEqual(
-    Some("https://a/x?q=x%20y"),
-    Functor.map(Url.parse("https://a/b/../x?q=x y"), Url.format)
-  )
+  Test.assertEqual(Some("https://a/x?q=x%20y"), Url.parse("https://a/b/../x?q=x y").map(Url.format))
 }
 
 // Whatever a part is, it stays one part of this server's path.
 nothingLeavesItsPart[Test]() {
-  Foldable.forEach(["..", ".", "a/b", "?x", "#x", "a@b", "%2F", "", "é"], (part) -> {
+  ["..", ".", "a/b", "?x", "#x", "a@b", "%2F", "", "é"].forEach((part) -> {
     url = Url.https("example.org", ["users", part, "x"])
-    Test.assertEqual(Some(url), Url.parse(Url.format(url)))
-    Test.assertEqual(["users", part, "x"], Url.path(url))
+    Test.assertEqual(Some(url), Url.parse(url.format()))
+    Test.assertEqual(["users", part, "x"], url.path())
   })
-  Foldable.forEach(["a@b.example", "a/b", "a?b", "a#b", "a:1"], (host) -> {
-    written = Url.format(Url.https(host, []))
-    Test.assertEqual(None, Functor.map(Url.parse(written), Url.host))
+  ["a@b.example", "a/b", "a?b", "a#b", "a:1"].forEach((host) -> {
+    written = Url.https(host, []).format()
+    Test.assertEqual(None, Url.parse(written).map(Url.host))
   })
 }
 
 linksAreFollowed[Test]() {
   page = known("https://example.org/news/today?page=2")
-  to = (String link) -> Functor.map(Url.follow(page, link), Url.format)
+  to = (String link) -> page.follow(link).map(Url.format)
   Test.assertEqual(Some("https://example.org/news/old"), to("old"))
   Test.assertEqual(Some("https://example.org/a"), to("../a"))
   Test.assertEqual(Some("http://other.example/x"), to("http://other.example/x"))
@@ -101,13 +91,13 @@ linksAreFollowed[Test]() {
 
 type Search(String words, Option<Int> page, Array<String> tags as "tag", Date since, Bool isExact)
 
-Option<Search> search = Functor.map(Time.parseDate("2026-12-22"), (since) ->
+Option<Search> search = Time.parseDate("2026-12-22").map((since) ->
   Search(words = "a b&c", page = None, tags = ["x", "y"], since, isExact = True)
 )
 
 aTypeIsAQuery[Test]() {
   text = "words=a+b%26c&tag=x&tag=y&since=2026-12-22&is_exact=true"
-  written = Functor.map(search, (one) -> Query.encodeWith(one, Json.snakeCase))
+  written = search.map((one) -> Query.encodeWith(one, Json.snakeCase))
   Test.assertEqual(Some(text), written)
   Test.assertEqual(search, Query.decodeWith(text, Json.snakeCase))
   Test.assertEqual(search, Query.decodeWith("other=1&${text}&more", Json.snakeCase))
@@ -116,7 +106,7 @@ aTypeIsAQuery[Test]() {
 aQueryThatDoesNotFitIsNone[Test]() {
   Int two = 2
   Test.assertEqual(Some((page = two)), Query.decode("page=2"))
-  Foldable.forEach(["", "page=", "page=x", "page=1&page=2", "page=%zz", "Page=2"], (text) -> {
+  ["", "page=", "page=x", "page=1&page=2", "page=%zz", "Page=2"].forEach((text) -> {
     Option<(Int page)> read = Query.decode(text)
     Test.assertEqual(None, read)
   })

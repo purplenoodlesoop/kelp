@@ -11,15 +11,15 @@ type Point(Int x, Int y)
 Shape shape = Rect(width = 2, height = 3)
 
 main[Go]() {
-  say(Describe.describe(shape))
-  say("area " ++ Show.show(Area.area(shape)))
-  say(Shape.textOf(Shape.name("shape")))
-  say("first " ++ Show.show(Lists.first([7, 8], 0)))
-  say("doubled " ++ Show.show(Lists.doubled(4)))
-  say("size " ++ Show.show(Size.size(Point(x = 3, y = 4))))
+  say(shape.describe())
+  say("area " ++ Area.area(shape).show())
+  say(Shape.name("shape").textOf())
+  say("first " ++ Lists.first([7, 8], 0).show())
+  say("doubled " ++ Lists.doubled(4).show())
+  say("size " ++ Point(x = 3, y = 4).size().show())
   say("private " ++ Private.read(3) ++ " " ++ Show.show(Private.sum(4) + Private.counted()))
   say(Letter.greeting("Bo"))
-  say("counted to " ++ Show.show(Lists.countDown([1], 30000000)))
+  say("counted to " ++ Lists.countDown([1], 30000000).show())
 }
 
 say[Go](String line) {

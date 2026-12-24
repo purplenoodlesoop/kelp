@@ -14,8 +14,7 @@ import Todo (TaskError)
 // the function the error is given to.
 main[Go, Async]() {
   match run(Process.arguments()) {
-    Fail.raise(error) ->
-      abort stop(2, "${Command.errorMessage(error)}\nrun `todo help` for the commands"),
+    Fail.raise(error) -> abort stop(2, "${error.errorMessage()}\nrun `todo help` for the commands"),
     Fail.raise(error) -> abort stop(1, Todo.errorMessage(error)),
     Fail.raise(error) -> abort stop(1, Store.errorMessage(error)),
     else text -> Process.print(text)
@@ -45,7 +44,7 @@ String storePath[Go, Fail<StoreError>]() {
   match Process.variable("TODO_FILE") {
     Some(path) -> path,
     None -> {
-      home = Process.variable("HOME") |> orFail(Store.NoHome)
+      home = Process.variable("HOME").orFail(Store.NoHome)
       "${home}/.todo.json"
     }
   }

@@ -45,24 +45,25 @@ Bytes respond(Request request, String types) {
 }
 
 Array<Output> generate[Fail<String>](Request request, Map<String, FieldType> types) {
-  modules =
-    Map.fromArray(Functor.map(request.files, (file) -> (file.name, _moduleOf(request, file))))
-  names = Foldable.fold(request.files, Empty.empty(), (all, file) -> all ++ Naming.namesOf(file))
-  places = Monad.flatMap(request.files, (file) -> {
-    module = getOr(Map.get(modules, file.name), "")
-    Functor.map(Map.keys(Naming.namesOf(file)), (path) -> (path, module))
+  modules = Map.fromArray(request.files.map((file) -> (file.name, _moduleOf(request, file))))
+  names = request.files.fold(Empty.empty(), (all, file) -> all ++ Naming.namesOf(file))
+  places = request.files.flatMap((file) -> {
+    module = modules.get(file.name).getOr("")
+    Naming.namesOf(file).keys().map((path) -> (path, module))
   })
-  entries = Monad.flatMap(request.files, _entriesOf)
-  wanted = Array.filter(request.files, (file) -> Array.contains(request.wanted, file.name))
-  fields = Set.fromArray(Monad.flatMap(request.files, _fieldsOf))
-  Foldable.forEach(Map.keys(types), (field) ->
-    if !Set.contains(fields, field) {
-      fail("the file of types has ${String.slice(field, 1, 1000)}, which is no field of a message")
-    }
-  )
-  Functor.map(wanted, (file) -> {
+  entries = request.files.flatMap(_entriesOf)
+  wanted = request.files.filter((file) -> request.wanted.contains(file.name))
+  fields = Set.fromArray(request.files.flatMap(_fieldsOf))
+  types
+    .keys()
+    .forEach((field) ->
+      if !fields.contains(field) {
+        fail("the file of types has ${field.slice(1, 1000)}, which is no field of a message")
+      }
+    )
+  wanted.map((file) -> {
     if file.syntax != "proto3" { fail("${file.name} is not proto3") }
-    module = getOr(Map.get(modules, file.name), "")
+    module = modules.get(file.name).getOr("")
     content = Module.write(Context(
       file,
       module,
@@ -73,7 +74,7 @@ Array<Output> generate[Fail<String>](Request request, Map<String, FieldType> typ
       entries = Map.fromArray(entries),
       comments = _commentsOf(file)
     ))
-    Output(name = String.replace(module, ".", "/") ++ ".kelp", content)
+    Output(name = module.replace(".", "/") ++ ".kelp", content)
   })
 }
 
@@ -81,22 +82,20 @@ String _moduleOf(Request request, File file) {
   match (_parameter(request, "module"), request.wanted) {
     (Some(module), [only]) if only == file.name -> module,
     else -> {
-      path = getOr(String.stripSuffix(file.name, ".proto"), file.name)
-      String.join(Functor.map(String.split(path, "/"), Names.typeName), ".")
+      path = file.name.stripSuffix(".proto").getOr(file.name)
+      String.join(path.split("/").map(Names.typeName), ".")
     }
   }
 }
 
 // The value of `name=value` among the parameters, which protoc joins with commas.
 Option<String> _parameter(Request request, String name) {
-  given = Array.filterMap(String.split(request.parameter, ","), (parameter) ->
-    String.stripPrefix(parameter, name ++ "=")
-  )
-  Array.last(given)
+  given = request.parameter.split(",").filterMap((parameter) -> parameter.stripPrefix(name ++ "="))
+  given.last()
 }
 
 Array<String> _fieldsOf(File file) {
-  Monad.flatMap(Naming.messagesOf(file), (place) -> Monad.flatMap(place.message.fields, (field) -> {
+  Naming.messagesOf(file).flatMap((place) -> place.message.fields.flatMap((field) -> {
     path = "${place.path}.${field.name}"
     // Whether it is a map is seen where the type is used.
     [path, path ++ ".key", path ++ ".value"]
@@ -106,13 +105,13 @@ Array<String> _fieldsOf(File file) {
 Map<Array<Int32>, String> _commentsOf(File file) {
   match file.source {
     Some(source) ->
-      Map.fromArray(Functor.map(source.locations, (location) -> (location.path, location.comment))),
+      Map.fromArray(source.locations.map((location) -> (location.path, location.comment))),
     None -> Empty.empty()
   }
 }
 
 Array<(String, Message)> _entriesOf(File file) {
-  Monad.flatMap(file.messages, (message) -> _entriesIn(Naming.packageOf(file), message))
+  file.messages.flatMap((message) -> _entriesIn(Naming.packageOf(file), message))
 }
 
 Array<(String, Message)> _entriesIn(String before, Message message) {
@@ -120,7 +119,7 @@ Array<(String, Message)> _entriesIn(String before, Message message) {
   if Naming.isMapEntry(message) {
     [(path, message)]
   } else {
-    Monad.flatMap(message.messages, (inner) -> _entriesIn(path, inner))
+    message.messages.flatMap((inner) -> _entriesIn(path, inner))
   }
 }
 
@@ -128,14 +127,14 @@ _run[Go, Fail<String>]() {
   bytes = _readAll()
   Request request = mapError(Protobuf.errorMessage, () -> Protobuf.decode(bytes))
   types = match _parameter(request, "types") {
-    Some(path) -> mapError(Go.errorMessage, () -> Go.bytesToString(Os.ReadFile(path))),
+    Some(path) -> mapError(Go.errorMessage, () -> Os.ReadFile(path).bytesToString()),
     None -> ""
   }
   _write(respond(request, types))
 }
 
 Bytes _readAll[Go, Fail<String>]() {
-  mapError(Go.errorMessage, () -> Go.toBytes(Io.ReadAll(Os.Stdin)))
+  mapError(Go.errorMessage, () -> Io.ReadAll(Os.Stdin).toBytes())
 }
 
 _write[Go, Fail<String>](Bytes bytes) {

@@ -20,62 +20,61 @@ Numbered<Int, Job> jobs = Sqlite.numbered("jobs", (job) -> job.number)
 Unkeyed<Visit> visits = Sqlite.unkeyed("visits")
 
 aValueOfAnotherType[Stored]() {
-  _ = Sqlite.all(jobs |> Sqlite.where((job) -> job.phase.is("Waiting")))
+  _ = jobs.where((job) -> job.phase.is("Waiting")).all()
 }
 
 aColumnThatIsNotThere[Stored]() {
-  _ = Sqlite.all(devices |> Sqlite.where((device) -> device.isLots.is(True)))
+  _ = devices.where((device) -> device.isLots.is(True)).all()
 }
 
 aCondition[Stored]() {
-  _ = Sqlite.all(jobs |> Sqlite.where("phase = 'Waiting'"))
+  _ = jobs.where("phase = 'Waiting'").all()
 }
 
 aNumberOfItsOwn[Stored]() {
-  Sqlite.insert(jobs, Job(number = 7, device = "a", phase = Waiting))
+  jobs.insert(Job(number = 7, device = "a", phase = Waiting))
 }
 
 aKeyOfAnotherType[Stored]() {
-  _ = Sqlite.get(jobs, "7")
+  _ = jobs.get("7")
 }
 
 aKeyWhereThereIsNone[Stored](Visit visit) {
-  Sqlite.put(visits, visit)
+  visits.put(visit)
 }
 
 aRowOfAnotherTable[Stored](Job job) {
-  Sqlite.insert(devices, job)
+  devices.insert(job)
 }
 
 aRowIntoSomeRows[Stored](Device device) {
-  Sqlite.insert(devices |> Sqlite.where((one) -> one.isLost.is(True)), device)
+  devices.where((one) -> one.isLost.is(True)).insert(device)
 }
 
 anOrderThatTheDatabaseDoesNotKnow[Stored](Ip address) {
-  _ = Sqlite.all(devices |> Sqlite.where((device) -> Sqlite.isBelow(device.address, address)))
+  _ = devices.where((device) -> device.address.isBelow(address)).all()
 }
 
 anOrderOfNames[Stored]() {
-  _ = Sqlite.all(jobs |> Sqlite.sortedBy((job) -> [Sqlite.ascending(job.phase)]))
+  _ = jobs.sortedBy((job) -> [job.phase.ascending()]).all()
 }
 
 aTextInWhatIsNone[Stored]() {
-  _ = Sqlite.all(jobs |> Sqlite.where((job) -> Sqlite.contains(job.number, "7")))
+  _ = jobs.where((job) -> job.number.contains("7")).all()
 }
 
 aChangeOfPairs[Stored]() {
-  pairs = Sqlite.join(jobs, devices, (job, device) -> Sqlite.equal(job.device, device.digest))
-  _ = Sqlite.delete(pairs)
+  pairs = jobs.join(devices, (job, device) -> job.device.equal(device.digest))
+  _ = pairs.delete()
 }
 
 aChangeOfGroups[Stored]() {
-  _ = Sqlite.delete(Sqlite.groupBy(jobs, (job) -> job.device, (_) -> Sqlite.size))
+  _ = jobs.groupBy((job) -> job.device, (_) -> Sqlite.size).delete()
 }
 
 aRowThatMayBeMissing[Stored]() {
-  pairs =
-    Sqlite.joinOptional(devices, jobs, (device, job) -> Sqlite.equal(job.device, device.digest))
-  _ = Sqlite.all(pairs |> Sqlite.where(((_, job)) -> job.phase.is(Waiting)))
+  pairs = devices.joinOptional(jobs, (device, job) -> job.device.equal(device.digest))
+  _ = pairs.where(((_, job)) -> job.phase.is(Waiting)).all()
 }
 
 type Planned(Int number, Plan plan)
@@ -88,10 +87,10 @@ Numbered<Int, Placed> places = Sqlite.numbered("places", (placed) -> placed.numb
 
 Table<Int, Device> byName = Sqlite.table("devices", (device) -> device.name)
 
-Table<String, Job> jobsOfDevices = Sqlite.table("jobs", (job) -> job.device)
-  |> Sqlite.references((job) -> job.phase, devices, Sqlite.Followed)
+Table<String, Job> jobsOfDevices =
+  Sqlite.table("jobs", (job) -> job.device).references((job) -> job.phase, devices, Sqlite.Followed)
 
-Schema some = Sqlite.schema(devices |> Sqlite.take(3))
+Schema some = Sqlite.schema(devices.take(3))
 
 // The columns are those of the rows, and there is no way to say others.
 Table<String, Device> ofAnother = Sqlite.table("devices", (device) -> device.phase)

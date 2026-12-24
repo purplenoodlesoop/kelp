@@ -15,24 +15,24 @@ Request asked = Http.get(Url.https("example.org", []))
 
 // A part of the path has the type that the routes under it are given.
 Route<[]> parameter =
-  Server.part((Int id) -> [Server.on(Get, (_) -> Http.answer(Okay, Http.text(String.trim(id))))])
+  Server.part((Int id) -> [Server.on(Get, (_) -> Http.answer(Okay, Http.text(id.trim())))])
 
 Route<[]> status = Server.on(Get, (_) -> Http.answer(200, Http.nothing))
 
 Request address = Http.get("https://example.org/news")
 
-Request misspelled = Http.with(asked, Http.authorisation, "Bearer x")
+Request misspelled = asked.with(Http.authorisation, "Bearer x")
 
-Request loose = Http.with(asked, Http.authorization, "Bearer x")
+Request loose = asked.with(Http.authorization, "Bearer x")
 
-Request words = Http.with(asked, own.attempt, "twice")
+Request words = asked.with(own.attempt, "twice")
 
 ClientOptions pinned = ClientOptions(...Http.usual, security = Pinned(Bytes.fromArray([1, 2])))
 
 Int patient[Http, Fail<HttpError>]() {
-  Http.ask(asked, Time.seconds(1))
+  asked.ask(Time.seconds(1))
 }
 
 forgotten[Http]() {
-  Http.tell(asked, AsLongAsItTakes)
+  asked.tell(AsLongAsItTakes)
 }

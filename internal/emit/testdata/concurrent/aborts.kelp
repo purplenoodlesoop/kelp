@@ -33,7 +33,7 @@ Int leaveOut[Outer](Int n) {
 (String, Array<String>) outcome[Go, Async](Int fn[Lines, Go, Async]() part) {
   runState([], () -> match Task.attempt(part) {
     Ok(n) -> "${n}",
-    Err(crash) -> if String.contains(crash.message, "abort cannot leave") {
+    Err(crash) -> if crash.message.contains("abort cannot leave") {
       "at the Go boundary"
     } else {
       crash.message
@@ -54,7 +54,7 @@ Int inTask[Lines, Async]() {
     other = Task.spawn(() -> finally(() -> say("sibling released"), () -> Task.forever()))
     Task.sleep(Time.milliseconds(20))
     Task.start(() -> finally(() -> say("released"), () -> { _ = leave(3) }))
-    Task.await(other)
+    other.await()
   }) {
     Quit.quit(code) -> abort {
       say("value")
@@ -82,7 +82,7 @@ Int insideGo[Lines, Go, Async]() {
       say("value")
       code
     },
-    else r -> getOr(r, 0)
+    else r -> r.getOr(0)
   })
 }
 
@@ -135,13 +135,7 @@ Int cleanupCrashes[Lines]() {
 }
 
 Int cleanupAborts[Lines]() {
-  match finally(
-    () -> {
-      _ = leave(50)
-      ()
-    },
-    () -> leave(1)
-  ) {
+  match finally(() -> { _ = leave(50) }, () -> leave(1)) {
     Quit.quit(code) -> {
       say("arm ${code}")
       abort {

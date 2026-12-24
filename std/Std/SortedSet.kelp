@@ -8,95 +8,95 @@ opaque type SortedSet<a>(SortedMap<a, ()>)
 
 /// A set of the items, each kept once.
 SortedSet<a> fromArray[Ord<a>](Array<a> items) {
-  SortedSet(SortedMap.fromArray(Functor.map(items, (item) -> (item, ()))))
+  SortedSet(SortedMap.fromArray(items.map((item) -> (item, ()))))
 }
 
 /// The items, from the smallest to the largest.
 Array<a> toArray(SortedSet<a> set) {
   SortedSet(map) = set
-  SortedMap.keys(map)
+  map.keys()
 }
 
 /// The number of items.
 Int length(SortedSet<a> set) {
   SortedSet(map) = set
-  SortedMap.length(map)
+  map.length()
 }
 
 /// Whether there are no items.
 Bool isEmpty(SortedSet<a> set) {
-  length(set) == 0
+  set.length() == 0
 }
 
 /// Whether the item is present.
 Bool contains[Ord<a>](SortedSet<a> set, a item) {
   SortedSet(map) = set
-  SortedMap.contains(map, item)
+  map.contains(item)
 }
 
 /// The set with the item; the same set when it is present.
 SortedSet<a> insert[Ord<a>](SortedSet<a> set, a item) {
   SortedSet(map) = set
-  if SortedMap.contains(map, item) { set } else { SortedSet(SortedMap.insert(map, item, ())) }
+  if map.contains(item) { set } else { SortedSet(map.insert(item, ())) }
 }
 
 /// The set without the item; the same set when it is missing.
 SortedSet<a> remove[Ord<a>](SortedSet<a> set, a item) {
   SortedSet(map) = set
-  SortedSet(SortedMap.remove(map, item))
+  SortedSet(map.remove(item))
 }
 
 /// The items that pass, in order.
 SortedSet<a> filter[Ord<a>, r](SortedSet<a> set, Bool fn[r](a) keep) {
   SortedSet(map) = set
-  SortedSet(SortedMap.filter(map, (item, _) -> keep(item)))
+  SortedSet(map.filter((item, _) -> keep(item)))
 }
 
 /// The items of the left set that are also in the right one.
 SortedSet<a> intersection[Ord<a>](SortedSet<a> left, SortedSet<a> right) {
-  filter(left, (item) -> contains(right, item))
+  left.filter((item) -> right.contains(item))
 }
 
 /// The items of the left set that are not in the right one.
 SortedSet<a> difference[Ord<a>](SortedSet<a> left, SortedSet<a> right) {
-  filter(left, (item) -> !contains(right, item))
+  left.filter((item) -> !right.contains(item))
 }
 
 /// Whether every item of the left set is in the right one.
 Bool isSubset[Ord<a>](SortedSet<a> left, SortedSet<a> right) {
-  length(left) <= length(right) && Foldable.all(left, (item) -> contains(right, item))
+  left.length() <= right.length() && left.all((item) -> right.contains(item))
 }
 
 /// The smallest item, `None` when the set is empty.
 Option<a> first(SortedSet<a> set) {
   SortedSet(map) = set
-  Functor.map(SortedMap.first(map), ((item, _)) -> item)
+  map.first().map(((item, _)) -> item)
 }
 
 /// The largest item, `None` when the set is empty.
 Option<a> last(SortedSet<a> set) {
   SortedSet(map) = set
-  Functor.map(SortedMap.last(map), ((item, _)) -> item)
+  map.last().map(((item, _)) -> item)
 }
 
 /// The items that are at least `start` and less than `end`.
 SortedSet<a> slice[Ord<a>](SortedSet<a> set, a start, a end) {
   SortedSet(map) = set
-  SortedSet(SortedMap.slice(map, start, end))
+  SortedSet(map.slice(start, end))
 }
 
 // Instances
 
 instance Eq<SortedSet<a>>[Eq<a>] {
-  eq(left, right) { length(left) == length(right) && toArray(left) == toArray(right) }
+  eq(left, right) { left.length() == right.length() && left.toArray() == right.toArray() }
 }
 
 instance Show<SortedSet<a>>[Show<a>] {
-  show(set) { "SortedSet.fromArray(" ++ Show.show(toArray(set)) ++ ")" }
+  show(set) { "SortedSet.fromArray(" ++ set.toArray().show() ++ ")" }
 }
 
 instance Hash<SortedSet<a>>[Hash<a>] {
-  hash(set, seed) { Hash.hash(toArray(set), seed) }
+  hash(set, seed) { set.toArray().hash(seed) }
 }
 
 instance Append<SortedSet<a>>[Ord<a>] {
@@ -112,8 +112,8 @@ instance Empty<SortedSet<a>> {
 }
 
 instance Foldable<SortedSet> {
-  fold(set, initial, step) { Foldable.fold(toArray(set), initial, step) },
-  any(set, test) { Foldable.any(toArray(set), test) },
-  all(set, test) { Foldable.all(toArray(set), test) },
-  find(set, test) { Foldable.find(toArray(set), test) }
+  fold(set, initial, step) { set.toArray().fold(initial, step) },
+  any(set, test) { set.toArray().any(test) },
+  all(set, test) { set.toArray().all(test) },
+  find(set, test) { set.toArray().find(test) }
 }

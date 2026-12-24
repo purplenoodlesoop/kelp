@@ -14,7 +14,7 @@ Option<Code> encode(String text) {
   toOption(try(() -> Go.pure("drawn from immutable text into a bitmap made here", () -> {
     code = Qr.Encode(text, Qr.M)
     places = Array.range(0, code.Size)
-    Code(rows = Functor.map(places, (y) -> Functor.map(places, (x) -> code.Black(x, y))))
+    Code(rows = places.map((y) -> places.map((x) -> code.Black(x, y))))
   })))
 }
 
@@ -27,23 +27,25 @@ Array<Array<Bool>> rows(Code code) {
 /// on white whatever the terminal's colours are.
 String toTerminal(Code code) {
   side = Array.repeat(False, _margin)
-  blank = Array.repeat(Array.repeat(False, Array.length(code.rows) + 2 * _margin), _margin)
-  rows = blank ++ Functor.map(code.rows, (row) -> side ++ row ++ side) ++ blank
-  String.join(Functor.map(Array.chunk(rows, 2), _line), "")
+  blank = Array.repeat(False, code.rows.length() + 2 * _margin).repeat(_margin)
+  rows = blank ++ code.rows.map((row) -> side ++ row ++ side) ++ blank
+  String.join(rows.chunk(2).map(_line), "")
 }
 
 Int _margin = 2
 
 // The number of rows is odd, so the last line has only one.
 String _line(Array<Array<Bool>> pair) {
-  upper = getOr(Array.get(pair, 0), [])
-  lower = getOr(Array.get(pair, 1), Array.repeat(False, Array.length(upper)))
-  cells = Functor.map(Array.zip(upper, lower), (cell) -> match cell {
-    (True, True) -> '█',
-    (True, False) -> '▀',
-    (False, True) -> '▄',
-    (False, False) -> ' '
-  })
+  upper = pair.get(0).getOr([])
+  lower = pair.get(1).getOr(Array.repeat(False, upper.length()))
+  cells = upper
+    .zip(lower)
+    .map((cell) -> match cell {
+      (True, True) -> '█',
+      (True, False) -> '▀',
+      (False, True) -> '▄',
+      (False, False) -> ' '
+    })
   "\u{1b}[30;107m${String.fromArray(cells)}\u{1b}[0m\n"
 }
 
