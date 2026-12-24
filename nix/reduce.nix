@@ -297,6 +297,30 @@ let
   importsOf =
     items: filter (i: i != null) (map (i: importOf i.line) (filter (i: i.kind == "import") items));
 
+  # The same of a whole text, without reading the rest of it: they are all that
+  # the check step of a project needs of most modules. A regular expression
+  # takes long over a text, so it is only given the beginning, when a plain
+  # search finds no import in what follows.
+  importsIn =
+    text:
+    let
+      within =
+        size:
+        let
+          found = split "\n((import|export) [^\n]*)" ("\n" + substring 0 size text);
+          # An import may begin with the last seven characters before the cut.
+          rest = substring (size - 7) (stringLength text) text;
+        in
+        if size >= stringLength text then
+          found
+        # The last piece is empty when an import ends where the text is cut.
+        else if has "\nimport " rest || has "\nexport " rest || lib.last found == "" then
+          within (3 * size)
+        else
+          found;
+    in
+    filter (i: i != null) (map (l: importOf (head l)) (filter isList (within 200)));
+
   keepsBody =
     item: (item.kind == "kept" || item.kind == "bodies" || item.kind == "function") && !item.out;
 
@@ -456,7 +480,7 @@ let
   ) functions;
 in
 {
-  imports = importsOf items;
+  imports = importsIn text;
   variants = variantsOf items;
   classes = classesOf items;
   foreign = foreignIn items;
