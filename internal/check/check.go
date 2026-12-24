@@ -131,9 +131,6 @@ func Check(cfg *Config, m *syntax.Module) (*Result, []diag.Diagnostic) {
 	res := &Result{Interface: c.iface}
 	if !diag.HasErrors(ds) {
 		res.Core = mod
-		if OnChecked != nil {
-			OnChecked(c.name, mod)
-		}
 	}
 	return res, ds
 }

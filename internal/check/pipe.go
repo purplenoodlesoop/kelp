@@ -68,12 +68,6 @@ func (c *checker) pipeCalled(x *ctx, e *syntax.Call, ent *valueEnt, out core.Exp
 func (c *checker) noPipes() {
 	for _, p := range c.outerPipes(c.mod.Span()) {
 		text, whole := c.pipeText(p)
-		if AllowPipes {
-			if OnPipe != nil {
-				OnPipe(c.name, p, text, whole)
-			}
-			continue
-		}
 		d := diag.Errorf(syntax.CodeOldSyntax, p.Range, "Kelp has no |>: a function of a value is called after a dot, x.f(y), and any other in parentheses, f(x, y)")
 		if len(text) <= 80 && !strings.Contains(text, "\n") {
 			d = d.WithNote("write %s", text)

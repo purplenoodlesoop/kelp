@@ -706,7 +706,6 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 		c.hint = hint
 		ce, t := c.applyFn(x, e, fnCore, ft, q.String())
 		c.pipeCalled(x, e, ent, ce)
-		c.observe(x, e, ent, ce)
 		return ce, t
 	case *syntax.Select:
 		if ent, ok := c.lookupSelected(fn); !ok {
