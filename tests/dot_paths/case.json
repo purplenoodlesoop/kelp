@@ -1,0 +1,8 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "PIE 4; hi; 5\n",
+    "diagnostics": []
+  }
+}

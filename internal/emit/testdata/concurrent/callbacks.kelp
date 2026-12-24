@@ -133,9 +133,9 @@ errorsAreReturned[Go, Test]() {
 }
 
 crashIsReturnedAsAnError[Go, Test]() {
-  Test.assertEqual("error: Main.kelp:119:70: no way", Help.Try(() -> unreachable("no way")))
+  Test.assertEqual("error: Main.kelp:136:70: no way", Help.Try(() -> unreachable("no way")))
   Test.assertEqual(
-    "error: Main.kelp:121:22: in a task",
+    "error: Main.kelp:140:24: in a task",
     Help.Try(() -> {
       Task.start(() -> unreachable("in a task"))
       ()
@@ -145,11 +145,11 @@ crashIsReturnedAsAnError[Go, Test]() {
 
 crashIsRaisedAsAPanic[Go, Test]() {
   Test.assertEqual(
-    "recovered: Main.kelp:127:81: no way",
+    "recovered: Main.kelp:149:27: no way",
     Help.Recovering(() -> unreachable("no way"))
   )
   Test.assertEqual(
-    "recovered: Main.kelp:130:5: with a scope",
+    "recovered: Main.kelp:155:7: with a scope",
     Help.Recovering(() -> {
       moment()
       unreachable("with a scope")
@@ -168,7 +168,7 @@ crashThroughGo[Async, Go, Test]() {
     Err(crash) -> crash
   }
   Test.assertEqual("deep", crash.message)
-  Test.assertEqual("Main.kelp:139:5", crash.location)
+  Test.assertEqual("Main.kelp:165:5", crash.location)
 }
 
 abortCannotLeave[Async, Go, Test]() {
@@ -196,12 +196,12 @@ keptTooLong[Go, Test]() {
     Ask.ask() -> 1
   }
   Test.assertEqual(
-    "recovered: Main.kelp:159: an operation of Ask was performed after its handler had finished",
+    "recovered: Main.kelp:195: an operation of Ask was performed after its handler had finished",
     Help.CallKeptAsk()
   )
   _ = runState(0, () -> Help.Keep(() -> State.update((n) -> n + 1)))
   Test.assertEqual(
-    "recovered: Main.kelp:161: an operation of State was performed after its handler had finished",
+    "recovered: Main.kelp:202: an operation of State was performed after its handler had finished",
     Help.CallKept()
   )
   (_, count) = runState(0, () -> {
@@ -221,7 +221,7 @@ keptAfterAnAbort[Go, Test]() {
   })
   Test.assertEqual(Err("left"), r)
   Test.assertEqual(
-    "recovered: Main.kelp:173: an operation of Ask was performed after its handler had finished",
+    "recovered: Main.kelp:217: an operation of Ask was performed after its handler had finished",
     Help.CallKeptAsk()
   )
 }

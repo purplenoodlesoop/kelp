@@ -1,0 +1,10 @@
+/// Imports neither Item nor a module of the standard library, and calls functions of both.
+
+import Digits
+import Store
+
+String words() {
+  first = Store.all().map((item) -> item.label()).get(1).getOr("none")
+  decoded = try(() -> Digits.text("6869")).toOption().getOr("none")
+  "${first.toUpper()}; ${decoded}; ${(-5).abs()}"
+}

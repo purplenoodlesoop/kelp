@@ -1,0 +1,11 @@
+import Store
+
+effect Shop {
+  String label(Int index)
+}
+
+library[Go](fn[Shop, Go]() serve) {
+  match serve() {
+    Shop.label(index) -> Store.all().map((item) -> item.label()).get(index).getOr("none")
+  }
+}

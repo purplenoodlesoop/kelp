@@ -1,0 +1,6 @@
+import Store
+
+labels[Bench]() {
+  items = Store.all()
+  Bench.measure(() -> items.map((item) -> item.label()))
+}

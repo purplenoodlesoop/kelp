@@ -1,0 +1,5 @@
+import Item (Item)
+
+Array<Item> all() {
+  [Item(name = "tea", cents = 3), Item(name = "pie", cents = 4)]
+}

@@ -1,0 +1,8 @@
+/// A new slice of Go that is read at once needs no effect, however the call is written.
+
+import Std.Go
+import go "encoding/hex" as Hex
+
+String text[Fail<Go.Error>](String digits) {
+  Hex.DecodeString(digits).bytesToString()
+}

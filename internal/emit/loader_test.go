@@ -22,6 +22,7 @@ import (
 	"kelp/internal/iface"
 	"kelp/internal/stdlist"
 	"kelp/internal/syntax"
+	"kelp/internal/types"
 )
 
 var (
@@ -141,7 +142,8 @@ func compileViews(t testing.TB, files map[string]string, imp goimport.Importer) 
 	}
 	parsed := map[string]*syntax.Module{}
 	deps := map[string][]string{}
-	var goPaths, stdPaths []string
+	var goPaths []string
+	stdPaths := check.TypeModules() // seen without an import, as the driver has it
 	for mod, src := range files {
 		name := strings.ReplaceAll(mod, ".", "/") + ".kelp"
 		m, ds := syntax.Parse(name, []byte(src))
@@ -161,6 +163,7 @@ func compileViews(t testing.TB, files map[string]string, imp goimport.Importer) 
 		}
 	}
 	if len(goPaths) > 0 {
+		stdPaths = append(stdPaths, types.GoModule)
 		sort.Strings(goPaths)
 		for p, err := range imp.Load(goPaths) {
 			if err != nil {

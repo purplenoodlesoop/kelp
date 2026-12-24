@@ -1,0 +1,7 @@
+/// Named by no module but Store: the others reach it with a dot.
+
+type Item(String name, Int cents)
+
+String label(Item item) {
+  "${item.name} ${item.cents}"
+}

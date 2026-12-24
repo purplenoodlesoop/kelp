@@ -168,7 +168,7 @@ walking[Go, Async, Test]() {
     Task.sleep(Time.milliseconds(1))
     unreachable("at " ++ path)
   })))
-  Test.assertEqual("Main.kelp:143:5: at .", match r {
+  Test.assertEqual("Main.kelp:169:5: at .", match r {
     Ok(_) -> "",
     Err(e) -> e.errorMessage()
   })

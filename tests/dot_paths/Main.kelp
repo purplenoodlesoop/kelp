@@ -1,0 +1,6 @@
+import Std.Process
+import Words
+
+main[Go]() {
+  Process.print(Words.words())
+}
