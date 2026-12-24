@@ -152,7 +152,7 @@ e9cb36dd9f5a5689 lib/Lib/Base64.kelp
 4976343e317bb871 lib/Lib/Bip39.kelp
 302460e80995f419 lib/Lib/Certificate.kelp
 0719bec57ffca01c lib/Lib/Command.kelp
-43781c58082fcca2 lib/Lib/DBus.kelp
+e39827bafc169f95 lib/Lib/DBus.kelp
 12c8ade1e1886285 lib/Lib/Ed25519.kelp
 9a2c1e0c8981851a lib/Lib/Firewall.kelp
 ce9a1c23f4019d2e lib/Lib/Flags.kelp
@@ -204,7 +204,7 @@ d34082dd7e3d1909 lib/Lib/Sqlite.kelp
 f6629975c758e8f9 lib/Lib/Terminal.kelp
 2563e0082bb1f2c3 lib/Lib/Udp.kelp
 a8a5c798c26f434c lib/Lib/Unix.kelp
-47fb0c984e6935bd lib/Lib/Url.kelp
+eca4360a2122ae14 lib/Lib/Url.kelp
 72c6c176a6a18551 lib/Lib/WireGuard.kelp
 d2c27a880982a755 lib/Lib/X25519.kelp
 976f8c7e6c786708 std/Std/Array.kelp
@@ -523,7 +523,7 @@ c30d3549f3a85d14 tests/wrappers/TextualTest.kelp
 22dfba4d0cee3dc9 tests/wrappers/TypedTest.kelp
 a79e127d33ec7428 tests/wrappers/UnixTest.kelp
 c77f3555fc533408 tests/wrappers/UploadTest.kelp
-f88a53e9c89de14c tests/wrappers/UrlTest.kelp
+e4e47ce9d956aee2 tests/wrappers/UrlTest.kelp
 c98613907bac9fc4 tests/wrappers/WaitingTest.kelp
 133b50953cf82b45 tests/wrappers/WatchedTest.kelp
 de2f0db81d06bd0d tools/protoc-gen-kelp/Descriptor.kelp

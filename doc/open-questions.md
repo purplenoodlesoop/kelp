@@ -113,6 +113,7 @@ Recommendation: state it.
 decisions-check.md:16: default to `Int` only when all constraints are among `Num`, `Eq`, `Ord`, `Show`; else E0305.
 So `[] == []` is an error; SPEC §6 states a simpler rule.
 Recommendation: put the code's rule in the spec.
+Changed on 2026-12-24: an integer literal of unknown type is always `Int` (doc/spec-consolidation.md).
 
 **20. Class constraints in function-type requirements (states existing behaviour)**
 check/typeconv.go:228 rejects them, but SPEC §5:210 `Req ::= Name<Type, ...>` allows them.

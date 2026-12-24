@@ -71,10 +71,10 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned
 
 ### Literals
 
-- Integers: `42`, `1_000_000`, `0xFF`, `0b1010`, typed by `Num` with the
-  defaulting of section 6. Underscores only between digits; `0x`, `0b` and
-  `0o` in lower case. A decimal number has no leading zero, nor has an exponent:
-  `007` and `1e09` are errors.
+- Integers: `42`, `1_000_000`, `0xFF`, `0b1010`, typed by `Num`, and `Int`
+  where nothing says the type (section 6). Underscores only between digits;
+  `0x`, `0b` and `0o` in lower case. A decimal number has no leading zero, nor
+  has an exponent: `007` and `1e09` are errors.
 - Floats: `1.5`, `1.5e9`; exponents as `1e9` and `1.5e-9`, not `1E9` or
   `1e+9`; `.5` and `5.` are not numbers.
 - `-5` is one literal, in expressions and in patterns.
@@ -655,12 +655,9 @@ Further rules:
 - Numeric classes: `Num` has `+ - * /`, negation, literals, `abs` and
   `sign`; `Integral` adds `%`; `Fractional` holds what only floats have;
   `Bounded` gives a type's minimum and maximum.
-- An integer literal whose type is otherwise unconstrained defaults to `Int`,
-  and only when its constraints are all among `Num`, `Integral`, `Eq`, `Ord`,
-  `Hash`, `Show`, `Bits` (of `Std.Bits`) and the classes of `Std.Json` and
-  `Std.Test`;
-  otherwise a type must be stated. A float literal whose type is otherwise
-  unconstrained is `Float`.
+- An integer literal whose type nothing says is an `Int`, and a float literal a
+  `Float`, whatever classes the type needs. Where `Int` has no instance of one
+  of them, that is the error.
 - A literal too large for its type is a compile error when the type is
   known, and crashes (section 15) when the type is only known at run time.
   The same holds for an explicit `fromInt`; the conversions that return

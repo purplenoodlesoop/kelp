@@ -175,6 +175,8 @@ a watch[Go, Async, Fail<BusError>, Values<values>, r](Signal<values> signal, fn[
   })
 }
 
+/// The value with its type. A number is an `Int`, which D-Bus calls `x`, unless something says its
+/// type: `UInt32 level = 3`.
 Variant variant[OnBus<a>](a value) {
   Form(write, ...) = OnBus.form()
   Variant(value = write(value))

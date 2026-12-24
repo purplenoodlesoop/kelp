@@ -154,8 +154,8 @@ tour[Test]() {
   it: `(BadRow bad) -> "line ${bad.line}"`.
 - `Int` is 64-bit and wraps. `/` and `%` by zero crash; `Int.divide` returns an
   `Option`. Numbers never convert by themselves: `Float.fromInt(n)`.
-- A literal takes the type expected of it: `Int32 small = 5`, `Float x = 2`.
-  `1_000_000` is easier to read.
+- A literal takes the type expected of it: `Int32 small = 5`, `Float x = 2`. Where nothing says
+  one, `5` is an `Int` and `1.5` a `Float`. `1_000_000` is easier to read.
 
 ## Modules
 

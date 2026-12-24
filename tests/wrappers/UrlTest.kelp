@@ -16,7 +16,7 @@ anAddressIsMadeOfItsParts[Test]() {
   Test.assertEqual("https://example.org", Url.https("example.org", []).format())
   Test.assertEqual("https://example.org:8443", "${Url.https("example.org", []).onPort(8443)}")
   Test.assertEqual("http://[2001:db8::1]:8080/a", "${Url.http("2001:db8::1", ["a"]).onPort(8080)}")
-  full = news.asking((page = "2")).asking((words = "a&b")).atFragment("the end")
+  full = news.asking((page = 2)).asking((words = "a&b")).atFragment("the end")
   Test.assertEqual("https://example.org/news/to%20day?page=2&words=a%26b#the%20end", "${full}")
   Test.assertEqual("https://example.org/api/v1", "${known("https://example.org/api/").to(["v1"])}")
 }

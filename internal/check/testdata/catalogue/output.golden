@@ -2377,3 +2377,14 @@ Main.kelp:2:3: error[E0123]: Kelp has no |>: a function of a value is called aft
   |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     note: write xs.map((ys) -> ys.sum()).filter((n) -> n > 1)
     fix: write it without |>
+== a number of a type that nothing says, for a class without Int
+Main.kelp:10:3: error[E0304]: no instance Shape<Int>
+10 |   Shape.shape(1)
+   |   ^~~~~~~~~~~
+    note: a number is of the type Int where nothing says another; state it in a binding, with the type before the name: UInt16 port = 80
+== a number inside a type that nothing says, for a class without Int
+Main.kelp:10:11: error[E0304]: no instance Shape<Int>
+10 |   Some(1).shape()
+   |           ^~~~~
+    note: required by Shape<Option<Int>>
+    note: a number is of the type Int where nothing says another; state it in a binding, with the type before the name: UInt16 port = 80

@@ -54,6 +54,17 @@ Float defaulted() {
   x = 1.5
   x
 }
+
+class Size<a> {
+  Int size(a value)
+}
+
+instance Size<Int> { size(value) { value } }
+instance Size<Float> { size(value) { 0 } }
+
+Int sized() {
+  Size.size(2) + Size.size(2.5) + Size.size(3 * 4)
+}
 -- Bad.kelp --
 import Std.Go
 import go "time" as Time

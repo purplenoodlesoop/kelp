@@ -192,7 +192,8 @@ does not return an `Option` or `Result`. For one with effects or `Fail`, use
 `xs.map`.
 
 E0305, ambiguous type: nothing says which type is meant. Bind it with a type; give
-a lambda's parameter one, `(BadRow bad) -> bad.line`.
+a lambda's parameter one, `(BadRow bad) -> bad.line`. A number alone is no such case: it
+is an `Int`, or a `Float` with a point.
 
 ```kelp error=E0305
 Bool f() {

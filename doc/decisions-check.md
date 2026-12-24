@@ -46,7 +46,7 @@ specification. `internal/emit` does not compile until it does.
 
 - `types.Numbers` describes the built-in number types. `Go.Int` and `Go.UInt` have no instances of their own: they are served by those of `Int` and `UInt64`, for every class of the prelude. A Go named number type is served by the instances of its underlying type, for `Eq`, `Ord`, `Num`, `Integral` and `Fractional` only, which is what "arithmetic, comparison and literals" says. `core.DictInst.As` then holds the type, and declaring such an instance by hand is E0208.
 - `core.LitInt`, `LitInt32` and `LitFloat` are as before; `LitChar` holds the character and `LitNumber` is a literal of any other number type, `Lit.Number` saying which. An unsigned value is held as the bits of a `uint64`.
-- A type under `Fractional` that nothing else decides is `Float`, whatever other classes it needs; for integer literals the list of SPEC.md section 6 applies.
+- A type under `Fractional` that nothing else decides is `Float`, whatever other classes it needs, and one under `Num` or `Integral` is `Int` in the same way.
 - `Time.Duration(5)` is a `core.GoCall` whose object is the type (`GoObjType`) with a plan from the Kelp type of the underlying one. It is pure.
 - An untyped numeric Go constant is elaborated as the literal it stands for, never as a read of the constant. An untyped rune constant is a `Char`.
 - `"a ${e}"` is a call of the prelude's native `_joinStrings` on an array of the parts. A part whose type is `String` is the value itself, any other a call of `Show.show`; which of the two waits until the type is known. A part of a type variable goes through `Show`, also where the variable stands for `String`.
@@ -59,7 +59,7 @@ specification. `internal/emit` does not compile until it does.
 - Metas that nothing constrains (an unused lambda parameter) are solved when core is built: `()` for types, the empty row for rows, so no meta reaches core or an interface (asserted by the tests).
 - Number literals elaborate to `Num.fromInt` on an `Int` literal or `Fractional.fromFloat` on a `Float` literal, and become `core.Lit` once their type is a known number type; the range check (E0312) runs then. A float literal is rounded once, from its digits, to the width of its type (`internal/check/literals.go`).
 - Constraints that meet an unknown type are looked at in rounds, since one hides the next, `Eq<Result<?e, ?n>>` first `?n` and then `?e`. Each unknown gets a default or an error, so none reaches the emitter (`solveWanted`). A type argument of an effect that nothing performs is `Never` (`neverPerformed`).
-- Ambiguous constraints default to `Int` when `Num` or `Integral` is among them and all are among `Num`, `Integral`, `Eq`, `Ord`, `Show`; otherwise E0305.
+- An unknown type defaults to `Float` when `Fractional` is among its constraints, to `Int` when `Num` or `Integral` is, and is E0305 otherwise. The types that got one are kept (`checker.defaulted`), so that a missing instance can say where the `Int` comes from.
 - A lambda bound to a name is checked with that name in scope at one unknown type; only then may a local function call itself.
 - Exhaustiveness and irrefutability run at the end of a body, when every type is known.
 - A number literal checked against a known type without a `Num` (or `Fractional`) instance is reported as a type mismatch rather than as a missing instance.

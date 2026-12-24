@@ -3063,3 +3063,29 @@ Int f(Int x) {
 Array<Int> f(Array<Array<Int>> xs) {
   xs |> Functor.map((ys) -> ys |> Foldable.sum) |> Array.filter((n) -> n > 1)
 }
+
+== a number of a type that nothing says, for a class without Int
+class Shape<a> {
+  String shape(a value)
+}
+
+instance Shape<Float> {
+  shape(value) { "${value}" }
+}
+
+String f() {
+  Shape.shape(1)
+}
+
+== a number inside a type that nothing says, for a class without Int
+class Shape<a> {
+  String shape(a value)
+}
+
+instance Shape<Option<a>>[Shape<a>] {
+  shape(value) { value.map(Shape.shape).getOr("") }
+}
+
+String f() {
+  Some(1).shape()
+}

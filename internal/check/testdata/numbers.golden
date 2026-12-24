@@ -4,6 +4,12 @@
   (go-import "time" Time)
   (go-import "math" Math)
   (go-import "unicode" Unicode)
+  (class Main.Size a:Type (supers) (method #0 size Int fn(a)))
+  (instance Main.Size@Std.Prelude.Int Int (context) (supers) (method #0 size (value#12) value#12))
+  (instance Main.Size@Std.Prelude.Float Float
+    (context)
+    (supers)
+    (method #0 size (value#13) (lit Int 0)))
   (def Main.byte : UInt8 exported (lit UInt8 255))
   (def Main.alias : UInt8 exported (global Main.byte))
   (def Main.biggest : UInt64 exported (lit UInt64 18446744073709551615))
@@ -78,6 +84,20 @@
           (lit String " and ")
           (call later#9 n#8)))))
   (def Main.defaulted : Float fn() exported () (block (let x#11 (lit Float 1.5)) x#11))
+  (def Main.sized : Int fn() exported
+    ()
+    (call
+      (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+      (call
+        (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+        (call (method Main.Size size #0 (inst Main.Size@Std.Prelude.Int)) (lit Int 2))
+        (call (method Main.Size size #0 (inst Main.Size@Std.Prelude.Float)) (lit Float 2.5)))
+      (call
+        (method Main.Size size #0 (inst Main.Size@Std.Prelude.Int))
+        (call
+          (method Std.Prelude.Num mul #2 (inst Std.Prelude.Num@Std.Prelude.Int))
+          (lit Int 3)
+          (lit Int 4)))))
   (foreign-data Std.Prelude.Ordering)
   (foreign-effects Std.Prelude.Go)
   (foreign-classes Std.Prelude.Eq Std.Prelude.Fractional Std.Prelude.Integral Std.Prelude.Num Std.Prelude.Ord

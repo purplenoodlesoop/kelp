@@ -367,6 +367,9 @@ func (s *solver) noInstanceBecause(k types.Constraint, t types.Type, top types.C
 			d = d.WithNote("the operator %s needs an instance of %s", op, c.qualify(missing.Class))
 		}
 	}
+	if c.hasDefault(top.Type, missing.Type) {
+		d = d.WithNote("a number is of the type %s where nothing says another; state it in a binding, with the type before the name: UInt16 port = 80", shown[0])
+	}
 	if because.why != "" {
 		d = d.WithNote("%s", because.why)
 	}
@@ -460,16 +463,6 @@ func operatorOf(class types.QName) string {
 	return ""
 }
 
-// defaultable are the classes whose ambiguous variables default to Int
-// when Num (or Integral, a kind of Num) is among them. A variable under
-// Fractional defaults to Float whatever else is asked of it: only float literals
-// and what is computed from them has one.
-var defaultable = map[types.QName]bool{
-	types.NumClass: true, types.IntegralClass: true, types.EqClass: true, types.OrdClass: true, types.ShowClass: true,
-	types.HashClass: true, types.BitsClass: true,
-	types.ToJSONClass: true, types.FromJSONClass: true, types.TextualClass: true, types.ArbitraryClass: true,
-}
-
 // closeRows makes the functions in t pure that nothing gave an effect: the row
 // of a lambda or of a function that is passed on stays open until then.
 func closeRows(t types.Type) {
@@ -532,33 +525,46 @@ func (c *checker) settleStuck(ws []*wanted, gs []given) bool {
 		if types.Resolve(m) != types.Type(m) {
 			continue
 		}
-		hasNum, hasFloat, ok := false, false, true
+		// Whatever else is asked of it: a class without an instance is an error of its own.
+		var isInt, isFloat bool
 		for _, i := range byMeta[m] {
-			k := dry.stuck[i]
-			if _, isMeta := types.Resolve(k.Type).(*types.Meta); !isMeta {
-				ok = false
-			}
-			if k.Class == types.NumClass || k.Class == types.IntegralClass {
-				hasNum = true
-			}
-			if k.Class == types.FractionalClass {
-				hasFloat = true
-			}
-			if !defaultable[k.Class] {
-				ok = false
+			if k := dry.stuck[i]; types.Resolve(k.Type) == types.Type(m) {
+				isInt = isInt || k.Class == types.NumClass || k.Class == types.IntegralClass
+				isFloat = isFloat || k.Class == types.FractionalClass
 			}
 		}
-		switch star := types.ResolveKind(m.Kind) == types.KStar; {
-		case hasFloat && star:
-			m.Ref = types.Float
-		case hasNum && ok && star:
-			m.Ref = types.Int
+		switch {
+		case isFloat:
+			c.takeDefault(m, types.Float)
+		case isInt:
+			c.takeDefault(m, types.Int)
 		default:
 			first := byMeta[m][0]
 			dry.undecided(dry.stuck[first], m, dry.stuckSpan[first])
 		}
 	}
 	return len(order) > 0
+}
+
+// takeDefault gives a type that only number literals are known of the one they have.
+func (c *checker) takeDefault(m *types.Meta, t types.Type) {
+	m.Ref = t
+	if c.defaulted == nil {
+		c.defaulted = map[*types.Meta]bool{}
+	}
+	c.defaulted[m] = true
+}
+
+// hasDefault reports whether t has a part of the type want that is only the
+// default of a literal.
+func (c *checker) hasDefault(t, want types.Type) bool {
+	for m, ok := t.(*types.Meta); ok && m.Ref != nil; m, ok = t.(*types.Meta) {
+		if c.defaulted[m] {
+			return types.Equal(m.Ref, want)
+		}
+		t = m.Ref
+	}
+	return slices.ContainsFunc(partsOf(types.Resolve(t)), func(p types.Type) bool { return c.hasDefault(p, want) })
 }
 
 // undecided reports a constraint on a type that nothing decides.

@@ -65,7 +65,7 @@ Url to(Url url, Array<String> path) {
 }
 
 /// The address with these fields in its query, after those it has:
-/// `search.asking((words = "kelp"))`.
+/// `search.asking((words = "kelp", page = 2))`.
 Url asking[Queried<a>](Url url, a query) {
   url.askingWith(query, (name) -> name)
 }

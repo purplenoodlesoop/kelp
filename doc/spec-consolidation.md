@@ -1193,6 +1193,15 @@ types of fields. Settled while building it:
    to 9999 is written as it is: whoever reads it refuses it, and `toJson` fails.
 4. `Lib.Protobuf.Times` turns one into the other also for a program that has such a message.
 
+## Every number has a type, 2026-12-24
+
+The owner's ruling, in section 6 ("Numbers"): an integer literal whose type nothing
+says is an `Int`, whatever classes the type needs. Before, that held only for a list of
+classes of `Std`, so `Url.asking(url, (page = 2))` did not compile, since the class of a
+query is one of `Lib`, and neither did a literal given to a class of the program's own.
+A float literal had no such list. `Bounded.maximum() == 255` compiles now too, and asks
+for the largest `Int`.
+
 ## Two limits of Go interop, 2026-12-23
 
 The owner approved leaving out two rare cases, now in section 14: a type that

@@ -66,6 +66,8 @@ type checker struct {
 	// resolution.
 	replaced map[core.Expr]core.Expr
 
+	// defaulted are the types that number literals decided.
+	defaulted map[*types.Meta]bool
 	// refused says more about the errors that are about an effect.
 	refused []refusal
 	// fitted is the expression whose type is being compared with the expected
