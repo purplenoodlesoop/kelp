@@ -132,6 +132,10 @@ func (s *session) checkFacts() {
 	if !s.noCache && s.goKey != "" && s.cache.Facts == s.goKey {
 		return
 	}
+	if s.modules != nil && s.goImportCache != "" {
+		s.diags.Add(s.factsErrors...)
+		return
+	}
 	imp, ok := s.goImporter().(interface{ CheckFacts() []diag.Diagnostic })
 	if !ok {
 		return

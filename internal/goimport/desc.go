@@ -1,6 +1,12 @@
 package goimport
 
-import "kelp/internal/types"
+import (
+	"encoding/json"
+	"fmt"
+	"sync"
+
+	"kelp/internal/types"
+)
 
 // The package description is the Kelp-facing summary of a Go package that
 // the importer extracts from go/types once and then serves every question
@@ -18,7 +24,55 @@ type pkgDesc struct {
 	// exported API (its own and other packages'), sorted by key, so that
 	// selectors and assignability can be answered for any Go value a Kelp
 	// program can obtain through this package.
-	Types []typeDesc `json:"types"`
+	Types []*typeRef `json:"types"`
+}
+
+// typeRef is a typeDesc that is decoded when somebody asks for it. The API of a
+// package can lead to thousands of types, of which a program uses few.
+type typeRef struct {
+	key  string
+	raw  json.RawMessage // nil for one that was not read
+	once sync.Once
+	d    *typeDesc
+}
+
+// desc may be called for a type that is not there.
+func (t *typeRef) desc() *typeDesc {
+	if t == nil {
+		return nil
+	}
+	t.once.Do(func() {
+		if t.d == nil {
+			d := &typeDesc{}
+			if err := json.Unmarshal(t.raw, d); err != nil {
+				panic(fmt.Sprintf("the description of the Go type %s: %v", t.key, err))
+			}
+			t.d = d
+		}
+	})
+	return t.d
+}
+
+type wTypeRef struct {
+	Key  string          `json:"key"`
+	Desc json.RawMessage `json:"desc"`
+}
+
+func (t *typeRef) MarshalJSON() ([]byte, error) {
+	raw, err := json.Marshal(t.desc())
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(wTypeRef{t.key, raw})
+}
+
+func (t *typeRef) UnmarshalJSON(data []byte) error {
+	var w wTypeRef
+	if err := json.Unmarshal(data, &w); err != nil {
+		return err
+	}
+	t.key, t.raw = w.Key, w.Desc
+	return nil
 }
 
 // memberDesc describes one exported package member.

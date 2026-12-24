@@ -400,7 +400,7 @@ func buildPlanned(t *testing.T, p *planned, files map[string]string, goDir strin
 	if !complete {
 		return out
 	}
-	args := []string{"--name", "main", "--main", "Main", "--runtime", runtime.dir, "--go-mod", filepath.Join(goDir, "go.mod")}
+	args := []string{"--name", "main", "--main", "Main", "--runtime", runtime.dir, "--godebug", godebugOf(t, goDir)}
 	if p.UsesGo {
 		args = append(args, "--go-packages", goSide().dir)
 		inputs = append(inputs, goSide().key)

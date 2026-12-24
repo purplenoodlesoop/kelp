@@ -37,9 +37,7 @@ let
   ];
   inherit (lib.partition (c: (c.want.diagnostics or [ ]) == [ ]) allCases) right wrong;
   cases = right;
-  # Wrong facts about Go are found by the step before, which compiles the Go
-  # packages and fails.
-  refused = builtins.filter (c: c.command == "check" && c.name != "err_go_facts") wrong;
+  refused = builtins.filter (c: c.command == "check") wrong;
 
   argsOf = case: case.args or [ "Main.kelp" ];
   # What "kelp run Main.kelp" passes on, with or without "--" before it.

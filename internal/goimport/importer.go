@@ -42,8 +42,8 @@ type Real struct {
 
 	mu      sync.Mutex // guards everything below
 	pkgs    map[string]*pkgState
-	index   map[string]*typeDesc // every named type known, by "pkg.Name"
-	root    map[string]string    // named type key -> root package whose description holds it
+	index   map[string]*typeRef // every named type known, by "pkg.Name"
+	root    map[string]string   // named type key -> root package whose description holds it
 	pure    map[string]*purityTable
 	sels    map[string]*types.GoObject
 	planner Planner
@@ -80,7 +80,7 @@ var _ Importer = (*Real)(nil)
 
 // NewReal returns the go/packages importer with its concrete type.
 func NewReal(cfg Config) *Real {
-	r := &Real{cfg: cfg, pkgs: map[string]*pkgState{}, index: map[string]*typeDesc{}, root: map[string]string{}, pure: map[string]*purityTable{}, sels: map[string]*types.GoObject{}}
+	r := &Real{cfg: cfg, pkgs: map[string]*pkgState{}, index: map[string]*typeRef{}, root: map[string]string{}, pure: map[string]*purityTable{}, sels: map[string]*types.GoObject{}}
 	r.planner.Named = r.underlying
 	dir := cfg.Dir
 	if dir == "" {
@@ -412,11 +412,10 @@ func (r *Real) install(path string, d *pkgDesc, err error) {
 		r.pkgs[path] = &pkgState{err: err}
 		return
 	}
-	for i := range d.Types {
-		td := &d.Types[i]
-		if _, ok := r.index[td.key()]; !ok {
-			r.index[td.key()] = td
-			r.root[td.key()] = path
+	for _, td := range d.Types {
+		if _, ok := r.index[td.key]; !ok {
+			r.index[td.key] = td
+			r.root[td.key] = path
 		}
 	}
 	// Another package may write a variable that was taken to be constant.
@@ -480,7 +479,7 @@ func (r *Real) memberObject(pkg string, m memberDesc) *types.GoObject {
 
 // underlying answers the planner; callers hold mu.
 func (r *Real) underlying(t types.GoType) *types.GoType {
-	d := r.index[t.Pkg+"."+t.Name]
+	d := r.index[t.Pkg+"."+t.Name].desc()
 	if d == nil {
 		return nil
 	}
@@ -539,7 +538,7 @@ func (r *Real) ListMembers(pkgPath string) ([]*types.GoObject, error) {
 // loaded package mentions the type.
 func (r *Real) desc(pkg, name string) *typeDesc {
 	r.mu.Lock()
-	d := r.index[pkg+"."+name]
+	d := r.index[pkg+"."+name].desc()
 	r.mu.Unlock()
 	if d != nil || pkg == "" || validPath(pkg) != "" {
 		return d
@@ -549,7 +548,7 @@ func (r *Real) desc(pkg, name string) *typeDesc {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.index[pkg+"."+name]
+	return r.index[pkg+"."+name].desc()
 }
 
 // selectable returns the type whose selectors apply to a value of type
@@ -672,7 +671,7 @@ func (r *Real) byPointer(o *types.GoObject, t types.GoType) {
 	if o.Value == nil || t.Kind != types.GoNamedType {
 		return
 	}
-	d := r.index[t.Pkg+"."+t.Name]
+	d := r.index[t.Pkg+"."+t.Name].desc()
 	if d == nil || !d.NoCopy {
 		return
 	}

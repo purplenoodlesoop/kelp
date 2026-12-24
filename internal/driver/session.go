@@ -55,8 +55,11 @@ type session struct {
 	state    string // the directory of this compiler (shared.go)
 	noCache  bool
 	// modules are the project's modules when they do not lie in its directory. The
-	// run then has no output directory, and so no cache.
+	// run then has no output directory, and writes no cache; what it may take from
+	// one is in cache from the beginning. only names the modules to check, instead
+	// of all.
 	modules sourceFiles
+	only    []string
 	cache   *cacheIndex
 	goEnv   []string
 	goKey   string
@@ -67,8 +70,10 @@ type session struct {
 	// goImportCache is the importer's cache directory that a build system
 	// states; importCache has the one of the edit loop.
 	goImportCache string
-	importerOnce  sync.Once
-	importer      goimport.Importer
+	// factsErrors is what is wrong in kelp.facts, where a step before found it out.
+	factsErrors  []diag.Diagnostic
+	importerOnce sync.Once
+	importer     goimport.Importer
 
 	emitOpt    emit.Options
 	emitKey    string
@@ -250,6 +255,9 @@ func (s *session) compile(paths []string) error {
 		}
 	}
 	srcs, ds := proj.rootFiles(s.dir, paths)
+	if s.only != nil {
+		srcs, ds = proj.named(s.only)
+	}
 	s.diags.Add(ds...)
 	if len(srcs) == 0 {
 		s.tm.stop()
@@ -268,7 +276,8 @@ func (s *session) compile(paths []string) error {
 	s.roots = slices.Compact(s.roots)
 
 	if s.modules != nil {
-		s.noCache, s.cache = true, emptyCache("")
+		// The compiler is an input of the build system's steps.
+		s.compiler = Version
 	} else {
 		s.compiler = s.opt.exeFP
 		if s.compiler == "" {
@@ -279,6 +288,9 @@ func (s *session) compile(paths []string) error {
 		s.cache = loadCache(s.state, s.compiler)
 	}
 	s.goProgram()
+	if s.goImportCache != "" {
+		s.goKey = "checked" // the Go packages are an input too
+	}
 	s.emitOpt = emit.Options{GenImportPath: proj.genImportPath(), ProjectFromGen: proj.projectFromGen()}
 	if s.opt.Release {
 		s.emitOpt.LineRoot = buildRoot
@@ -312,7 +324,9 @@ func (s *session) compile(paths []string) error {
 		return err
 	}
 
+	loaded := s.loadAhead()
 	s.parsePhase()
+	loaded()
 	s.goImportPhase()
 	s.interfacePhase()
 	if err := s.ctx.Err(); err != nil {
@@ -333,6 +347,9 @@ func (s *session) compile(paths []string) error {
 		if err := s.writePhase(); err != nil {
 			return err
 		}
+	}
+	if s.modules != nil {
+		return nil
 	}
 	return s.saveCache()
 }
@@ -369,6 +386,7 @@ func (s *session) parsePhase() {
 			todo = append(todo, u)
 		}
 	}
+	longestFirst(todo)
 	parallel(len(todo), s.par, func(i int) { s.parse(todo[i]) })
 	s.tm.stop()
 }
@@ -399,6 +417,35 @@ func (s *session) mayMiss() map[string]bool {
 		}
 	}
 	return r
+}
+
+// loadAhead begins to read what a build system's cache has of the Go packages,
+// which can go on beside the parsing. Its result waits for the end.
+func (s *session) loadAhead() func() {
+	if s.goImportCache == "" || len(s.goPaths) == 0 {
+		return func() {}
+	}
+	imp := s.goImporter()
+	if imp == nil {
+		return func() {}
+	}
+	var wrong *diag.Diagnostic
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		wrong = guard("go import", "", "", func() { imp.Load(s.goPaths) })
+	}()
+	return func() {
+		if <-done; wrong != nil {
+			s.bug(*wrong)
+		}
+	}
+}
+
+// longestFirst puts the modules in an order in which the last to be finished is
+// none that takes long.
+func longestFirst(us []*unit) {
+	slices.SortStableFunc(us, func(a, b *unit) int { return len(b.src) - len(a.src) })
 }
 
 // goImportPhase loads, in one batch, the Go packages of the whole program,
@@ -436,7 +483,7 @@ const importsDir = "_imports"
 // The directory belongs to one build of the compiler, and goes with it, so
 // nothing has to look for old entries.
 func (s *session) importCache() string {
-	if s.goImportCache != "" || s.compiler == "" || s.proj.out == "" {
+	if s.goImportCache != "" || s.modules != nil || s.compiler == "" || s.proj.out == "" {
 		return s.goImportCache // a module step has no output directory of a project
 	}
 	if dir := os.Getenv(importCacheEnv); dir != "" {
@@ -726,6 +773,7 @@ func (s *session) checkPhase() {
 			todo = append(todo, u)
 		}
 	}
+	longestFirst(todo)
 	parallel(len(todo), s.par, func(i int) { s.checkOne(todo[i]) })
 }
 
@@ -741,6 +789,11 @@ func (s *session) checkOne(u *unit) {
 		u.ifaceDiags = nil
 		u.failed = true
 		return
+	}
+	if s.modules != nil {
+		// The run ends with the errors, and what else was found out of a large
+		// project fills hundreds of megabytes.
+		defer func() { u.ast, u.result = nil, nil }()
 	}
 	cfg := s.config(u, s.reader(u))
 	defer func() { u.key = moduleKey(u.base, cfg.Deps.Reads(), u.asked.Answers().Digest()) }()

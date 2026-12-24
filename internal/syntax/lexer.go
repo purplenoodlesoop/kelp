@@ -67,8 +67,7 @@ type interp struct {
 }
 
 func newLexer(file, src string, base, line int) *lexer {
-	return &lexer{file: file, src: src, base: base, line: line, lineStart: base,
-		toks: make([]Token, 0, len(src)/2+8)} // about one token per 2.5 bytes in typical code
+	return &lexer{file: file, src: src, base: base, line: line, lineStart: base}
 }
 
 func (l *lexer) skipBOM() {

@@ -14,6 +14,7 @@ package syntax
 import (
 	"io"
 	"slices"
+	"sync"
 
 	"kelp/internal/diag"
 )
@@ -25,6 +26,15 @@ func Parse(filename string, src []byte) (*Module, []diag.Diagnostic) {
 	var comments []*Comment
 	imports, diags, rest, line, lineStart := scanHeader(filename, src, &comments)
 	l := newLexer(filename, string(src[rest:]), rest, line)
+	// Nothing of the result refers to the tokens, and they take more memory than
+	// all else of a parse.
+	room := tokenRoom.Get().(*[]Token)
+	l.toks = (*room)[:0]
+	defer func() {
+		clear(l.toks)
+		*room = l.toks
+		tokenRoom.Put(room)
+	}()
 	l.lineStart = lineStart
 	l.run()
 	header := diags
@@ -53,6 +63,8 @@ func Parse(filename string, src []byte) (*Module, []diag.Diagnostic) {
 	diag.Sort(diags)
 	return m, untilUnterminated(diags)
 }
+
+var tokenRoom = sync.Pool{New: func() any { return new([]Token) }}
 
 // untilUnterminated drops what follows from a string without its closing
 // quote: everything reported from its line on is about text read wrongly, so

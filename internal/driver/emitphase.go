@@ -406,6 +406,33 @@ func (s *session) moduleExists(module string) bool {
 	return s.proj.existsExact(strings.ReplaceAll(module, ".", "/") + ".kelp")
 }
 
+// recordOf is what later runs need of a module that was checked now, or nil.
+func (s *session) recordOf(u *unit) *cacheRecord {
+	data, err := iface.Marshal(u.ifc)
+	if err != nil {
+		return nil
+	}
+	r := &cacheRecord{Base: u.base, Below: u.beneath, Reads: s.reader(u).Reads(), Key: u.key, SrcHash: u.srcHash, Fingerprint: u.fingerprint, Iface: data, Tests: u.tests, Benches: u.benches, Go: u.asked.Answers(), GoKey: s.goKey}
+	for _, d := range s.moduleDiags(u) {
+		if d.Severity != diag.Error {
+			r.Diags = append(r.Diags, d)
+		}
+	}
+	if u.emitted {
+		r.EmitKey, r.Files = s.emitKey, u.files
+		for _, m := range u.usedViews {
+			if r.Views == nil {
+				r.Views = map[string]string{}
+			}
+			r.Views[m] = s.units[m].key
+			// No body that asks Go is copied today; if one is, this holds it.
+			r.Go.Add(s.units[m].asked.Answers())
+		}
+		slices.SortFunc(r.Files, func(a, b genFile) int { return strings.Compare(a.Path, b.Path) })
+	}
+	return r
+}
+
 // saveCache records every module checked without errors in this run.
 func (s *session) saveCache() error {
 	if s.compiler == "" || s.g == nil || s.opt.Release {
@@ -431,27 +458,9 @@ func (s *session) saveCache() error {
 			}
 			continue
 		}
-		data, err := iface.Marshal(u.ifc)
-		if err != nil {
+		r := s.recordOf(u)
+		if r == nil {
 			continue
-		}
-		r := &cacheRecord{Base: u.base, Below: u.beneath, Reads: s.reader(u).Reads(), Key: u.key, SrcHash: u.srcHash, Fingerprint: u.fingerprint, Iface: data, Tests: u.tests, Benches: u.benches, Go: u.asked.Answers(), GoKey: s.goKey}
-		for _, d := range s.moduleDiags(u) {
-			if d.Severity != diag.Error {
-				r.Diags = append(r.Diags, d)
-			}
-		}
-		if u.emitted {
-			r.EmitKey, r.Files = s.emitKey, u.files
-			for _, m := range u.usedViews {
-				if r.Views == nil {
-					r.Views = map[string]string{}
-				}
-				r.Views[m] = s.units[m].key
-				// No body that asks Go is copied today; if one is, this holds it.
-				r.Go.Add(s.units[m].asked.Answers())
-			}
-			slices.SortFunc(r.Files, func(a, b genFile) int { return strings.Compare(a.Path, b.Path) })
 		}
 		c.Modules[name] = r
 		ch.modules[name] = true

@@ -359,6 +359,21 @@ func (p *project) rootFiles(dir string, args []string) ([]*source, []diag.Diagno
 	return srcs, ds
 }
 
+// named gives the modules of these names as roots.
+func (p *project) named(modules []string) ([]*source, []diag.Diagnostic) {
+	var srcs []*source
+	var ds []diag.Diagnostic
+	for _, m := range modules {
+		src, found, err := p.resolve(m)
+		if err != nil || !found {
+			ds = append(ds, diag.Errorf(CodeFileNotFound, diag.Span{}, "there is no module %s: %v", m, err))
+			continue
+		}
+		srcs = append(srcs, src)
+	}
+	return srcs, ds
+}
+
 func skipDir(path, name string) bool {
 	if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "testdata" || name == "vendor" {
 		return true

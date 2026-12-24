@@ -258,6 +258,11 @@ let
 
   modPath = modulePath goMod;
   goModFile = toFile "go.mod" (readFile goMod);
+  godebug = step "kelp-godebug" [
+    "godebug"
+    "--go-mod"
+    goModFile
+  ];
   ownGo = path: path == modPath || lib.hasPrefix "${modPath}/" path;
   # As the go command tells the standard library from the rest.
   foreignGo = path: ownGo path || lib.hasInfix "." (head (lib.splitString "/" path));
@@ -417,11 +422,14 @@ let
     });
   # Only shipped modules can use Go.erasing, always by a qualified name.
   erases = lib.any (
-    m: shipped m.module && m.module != "Std.Go" && lib.hasInfix ".erasing" m.text
+    m:
+    shipped m.module
+    && m.module != "Std.Go"
+    && builtins.replaceStrings [ ".erasing" ] [ "" ] m.text != m.text
   ) reached;
   foreign = lib.any foreignGo goPaths;
   goProject = goProjectFor goPaths;
-  goPackages = (if foreign then withC else stepWith) "kelp-go-packages" (
+  foundGoPackages = (if foreign then withC else stepWith) "kelp-go-packages" (
     [
       "go-packages"
       "--std"
@@ -433,6 +441,19 @@ let
     ++ [ "--" ]
     ++ goPaths
   ) { };
+  # A project whose kelp.facts is wrong has them for its check alone, which says
+  # what is wrong there with all else.
+  goPackages =
+    if builtins.pathExists (src + "/kelp.facts") then
+      step "kelp-go-facts" [
+        "facts"
+        "--go-packages"
+        "${foundGoPackages}"
+        "--project"
+        "${goProject}"
+      ]
+    else
+      foundGoPackages;
 
   goSide =
     if goPaths == [ ] then
@@ -536,8 +557,8 @@ let
                 name
                 "--runtime"
                 "${runtime}"
-                "--go-mod"
-                goModFile
+                "--godebug"
+                "${godebug}"
               ]
               ++ lib.optionals usesGo [
                 "--go-packages"
@@ -661,11 +682,29 @@ let
       ]
       ++ lib.optionals (goPaths != [ ]) [
         "--go-packages"
-        "${goPackages}"
+        "${foundGoPackages}"
+      ]
+      ++ [
+        "--known"
+        "${known}"
       ]
       ++ more
     ) (ownStep // packageEnv)
   ) [ ];
+  # What the check finds out about the modules of the compiler. It is the same
+  # after every edit but one that imports another of them.
+  known = stepWith "kelp-known" (
+    [
+      "known"
+      "--project"
+      "${goProject}"
+    ]
+    ++ lib.optionals (goPaths != [ ]) [
+      "--go-packages"
+      "${foundGoPackages}"
+    ]
+    ++ lib.naturalSort (filter shipped (map (m: m.module) reached))
+  ) ownStep;
 
   kelpSources = toFile "kelp-sources" (import ./sources.nix { inherit lib; } src);
   packageEnv = lib.optionalAttrs (used != [ ]) { KELP_PACKAGES = packagePath; };

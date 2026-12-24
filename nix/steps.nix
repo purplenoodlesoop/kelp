@@ -15,6 +15,9 @@ let
     ;
   reduce = import ./reduce.nix { inherit lib; };
 
+  # Plain searches take a fraction of the time of regular expressions.
+  has = needle: text: builtins.replaceStrings [ needle ] [ "" ] text != text;
+
   # The names between a dot and a parenthesis.
   dotCalls =
     text:
@@ -205,14 +208,22 @@ in
       below = mapAttrs (
         _: m: lib.foldl' (all: d: all // below.${d} // { ${d} = null; }) { } m.deps
       ) known;
-      # Those whose generic functions a text of the module may mention.
+      # The functions of having that each calls with a dot. "unreachable" is what
+      # a part of its text has in place of the rest.
+      calls = mapAttrs (
+        _: m: filter (f: hasAttr f having) (lib.unique (dotCalls m.text ++ [ "unreachable" ]))
+      ) known;
+      # Those whose generic functions a text of the module, all of it or a part,
+      # may mention.
       genericsIn =
         name: text:
         lib.unique (
           concatMap apart (
             known.${name}.mentions (m: concatMap (from: reduced.${from}.without) (apart m)) text
           )
-          ++ concatMap (f: filter (m: hasAttr m below.${name}) having.${f} or [ ]) (dotCalls text)
+          ++ concatMap (f: filter (m: hasAttr m below.${name}) having.${f}) (
+            filter (f: has ".${f}(" text) calls.${name}
+          )
         );
 
       interface = mapAttrs (

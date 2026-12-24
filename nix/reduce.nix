@@ -77,10 +77,10 @@ let
 
   # A declaration is its first line and the indented lines, blank lines and
   # closing brackets after it.
+  partsOf = text: split "\n([A-Za-z_(/][^\n]*)" ("\n" + text);
   itemsOf =
-    text:
+    parts:
     let
-      parts = split "\n([A-Za-z_(/][^\n]*)" ("\n" + text);
       n = (length parts - 1) / 2;
     in
     builtins.genList (i: classify (head (elemAt parts (2 * i + 1))) (elemAt parts (2 * i + 2))) n;
@@ -380,10 +380,12 @@ let
     let
       names =
         regex: texts: filter (n: n != null) (map (t: lib.mapNullable lib.last (match regex t)) texts);
-      flat = item: replaceStrings [ "\n" ] [ " " ] item.text;
+      # The names stand at the beginning. One that did not fit would make the
+      # instance foreign, which costs rebuilds only.
+      flat = item: replaceStrings [ "\n" ] [ " " ] (substring 0 500 item.text);
       classes = names "class +([A-Za-z0-9_]+).*" (map flat (filter (i: i.kind == "bodies") items));
       types = names "(opaque +)?type +([A-Za-z0-9_]+).*" (
-        filter (t: !has "=" t || has "|" t) (map flat (filter (i: i.kind == "declaration") items))
+        map flat (filter (i: i.kind == "declaration" && (!has "=" i.text || has "|" i.text)) items)
       );
       foreign =
         item:
@@ -454,11 +456,12 @@ let
 in
 text:
 let
-  items = itemsOf text;
+  parts = partsOf text;
+  items = itemsOf parts;
   strays =
     # The left-out bodies are written with the name of the prelude.
     any (i: i.kind == "import" && has "Prelude" i.line) items
-    || match "[ \n]*" (head (split "\n[A-Za-z_(/]" ("\n" + text))) == null
+    || match "[ \n]*" (head parts) == null
     || any (
       i: i.kind == "comment" && i.stray || has "\"\"\"" i.text && lib.mod (count "\"\"\"" i.text) 2 != 0
     ) items;

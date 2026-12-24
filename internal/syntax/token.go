@@ -137,6 +137,7 @@ type Token struct {
 // the lexer continues.
 func Lex(filename string, src []byte) ([]Token, []diag.Diagnostic) {
 	l := newLexer(filename, string(src), 0, 1)
+	l.toks = make([]Token, 0, len(src)/4+8)
 	l.skipBOM()
 	l.run()
 	return l.toks, l.diags
