@@ -4,11 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
-	"fmt"
-	"maps"
+	"io/fs"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -90,63 +88,25 @@ func mayUseC(environ []string) bool {
 	return goos == runtime.GOOS && goarch == runtime.GOARCH || envValue(environ, "CC") != ""
 }
 
-// goBuild runs "go build" for gen/<pkg> in the project root and returns the
-// binary, which is this run's own and is called name. The one at keep, of an
-// earlier run, is where the go command starts, since it does not link a binary
-// again that is up to date; a new one takes its place.
+// goBuild runs "go build" for the generated package pkg in the project root and
+// writes the binary to the file to.
 //
 // A release and what only runs tests are linked without the symbol table and the
 // data for debuggers, about 30 MB of a large one. A crash names its place all
 // the same: the runtime has a table of its own for that. A release also does not
 // name the directories it was built in and that of the Go toolchain, which Nix
 // would otherwise install along with it.
-func (s *session) goBuild(pkg, name, keep string) (string, error) {
-	s.tm.start("go build")
-	defer s.tm.stop()
-	overlay, err := s.overlay()
-	if err != nil {
-		return "", err
-	}
-	bin := filepath.Join(s.own, name)
-	var before os.FileInfo
-	if st, err := os.Stat(keep); err == nil && !st.Mode().IsRegular() {
-		bin = keep // a directory or a device, which the go command knows about
-	} else if err == nil && linkOrCopy(keep, bin) == nil {
-		before, _ = os.Stat(bin)
-	}
-	target := "./" + s.proj.outRel + "/gen/" + pkg
-	args := []string{"build", "-buildvcs=false", "-overlay", overlay, "-o", bin}
+func (s *session) goBuild(pkg, to string) error {
+	args := []string{"build", "-buildvcs=false", "-o", to}
 	if s.opt.Release {
 		args = append(args, "-trimpath")
-	}
-	if s.splits() {
-		// Go takes a function without a body for a mistake in a package that is
-		// all Go.
-		args = append(args, "-gcflags=./"+s.proj.outRel+"/gen/...=-complete=false")
 	}
 	if s.opt.Release || s.runner() {
 		args = append(args, "-ldflags="+strings.Join(withoutSymbols, " "))
 	}
-	cmd := s.stoppable("go", append(args, target)...)
-	cmd.Dir = s.proj.root
-	// The go command finds the overlay's files by the names it has itself for
-	// the directory, which a symbolic link on the way could make others.
-	cmd.Env = append(slices.Clone(s.buildEnv()), "PWD="+s.proj.root)
-	if err := s.goOutput(cmd, strings.NewReplacer(bin, keep)); err != nil || !s.ok() {
-		return "", err
-	}
-	if after, err := os.Stat(bin); bin == keep || err == nil && before != nil && os.SameFile(before, after) {
-		if strings.HasPrefix(keep, s.proj.out) {
-			now := time.Now()
-			os.Chtimes(filepath.Dir(keep), now, now) // for keepNewest
-		}
-		return bin, nil
-	}
-	s.wrote = true
-	if err := replaceFile(bin, keep); err != nil {
-		return "", fmt.Errorf("writing the binary: %w", err)
-	}
-	return bin, nil
+	cmd := s.stoppable("go", append(args, "./"+genRel+"/"+pkg)...)
+	cmd.Dir, cmd.Env = s.proj.root, s.buildEnv()
+	return s.goOutput(cmd)
 }
 
 // stoppable is a command that is asked to stop when the run is cancelled, and
@@ -162,8 +122,8 @@ func (s *session) stoppable(name string, args ...string) *exec.Cmd {
 var withoutSymbols = []string{"-s", "-w"}
 
 // goOutput runs a go command that compiles generated code and reports what it
-// says as diagnostics, in which names puts what the user knows.
-func (s *session) goOutput(cmd *exec.Cmd, names *strings.Replacer) error {
+// says as diagnostics.
+func (s *session) goOutput(cmd *exec.Cmd) error {
 	var outb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &outb, &outb
 	err := cmd.Run()
@@ -175,11 +135,10 @@ func (s *session) goOutput(cmd *exec.Cmd, names *strings.Replacer) error {
 	}
 	var ee *exec.ExitError
 	if !errors.As(err, &ee) {
-		s.diags.Add(diag.Errorf(CodeGoCommand, diag.Span{}, "cannot run the go command: %v", err).
-			WithNote("the project's development shell has it: \"nix develop\""))
+		s.diags.Add(diag.Errorf(CodeGoCommand, diag.Span{}, "cannot run the go command: %v", err))
 		return nil
 	}
-	ds, bug := goBuildDiags(names.Replace(outb.String()), s.generated(), s.knownFiles())
+	ds, bug := goBuildDiags(outb.String(), s.generated(), s.knownFiles())
 	if bug {
 		s.internal.Store(true)
 	}
@@ -187,35 +146,13 @@ func (s *session) goOutput(cmd *exec.Cmd, names *strings.Replacer) error {
 	return nil
 }
 
-// generatedCode is where the generated files are for goBuildDiags: the
-// directory that the go command believes them in, relative to where it ran, and
-// for each file in it where it is on disk, relative to dir.
-type generatedCode struct {
-	rel   string
-	dir   string
-	files map[string]string
-}
+// generatedCode is where the generated files are for goBuildDiags: below rel, a
+// slash-separated path that ends in one, relative to dir, where the go command ran.
+type generatedCode struct{ rel, dir string }
 
 func (s *session) generated() generatedCode {
-	if s.library != nil {
-		gen := s.library.genDir()
-		rel, _ := filepath.Rel(s.library.root, gen)
-		g := generatedCode{rel: filepath.ToSlash(rel) + "/", dir: s.library.root, files: map[string]string{}}
-		_ = filepath.WalkDir(gen, func(p string, d os.DirEntry, err error) error {
-			if r, rerr := filepath.Rel(gen, p); err == nil && rerr == nil && !d.IsDir() {
-				g.files[filepath.ToSlash(r)] = g.rel + filepath.ToSlash(r)
-			}
-			return nil
-		})
-		return g
-	}
-	g := generatedCode{rel: s.proj.outRel + "/gen/", dir: s.proj.root, files: map[string]string{}}
-	for p, file := range s.built {
-		if rel, err := filepath.Rel(s.proj.root, file); err == nil {
-			g.files[p] = filepath.ToSlash(rel)
-		}
-	}
-	return g
+	rel, _ := filepath.Rel(s.proj.root, s.genDir())
+	return generatedCode{filepath.ToSlash(rel) + "/", s.proj.root}
 }
 
 func (s *session) knownFiles() map[string]bool {
@@ -254,12 +191,12 @@ func goBuildDiags(output string, gen generatedCode, kelpFiles map[string]bool) (
 			if !ok {
 				continue
 			}
-			goSpan = spanAt(idx.onDisk(f), ln, col)
+			goSpan = spanAt(gen.rel+f, ln, col)
 			kelpSpan = idx.toKelp(f, ln, col, kelpFiles)
 		case strings.HasSuffix(file, ".kelp"):
 			kelpSpan = spanAt(matchKelpFile(file, kelpFiles), ln, col)
 			if g, ok := idx.toGo(kelpSpan); ok {
-				goSpan = spanAt(idx.onDisk(g.file), g.line, col)
+				goSpan = spanAt(gen.rel+g.file, g.line, col)
 			}
 		}
 		primary := kelpSpan
@@ -279,7 +216,7 @@ func goBuildDiags(output string, gen generatedCode, kelpFiles map[string]bool) (
 	out := strings.TrimSpace(output)
 	d := diag.Errorf(CodeGoCommand, diag.Span{File: "go.mod"}, "go build failed:\n%s", out)
 	if strings.Contains(out, "GOPROXY=off") || strings.Contains(out, "go.sum") || strings.Contains(out, "no required module") {
-		d = d.WithNote("kelp downloads no modules: run \"nix run .#deps\" after a new import, and \"go mod download\" to fetch what go.sum lists")
+		d = d.WithNote("kelp downloads no modules: run \"nix run .#deps\" after a new import")
 	}
 	return []diag.Diagnostic{d}, false
 }
@@ -330,14 +267,6 @@ type lineIndex struct {
 	cache map[string][]lineMap
 }
 
-// onDisk is where a reader finds a generated file.
-func (x *lineIndex) onDisk(rel string) string {
-	if f, ok := x.files[rel]; ok {
-		return f
-	}
-	return x.rel + rel
-}
-
 var lineDirective = regexp.MustCompile(`^\s*//line (.+?):(\d+)(?::\d+)?\s*$`)
 
 func (x *lineIndex) maps(rel string) []lineMap {
@@ -345,7 +274,7 @@ func (x *lineIndex) maps(rel string) []lineMap {
 		return ms
 	}
 	var ms []lineMap
-	data, err := os.ReadFile(filepath.Join(x.dir, filepath.FromSlash(x.onDisk(rel))))
+	data, err := os.ReadFile(filepath.Join(x.dir, filepath.FromSlash(x.rel+rel)))
 	if err == nil {
 		for i, l := range strings.Split(string(data), "\n") {
 			if m := lineDirective.FindStringSubmatch(l); m != nil {
@@ -381,10 +310,13 @@ type goPos struct {
 // toGo finds the generated line a Kelp position was emitted at.
 func (x *lineIndex) toGo(s diag.Span) (goPos, bool) {
 	best, found, dist := goPos{}, false, 0
-	for _, f := range slices.Sorted(maps.Keys(x.files)) {
-		if !strings.HasSuffix(f, ".go") {
-			continue
+	gen := filepath.Join(x.dir, filepath.FromSlash(x.rel))
+	_ = filepath.WalkDir(gen, func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() || filepath.Ext(p) != ".go" {
+			return nil
 		}
+		f, _ := filepath.Rel(gen, p)
+		f = filepath.ToSlash(f)
 		for _, m := range x.maps(f) {
 			d := s.Start.Line - m.line
 			if d < 0 || found && d >= dist || matchKelpFile(m.file, map[string]bool{s.File: true}) != s.File {
@@ -392,55 +324,7 @@ func (x *lineIndex) toGo(s diag.Span) (goPos, bool) {
 			}
 			best, found, dist = goPos{file: f, line: m.gen + 1 + d}, true, d
 		}
-	}
+		return nil
+	})
 	return best, found
-}
-
-// runProgram runs a built program with the user's own environment and
-// standard streams and returns its exit status.
-func (s *session) runProgram(bin string, args []string) (int, error) {
-	s.tm.start("run")
-	defer s.tm.stop()
-	// A signal is for the program to handle (SPEC.md section 15, "Stopping a
-	// program"). The terminal sends an interrupt to it as well; a request to
-	// terminate is passed on.
-	cmd := exec.Command(bin, args...)
-	cmd.Env = programEnviron()
-	cmd.Dir = s.dir
-	cmd.Stdin = s.opt.Stdin
-	cmd.Stdout, cmd.Stderr = s.opt.Stdout, s.opt.Stderr
-	terms := make(chan os.Signal, 4)
-	signal.Notify(terms, syscall.SIGTERM)
-	defer signal.Stop(terms)
-	err := cmd.Start()
-	if err == nil {
-		ended := make(chan struct{})
-		go func() {
-			for {
-				select {
-				case sig := <-terms:
-					cmd.Process.Signal(sig)
-				case <-ended:
-					return
-				}
-			}
-		}()
-		err = cmd.Wait()
-		close(ended)
-	}
-	var ee *exec.ExitError
-	switch {
-	case err == nil:
-		return 0, nil
-	case errors.As(err, &ee):
-		if code := ee.ExitCode(); code >= 0 {
-			return code, nil
-		}
-		// Killed by a signal: the status that a shell shows.
-		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
-			return 128 + int(ws.Signal()), nil
-		}
-		return 1, nil
-	}
-	return -1, fmt.Errorf("running %s: %w", filepath.Base(bin), err)
 }

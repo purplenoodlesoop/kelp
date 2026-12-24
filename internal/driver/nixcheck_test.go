@@ -22,7 +22,7 @@ import (
 )
 
 // The check step gets a project's modules as nix/sources.nix writes them, and
-// must say exactly what kelp check does of the directory: the same errors, in
+// must say exactly what a check from nothing says of the directory: the same errors, in
 // the same order, with the same text and places.
 
 // nixSources gives what nix/sources.nix makes of each directory.
@@ -81,7 +81,7 @@ type verdict struct {
 // packages of the program and the modules of the compiler that it uses.
 func checkedWhole(t *testing.T, opt Options, dir string) (v verdict, goPaths, shipped []string) {
 	t.Helper()
-	opt.Dir, opt.NoCache = dir, true
+	opt.Dir = dir
 	s, err := newSession(context.Background(), &opt, modeCheck)
 	if err != nil {
 		t.Fatal(err)
@@ -222,7 +222,7 @@ func compareChecks(t *testing.T, opt Options, what, dir, sources, goDir string) 
 	want, goPaths, used := checkedWhole(t, opt, dir)
 	got := checkedByStep(t, opt, sources, goDir, goPaths, used)
 	if got != want {
-		t.Errorf("%s: the step ends with %d and says\n%s%s\nkelp check ends with %d and says\n%s%s", what,
+		t.Errorf("%s: the step ends with %d and says\n%s%s\nand a check from nothing ends with %d and says\n%s%s", what,
 			got.code, got.human, got.json, want.code, want.human, want.json)
 	}
 	return want
@@ -274,7 +274,7 @@ func TestNixStepsCheckAfterEdits(t *testing.T) {
 			var dirs, log []string
 			var versions []func(dir string)
 			// The next edit depends on whether the last was right, which only a
-			// check tells, so kelp check runs here with a cache first.
+			// check tells, so one runs here first.
 			kept := t.TempDir()
 			for i := range edits {
 				what := "nothing"
@@ -298,7 +298,7 @@ func TestNixStepsCheckAfterEdits(t *testing.T) {
 				write(kept)
 				write(dir)
 				dirs, versions = append(dirs, dir), append(versions, write)
-				ds, err := Check(context.Background(), &Options{Dir: kept, exeFP: "test"}, []string{"."})
+				ds, err := Check(context.Background(), &Options{Dir: kept}, []string{"."})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -448,7 +448,7 @@ func TestNixStepsCheckLayouts(t *testing.T) {
 			}
 			want := compareChecks(t, opt, c.name, dir, nixSources(t, []string{dir})[0], goSideOf(t, dir))
 			if c.code >= 0 && want.code != c.code {
-				t.Errorf("kelp check ends with %d:\n%s", want.code, want.human)
+				t.Errorf("a check from nothing ends with %d:\n%s", want.code, want.human)
 			}
 		})
 	}

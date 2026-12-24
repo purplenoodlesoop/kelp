@@ -14,16 +14,19 @@ reference answers; open one when you have its question.
 
 ## Working
 
+A project is a flake, and Nix does everything (`project.md` starts one). It sees only what
+git knows: `git add` a new file first.
+
 ```sh
-kelp check                    # types of the whole project: do this after every change
-kelp test                     # checks, then runs the tests; --filter Name
-kelp run Main.kelp -- a b     # builds and runs
-kelp doc Std.String           # the signatures of a module, also of your own
+nix build -L .#check                 # the errors of the whole project: do this after every change
+nix build -L .#test.CartTests        # the tests of a module; .#test.CartTests.one runs one
+nix run . -- a b                     # builds and runs
+nix build .#doc                      # then read result/Std.String.txt: a module's signatures
 ```
 
 A project's own check script, if there is one, is what has to pass. An error names the cause;
 **a `fix:` has been tried and works, so make that edit**, in every file it names, and do all
-that a note asks for before you check again. Fix the first error first. `kelp fmt .` writes the
+that a note asks for before you check again. Fix the first error first. `nix fmt` writes the
 one layout; it is needed only where the project's check asks for it.
 
 ## A whole program
@@ -131,7 +134,7 @@ bookings[Test]() {
 Used all the time: `xs.map(f)`, `xs.fold(0, (sum, x) -> sum + x)`, `xs.forEach(f)`,
 `xs.filterMap(toOption)`, `xs.sort(key)`, `xs.indexed()`, `map.get(key)` (an `Option`),
 `map.insert(key, value)`, `option.getOr(other)`, `text.split(",")`, `x.show()`.
-Functions given to these may have effects and fail. Do not guess others: `kelp doc` has
+Functions given to these may have effects and fail. Do not guess others: `.#doc` has
 them, and there is no `take`, `drop`, `flatten`, `toString` or `print`.
 
 ## Which question, which page

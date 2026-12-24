@@ -33,8 +33,6 @@ func Trusted(ctx context.Context, opt *Options, module string) ([]Trust, []diag.
 	if err != nil {
 		return nil, nil, err
 	}
-	s.tm.start("doc")
-	defer s.tm.stop()
 	names := []string{module}
 	if module == "" {
 		if names, err = shippedModules(s.stdFS(), s.libFS()); err != nil {

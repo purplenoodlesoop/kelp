@@ -1,7 +1,7 @@
 {
   "command": "test",
   "lib": "lib",
-  "gomod": "module example.org/e2e/wrapper\n\ngo 1.23\n\nreplace example.org/greetlib =\u003e ./greetlib\n",
+  "gomod": "module example.org/e2e/wrapper\n\ngo 1.23\n\nreplace example.org/greetlib => ./greetlib\n",
   "want": {
     "exit": 1,
     "diagnostics": [
@@ -17,7 +17,6 @@
   "steps": [
     {
       "files": "steps/1",
-      "checked": null,
       "want": {
         "exit": 1,
         "diagnostics": [
@@ -33,7 +32,6 @@
     },
     {
       "files": "steps/2",
-      "checked": null,
       "want": {
         "exit": 0,
         "tests": [

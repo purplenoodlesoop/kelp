@@ -3,7 +3,6 @@ package driver
 import (
 	"context"
 	"fmt"
-	"io/fs"
 	"maps"
 	"math/rand"
 	"os"
@@ -17,10 +16,10 @@ import (
 	"kelp/internal/diag"
 )
 
-// recheckProject has a declaration of every kind, with modules that use some of
+// editedProject has a declaration of every kind, with modules that use some of
 // them: directly, through a re-export, through another module's signature, or
 // not at all though they import the module.
-var recheckProject = map[string]string{
+var editedProject = map[string]string{
 	"Traits.kelp": `/// What has a name.
 class Named<a> {
   String nameOf(a value)
@@ -280,36 +279,34 @@ func writeProject(t *testing.T, dir string, files map[string]string) {
 	}
 }
 
-// emitProject checks and emits Main, and returns the diagnostics and the
-// modules that were checked.
-func emitProject(t *testing.T, dir string) ([]diag.Diagnostic, []string) {
+// emitProject checks and emits Main, and returns the diagnostics.
+func emitProject(t *testing.T, dir string) []diag.Diagnostic {
 	t.Helper()
 	st := &Stats{}
-	ds, err := Emit(context.Background(), &Options{Dir: dir, Stats: st, exeFP: "test"}, "Main.kelp")
+	ds, err := Emit(context.Background(), &Options{Dir: dir, Stats: st}, "Main.kelp")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if st.Internal {
 		t.Fatalf("internal error: %v", ds)
 	}
-	return ds, st.Checked
+	return ds
 }
 
-// After an edit exactly the modules that use what changed are checked, with the
-// edited one. UsesDerived is the exception: its code has bodies of Traits in it,
-// written out, and depends on that module as a whole.
-func TestRecheckedModulesUseWhatChanged(t *testing.T) {
+// An edit makes errors only in the modules that use what changed, and in the edited
+// one. That Nix runs the steps of no others is for TestNixStepsStayNarrow to say.
+func TestEditsBreakWhatUsesThem(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("the go command is not on PATH")
 	}
 	dir := t.TempDir()
-	writeProject(t, dir, recheckProject)
-	if ds, _ := emitProject(t, dir); len(ds) > 0 {
+	writeProject(t, dir, editedProject)
+	if ds := emitProject(t, dir); len(ds) > 0 {
 		t.Fatal(ds)
 	}
 	for _, c := range []struct {
 		what, file, from, to string
-		checked              string // beside the edited module
+		uses                 string // the modules that use it, after "!" when some of them are wrong now
 	}{
 		{"a body", "Shapes.kelp", "radius * 3", "radius * 4", ""},
 		{"a private function's signature", "Shapes.kelp", "Int _helper(Int n) {", "Int _helper(Int n, Int m) {", ""},
@@ -333,25 +330,22 @@ func TestRecheckedModulesUseWhatChanged(t *testing.T) {
 		{"an instance nobody uses", "Traits.kelp", "Int _plus", "instance Named<Bool> {\n  nameOf(value) { \"bool\" }\n}\n\nInt _plus", "UsesDerived"},
 	} {
 		t.Run(c.what, func(t *testing.T) {
-			want, broken := strings.CutPrefix(c.checked, "!")
-			edited := maps.Clone(recheckProject)
+			uses, broken := strings.CutPrefix(c.uses, "!")
+			edited := maps.Clone(editedProject)
 			edited[c.file] = strings.Replace(edited[c.file], c.from, c.to, 1)
-			if edited[c.file] == recheckProject[c.file] {
+			if edited[c.file] == editedProject[c.file] {
 				t.Fatalf("%s has no %q", c.file, c.from)
 			}
-			modules := append(strings.Fields(want), strings.TrimSuffix(c.file, ".kelp"))
-			slices.Sort(modules)
+			modules := append(strings.Fields(uses), strings.TrimSuffix(c.file, ".kelp"))
 			writeProject(t, dir, edited)
-			ds, got := emitProject(t, dir)
-			if !slices.Equal(got, modules) {
-				t.Errorf("checked %v, want %v", got, modules)
+			ds := emitProject(t, dir)
+			for _, d := range ds {
+				if !slices.Contains(modules, strings.TrimSuffix(d.Span.File, ".kelp")) {
+					t.Errorf("an error in a module that does not use what changed: %v", d)
+				}
 			}
 			if broken != diag.HasErrors(ds) {
 				t.Errorf("errors: %v, want %v: %v", diag.HasErrors(ds), broken, ds)
-			}
-			writeProject(t, dir, recheckProject)
-			if ds, _ := emitProject(t, dir); len(ds) > 0 {
-				t.Fatalf("after taking the edit back: %v", ds)
 			}
 		})
 	}
@@ -359,56 +353,21 @@ func TestRecheckedModulesUseWhatChanged(t *testing.T) {
 
 // A verdict on a Go function can change without a change in any Kelp file or in
 // any type.
-func TestRecheckedModulesAskedForAVerdict(t *testing.T) {
+func TestAVerdictOnGoChanges(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("the go command is not on PATH")
 	}
 	dir := t.TempDir()
-	writeProject(t, dir, recheckProject)
-	if ds, _ := emitProject(t, dir); len(ds) > 0 {
+	writeProject(t, dir, editedProject)
+	if ds := emitProject(t, dir); len(ds) > 0 {
 		t.Fatal(ds)
 	}
 	for i, wrong := range []bool{true, false, true} {
 		writeFile(t, filepath.Join(dir, "other", "other.go"), goVerdicts[(i+1)%2])
-		ds, checked := emitProject(t, dir)
-		if diag.HasErrors(ds) != wrong || !slices.Contains(checked, "UsesUnit") {
-			t.Fatalf("edit %d: checked %v, errors %v, want errors: %v", i, checked, ds, wrong)
+		ds := emitProject(t, dir)
+		if diag.HasErrors(ds) != wrong || wrong && ds[0].Span.File != "UsesUnit.kelp" {
+			t.Fatalf("edit %d: errors %v, want errors in UsesUnit: %v", i, ds, wrong)
 		}
-	}
-}
-
-// generated reads the generated files of the project's modules.
-func generated(t *testing.T, dir string) map[string]string {
-	t.Helper()
-	out := map[string]string{}
-	gen := filepath.Join(dir, "_kelp", "gen")
-	err := filepath.WalkDir(gen, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		data, err := os.ReadFile(path)
-		rel, _ := filepath.Rel(gen, path)
-		out[rel] = string(data)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-// forget removes what the cache holds of a project but the standard library.
-func forget(t *testing.T, dir string) {
-	t.Helper()
-	state := stateDir(filepath.Join(dir, "_kelp"), "test")
-	c := loadCache(state, "test")
-	for name := range c.Modules {
-		if !isStdModule(name) {
-			delete(c.Modules, name)
-		}
-	}
-	if err := c.save(state); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -536,97 +495,4 @@ func mutateFields(r *rand.Rand, files map[string]string) (map[string]string, str
 	}
 	files[p.file] = src[:p.at[0]] + strings.Join(fields, ", ") + src[p.at[1]:]
 	return files, p.file + ": the fields " + list + " become " + strings.Join(fields, ", ") + " (" + what + ")"
-}
-
-// inParts returns files with only one of the edits that next makes in several
-// files, as when somebody checks before all of them are done, or nil.
-func inParts(r *rand.Rand, files, next map[string]string) map[string]string {
-	var changed []string
-	for _, name := range slices.Sorted(maps.Keys(next)) {
-		if files[name] != next[name] {
-			changed = append(changed, name)
-		}
-	}
-	if len(changed) < 2 || r.Intn(3) == 0 {
-		return nil
-	}
-	part := maps.Clone(files)
-	name := changed[r.Intn(len(changed))]
-	part[name] = next[name]
-	return part
-}
-
-// After any sequence of edits, what the cache leaves unchecked is as a build
-// from nothing makes it: the same diagnostics and the same code.
-func TestRandomEditsAgreeWithACleanBuild(t *testing.T) {
-	if _, err := exec.LookPath("go"); err != nil {
-		t.Skip("the go command is not on PATH")
-	}
-	seeds, edits := 4, 60
-	if s := os.Getenv("KELP_FUZZ_EDITS"); s != "" {
-		fmt.Sscan(s, &seeds, &edits)
-	}
-	for seed := range seeds {
-		t.Run(fmt.Sprintf("seed%d", seed), func(t *testing.T) {
-			t.Parallel()
-			r := rand.New(rand.NewSource(int64(seed)))
-			kept, clean := t.TempDir(), t.TempDir()
-			good := recheckProject
-			now := good
-			var log []string
-			fine, spared := 0, 0
-			verdict := 0
-			var rest map[string]string // the whole of an edit made in part
-			for range edits {
-				next, what := mutate(r, now)
-				if rest != nil {
-					next, what, rest = rest, "the rest of that", nil
-				} else if part := inParts(r, now, next); part != nil {
-					next, what, rest = part, what+", in one file", next
-				} else if r.Intn(8) == 0 {
-					verdict = 1 - verdict
-					next, what = now, fmt.Sprintf("the Go file becomes version %d", verdict)
-				}
-				writeFile(t, filepath.Join(kept, "other", "other.go"), goVerdicts[verdict])
-				writeFile(t, filepath.Join(clean, "other", "other.go"), goVerdicts[verdict])
-				log = append(log, what)
-				writeProject(t, kept, next)
-				writeProject(t, clean, next)
-				forget(t, clean)
-				got, checked := emitProject(t, kept)
-				want, all := emitProject(t, clean)
-				g, w := fmt.Sprintf("%+v", got), fmt.Sprintf("%+v", want)
-				if g != w {
-					t.Fatalf("after these edits:\n%s\nchecked %v\ngot  %s\nwant %s", strings.Join(log, "\n"), checked, g, w)
-				}
-				spared += len(all) - len(checked)
-				now = next
-				if diag.HasErrors(want) {
-					if verdict == 1 && r.Intn(3) > 0 {
-						verdict = 0
-					}
-					if rest == nil && r.Intn(4) > 0 { // go on from what was right, mostly
-						now = good
-						log = append(log, "back to the last program without errors")
-					}
-					continue
-				}
-				fine++
-				good = next
-				a, b := generated(t, kept), generated(t, clean)
-				if !maps.Equal(a, b) {
-					for f := range b {
-						if a[f] != b[f] {
-							t.Errorf("%s differs:\n%s\n--- from nothing ---\n%s", f, a[f], b[f])
-						}
-					}
-					t.Fatalf("after these edits:\n%s", strings.Join(log, "\n"))
-				}
-			}
-			t.Logf("%d edits, %d of them without errors, %d checks spared", edits, fine, spared)
-			if fine < edits/10 || spared == 0 {
-				t.Errorf("the edits test little: %d of %d without errors, %d checks spared", fine, edits, spared)
-			}
-		})
-	}
 }

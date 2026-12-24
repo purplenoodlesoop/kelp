@@ -19,6 +19,7 @@ import (
 
 	"kelp/internal/core"
 	"kelp/internal/diag"
+	"kelp/internal/iface"
 )
 
 // The steps of compile-module that take a project as a whole (nix/program.nix).
@@ -50,7 +51,7 @@ func (b *moduleBuild) projectOptions() (*Options, error) {
 		}
 	}
 	opt := *b.opt
-	opt.Dir, opt.NoCache = dir, true
+	opt.Dir = dir
 	return &opt, nil
 }
 
@@ -85,10 +86,11 @@ func (b *moduleBuild) projectSession(files sourceFiles) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.modules, s.cache = files, emptyCache(Version)
+	s.modules = files
 	if b.goPackages != "" {
 		s.goEnv = b.moduleGoEnv(b.goPackages)
 		s.goImportCache = filepath.Join(b.goPackages, goImportDir)
+		s.factsChecked = true
 		if s.factsErrors, err = readGoErrors(b.goPackages, factsErrorsFile); err != nil {
 			return nil, err
 		}
@@ -99,12 +101,19 @@ func (b *moduleBuild) projectSession(files sourceFiles) (*session, error) {
 	return s, nil
 }
 
-// knownFile has the records of modules as the cache of kelp check has them.
+// knownFile has the modules that the known step checked, by name.
 const knownFile = "known.json"
 
+// knownModule is what the check of others needs of a module that has no errors.
+type knownModule struct {
+	Interface   []byte `json:"interface"`
+	Fingerprint string `json:"fingerprint"`
+}
+
 // knownStep checks modules that ship with the compiler, which are named by the
-// arguments, once for all states of a project. The check step looks itself
-// whether a record holds, as kelp check does with those of its cache.
+// arguments, once for all states of a project. What it finds out depends on the
+// compiler and on the program's Go packages. Both are inputs of the check step
+// too, so that takes it as it is.
 func (b *moduleBuild) knownStep() error {
 	s, err := b.projectSession(sourceFiles{})
 	if err != nil {
@@ -114,12 +123,14 @@ func (b *moduleBuild) knownStep() error {
 	if err := s.compile(nil); err != nil {
 		return err
 	}
-	known := map[string]*cacheRecord{}
+	known := map[string]knownModule{}
 	for _, name := range b.args {
 		if u := s.units[name]; u != nil && u.checked && !u.failed && !u.wrongBelow {
-			if r := s.recordOf(u); r != nil {
-				known[name] = r
+			data, err := iface.Marshal(u.ifc)
+			if err != nil {
+				return err
 			}
+			known[name] = knownModule{data, u.fingerprint}
 		}
 	}
 	data, err := json.Marshal(known)
@@ -129,15 +140,15 @@ func (b *moduleBuild) knownStep() error {
 	return os.WriteFile(filepath.Join(b.out, knownFile), data, 0o644)
 }
 
-func (b *moduleBuild) readKnown() (map[string]*cacheRecord, error) {
-	known := map[string]*cacheRecord{}
+func (b *moduleBuild) readKnown() (map[string]knownModule, error) {
 	if b.known == "" {
-		return known, nil
+		return nil, nil
 	}
 	data, err := os.ReadFile(filepath.Join(b.known, knownFile))
 	if err != nil {
 		return nil, err
 	}
+	var known map[string]knownModule
 	return known, json.Unmarshal(data, &known)
 }
 
@@ -156,7 +167,7 @@ func (b *moduleBuild) checkStep() error {
 	if err != nil {
 		return err
 	}
-	if s.cache.Modules, err = b.readKnown(); err != nil {
+	if s.known, err = b.readKnown(); err != nil {
 		return err
 	}
 	if err := s.compile([]string{"."}); err != nil {
@@ -248,7 +259,7 @@ func (b *moduleBuild) releaseStep() error {
 		return err
 	}
 	if s.ok() {
-		if _, err := s.goBuild(entryDir, b.name, filepath.Join(b.out, "bin", b.name)); err != nil {
+		if err := s.goBuild(entryDir, filepath.Join(b.out, "bin", b.name)); err != nil {
 			return err
 		}
 	}
@@ -300,22 +311,26 @@ func (b *moduleBuild) libraryStep() error {
 	if err != nil {
 		return err
 	}
-	// The project may hold the library as it was made before.
-	if st, err := os.Lstat(dir); err == nil && st.Mode()&os.ModeSymlink != 0 {
-		if _, d := openLibrary(dir, b.c); d != nil {
-			return &moduleFailed{diags: []diag.Diagnostic{*d}, source: SourceLoader(opt)}
-		}
-		if err := os.Remove(dir); err != nil {
-			return err
-		}
-	}
-	opt.Release, opt.Stats = b.release, &Stats{}
-	ds, err := BuildLibrary(b.ctx, opt, core.PackageDir(b.main)+".kelp", dir, b.c)
+	lib, err := openLibrary(dir, own+"/"+inside, b.c)
 	if err != nil {
 		return err
 	}
-	if len(ds) > 0 {
-		return &moduleFailed{diags: ds, internal: opt.Stats.Internal, source: SourceLoader(opt)}
+	opt.Release = b.release
+	s, err := newSession(b.ctx, opt, modeBuild)
+	if err != nil {
+		return err
+	}
+	s.library = lib
+	if err := s.compile([]string{core.PackageDir(b.main) + ".kelp"}); err != nil {
+		return err
+	}
+	if s.ok() {
+		if err := s.checkLibrary(); err != nil {
+			return err
+		}
+	}
+	if err := b.finished(s); err != nil {
+		return err
 	}
 	if !ok {
 		if err := moveLibrary(dir, own+"/"+inside, goPath); err != nil {
@@ -337,7 +352,7 @@ func (b *moduleBuild) runnerStep(m mode, dir, binary, listFile string) error {
 		if todo = s.selectTests(); len(todo) == 0 {
 			return fmt.Errorf("module %s has nothing to run", b.main)
 		}
-		if _, err := s.goBuild(dir, binary, filepath.Join(b.out, binary)); err != nil {
+		if err := s.goBuild(dir, filepath.Join(b.out, binary)); err != nil {
 			return err
 		}
 	}

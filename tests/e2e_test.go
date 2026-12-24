@@ -30,7 +30,7 @@
 //	    "diagnostics": [...]           // code, file, line, col and a message substring
 //	  },
 //	  "steps": [                       // optional: edits, each followed by a re-run
-//	    {"files": "steps/1", "checked": ["Lib"], "want": {...}}
+//	    {"files": "steps/1", "want": {...}}
 //	  ]
 //	}
 //
@@ -126,9 +126,8 @@ type serve struct {
 }
 
 type step struct {
-	Files   string   `json:"files,omitempty"`
-	Checked []string `json:"checked"`
-	Want    want     `json:"want"`
+	Files string `json:"files"`
+	Want  want   `json:"want"`
 }
 
 type testCase struct {
@@ -137,14 +136,13 @@ type testCase struct {
 	Args    []string `json:"args,omitempty"`
 	// NeedsC is set on a case whose Go packages use cgo. It is skipped where
 	// there is no C compiler, except in the flake's checks, which have one.
-	NeedsC  bool     `json:"needsC,omitempty"`
-	Flags   []string `json:"flags,omitempty"`
-	Lib     string   `json:"lib,omitempty"`
-	GoMod   string   `json:"gomod,omitempty"`
-	Serve   *serve   `json:"serve,omitempty"`
-	Checked []string `json:"checked,omitempty"`
-	Want    want     `json:"want"`
-	Steps   []step   `json:"steps,omitempty"`
+	NeedsC bool     `json:"needsC,omitempty"`
+	Flags  []string `json:"flags,omitempty"`
+	Lib    string   `json:"lib,omitempty"`
+	GoMod  string   `json:"gomod,omitempty"`
+	Serve  *serve   `json:"serve,omitempty"`
+	Want   want     `json:"want"`
+	Steps  []step   `json:"steps,omitempty"`
 
 	Stdin *string           `json:"stdin,omitempty"`
 	Env   map[string]string `json:"env,omitempty"`
@@ -208,21 +206,19 @@ func runCase(t *testing.T, dir string) {
 	if c.Lib != "" {
 		lib = os.DirFS(filepath.Join(dir, c.Lib))
 	}
-	changed := run(t, proj, lib, &c, false, c.Checked, &c.Want)
+	changed := run(t, proj, lib, &c, false, &c.Want)
 	if c.Command == "run" || c.Command == "test" || c.Command == "build" {
 		// A release build behaves the same.
 		t.Run("release", func(t *testing.T) {
 			if !*update {
-				run(t, proj, lib, &c, true, nil, &c.Want)
+				run(t, proj, lib, &c, true, &c.Want)
 			}
 		})
 	}
 	for i := range c.Steps {
 		s := &c.Steps[i]
-		if s.Files != "" {
-			copyTree(t, filepath.Join(dir, filepath.FromSlash(s.Files)), proj, nil)
-		}
-		changed = run(t, proj, lib, &c, false, s.Checked, &s.Want) || changed
+		copyTree(t, filepath.Join(dir, filepath.FromSlash(s.Files)), proj, nil)
+		changed = run(t, proj, lib, &c, false, &s.Want) || changed
 	}
 	if strings.HasPrefix(dir, "std_") && c.Command == "test" {
 		// -update must not turn a broken library into an expectation.
@@ -275,7 +271,7 @@ func checkFormatting(t *testing.T, src string, canonical bool) {
 // modules in one session of the compiler. No step of Nix works like that, so it
 // is what the steps are held to. lib is the root of the Lib.* modules, or nil.
 func whole(lib fs.FS, dir string, release bool) *driver.Options {
-	return &driver.Options{Dir: dir, LibFS: lib, Release: release, NoCache: true, Stats: &driver.Stats{}}
+	return &driver.Options{Dir: dir, LibFS: lib, Release: release, Stats: &driver.Stats{}}
 }
 
 // said is what the compiler says of a project.
@@ -370,10 +366,9 @@ type result struct {
 
 // run does what a case asks for and compares it with w; with -update it rewrites
 // w and reports whether it changed.
-func run(t *testing.T, proj string, lib fs.FS, c *testCase, release bool, modules []string, w *want) bool {
+func run(t *testing.T, proj string, lib fs.FS, c *testCase, release bool, w *want) bool {
 	t.Helper()
 	opt := whole(lib, proj, release)
-	opt.NoCache = modules == nil // the case is about what is checked again
 	var g want
 	var output string
 	of := func(ds []diag.Diagnostic, err error) {
@@ -475,9 +470,6 @@ func run(t *testing.T, proj string, lib fs.FS, c *testCase, release bool, module
 		}
 	default:
 		t.Fatalf("unknown command %q", c.Command)
-	}
-	if modules != nil && c.Command == "check" && !*update && !slices.Equal(opt.Stats.Checked, modules) {
-		t.Errorf("checked modules: got %v, want %v", opt.Stats.Checked, modules)
 	}
 	if *update {
 		if !matches(w, &g) {
@@ -661,7 +653,7 @@ func copyTree(t *testing.T, from, to string, keep func(rel string) bool) {
 		if d.Type()&fs.ModeSymlink != 0 {
 			return nil // what nix build left there
 		}
-		if keep != nil && !keep(rel) || d.IsDir() && rel == "_kelp" {
+		if keep != nil && !keep(rel) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}

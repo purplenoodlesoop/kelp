@@ -195,12 +195,11 @@ let
 
   projectModules = dir: lib.filterAttrs (name: _: !shipped name) (modulesIn dir);
 
-  # Generated files are no part of a project.
   cleaned =
     name: path:
     builtins.path {
       inherit name path;
-      filter = path: _: baseNameOf path != "_kelp" && baseNameOf path != ".git";
+      filter = path: _: baseNameOf path != ".git";
     };
 
   # A Kelp package: its name is the module path of its go.mod.
@@ -622,10 +621,7 @@ let
       # Where src is reached through a symbolic link, the paths begin otherwise,
       # and the modules stay.
       filter =
-        path: _:
-        baseNameOf path != "_kelp"
-        && baseNameOf path != ".git"
-        && !hasAttr (lib.removePrefix "${toString src}/" path) own;
+        path: _: baseNameOf path != ".git" && !hasAttr (lib.removePrefix "${toString src}/" path) own;
     };
 
   # What holds for the tests of a module however they were built. Those with
@@ -987,8 +983,4 @@ else
           lib.optional (lib.hasPrefix "Lib." m.module && builtins.pathExists file) file
         ) reached;
     };
-    # What the project's shell tells kelp and the tests.
-    shellVariables =
-      lib.optionalAttrs (used != [ ]) { KELP_PACKAGES = packagePath; }
-      // lib.optionalAttrs (testFiles != { }) { KELP_TEST_FILES = "${testFilesDir}"; };
   }

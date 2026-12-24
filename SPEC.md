@@ -1468,8 +1468,8 @@ compiler holds it to what can be checked:
 
 - Only modules of `Std` and `Lib` may use it, so application code relies on a
   wrapper and never on a promise of its own.
-- The reason is a string literal and not empty. `kelp doc` shows it with every
-  function that rests on it, and `kelp doc --trusted` lists all uses.
+- The reason is a string literal and not empty. The documentation shows it with
+  every function that rests on it, and lists all uses in `trusted.txt`.
 - The code may perform `Go` and `Fail`, and nothing else.
 - The result, and what it fails with, holds no Go value and no function, because Go
   code could change it later. `Go.Error` is allowed as the error of `Fail`.
@@ -1482,7 +1482,7 @@ compiler holds it to what can be checked:
 memory is erased: registers and stack when it ends, and what it allocated when a
 garbage collection finds it unused. Like `Go.pure` it is for the modules of
 `Std` and `Lib`. It is Go's `runtime/secret`, which works on Linux on x86-64 and
-ARM; `kelp build` turns the experiment on when the program uses `Go.erasing`
+ARM; a build turns the experiment on when the program uses `Go.erasing`
 there, and elsewhere the action just runs.
 
 - It requires `Go`, so a random key is never taken for a pure value. Where the
@@ -1523,13 +1523,12 @@ static binaries. Under Nix the C toolchain and libraries are pinned inputs
 like everything else, and C libraries are given to the Nix build as
 `cgoInputs`.
 
-### Toolchain and import cache
+### Toolchain
 
 - The Go toolchain is pinned by Nix together with the compiler. Using Kelp
   with a different toolchain than the one it was built with is unsupported.
-- What the importer found out about Go packages is kept in the project's output
-  directory, for the compiler that wrote it. There is no cache outside the
-  project.
+- What the importer finds out about the Go packages of a project is the output of one
+  step of the build by Nix, which the others read.
 
 ## 10. Compiler
 
@@ -1546,7 +1545,7 @@ internal/core/       typed core IR after elaboration (dictionaries explicit)
 internal/goimport/   Go package type information to Kelp types
 internal/emit/       core IR to Go source
 internal/diag/       diagnostics
-internal/driver/     module graph, orchestration, build cache
+internal/driver/     module graph, orchestration, the steps of a build
 rt/                  Go runtime support library, embedded and written next to emitted code
 std/                 the Kelp standard library (Std/*.kelp)
 examples/            example programs
@@ -1559,14 +1558,11 @@ A module is checked against the interfaces of its imports, never against
 their source or ASTs. An interface (`internal/iface`) holds the visible
 types, data constructors, effects, classes, instances and value signatures,
 and is derived from the module's parse tree alone, since every top-level
-declaration states its types. It serializes to a deterministic file so that a later
-per-module build (`kelp compile-module`) can pass interfaces between
-processes. Modules with no dependency between them are checked in parallel.
+declaration states its types. It serializes to a deterministic file, so that the steps
+of a build by Nix (`kelp compile-module`) pass interfaces to each other.
 
-After an edit `kelp build` checks the edited modules and those that use a
-declaration that changed, and no others: a module that imports another one is not
-checked again for what it does not use. The result is that of a build from
-nothing.
+After an edit the steps run again whose inputs changed, and no others (section 17,
+"Per-module Nix"). The result is that of a build from nothing.
 
 Generated code depends on the bodies of another module in one case: a derived
 instance is written out from the instances that the class's module has for the
@@ -1586,32 +1582,24 @@ Only `internal/emit` and `rt` know how Kelp values are represented. "Build
 modes" and "Performance requirements" below say what the representation must
 achieve, and `doc/typed-representation.md` how.
 
-- One Go package per module, under `<out>/gen/<Module/Path>/`. The runtime is
-  written to `<out>/gen/rt/`. The output lives inside the project's own Go
-  module, so the project's `go.mod` supplies third-party packages.
+- One Go package per module, and one for the runtime. In a release a program is one
+  package. The project's `go.mod` supplies third-party packages.
 - Emitted code is deterministic, passes `gofmt`, and carries `//line`
   directives pointing back at the `.kelp` source.
 
 ### CLI
 
-```
-kelp check [--json] <file-or-dir>...             type-check only
-kelp build [--release] [-o binary] <Main.kelp>   emit Go and run `go build`
-kelp build --library -o <dir> [--c <prefix>] [--release] <Module.kelp>
-                                                 write a Go package that Go, and C, can call
-kelp run <Main.kelp> [-- args]                   build and run
-kelp test [--json] [--filter name] [--seed n] <file-or-dir>...   run tests
-kelp bench [--json] [--filter name] [--benchtime t] <file-or-dir>...
-                                                 run benchmarks
-kelp emit --out <dir> <Main.kelp>                emit Go only
-kelp fmt [--check] <file-or-dir>...              rewrite files in canonical form
-kelp doc <Module>                                print a module's visible API
-kelp doc --trusted [<Module>]                    list the uses of Go.pure
-kelp highlight [--json] <file>                   print a file coloured
-kelp compile-module <step> ...                   compile one module, for build systems
+Building, running and testing is what Nix does (section 17). `kelp` itself has
 
-Every command accepts -C <dir>, --timings and --no-cache.
 ```
+kelp fmt [--check] <file-or-dir>...              rewrite files in canonical form
+kelp highlight [--json] <file>                   print a file coloured
+kelp compile-module <step> ...                   one step of a build, for Nix
+kelp version
+kelp help
+```
+
+`fmt` and `highlight` accept `-C <dir>`, need no project and are what an editor asks for.
 
 ### Formatter
 
@@ -1629,7 +1617,7 @@ with the dot.
 
 Kelp fetches nothing and has no command for dependencies. A project is a flake,
 and `nix run .#deps` brings `go.mod`, `go.sum` and `vendor.hash` up to date with
-the imports (section 17, "Projects"). `kelp` says which Go module is missing or
+the imports (section 17, "Projects"). The compiler says which Go module is missing or
 older than a wrapper library needs, and names that command.
 
 There is no package registry. Go packages come from the project's `go.mod`
@@ -1642,8 +1630,9 @@ described in section 17.
 
 Every diagnostic has a stable code (`E0001`...), a severity, a primary span
 (file, start and end line and column), a message, optional notes and related
-spans, and where possible a fix as text edits. `--json` prints one JSON
-object per diagnostic per line, and nothing else, on stdout. The human format
+spans, and where possible a fix as text edits. `errors.jsonl` of
+`nix build .#check.results` has one JSON
+object per diagnostic per line, and nothing else. The human format
 is `file:line:col: error[E0001]: message`. The compiler reports all errors it
 can find in one run rather than stopping at the first. There are no warnings:
 every diagnostic is an error.
@@ -1658,22 +1647,21 @@ does not begin with `let name =`, and a function's result is not a type variable
 ### Tests
 
 A test is a top-level function with no parameters whose requirements include
-`Test`; its name is the test's name. `kelp test` runs every test of the given
-modules. Tests run in source order; pure ones in parallel, ones with the `Go`
-effect one at a time. `kelp test --filter` selects by name.
+`Test`; its name is the test's name. `nix build .#test.<Module>` runs the tests of a
+module and `.#test.<Module>.<test>` one of them. Tests run in source order; pure ones in
+parallel, ones with the `Go` effect one at a time.
 
 A test may require `Test`, `Go` and `Async`. A test with no requirement other
-than `Test` is pure, and the results say so. `kelp test` runs what it is asked
-to and keeps no results. That is Nix's work: a project's flake has a check for
-each pure test, and the tests of a module run again only when something the module
-depends on changed (section 17).
+than `Test` is pure, and the results say so. Nix keeps the results: a project's flake has
+a check for each pure test, and the tests of a module run again only when something the
+module depends on changed (section 17).
 
 A failed `Test.assert` fails the test and reports the location of the call;
 `Test.assertEqual` also shows both values. `Test.assertNotEqual` exists, and each test
-has a timeout, 30 seconds unless `--timeout` says otherwise. A pure test that
+has a timeout, 30 seconds unless `testTimeout` of the project says otherwise. A pure test that
 times out cannot be stopped, since Go cannot, and runs on until the run ends. There are no setup hooks, no expected-failure marker and no
 assertion messages. A benchmark is a top-level function with no parameters
-whose requirements include `Bench`, and `kelp bench` runs them.
+whose requirements include `Bench`, and `nix run .#bench.<Module>` runs those of a module.
 
 Property testing:
 
@@ -1686,12 +1674,12 @@ reverseTwiceIsIdentity[Test]() {
 Generators come from the type through a derived `Arbitrary` class, including
 for functions; Go types need a written generator. A property runs 100 cases
 by default, with sizes growing from small to large, and the count can be set
-per call. Failing inputs are shrunk, the seed is reported, and
-`kelp test --seed` replays it.
+per call. Failing inputs are shrunk. The seed is `testSeed` of the project, so a failure
+comes back until the program or the seed changes.
 
 ### Build modes
 
-`kelp build` and `kelp test` make a development build; `kelp build --release`
+`nix build` and the tests make a development build; `nix build .#release`
 makes a release build. The two have identical behaviour, which strictness and
 purity guarantee; they differ only in how the program is compiled. That they
 agree is the compiler's responsibility and is tested in this repository. The checks of
@@ -1753,7 +1741,7 @@ says which stage replaces it.
 1. `examples/hello/Main.kelp` prints a line using a Go package.
 2. `examples/users/` contains the `Users` effect example: `rename` and
    `create` as in the design discussion, an in-memory handler built on
-   `State`, and tests that pass under `kelp test`, including a failing-path
+   `State`, and tests that pass, including a failing-path
    test through `try`.
 3. `examples/http/Main.kelp` serves HTTP with Go's `net/http`: a Kelp function
    registered as a handler, a JSON or plain-text response, and a third-party
@@ -1768,8 +1756,8 @@ says which stage replaces it.
 7. `kelp fmt --check` passes on `std/` and `examples/`, and formatting is
    idempotent on every end-to-end test input.
 8. A measurement, written to `doc/measurements.md`: time for a cold
-   `kelp build` and for a rebuild after a one-line edit of the `users`
-   example, split into Kelp's own time and `go build`'s time.
+   build and for a rebuild after a one-line edit of the `users`
+   example.
 
 ## 12. Plan
 
@@ -1787,7 +1775,7 @@ bugs; nothing is left to a final hardening pass.
 | 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |
 | 5 | Concurrency: structured concurrency, channels, goroutines; cancellation and `abort` from inside a task; crashes failing the task and `Task.attempt`; atomic `State`; `using` completed for cancellation | Concurrent examples pass under Go's race detector |
 | 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold or are explained, and `nix flake check` holds the allocations; this repository's own conformance programs are built in both modes and give identical results |
-| 7 | Tooling: a Nix check for each pure test, property testing, the `lib/` mechanism, per-module Nix derivations, `kelp doc`, `nix run .#deps`, `kelp bench` | Green on Linux and macOS; incremental build time measured on a large synthetic codebase |
+| 7 | Tooling: a Nix check for each pure test, property testing, the `lib/` mechanism, per-module Nix derivations, documentation, `nix run .#deps`, benchmarks | Green on Linux and macOS; incremental build time measured on a large synthetic codebase |
 | 8 | Skills | The skills describe the finished language and are its reference |
 
 Kelp is written by agents, so the skills are the language's documentation;
@@ -1877,9 +1865,13 @@ Approved for now:
   container, of a generic Kelp function.
 - An unnamed Go struct whose fields have tags works where its type is inferred,
   but the type cannot be written in Kelp.
-- `kelp` never downloads Go modules; Nix or `go mod download` provides them.
-- No language server, REPL or debugger; agents use `kelp check --json` and
-  `kelp doc`.
+- `kelp` never downloads Go modules; Nix provides them.
+- No language server, REPL or debugger; agents use `nix build .#check.results` and
+  `nix build .#doc`.
+- Building, running and testing goes through Nix alone. So a new file has to be known to
+  git; only programs that the project names can be run; `.#check` is of the whole project
+  and not of one module; tests run in Nix's sandbox, without the network or the files of
+  the machine; and nothing tells how long the phases of the compiler took in a project.
 - Go workspaces are not supported.
 - Cycle detection between constants is cautious: a function that mentions a
   constant inside a lambda it never calls still counts as depending on it.
@@ -2090,8 +2082,8 @@ underneath where the Go function is pure.
 
 ## 17. Tooling
 
-- `kelp doc` prints the signatures and documentation comments of a module's
-  visible names.
+- `nix build .#doc` writes the signatures and documentation comments of the visible
+  names of every module.
 - `kelp highlight` says of every character of a file what it is, from the
   compiler's own tokens and syntax tree, names resolved as far as one file
   allows. It prints HTML with the recommended colours, or with `--json` one
@@ -2165,9 +2157,9 @@ island.v1.Peer.seen = Option<Std.Time.Instant>
 ### Projects
 
 A Kelp project is a flake, and Nix is the only supported way to get and to use
-Kelp. Kelp relies on Nix for what Nix already does: pinning, fetching, building
-outside the edit loop, caching test results, development shells, C libraries,
-cross-compilation and releases. It has no second mechanism for any of them. A
+Kelp. Kelp relies on Nix for what Nix already does: pinning, fetching, building,
+running, caching results, development shells, C libraries and releases. It has no
+second mechanism for any of them. A
 project is a flake with one call:
 
 ```
@@ -2186,13 +2178,11 @@ project is a flake with one call:
 It gives the flake's outputs for every supported system: the program as the
 default package and app, in a development and a release build; a check for each
 test, for the types and for the formatting; and a development shell with
-Kelp, the C libraries and the project's packages. Kelp brings the Go that it
-was built with and uses no other, whatever the PATH and GOROOT say. A library is
-a project without `main`, and is used by naming it in `packages`, which makes its modules
+Kelp and the C libraries. Kelp brings the Go that it
+was built with and uses no other, whatever the PATH and GOROOT say. A project
+without `main` can be a Kelp package: another one names it in `packages`, which makes its modules
 a source root. `nix flake init -t github:purplenoodlesoop/kelp` starts a
-project. Inside the shell, `kelp build` and `kelp test` are the edit loop, with
-a small cache of their own because a rebuild takes a fraction of a second; they
-find the packages through the shell. The compiler and Go's standard library come
+project. The compiler and Go's standard library come
 from a binary cache, which the template's flake names. `go.mod` stays, since Go's
 own tools need it, and Nix fetches what it names.
 
@@ -2220,8 +2210,7 @@ own tools need it, and Nix fetches what it names.
   brings that up to date instead. Nix sees only files that git knows, so a new
   Kelp file is added with `git add` first.
 - `testFiles = { "vectors.json" = ...; }` gives tests files from outside the
-  project, in the directory that the variable `KELP_TEST_FILES` names, in the
-  shell and in the checks alike. The checks run tests that have effects in a
+  project, in the directory that the variable `KELP_TEST_FILES` names. The checks run tests that have effects in a
   copy of the project without the sources of its modules, so that a change of a
   module runs only the tests that use it. A test that reads such a source names
   it in `testFiles` too.
@@ -2245,7 +2234,7 @@ their interfaces mention comes with them, and so do instances for Go types from
 anywhere below, which are visible without being mentioned. So a change of a
 module's interface rebuilds the implementations of its importers, and reaches the
 modules above them only through interfaces that mention the changed module. This
-follows modules and not declarations, unlike `kelp build` (section 10): an importer
+follows modules and not declarations: an importer
 that does not use what changed is rebuilt too. A step that lacks something it asks
 about fails and says what.
 The result's `checks` has a name for each pure test, `Module.test`, and one for the
@@ -2255,13 +2244,13 @@ in, so whatever reaches one of them reaches all. A test that fails fails every c
 its module, and the log names it. When a file of the project changes that is no module,
 the modules that have tests with effects run all of theirs again. Go dependencies are vendored and compiled once,
 `cgoInputs` gives the C libraries, and a release build is one derivation. There is no import-from-derivation and no generated
-file to commit. The inner edit loop stays `kelp build`.
+file to commit.
 
-These are for work on the project, beside the programs and checks:
+These are for work on the project, beside the programs (`nix run . -- a b`) and checks:
 
 | | |
 |---|---|
-| `nix build .#check` | the errors of all modules at once, as `kelp check` finds them |
+| `nix build .#check` | the errors of all modules at once |
 | `nix build .#test.<Module>` | the tests of one module; `.#test.<Module>.<test>` runs one |
 | `nix build .#test.release.<Module>` | the same tests in a release build, which `nix flake check` does not run |
 | `nix build .#check.results`, `.#test.results.<Module>`, `.#test.release.results.<Module>` | the same as JSON lines in `errors.jsonl` and `results.jsonl`, without failing |
@@ -2275,6 +2264,8 @@ implementations above, which also compile Go.
 
 Without a project, `nix build github:purplenoodlesoop/kelp#doc` has the documentation of
 Kelp's own modules.
+
+Of a build that fails Nix shows the last 25 lines, and all of them with `-L`.
 
 Properties are tried with the seed `testSeed` of `kelp.lib.project`, 0 unless it is
 given, so a check that failed fails again until the program changes.

@@ -3,6 +3,7 @@ package driver
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -21,7 +22,7 @@ import (
 )
 
 // The Nix library says what each step is given, from the sources alone, and
-// kelp build finds the same out while it checks. These tests take what
+// a build as a whole finds the same out while it checks. These tests take what
 // nix/steps.nix says and run the steps with it, in this process. A step runs
 // once for the same inputs, as a derivation does, so an edit that ought to
 // change a step's inputs and does not is seen too.
@@ -173,7 +174,7 @@ func runOnce(t *testing.T, inputs []string, source, modules string, args func(ou
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := hashBytes([]byte(strings.Join(append(slices.Clone(inputs), source, modules), "\x00")))
+	key := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(append(slices.Clone(inputs), source, modules), "\x00"))))
 	stepResults.Lock()
 	r := stepResults.of[key]
 	if r == nil {
@@ -416,11 +417,11 @@ func buildPlanned(t *testing.T, p *planned, files map[string]string, goDir strin
 	return out
 }
 
-// nixProject adds to recheckProject what only steps can get wrong: modules that
+// nixProject adds to editedProject what only steps can get wrong: modules that
 // give the same names other values, an instance for a Go type, which every module
 // above it sees though nothing says so, and names that an import brings along.
 func nixProject() map[string]string {
-	files := maps.Clone(recheckProject)
+	files := maps.Clone(editedProject)
 	files["One.kelp"] = strings.ReplaceAll(twin, "11", "101")
 	files["Two.kelp"] = "import One\n" + strings.ReplaceAll(twin, "11", "202") + "\nString below() {\n  One.report()\n}\n"
 	files["Marks.kelp"] = `import go "example.org/p/unit" as Unit
@@ -624,7 +625,7 @@ func TestNixStepsAgreeWithABuild(t *testing.T) {
 				v.verdict = verdict
 				writeFile(t, filepath.Join(dir, "other", "other.go"), goVerdicts[verdict])
 				writeProject(t, dir, v.files)
-				v.ds, _ = emitProject(t, dir)
+				v.ds = emitProject(t, dir)
 				now = v.files
 				if i == 0 && len(v.ds) > 0 {
 					t.Fatal(v.ds)

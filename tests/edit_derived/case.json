@@ -1,0 +1,26 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "2\n",
+    "diagnostics": []
+  },
+  "steps": [
+    {
+      "files": "steps/2",
+      "want": {
+        "exit": 0,
+        "stdout": "20\n",
+        "diagnostics": []
+      }
+    },
+    {
+      "files": "steps/3",
+      "want": {
+        "exit": 0,
+        "stdout": "30\n",
+        "diagnostics": []
+      }
+    }
+  ]
+}

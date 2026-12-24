@@ -3,6 +3,8 @@ package driver
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -56,7 +58,7 @@ import (
 //	run-bench    runs them
 //
 // Go's standard library, which every step needs, is made by nix/go-std.nix.
-// Modules go through the same phases as in kelp build (session.go).
+// Modules go through the phases of a session (session.go).
 
 const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   go-packages --std dir --project dir [--package-mod go.mod]... <Go package>...
@@ -368,7 +370,8 @@ func readArtifact(dir string) (*artifact, error) {
 		return nil, err
 	}
 	// As iface.Fingerprint: the file is what iface.Marshal wrote.
-	a.fp = hashBytes(raw)
+	sum := sha256.Sum256(raw)
+	a.fp = hex.EncodeToString(sum[:])
 	return a, nil
 }
 
@@ -471,7 +474,7 @@ func closure(deps []string) ([]*artifact, error) {
 	return out, nil
 }
 
-// compiled is a module after the phases it shares with kelp build.
+// compiled is a module after the phases of its session.
 type compiled struct {
 	s     *session
 	u     *unit
@@ -495,7 +498,6 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 	if err != nil {
 		return nil, err
 	}
-	s.compiler, s.noCache = Version, true
 	// Code that a module takes from another (viewsOf) may mention Go packages
 	// though its own source does not.
 	for _, d := range deps {
@@ -520,8 +522,7 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 			return nil, err
 		}
 		s.goPaths = strings.Fields(string(paths))
-		s.goKey, s.noCache = "checked", false
-		s.cache = &cacheIndex{Facts: s.goKey}
+		s.factsChecked = true
 	}
 	if entry {
 		s.mainModule = src.module
@@ -545,7 +546,7 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 		}
 		s.g.mods[d.Module] = dep
 		s.g.order = append(s.g.order, d.Module)
-		s.units[d.Module] = &unit{module: s.g.mods[d.Module], done: done, hit: true, rec: &cacheRecord{},
+		s.units[d.Module] = &unit{module: s.g.mods[d.Module], done: done, given: true,
 			ifaceOK: true, ifc: d.ifc, fingerprint: d.fp}
 		if slices.ContainsFunc(d.ifc.Instances, iface.IsForeign) {
 			foreign = append(foreign, d.Module)
@@ -580,7 +581,7 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 		m.seesGo = m.seesGo || len(dep.goPaths) > 0 && !dep.std
 	}
 
-	u := &unit{module: m, order: len(deps), srcHash: hashBytes(src.src), done: make(chan struct{}), definiteMiss: true}
+	u := &unit{module: m, order: len(deps), done: make(chan struct{})}
 	for i, name := range inOrder(deps) {
 		s.units[name].order, s.units[name].foreign = i, foreign
 	}
@@ -633,11 +634,11 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 
 // lacking reports what the module was checked without though it asked for it.
 // The Nix library works out from the sources what a step needs; were it wrong,
-// the module would be checked against less than kelp build has.
+// the module would be checked against less than it depends on.
 func (c *compiled) lacking(hasGo bool) *diag.Diagnostic {
 	name := c.u.module.module
 	// A type that Go declares may be of a standard module that no module below
-	// imports, and then kelp build does not have it either. Names such as
+	// imports, and then no build has it. Names such as
 	// "go:net/http" are of no module.
 	for _, m := range slices.Sorted(maps.Keys(iface.Asked(c.s.reader(c.u).Reads()))) {
 		imported := slices.ContainsFunc(c.u.module.imports, func(im syntax.Import) bool { return im.Path == m })
@@ -836,7 +837,7 @@ func (b *moduleBuild) apiStep() error {
 		var f *moduleFailed
 		if errors.As(err, &f) && !isShipped(b.module) {
 			for i := range f.diags {
-				f.diags[i] = f.diags[i].WithNote("found in the module's declarations, compiled without the bodies of its functions; the line may differ from the file's, and \"kelp check\" gives the exact one; if it finds nothing wrong, run \"kelp fmt\", since the bodies are found by the canonical layout")
+				f.diags[i] = f.diags[i].WithNote("found in the module's declarations, compiled without the bodies of its functions; the line may differ from the file's, and \"nix build .#check\" gives the exact one; if it finds nothing wrong, run \"kelp fmt\", since the bodies are found by the canonical layout")
 			}
 		}
 		return err

@@ -41,13 +41,13 @@ func TestDerivedCodeGrowsWithVariants(t *testing.T) {
 		dir := t.TempDir()
 		writeFile(t, filepath.Join(dir, "go.mod"), "module example.org/p\n\ngo 1.23\n")
 		writeFile(t, filepath.Join(dir, "Main.kelp"), variantsProgram(n))
-		ds, err := Emit(context.Background(), &Options{Dir: dir, Release: release, exeFP: "test"}, "Main.kelp")
+		ds, err := Emit(context.Background(), &Options{Dir: dir, Release: release}, "Main.kelp")
 		if err != nil || len(ds) > 0 {
 			t.Fatal(err, ds)
 		}
 		file := filepath.Join(dir, "_kelp", "gen", "Main", goFileName)
 		if release {
-			file = filepath.Join(dir, "_kelp", "release", "gen", "Program", goFileName)
+			file = filepath.Join(dir, "_kelp", "gen", "Program", goFileName)
 		}
 		code, err := os.ReadFile(file)
 		if err != nil {

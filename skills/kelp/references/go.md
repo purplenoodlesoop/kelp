@@ -130,8 +130,8 @@ calls[Test, Go]() {
 
 ## A server
 
-An application serves and fetches with the wrapper `Lib.Http` (`kelp doc
-Lib.Http`; `examples/uptime` in the Kelp repository is a whole service). What
+An application serves and fetches with the wrapper `Lib.Http` (`result/Lib.Http.txt` of
+`nix build .#doc`; `examples/uptime` in the Kelp repository is a whole service). What
 follows shows how such a wrapper hands Kelp functions to Go.
 
 A callback's effects become requirements of whoever hands it over, so the logic

@@ -44,7 +44,7 @@ let
             builtins.path {
               name = "kelp-package";
               path = package.src;
-              filter = path: _: baseNameOf path != "_kelp" && baseNameOf path != ".git";
+              filter = path: _: baseNameOf path != ".git";
             }
           }";
           inherit name package;
@@ -185,23 +185,15 @@ let
           other: if other == system then project.release else project.cross other
         );
       };
-      devShells.default = pkgs.mkShell (
-        {
-          inherit name;
-          packages = [
-            kelp
-            pkgs.pkg-config
-          ];
-          buildInputs = cLibraries;
-          # kelp downloads nothing; Go does, once, into its own cache.
-          shellHook = ''
-            if [ -f go.sum ] && [ ! -d vendor ]; then
-              ${lib.getExe pkgs.go} mod download || echo "kelp: the Go modules could not be downloaded" >&2
-            fi
-          '';
-        }
-        // project.shellVariables
-      );
+      # What an editor asks for, and the C libraries for Go code of the project.
+      devShells.default = pkgs.mkShell {
+        inherit name;
+        packages = [
+          kelp
+          pkgs.pkg-config
+        ];
+        buildInputs = cLibraries;
+      };
       formatter = pkgs.writeShellScriptBin "kelp-fmt" ''
         ${lib.getExe kelp} fmt "''${@:-.}"
         status=$?

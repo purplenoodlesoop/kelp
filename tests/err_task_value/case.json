@@ -8,14 +8,13 @@
         "file": "Main.kelp",
         "line": 8,
         "col": 49,
-        "message": "no instance Num\u003cTask.Task\u003cInt\u003e\u003e: this is the task, not its value"
+        "message": "no instance Num<Task.Task<Int>>: this is the task, not its value"
       }
     ]
   },
   "steps": [
     {
       "files": "steps/1",
-      "checked": null,
       "want": {
         "exit": 0,
         "tests": [

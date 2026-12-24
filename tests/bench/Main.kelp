@@ -1,4 +1,4 @@
-// kelp bench: what is measured, several measurements in one benchmark, and the failures. The work
+// What is measured by a benchmark, several measurements in one benchmark, and the failures. The work
 // that is measured here allocates a known number of times; a benchmark whose work the Go compiler
 // had removed would show none.
 

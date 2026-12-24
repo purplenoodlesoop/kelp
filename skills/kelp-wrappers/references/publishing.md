@@ -9,6 +9,6 @@ told when its `go.mod` lacks one (E0012), and with Nix `nix run .#deps` adds it,
 does for a Go package that your own wrapper imports. A visible Go
 type in a `Lib` module is an error (E0013).
 
-Before sending it: read "The interface comes first" of its skill once more against `kelp doc
-Lib.<Name>`, `kelp fmt`, tests as an end-to-end case under
+Before sending it: read "The interface comes first" of its skill once more against `Lib.<Name>.txt`
+of `nix build .#doc`, `kelp fmt`, tests as an end-to-end case under
 `tests/lib_<name>/`, `nix flake check`. See the `kelp-contributing` skill.

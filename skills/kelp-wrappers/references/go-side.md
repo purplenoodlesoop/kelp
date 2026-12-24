@@ -50,7 +50,7 @@ Bytes authenticate(Key key, Bytes message) {
 
 - In a project, a library that is pure by nature may still ask for `Go`. Call it once,
   at the edge, into a type of your own; the rules after that are pure.
-- The reason is checked by people: `kelp doc --trusted` lists them all. Say why no
+- The reason is checked by people: `trusted.txt` of `nix build .#doc` lists them all. Say why no
   one can see a change and nothing but the arguments counts. A false one gives
   wrong results, since pure calls are shared and reordered, and pure tests not repeated.
 - The action may perform only `Go` and `Fail`, and returns Kelp values: copy with

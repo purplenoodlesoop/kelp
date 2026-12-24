@@ -96,7 +96,7 @@ func ModuleHint(path string) string {
 	case stdIndex()[name].values != nil:
 		return "it is called Std." + name
 	case name == "Option" || name == "Result" || name == "Functor" || name == "Foldable" || name == "Monad" || name == "Maybe" || name == "Prelude":
-		return name + " needs no import: what every module has by itself is listed by kelp doc Std.Prelude"
+		return name + " needs no import: what every module has by itself stands in Std.Prelude.txt of \"nix build .#doc\""
 	case name == "IO" || name == "Io" || name == "Console":
 		return "printing and reading are in Std.Process, files in Std.File"
 	}

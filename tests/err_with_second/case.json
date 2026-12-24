@@ -22,7 +22,6 @@
   "steps": [
     {
       "files": "steps/1",
-      "checked": null,
       "want": {
         "exit": 0,
         "tests": [

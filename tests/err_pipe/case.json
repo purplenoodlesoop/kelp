@@ -8,35 +8,34 @@
         "file": "Main.kelp",
         "line": 6,
         "col": 3,
-        "message": "Kelp has no |\u003e: a function of a value is called after a dot, x.f(y), and any other in parentheses, f(x, y)"
+        "message": "Kelp has no |>: a function of a value is called after a dot, x.f(y), and any other in parentheses, f(x, y)"
       },
       {
         "code": "E0123",
         "file": "Main.kelp",
         "line": 13,
         "col": 3,
-        "message": "Kelp has no |\u003e: a function of a value is called after a dot, x.f(y), and any other in parentheses, f(x, y)"
+        "message": "Kelp has no |>: a function of a value is called after a dot, x.f(y), and any other in parentheses, f(x, y)"
       },
       {
         "code": "E0123",
         "file": "Main.kelp",
         "line": 17,
         "col": 3,
-        "message": "Kelp has no |\u003e: a function of a value is called after a dot, x.f(y), and any other in parentheses, f(x, y)"
+        "message": "Kelp has no |>: a function of a value is called after a dot, x.f(y), and any other in parentheses, f(x, y)"
       },
       {
         "code": "E0123",
         "file": "Main.kelp",
         "line": 25,
         "col": 25,
-        "message": "Kelp has no |\u003e: a function of a value is called after a dot, x.f(y), and any other in parentheses, f(x, y)"
+        "message": "Kelp has no |>: a function of a value is called after a dot, x.f(y), and any other in parentheses, f(x, y)"
       }
     ]
   },
   "steps": [
     {
       "files": "steps/1",
-      "checked": null,
       "want": {
         "exit": 0,
         "tests": [

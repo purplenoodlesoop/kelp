@@ -25,7 +25,7 @@ import (
 func builtWhole(t *testing.T, dir string, release bool) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "whole")
-	ds, err := Build(context.Background(), &Options{Dir: dir, Release: release, NoCache: true}, "Main.kelp", bin)
+	ds, err := Build(context.Background(), &Options{Dir: dir, Release: release}, "Main.kelp", bin)
 	if err != nil || len(ds) > 0 {
 		t.Fatal(err, ds)
 	}
@@ -152,7 +152,7 @@ func buildInSteps(t *testing.T, dir string) (binary, modules string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := newSession(context.Background(), &Options{Dir: dir, NoCache: true}, modeCheck)
+	s, err := newSession(context.Background(), &Options{Dir: dir}, modeCheck)
 	if err != nil {
 		t.Fatal(err)
 	}

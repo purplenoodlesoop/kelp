@@ -1,39 +1,35 @@
 # A project: starting, building, dependencies
 
-A project is a folder with a `go.mod`, and each `.kelp` file in it is a module:
-`Shop/Cart.kelp` is `Shop.Cart`. With `kelp` and `go` on the `PATH`, `kelp check`, `kelp test`,
-`kelp run` and `kelp build` need nothing else. `_kelp/` holds caches; git ignores it.
-
-```sh
-kelp build -o jobs Main.kelp              # only build, to run it as a process of its own
-kelp build --release -o jobs Main.kelp    # through the optimiser
-```
-
-A Go package or a wrapper library that needs a third-party module wants it in `go.mod`:
-E0012 names the module and its version.
-
-## With Nix
-
-If there is a `flake.nix`, Nix builds and checks the project, everywhere alike. If there
-is none in a project that you were given, leave Nix out. Start a new project of your own with
+A project is a folder with a `go.mod` and a `flake.nix`, and each `.kelp` file in it is a
+module: `Shop/Cart.kelp` is `Shop.Cart`. Nix is the only way to build and check one, so a
+folder of `.kelp` files without a flake needs one first. Start a new project of your own with
 
 ```sh
 nix flake init -t github:purplenoodlesoop/kelp   # then name it in go.mod
-git init && git add .                            # a flake sees only tracked files
-nix develop                                      # a shell with kelp and go
+git init && git add .                            # Nix sees only what git knows
 ```
 
-Its `flake.nix` is one call, and with Nix there is no other way to set up or build:
+Its `flake.nix` is one call:
 
 ```nix
 outputs = { kelp, ... }: kelp.lib.project {
   src = ./.;
-  main = "Main";      # or { server = "Server"; ctl = "Ctl"; }; a library has none
+  main = "Main";      # or { server = "Server"; ctl = "Ctl"; }; leave it out for a package
   packages = [ ];     # other Kelp projects, taken as flake inputs
 };
 ```
 
-In the shell, `kelp` is the edit loop. Nix does the rest: `nix build` the program (`.#release`
-for a release), `nix flake check` every test, the types and the layout (so run `kelp fmt .`
-before you finish), `nix run .#deps` after importing a new Go package or a wrapper library
-that needs one.
+```sh
+nix build -L .#check              # the errors of all modules
+nix build -L .#test.CartTests     # the tests of a module
+nix run . -- a b                  # the program; .#ctl when there are several
+nix build --out-link jobs         # only build: jobs/bin/<name>, to run as a process of its own
+nix build .#release               # through the optimiser
+nix build .#cross.aarch64-darwin.jobs   # the same for another system; not with Go packages that need C
+nix fmt                           # the one layout
+nix run .#deps                    # after importing a new Go package, or a wrapper that needs one
+nix flake check                   # every test, the types and the layout: before you finish
+```
+
+Without `-L` Nix shows only the last 25 lines. A command that says nothing found nothing wrong. What did not change is not built or tested
+again. E0012 names a Go module that a wrapper needs and `go.mod` lacks: run `nix run .#deps`.

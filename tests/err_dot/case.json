@@ -36,7 +36,6 @@
   "steps": [
     {
       "files": "steps/1",
-      "checked": null,
       "want": {
         "exit": 1,
         "diagnostics": [
@@ -59,7 +58,6 @@
     },
     {
       "files": "steps/2",
-      "checked": null,
       "want": {
         "exit": 0,
         "tests": [

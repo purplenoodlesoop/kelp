@@ -204,7 +204,7 @@ lib.mapAttrs goTest (
         examples
       ];
     };
-    # The steps that program.nix plans, against kelp build.
+    # The steps that program.nix plans, against builds from nothing.
     per-module-edits = {
       packages = [ "internal/driver" ];
       reads = [

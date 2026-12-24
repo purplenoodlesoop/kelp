@@ -1,0 +1,30 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 0,
+    "diagnostics": []
+  },
+  "steps": [
+    {
+      "files": "steps/2",
+      "want": {
+        "exit": 0,
+        "diagnostics": []
+      }
+    },
+    {
+      "files": "steps/3",
+      "want": {
+        "exit": 0,
+        "diagnostics": []
+      }
+    },
+    {
+      "files": "steps/4",
+      "want": {
+        "exit": 0,
+        "diagnostics": []
+      }
+    }
+  ]
+}

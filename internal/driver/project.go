@@ -21,22 +21,16 @@ const stdPrefix = "$std/"
 // libPrefix starts the span file name of every wrapper-library file.
 const libPrefix = "$lib/"
 
-// project is a project root with its go.mod and output directory.
+// project is a project root with its go.mod.
 type project struct {
 	root string // absolute directory holding go.mod
 	// files are the modules, where they do not lie below root.
-	files   sourceFiles
-	modPath string // the module path declared by go.mod
-	goMod   []byte
-	// localReplace is set when go.mod replaces a module with a local
-	// directory, whose contents the cache cannot track.
-	localReplace bool
-	out          string                  // absolute output directory, inside root
-	outRel       string                  // out relative to root, slash-separated
-	std          fs.FS                   // standard library source root, holding Std/...
-	lib          fs.FS                   // wrapper library source root, holding Lib/...
-	packages     map[string]*kelpPackage // by module
-	library      string                  // the directory a library is written to, or ""
+	files    sourceFiles
+	modPath  string // the module path declared by go.mod
+	goMod    []byte
+	std      fs.FS                   // standard library source root, holding Std/...
+	lib      fs.FS                   // wrapper library source root, holding Lib/...
+	packages map[string]*kelpPackage // by module
 
 	dirMu   sync.Mutex
 	dirList map[string][]string // directory -> entry names, for exact-case lookups
@@ -44,10 +38,10 @@ type project struct {
 
 // findProject locates the project of dir: the nearest ancestor (or dir
 // itself) holding go.mod.
-func findProject(dir, out string, std fs.FS) (*project, *diag.Diagnostic) {
+func findProject(dir string, std fs.FS) (*project, *diag.Diagnostic) {
 	for d := dir; ; {
 		if st, err := os.Stat(filepath.Join(d, "go.mod")); err == nil && !st.IsDir() {
-			return openProject(d, out, std)
+			return openProject(d, std)
 		}
 		parent := filepath.Dir(d)
 		if parent == d {
@@ -58,7 +52,7 @@ func findProject(dir, out string, std fs.FS) (*project, *diag.Diagnostic) {
 	}
 }
 
-func openProject(root, out string, std fs.FS) (*project, *diag.Diagnostic) {
+func openProject(root string, std fs.FS) (*project, *diag.Diagnostic) {
 	p := &project{root: root, std: std, dirList: map[string][]string{}}
 	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
 	if err != nil {
@@ -76,36 +70,12 @@ func openProject(root, out string, std fs.FS) (*project, *diag.Diagnostic) {
 		return nil, &e
 	}
 	p.modPath = f.Module.Mod.Path
-	p.localReplace = replacesByDirectory(data)
-	if out == "" {
-		out = filepath.Join(root, "_kelp")
-	}
-	rel, err := filepath.Rel(root, out)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		e := diag.Errorf(CodeOutsideProject, diag.Span{}, "output directory %s must be inside the project directory %s, because the generated packages belong to the project's Go module", out, root)
-		return nil, &e
-	}
-	p.out = out
-	p.outRel = filepath.ToSlash(rel)
 	return p, nil
 }
 
-// replacesByDirectory reports whether a go.mod replaces a module by a directory.
-// ParseLax passes over replace lines: it is for the go.mod of a dependency. A
-// go.mod that only it can read may have one.
-func replacesByDirectory(goMod []byte) bool {
-	f, err := modfile.Parse("go.mod", goMod, nil)
-	return err != nil || slices.ContainsFunc(f.Replace, func(r *modfile.Replace) bool { return modfile.IsDirectoryPath(r.New.Path) })
-}
-
-// genImportPath is the Go import path of <out>/gen.
-func (p *project) genImportPath() string { return p.modPath + "/" + p.outRel + "/gen" }
-
-// projectFromGen is the project root relative to <out>/gen.
-func (p *project) projectFromGen() string {
-	n := strings.Count(p.outRel, "/") + 2
-	return strings.TrimSuffix(strings.Repeat("../", n), "/")
-}
+// genRel is where a session writes the Go code of a program, relative to the
+// project root: in it, because the generated packages are part of its Go module.
+const genRel = "_kelp/gen"
 
 // source is one module's file.
 type source struct {
@@ -388,9 +358,4 @@ func absIn(dir, p string) string {
 		return filepath.Clean(p)
 	}
 	return filepath.Join(dir, p)
-}
-
-// defaultBinaryName is the main module's last path component, lower-cased.
-func defaultBinaryName(module string) string {
-	return strings.ToLower(module[strings.LastIndex(module, ".")+1:])
 }

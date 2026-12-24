@@ -14,8 +14,8 @@ import (
 	"kelp/internal/types"
 )
 
-// DocItem is one entry of "kelp doc" and one line of its --json output
-// (doc/decisions-driver.md, "kelp doc").
+// DocItem is one entry of a module's documentation and one line of its form for
+// programs (doc/decisions-driver.md, "Documentation").
 type DocItem struct {
 	Module string `json:"module"`
 	// Name is the declared name; an instance's is its head, "Eq<Int>".
@@ -48,9 +48,7 @@ func Doc(ctx context.Context, opt *Options, module string) ([]DocItem, []diag.Di
 		return nil, nil, err
 	}
 	d := &docReader{s: s, parsed: map[string]*docModule{}}
-	s.tm.start("doc")
 	items := d.module(module)
-	s.tm.stop()
 	return items, s.finish(), nil
 }
 
@@ -72,7 +70,7 @@ func (d *docReader) load(name string) *docModule {
 	d.parsed[name] = nil
 	s := d.s
 	if s.proj == nil {
-		proj, pd := findProject(s.dir, absOut(s.dir, s.opt.Out), s.stdFS())
+		proj, pd := findProject(s.dir, s.stdFS())
 		switch {
 		case pd == nil:
 			s.proj = proj
@@ -336,7 +334,7 @@ func mentionsPrivate(t syntax.Type) bool {
 	return false
 }
 
-// WriteDoc prints the entries: with --json one object per line, otherwise
+// WriteDoc prints the entries: with asJSON one object per line, otherwise
 // each declaration under its documentation comment.
 func WriteDoc(w io.Writer, items []DocItem, asJSON bool) {
 	if asJSON {

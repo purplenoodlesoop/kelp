@@ -15,7 +15,7 @@
         "file": "Main.kelp",
         "line": 14,
         "col": 15,
-        "message": "`_ =` is a step of a block, and a lambda has an expression after its -\u003e"
+        "message": "`_ =` is a step of a block, and a lambda has an expression after its ->"
       },
       {
         "code": "E0126",
@@ -29,7 +29,6 @@
   "steps": [
     {
       "files": "steps/1",
-      "checked": null,
       "want": {
         "exit": 1,
         "diagnostics": [
@@ -45,7 +44,6 @@
     },
     {
       "files": "steps/2",
-      "checked": null,
       "want": {
         "exit": 0,
         "tests": [

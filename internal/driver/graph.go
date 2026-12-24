@@ -22,13 +22,12 @@ type module struct {
 	// seesGo is set when checking the module may need what Go packages declare:
 	// it imports one, or a module that it depends on may give it a Go value.
 	// The standard library gives none but the unnamed types of Std.Go. It says when to load Go packages early and
-	// which steps of a Nix build get them; the cache goes by what was asked
-	// (cacheRecord.Go).
+	// which steps of a Nix build get them.
 	seesGo bool
 	// broken is set when the module cannot be checked: it imports a
 	// missing module, is on an import cycle, or depends on such a module.
 	broken bool
-	root   bool // named on the command line
+	root   bool // what the session was asked for
 }
 
 // graph is the module graph of one command.
@@ -342,18 +341,6 @@ func (g *graph) topoSort() {
 	for _, n := range g.names() {
 		visit(n)
 	}
-}
-
-// dependents returns, for every module, the modules that import it
-// directly.
-func (g *graph) dependents() map[string][]string {
-	r := map[string][]string{}
-	for _, n := range g.order {
-		for _, d := range g.mods[n].deps {
-			r[d] = append(r[d], n)
-		}
-	}
-	return r
 }
 
 func (m *module) String() string { return fmt.Sprintf("%s (%s)", m.module, m.file) }

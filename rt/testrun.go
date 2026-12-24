@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// planEnv names the variable through which "kelp test" tells a test binary
+// planEnv names the variable through which the driver tells a test binary
 // which tests to run and where to report them. Without it the binary runs
 // every test in order and prints the results on stdout.
 const planEnv = "KELP_TEST_PLAN"

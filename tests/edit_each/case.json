@@ -1,12 +1,5 @@
 {
   "command": "run",
-  "checked": [
-    "Main",
-    "Marks",
-    "Row",
-    "Std.Prelude",
-    "Std.Process"
-  ],
   "want": {
     "exit": 0,
     "stdout": "Marks(marks = (id = Some(2), name = None)) True\n",
@@ -14,19 +7,7 @@
   },
   "steps": [
     {
-      "checked": [],
-      "want": {
-        "exit": 0,
-        "stdout": "Marks(marks = (id = Some(2), name = None)) True\n",
-        "diagnostics": []
-      }
-    },
-    {
       "files": "steps/2",
-      "checked": [
-        "Main",
-        "Row"
-      ],
       "want": {
         "exit": 0,
         "stdout": "Marks(marks = (id = Some(2), name = None)) True\n",

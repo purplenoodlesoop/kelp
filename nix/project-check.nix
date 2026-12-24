@@ -13,6 +13,12 @@ let
 
   todo = flake ../examples/todo { };
   greeting = flake ../examples/greeting { };
+  small = map (name: flake (../examples + "/${name}") { }) [
+    "hello"
+    "http"
+    "readme"
+    "users"
+  ];
   greeter = flake ../examples/greeter { inherit greeting; };
   template = flake ../template { };
 
@@ -133,12 +139,15 @@ pkgs.runCommand "projects"
       pkgs.nix
     ];
     inherit filter crossed shell;
-    checks = lib.concatMap (p: lib.attrValues p.checks.${system}) [
-      todo
-      greeting
-      greeter
-      template
-    ];
+    checks = lib.concatMap (p: lib.attrValues p.checks.${system}) (
+      [
+        todo
+        greeting
+        greeter
+        template
+      ]
+      ++ small
+    );
   }
   ''
     equal() { [ "$1" = "$2" ] || { echo "expected: $2"; echo "actual:   $1"; exit 1; }; }

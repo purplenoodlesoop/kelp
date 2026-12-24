@@ -23,7 +23,7 @@ ask, and translating it gives code that is long and strange.
    file.
 4. Write the pure rules with their tests first, then the logic over effects with
    fakes, then the handlers and `main`.
-5. `kelp check` and `kelp test` after every module.
+5. `nix build .#check` and the module's tests after every module.
 
 Keep behaviour, and name in your report everything that behaves differently.
 

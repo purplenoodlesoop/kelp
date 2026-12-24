@@ -11,8 +11,8 @@ import Std.SortedSet (SortedSet)
 import Std.Time (Date, Duration, Instant)
 
 // The natives are in rt/test.go. A generator is a pure function of a seed and a size: the random
-// numbers are computed from the seed alone, the same on every platform, and `--seed` sets the seed
-// of the whole run.
+// numbers are computed from the seed alone, the same on every platform. `testSeed`
+// of the project sets the seed of the whole run.
 
 /// How to make random values of a type. `Functor.map`, `Monad.flatMap` and `Applicative.pure`
 /// build generators from others.

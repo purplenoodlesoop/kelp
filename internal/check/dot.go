@@ -473,7 +473,7 @@ func (c *checker) noMeaning(x *ctx, e *syntax.Call, sel *syntax.Select, t types.
 		if len(known) > 0 && len(known) <= 12 {
 			d = d.WithNote("after the dot can stand: %s", strings.Join(known, ", "))
 		} else if homes := c.typeHomes(t); len(d.Notes) == 0 && len(homes) > 0 {
-			d = d.WithNote("`kelp doc %s` lists what the module of the type has", homes[len(homes)-1])
+			d = d.WithNote("%s.txt of \"nix build .#doc\" lists what the module of the type has", homes[len(homes)-1])
 		} else if isTypeVar(t) {
 			class := "Show"
 			if cl := c.classWith(name); cl != "" {

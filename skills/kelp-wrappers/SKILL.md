@@ -19,8 +19,8 @@ application code never sees Go: it uses a wrapper with Kelp types and effects.
    that nobody writes it again. Ask before opening a pull request: it publishes
    the code.
 
-These exist and ship with the compiler, imported as `Lib.Name` and documented by
-`kelp doc Lib.Name`:
+These exist and ship with the compiler, imported as `Lib.Name`; `nix build .#doc` writes
+`result/Lib.Name.txt`:
 
 - Text and bytes: `Lib.Hex`, `Lib.Base64`.
 - Other programs: `Lib.Command`. The program's own command line: `Lib.Flags`,
@@ -128,4 +128,4 @@ come in an order; `unreachable` behind an argument; the same text in two places.
   **effect**, with a handler `run` that does it for real, so that applications
   test their logic with a fake. An operation for each question, with the answer to
   that question. Pure work on values is plain functions.
-- Every function and type has a `///` comment: `kelp doc` is the manual.
+- Every function and type has a `///` comment, which is the manual.

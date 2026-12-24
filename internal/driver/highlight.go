@@ -38,7 +38,6 @@ func Highlight(ctx context.Context, opt *Options, path string) ([]diag.Diagnosti
 		s.diags.Add(diag.Errorf(CodeFileNotFound, diag.Span{}, "cannot read %s: %v", name, err))
 		return s.finish(), nil
 	}
-	s.tm.start("highlight")
 	var b bytes.Buffer
 	d := guard("highlight", "", name, func() {
 		pieces := highlight.File(name, src)
@@ -48,7 +47,6 @@ func Highlight(ctx context.Context, opt *Options, path string) ([]diag.Diagnosti
 			err = highlight.HTML(&b, src, pieces)
 		}
 	})
-	s.tm.stop()
 	if d != nil {
 		s.bug(*d)
 	} else if err == nil {

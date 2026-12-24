@@ -1,12 +1,6 @@
-/_kelp/
-_kelp/
 /result
 .direnv/
 example.png
-/examples/*/main
-/examples/*/hello
-/examples/*/users
-/examples/*/http
 /examples/filter/filter
 /tests/corpus/modules/vendor/
 /internal/goimport/stdcache/std.zip

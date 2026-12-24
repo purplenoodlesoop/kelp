@@ -127,7 +127,7 @@ specification. `internal/emit` does not compile until it does.
 
 - A selection `x.f` whose receiver type is still unknown (a bare meta, or a Go type with metas inside) is deferred: it gets a fresh result type, its arguments (if called) are inferred without an expected type, and it is resolved after the body, repeatedly while resolving one selection reveals another's receiver. A receiver that stays unknown is E0305, since there are no open records; one known only as the type of integer literals is first defaulted to `Int`, so the error reads "the type Int has no field f".
 - A visible function, constant, type, effect or class whose written types or requirements mention a private type, effect or class is E0218, on the mention. The fields of an opaque type are exempt. Qualified names come from other modules and are always fine; instances are not checked (they never make a type nameable).
-- `check.Config.Entry` marks the entry module; only there is `main` checked (E0209). The driver sets it for the module given to build, run and emit, and gives the entry module its own cache key, since `Entry` can change its diagnostics.
+- `check.Config.Entry` marks the entry module; only there is `main` checked (E0209). The driver sets it for the entry module of a program.
 
 ## Audit rulings (SPEC.md section 6)
 

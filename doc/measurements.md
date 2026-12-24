@@ -10,10 +10,10 @@ Machine: Darwin arm64, 10 logical CPUs, nix (Determinate Nix 3.24.3) 2.35.6.
 
 | Build | Time | The steps together | Steps |
 |---|---|---|---|
-| First build of the program | 1.84 s | 0.69 s | 8 |
-| Nothing changed | 1.02 s | 0.00 s | 0 |
-| The errors of all modules after a one-line edit of a body in Users.kelp | 6.84 s | 0.39 s | 1 |
-| The program after it | 4.39 s | 1.63 s | 2 |
+| First build of the program | 1.89 s | 1.17 s | 4 |
+| Nothing changed | 0.75 s | 0.00 s | 0 |
+| The errors of all modules after a one-line edit of a body in Users.kelp | 1.07 s | 0.12 s | 1 |
+| The program after it | 1.30 s | 0.26 s | 2 |
 
 ## Typed code against the boxed code of stage 0
 
@@ -344,7 +344,7 @@ have methods.
 
 ## First check of a program
 
-Taken with the command `kelp check --no-cache`, on the shared Linux build machine
+Taken with `kelp check --no-cache`, a command that is gone, on the shared Linux build machine
 (x86-64, under load, so the
 small numbers matter less than the ratios): medians of five runs, cold with an empty
 import cache and warm with a filled one. Under Nix one step looks at the Go packages of a
@@ -369,7 +369,7 @@ Produced by `gh workflow run measure.yml -f modules=2000` (nix/measure-modules.s
 a synthetic program of modules of about 60 lines in layers of 50, each importing
 four modules of the layer below; with `-f shape=flat` each imports four modules of the
 lowest layer instead. GitHub's x86-64 machines with 4 cores, one run each, on machines
-of different speed: `kelp build`, which did not change for a cold build, is there to
+of different speed: `kelp build`, a command that built a program as a whole, is there to
 compare them by. Times include evaluation.
 
 "Before" is when a step was given the interfaces of everything below its module, "now"

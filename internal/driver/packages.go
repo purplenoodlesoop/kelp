@@ -18,7 +18,7 @@ import (
 // where they are.
 
 // packagesEnv names the variable that lists the packages' directories, as PATH
-// lists its. The project's development shell sets it.
+// lists its. The Nix library sets it.
 const packagesEnv = "KELP_PACKAGES"
 
 // pkgPrefix starts the span file name of every package file:
@@ -97,7 +97,7 @@ func (s *session) openRoots(p *project) {
 		pkg, err := openPackage(dir)
 		if err != nil {
 			s.diags.Add(diag.Errorf(CodePackage, diag.Span{}, "cannot read the Kelp package in %s: %v", dir, err).
-				WithNote("the directory comes from %s, which the project's development shell sets", packagesEnv))
+				WithNote("the directory comes from %s, which the project's flake sets", packagesEnv))
 			continue
 		}
 		for _, m := range pkg.modules {

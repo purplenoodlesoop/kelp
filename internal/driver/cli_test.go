@@ -18,92 +18,82 @@ import (
 )
 
 func TestParseArgs(t *testing.T) {
-	type want struct {
-		name, output string
-		paths, args  []string
-		json, timing bool
-	}
-	cases := []struct {
-		args []string
-		want want
+	for _, c := range []struct {
+		args string
+		want command
 	}{
-		{[]string{"check"}, want{name: "check", paths: []string{"."}}},
-		{[]string{"check", "A.kelp", "--json", "Dir"}, want{name: "check", paths: []string{"A.kelp", "Dir"}, json: true}},
-		{[]string{"test", "-json", "--timings"}, want{name: "test", paths: []string{"."}, json: true, timing: true}},
-		{[]string{"build", "Main.kelp", "-o", "bin/app"}, want{name: "build", paths: []string{"Main.kelp"}, output: "bin/app"}},
-		{[]string{"run", "--timings", "Main.kelp", "-v", "x"}, want{name: "run", paths: []string{"Main.kelp"}, args: []string{"-v", "x"}, timing: true}},
-		{[]string{"run", "Main.kelp", "--", "--json"}, want{name: "run", paths: []string{"Main.kelp"}, args: []string{"--json"}}},
-		{[]string{"emit", "--out", "_kelp", "Main.kelp"}, want{name: "emit", paths: []string{"Main.kelp"}}},
-		{[]string{"--help"}, want{name: "help"}},
-		{[]string{"version"}, want{name: "version"}},
-	}
-	for _, c := range cases {
-		got, err := parseArgs(c.args, Options{Dir: "/p"})
+		{"fmt", command{name: "fmt", paths: []string{"."}}},
+		{"fmt A.kelp --check --json Dir", command{name: "fmt", paths: []string{"A.kelp", "Dir"}, check: true, opt: Options{JSON: true}}},
+		{"--json -C sub fmt -- --check", command{name: "fmt", paths: []string{"--check"}, opt: Options{JSON: true, Dir: "/p/sub"}}},
+		{"highlight -C sub A.kelp", command{name: "highlight", paths: []string{"A.kelp"}, opt: Options{Dir: "/p/sub"}}},
+		{"--help", command{name: "help"}},
+		{"version", command{name: "version"}},
+	} {
+		got, err := parseArgs(strings.Fields(c.args), Options{Dir: "/p"})
 		if err != nil {
-			t.Errorf("%v: %v", c.args, err)
+			t.Errorf("%s: %v", c.args, err)
 			continue
 		}
-		g := want{name: got.name, output: got.output, paths: got.paths, args: got.runArgs, json: got.opt.JSON, timing: got.opt.Timings}
-		if !reflect.DeepEqual(g, c.want) {
-			t.Errorf("%v: got %+v, want %+v", c.args, g, c.want)
+		if c.want.opt.Dir == "" {
+			c.want.opt.Dir = "/p"
+		}
+		if !reflect.DeepEqual(*got, c.want) {
+			t.Errorf("%s: got %+v, want %+v", c.args, *got, c.want)
 		}
 	}
-	for _, bad := range [][]string{{}, {"frobnicate"}, {"build"}, {"build", "A.kelp", "B.kelp"}, {"run"}, {"check", "--bogus"}, {"build", "-o"}} {
-		if _, err := parseArgs(bad, Options{}); err == nil {
-			t.Errorf("%v: no usage error", bad)
+	for _, bad := range []string{"", "frobnicate", "fmt --bogus", "highlight", "highlight A.kelp B.kelp", "-C"} {
+		if _, err := parseArgs(strings.Fields(bad), Options{}); err == nil {
+			t.Errorf("%q: no usage error", bad)
 		}
-	}
-	if c, err := parseArgs([]string{"--timings", "--json", "--no-cache", "check"}, Options{}); err != nil || !c.opt.Timings || !c.opt.JSON || !c.opt.NoCache {
-		t.Errorf("flags before the command: %+v, %v", c, err)
-	}
-	c, _ := parseArgs([]string{"-C", "sub", "emit", "--out", "o", "M.kelp"}, Options{Dir: "/p"})
-	if c.opt.Dir != filepath.Join("/p", "sub") || c.opt.Out != filepath.Join("/p", "sub", "o") {
-		t.Errorf("-C/--out: %q %q", c.opt.Dir, c.opt.Out)
 	}
 }
 
 func TestMainExitCodesAndFormats(t *testing.T) {
-	fx := newFixture(t, map[string]string{
-		"Main.kelp": "sig main\n\nerror\n",
-		"Ok.kelp":   "sig ok\n",
-	})
+	fx := newFixture(t, nil)
 	run := func(args ...string) (int, string, string) {
 		var out, errb bytes.Buffer
-		code := mainWith(context.Background(), append([]string{"-C", fx.dir}, args...),
-			&Options{fe: fx.fe, stdFS: fakeStd, exeFP: fx.fp, Stdout: &out, Stderr: &errb})
+		code := mainWith(context.Background(), args, &Options{Dir: fx.dir, fe: fx.fe, stdFS: fakeStd, Stdout: &out, Stderr: &errb})
 		return code, out.String(), errb.String()
 	}
 
-	code, out, errs := run("check", "--json", ".")
-	if code != 1 || errs != "" {
-		t.Fatalf("json: code %d, stderr %q", code, errs)
+	made, sources := t.TempDir(), filepath.Join(t.TempDir(), "sources")
+	const text = "sig main\n\nerror\n"
+	writeFile(t, sources, fmt.Sprintf("9 %d\nMain.kelp%s", len(text), text))
+	code, out, errs := run("compile-module", "check", "--source", sources, "--project", fx.dir, "--out", made)
+	if code != 1 || out != "" || !strings.HasPrefix(errs, "Main.kelp:3:1: error[E0300]: fake type error\n3 | error\n") {
+		t.Fatalf("human: code %d, stdout %q, stderr %q", code, out, errs)
 	}
-	// Exactly one JSON object per line on stdout, nothing else.
-	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+	lines, err := os.ReadFile(filepath.Join(made, errorsFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Exactly one JSON object per line, nothing else.
+	for _, l := range strings.Split(strings.TrimSpace(string(lines)), "\n") {
 		var m map[string]any
 		if err := json.Unmarshal([]byte(l), &m); err != nil {
 			t.Fatalf("not JSON: %q", l)
 		}
 	}
-	ds, _ := diag.ReadJSON(strings.NewReader(out))
+	ds, _ := diag.ReadJSON(bytes.NewReader(lines))
 	if len(ds) != 1 || ds[0].Span.File != "Main.kelp" || ds[0].Span.Start.Line != 3 {
 		t.Fatalf("got %v", ds)
 	}
 
-	code, out, errs = run("check", "Main.kelp")
-	if code != 1 || out != "" || !strings.HasPrefix(errs, "Main.kelp:3:1: error[E0300]: fake type error\n3 | error\n") {
-		t.Fatalf("human: code %d, stdout %q, stderr %q", code, out, errs)
-	}
-
-	code, _, errs = run("check", "--timings", "Ok.kelp")
-	if code != 0 || !strings.Contains(errs, "  parse ") || !strings.Contains(errs, "\nchecked: ") {
-		t.Fatalf("timings: code %d, %q", code, errs)
-	}
 	if code, _, errs = run("bogus"); code != 2 || !strings.Contains(errs, "unknown command") {
 		t.Fatalf("usage: %d %q", code, errs)
 	}
 	if code, out, _ = run("version"); code != 0 || !strings.HasPrefix(out, "kelp "+Version) {
 		t.Fatalf("version: %d %q", code, out)
+	}
+	if code, out, _ = run("help"); code != 0 || out != usage {
+		t.Fatalf("help: %d %q", code, out)
+	}
+	// A command that is gone says in one line what does its work now.
+	for _, name := range []string{"check", "build", "run", "test", "bench", "emit", "doc"} {
+		code, out, errs := run("-C", fx.dir, name, "--release", "Main.kelp")
+		if code != 2 || out != "" || strings.Count(errs, "\n") != 1 || !strings.HasPrefix(errs, "kelp "+name+" is gone: \"nix ") {
+			t.Errorf("%s: %d %q %q", name, code, out, errs)
+		}
 	}
 }
 
@@ -129,26 +119,21 @@ func TestTestResultFormats(t *testing.T) {
 	if b.String() != want {
 		t.Fatalf("got\n%s\nwant\n%s", b.String(), want)
 	}
-	var j bytes.Buffer
-	writeResults(&Options{JSON: true, Stdout: &j}, out[:1])
-	if !strings.HasPrefix(j.String(), `{"module":"M","test":"a","pure":true,"status":"pass","span":`) {
-		t.Fatalf("json result: %s", j.String())
-	}
 }
 
 func TestGoBuildErrorsInGeneratedCode(t *testing.T) {
 	root := t.TempDir()
-	gen := filepath.Join(root, "_kelp", "c1", "Main")
+	gen := filepath.Join(root, "_kelp", "gen", "Main")
 	os.MkdirAll(gen, 0o755)
-	os.WriteFile(filepath.Join(gen, "1.go"), []byte("package LMain\n\n//line ../../../Main.kelp:7:3\nfunc V_f() {\n\tx := 1\n}\n"), 0o644)
+	os.WriteFile(filepath.Join(gen, "module.go"), []byte("package LMain\n\n//line ../../../Main.kelp:7:3\nfunc V_f() {\n\tx := 1\n}\n"), 0o644)
 	known := map[string]bool{"Main.kelp": true}
 
-	code := generatedCode{rel: "_kelp/gen/", dir: root, files: map[string]string{"Main/module.go": "_kelp/c1/Main/1.go"}}
+	code := generatedCode{rel: "_kelp/gen/", dir: root}
 	ds, bug := goBuildDiags("# example.org/p/_kelp/gen/Main\n../../../Main.kelp:8:2: declared and not used: x\n", code, known)
 	if !bug || len(ds) != 1 || ds[0].Code != CodeGoBuild || ds[0].Span.File != "Main.kelp" || ds[0].Span.Start.Line != 8 {
 		t.Fatalf("got %v", ds)
 	}
-	if len(ds[0].Related) != 1 || ds[0].Related[0].Span.File != "_kelp/c1/Main/1.go" || ds[0].Related[0].Span.Start.Line != 5 {
+	if len(ds[0].Related) != 1 || ds[0].Related[0].Span.File != "_kelp/gen/Main/module.go" || ds[0].Related[0].Span.Start.Line != 5 {
 		t.Errorf("generated location: %+v", ds[0].Related)
 	}
 	ds, _ = goBuildDiags("_kelp/gen/Main/module.go:5:2: declared and not used: x\n", code, known)
@@ -219,39 +204,5 @@ func TestTarget(t *testing.T) {
 		} else if c.wrong && !strings.Contains(fmt.Sprint(ds), "no exported member Name") {
 			t.Fatalf("GOOS=%s: %v", c.goos, ds)
 		}
-	}
-}
-
-func TestStaleFiles(t *testing.T) {
-	gen := t.TempDir()
-	for _, f := range []string{"rt/old.go", "rt/rt.go", "_main/main.go", "_test/main.go", "A/module.go", "A/old.go", "B/module.go", "Gone/module.go", "junk/x.go"} {
-		os.MkdirAll(filepath.Join(gen, filepath.Dir(f)), 0o755)
-		os.WriteFile(filepath.Join(gen, f), nil, 0o644)
-	}
-	keep := map[string]bool{"rt/rt.go": true, "_main/main.go": true, "A/module.go": true}
-	got := staleFiles(gen, keep, func(m string) bool { return m == "A" }, func(m string) bool { return m != "Gone" })
-	want := []string{"A/old.go", "Gone/module.go", "junk/x.go", "rt/old.go"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
-	}
-	removeFiles(gen, got)
-	if _, err := os.Stat(filepath.Join(gen, "Gone")); !os.IsNotExist(err) {
-		t.Error("empty directory kept")
-	}
-}
-
-func TestBaseKeyDependsOnEveryInput(t *testing.T) {
-	m := &module{source: &source{module: "M", file: "M.kelp"}}
-	base := baseKey("c", m, "s")
-	seen := map[string]bool{base: true}
-	for i, v := range []string{
-		baseKey("c2", m, "s"),
-		baseKey("c", m, "s2"),
-		baseKey("c", &module{source: &source{module: "M", file: "M.kelp", std: true}}, "s"),
-	} {
-		if seen[v] {
-			t.Errorf("variant %d collides", i)
-		}
-		seen[v] = true
 	}
 }

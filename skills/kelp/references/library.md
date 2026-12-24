@@ -1,7 +1,7 @@
 # The standard library
 
-To find the module that has what you need. `kelp doc Std.<Module>` then prints its
-signatures with their documentation; these lists are only an index.
+To find the module that has what you need. `nix build .#doc` then has its
+signatures with their documentation in `result/Std.<Module>.txt`; these lists are only an index.
 
 What takes a value of the module's type first is called after a dot and needs no import:
 `xs.length()`, `text.trim()`. For the rest import the module: `import Std.Array`, then
@@ -28,7 +28,7 @@ functions.
   take no value first are called through the class: `Empty.empty()`, `Bounded.maximum()`;
   `Num`, `Integral`, `Append` (`++`) and `Eq` are behind the operators. To write an
   instance, the methods are `Eq.eq`, `Ord.compare`, `Show.show`, `Hash.hash` and
-  `Empty.empty`; the rest have defaults or are in `kelp doc Std.Prelude`.
+  `Empty.empty`; the rest have defaults or are in `result/Std.Prelude.txt`.
 
 There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
 `option.orFail(error)`, `option.map(f)` and `option.flatMap(f)`.

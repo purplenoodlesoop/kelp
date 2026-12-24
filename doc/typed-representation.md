@@ -436,7 +436,7 @@ until stage S4 replaces it.
   whole end-to-end suite passes in typed mode; typed becomes the default
   and the boxed emitter and runtime are deleted.
 - S5. `emit.Program` and the optimizer package (`internal/opt`) with R1,
-  R2, R3 and R5. `kelp build --release` runs it. B5 differential testing
+  R2, R3 and R5. A release build runs it. B5 differential testing
   over all end-to-end tests. Release enables L2.
 - S6. R4 handler resolution, R6 loops, R7 fusion.
 - S7. R8 uniqueness and in-place update.

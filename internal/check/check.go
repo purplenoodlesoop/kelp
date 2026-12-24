@@ -70,7 +70,7 @@ type Config struct {
 	Go goimport.Importer
 
 	// Entry is set when the module is the program's entry module (the one
-	// given to kelp build, run or emit). Only there is main required to be
+	// of a program). Only there is main required to be
 	// `main[Go, Async]()` or to require less (E0209); elsewhere a function called
 	// main is an ordinary function.
 	Entry bool

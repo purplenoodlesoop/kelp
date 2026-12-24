@@ -12,4 +12,4 @@ This list is made from their sources, so it’s always the one you get.
 
 <!-- libraries -->
 
-The name leads to the source. `kelp doc Lib.Sqlite` prints what a library offers.
+The name leads to the source. `nix build .#doc` in a project writes down what each library offers, `result/Lib.Sqlite.txt` for one.

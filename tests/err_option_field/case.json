@@ -8,14 +8,13 @@
         "file": "Main.kelp",
         "line": 8,
         "col": 8,
-        "message": "the type Option\u003cRoom\u003e has no field beds"
+        "message": "the type Option<Room> has no field beds"
       }
     ]
   },
   "steps": [
     {
       "files": "steps/1",
-      "checked": null,
       "want": {
         "exit": 0,
         "tests": [

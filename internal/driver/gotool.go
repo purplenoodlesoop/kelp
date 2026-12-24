@@ -237,7 +237,7 @@ func (b *moduleBuild) goPackagesStep() error {
 }
 
 // checkPackageMods checks the project's go.mod against those of the Kelp
-// packages the program uses, as checkWrapperDeps does in kelp build.
+// packages the program uses, as checkWrapperDeps does in a session.
 func (b *moduleBuild) checkPackageMods() ([]diag.Diagnostic, error) {
 	goMod, err := os.ReadFile(filepath.Join(b.project, "go.mod"))
 	if err != nil {
@@ -378,7 +378,7 @@ func goBuildSelects(name string) (bool, error) {
 	return ctxt.MatchFile(filepath.Dir(name), filepath.Base(name))
 }
 
-// compileFiles compiles files, laid out as kelp build lays them out, so that
+// compileFiles compiles files, laid out as a session lays them out, so that
 // a program reports the same positions.
 func (b *moduleBuild) compileFiles(pkg string, files []emit.File, cfg map[string]string, to string) error {
 	compiler, err := b.tool("compile")
@@ -532,7 +532,7 @@ func (b *moduleBuild) testStep() error {
 }
 
 // runTestsStep runs the tests named by the arguments, or with --except all
-// others, as "kelp test" does, and writes their results to the output.
+// others, and writes their results to the output.
 func (b *moduleBuild) runTestsStep() error {
 	data, err := os.ReadFile(filepath.Join(b.tests, testsFile))
 	if err != nil {
@@ -592,8 +592,6 @@ func (b *moduleBuild) runTestsStep() error {
 		if r.Status != "pass" && b.project != "" && missesSource(r.Message) {
 			r.Message += "\nnote: under Nix the sources of the project's modules are not among the files of a test, so that a change of one runs no test that does not use it. A test that reads one gets it through testFiles of kelp.lib.project, from the directory that KELP_TEST_FILES names"
 		}
-		// Nix gives the seed, and the setting of kelp.lib.project changes it.
-		r.Message = strings.Replace(r.Message, "replay with --seed ", "testSeed = ", 1)
 		results = append(results, r)
 		failed = failed || r.Status != "pass"
 		line, err := json.Marshal(r)

@@ -258,7 +258,7 @@ type Test struct {
 	// and Async.
 	Effects *types.EffectRow
 	// Pure is set when Effects is empty: the result may be cached, and
-	// "kelp test" reports purity either way.
+	// The results of tests report purity either way.
 	Pure bool
 }
 

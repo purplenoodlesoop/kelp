@@ -38,9 +38,8 @@ and its test runs on every change. The language is specified in
 - **Concurrency without the traps.** Tasks in scopes, immutable data, one atomic
   state cell and channels. No locks, no data races, no task that outlives its
   scope, cancellation without writing it.
-- **Milliseconds to an answer.** Modules compile separately against interfaces.
-  After a one-line edit the compiler needs 4 ms, and with Go's part the program
-  is rebuilt in about 220 ms.
+- **An answer in about a second.** Modules compile separately against interfaces, and
+  Nix runs again only what an edit reaches.
 - **One way to write it.** Thirteen keywords, one canonical format (`kelp fmt`),
   machine-readable diagnostics that often carry the fix, and tests that are
   ordinary functions.
@@ -51,8 +50,8 @@ and its test runs on every change. The language is specified in
 
 Haskell is expressive and checkable but slow and heavy to build. Go builds
 fast and has the libraries, but says little in its types. Rust is fast and
-verbose. Kelp aims at the gap: dense, verifiable code with a feedback loop in
-milliseconds and a real ecosystem, for a world where agents write most of the
+verbose. Kelp aims at the gap: dense, verifiable code with a short feedback
+loop and a real ecosystem, for a world where agents write most of the
 code, and also read most of it.
 
 An agent starts every task by reading code it does not remember. What helps it:
@@ -90,10 +89,10 @@ network.
 | **Concurrency** | Tasks in scopes, one atomic `State`, channels, cancellation, clean shutdown | Works |
 | **Library** | Text, numbers, arrays, maps, sets, JSON, time, dates, files, random, logging, tests | Works |
 | | Wrappers of Go packages, whose interfaces are typed data, without SQL, paths or addresses as text: HTTP and web addresses, SQLite, command lines, RPC and Protocol Buffers, cryptography, certificates, SSH, WireGuard, network and firewall, the system bus of Linux, sockets, other programs | Works |
-| **Tools** | `check`, `build`, `run`, `test`, `fmt`, `doc`, `bench`, `emit` | Works |
+| **Tools** | Checking, building, running, testing, benchmarks and documentation, all through Nix; `kelp fmt` and `kelp highlight` | Works |
 | | Property tests with shrinking and replay; a Nix check for each pure test | Works |
 | | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |
-| **Release builds** | `build --release`: the whole program optimized, and compared with development builds on random programs | Works |
+| **Release builds** | `nix build .#release`: the whole program optimized, and compared with development builds on random programs | Works |
 | **Skills** | The language's documentation, for agents | Works |
 | **In use** | [`examples/todo`](examples/todo), a small tool; [`island`](https://github.com/purplenoodlesoop/island), a mesh network whose servers and command line are in Kelp: it runs a real network | Works |
 
@@ -109,19 +108,21 @@ Nix is the only supported way to get and to use Kelp. A project is a flake:
 
 ```
 nix flake init -t github:purplenoodlesoop/kelp
-nix develop                 # a shell with kelp, for the edit loop
-kelp run Main.kelp
-kelp test
-nix run .#deps              # after importing a new Go package or wrapper library
-nix build                   # the program, as ./result
-nix flake check             # types, every test, formatting
+git init && git add .               # Nix sees the files that git knows
+nix run . -- Ann                    # the program, with an argument
+nix build -L .#check                # every error of the project
+nix build -L .#test.GreetingTests   # the tests of a module
+nix fmt                             # the one layout
+nix run .#deps                      # after importing a new Go package or wrapper library
+nix build .#release                 # the program for others, as ./result
+nix flake check                     # types, every test, formatting
 ```
 
 In this repository:
 
 ```
-nix run . -- -C examples/hello run Main.kelp
-nix run . -- -C examples/todo run Main.kelp -- add "buy milk" --due 2026-12-24
+nix run ./examples/hello --override-input kelp .
+nix run ./examples/todo --override-input kelp . -- add "buy milk" --due 2026-12-24
 nix develop                 # Go and the tools; go run ./cmd/kelp is the compiler as it stands
 nix flake check             # everything CI checks
 ```

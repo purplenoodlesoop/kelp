@@ -37,11 +37,10 @@ import (
 //	panic PHASE                the phase panics for this module
 //	anything else              a body line, not part of the interface
 type fakeFrontend struct {
-	mu       sync.Mutex
-	calls    map[string][]string // phase -> modules, in call order
-	srcs     map[string][]byte   // file -> source, seen by Parse
-	goChange string              // changes what the importer answers
-	seenGo   []string
+	mu     sync.Mutex
+	calls  map[string][]string // phase -> modules, in call order
+	srcs   map[string][]byte   // file -> source, seen by Parse
+	seenGo []string
 }
 
 func newFake() *fakeFrontend {
@@ -205,7 +204,7 @@ func (f *fakeFrontend) Check(cfg *check.Config, m *syntax.Module) (*check.Result
 
 func (f *fakeFrontend) NewImporter(cfg goimport.Config) goimport.Importer {
 	f.record("importer", cfg.Dir)
-	return &goimport.Fake{Packages: map[string]string{"fmt": "fmt" + f.goChange}}
+	return &goimport.Fake{Packages: map[string]string{"fmt": "fmt"}}
 }
 
 func (f *fakeFrontend) Views(cfg *check.Config, m *syntax.Module) *core.Module {
@@ -252,14 +251,13 @@ type fixture struct {
 	t   *testing.T
 	dir string
 	fe  *fakeFrontend
-	fp  string
 	// packages are the directories of the Kelp packages.
 	packages []string
 }
 
 func newFixture(t *testing.T, files map[string]string) *fixture {
 	t.Helper()
-	fx := &fixture{t: t, dir: t.TempDir(), fe: newFake(), fp: "fake-compiler-1"}
+	fx := &fixture{t: t, dir: t.TempDir(), fe: newFake()}
 	fx.write("go.mod", "module example.org/p\n\ngo 1.23\n")
 	for name, content := range files {
 		fx.write(name, content)
@@ -279,7 +277,7 @@ func (fx *fixture) write(name, content string) {
 }
 
 func (fx *fixture) options() *Options {
-	return &Options{Dir: fx.dir, fe: fx.fe, stdFS: fakeStd, exeFP: fx.fp, packages: append([]string{}, fx.packages...), Stats: &Stats{}}
+	return &Options{Dir: fx.dir, fe: fx.fe, stdFS: fakeStd, packages: append([]string{}, fx.packages...), Stats: &Stats{}}
 }
 
 func (fx *fixture) check(paths ...string) ([]diag.Diagnostic, *Stats) {

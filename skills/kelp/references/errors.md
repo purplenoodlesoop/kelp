@@ -1,9 +1,9 @@
 # Compile errors and their fixes
 
-`kelp check` prints `file:line:column: error[CODE]: message`, with notes and often a
+`nix build .#check` prints `file:line:column: error[CODE]: message`, with notes and often a
 `fix:`. A fix for names, types and effects was tried before it is offered: after it the error
-is gone. It can have edits in several files, which belong together. `--json` gives one object
-per error, with the edits in `fix.edits`. Fix the first one first: later errors may follow
+is gone. It can have edits in several files, which belong together. `nix build .#check.results` gives one object
+per error in `result/errors.jsonl`, with the edits in `fix.edits`. Fix the first one first: later errors may follow
 from it. There are no warnings. This page is for what a message leaves open.
 
 Contents: syntax (E01xx), names (E02xx), types (E03xx), effects (E04xx), Go
@@ -91,7 +91,7 @@ Array<Int> f() {
 }
 ```
 
-E0203, the module has no such function. Run `kelp doc`. Mapping is
+E0203, the module has no such function. Look in `nix build .#doc`. Mapping is
 a method of a class, called after a dot:
 
 ```kelp error=E0203

@@ -28,12 +28,9 @@ func Fmt(ctx context.Context, opt *Options, paths []string, check bool) ([]strin
 	if err != nil {
 		return nil, nil, err
 	}
-	s.tm.start("discover")
 	files, ds := fmtFiles(s.dir, paths)
 	s.diags.Add(ds...)
-	s.tm.stop()
 
-	s.tm.start("format")
 	changed := make([]bool, len(files))
 	errs := make([]error, len(files))
 	parallel(len(files), s.par, func(i int) {
@@ -42,7 +39,6 @@ func Fmt(ctx context.Context, opt *Options, paths []string, check bool) ([]strin
 		}
 		changed[i], errs[i] = s.formatFile(files[i], check)
 	})
-	s.tm.stop()
 	var out []string
 	for i, f := range files {
 		if errs[i] != nil && err == nil {
@@ -144,7 +140,7 @@ func (s *session) format(name string, src []byte, report bool) ([]byte, bool) {
 	}
 	if len(m.Pipes) > 0 {
 		ds = append(ds, diag.Errorf(syntax.CodeOldSyntax, m.Pipes[0].Range, "Kelp has no |>, so there is no layout for it").
-			WithNote("kelp check says how it is written"))
+			WithNote("\"nix build .#check\" says how it is written"))
 	}
 	if diag.HasErrors(ds) {
 		if report {

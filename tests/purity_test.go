@@ -5,7 +5,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 )
 
@@ -174,42 +173,5 @@ main[Go]() {
 		if got := command(t, dir, built(t, dir, false)); got != c.want {
 			t.Errorf("%s, %s: %q, want %q", c.number, c.result, got, c.want)
 		}
-	}
-}
-
-// buildKelp builds the compiler as a program, for tests that need processes of
-// it.
-func buildKelp(t *testing.T) string {
-	t.Helper()
-	bin := filepath.Join(t.TempDir(), "kelp")
-	if out, err := exec.Command("go", "build", "-o", bin, "../cmd/kelp").CombinedOutput(); err != nil {
-		t.Fatalf("building kelp: %v\n%s", err, out)
-	}
-	return bin
-}
-
-// TestPurityManyProcesses: compilers that run at once on one project and one
-// cache, for two platforms, agree.
-func TestPurityManyProcesses(t *testing.T) {
-	if _, err := exec.LookPath("go"); err != nil {
-		t.Skip("the go command is not on PATH")
-	}
-	bin := buildKelp(t)
-	dir, assign := purityProject(t)
-	assign(false)
-	for round := range 3 {
-		var wg sync.WaitGroup
-		for _, goos := range []string{"linux", "darwin", "linux", "darwin", "linux", "darwin"} {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				cmd := exec.Command(bin, "check", ".")
-				cmd.Dir, cmd.Env = dir, append(os.Environ(), "GOOS="+goos)
-				if out, err := cmd.CombinedOutput(); err != nil {
-					t.Errorf("round %d, %s: %v\n%s", round, goos, err, out)
-				}
-			}()
-		}
-		wg.Wait()
 	}
 }

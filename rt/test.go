@@ -310,7 +310,7 @@ func N_Std_Test__report(ctx *Ctx, input string, seed, cases, shrinks int64, acti
 	}
 	msg := failure.Msg + "\nproperty failed for the input: " + input +
 		"\nafter " + counted(cases, "case") + " and " + counted(shrinks, "shrinking step") +
-		"; replay with --seed " + strconv.FormatInt(seed, 10)
+		"; testSeed = " + strconv.FormatInt(seed, 10)
 	panic(&AssertError{Msg: msg, Span: failure.Span,
 		Property: &PropertyFailure{Input: input, Seed: seed, Cases: cases, Shrinks: shrinks}})
 }

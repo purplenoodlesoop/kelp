@@ -28,7 +28,7 @@ Repository: `github.com/purplenoodlesoop/kelp`.
 
 | Path | What |
 |---|---|
-| `cmd/kelp`, `internal/driver` | the CLI, module graph, cache |
+| `cmd/kelp`, `internal/driver` | the CLI, module graph, the steps of a build |
 | `internal/syntax`, `internal/check`, `internal/types` | parser, formatter, checker |
 | `internal/goimport` | Go packages to Kelp types |
 | `internal/highlight` | what every part of a file is, for colours |
@@ -56,7 +56,7 @@ the website's highlighter is tested with (`doc/highlighting.md`).
 
 One end-to-end case is `go test ./tests -run 'TestEndToEnd/<name>$'`. The library is
 embedded in the compiler: after a change in `std/` or `lib/`, build `kelp` again
-before you try it. `nix flake check` only sees files git tracks. The README is the project's public
+before you try it, as `nix run ./examples/todo --override-input kelp .` does. `nix flake check` only sees files git tracks. The README is the project's public
 status: a merge that changes what works updates its table and date.
 
 ## A compiler bug

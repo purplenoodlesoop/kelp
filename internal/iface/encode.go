@@ -217,9 +217,8 @@ func Marshal(i *Interface) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Fingerprint returns the hex SHA-256 of the canonical serialization. The
-// build cache keys dependent modules on it: a module whose interface
-// fingerprint is unchanged does not invalidate its importers.
+// Fingerprint returns the hex SHA-256 of the canonical serialization, by which
+// two steps of a build tell that they have the same interface of a module.
 func Fingerprint(i *Interface) (string, error) {
 	b, err := Marshal(i)
 	if err != nil {

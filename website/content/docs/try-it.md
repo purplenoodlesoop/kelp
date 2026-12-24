@@ -10,12 +10,12 @@ Kelp comes through [Nix](https://nixos.org), which fetches exactly the right ver
 
 ```
 nix flake init -t github:purplenoodlesoop/kelp
-nix develop
-kelp run Main.kelp
-kelp test
+git init && git add .
+nix run . -- Ann
+nix flake check
 ```
 
-The first line creates a small program, the second gives you a shell with `kelp` in it, and the last two run the program and its tests.
+The first line creates a small program, and the second is there because Nix sees only what git knows. The last two run the program and its tests. [Your project](/docs/project) has the other commands.
 
 You don’t have to write the code yourself. The repository has [skills](https://github.com/purplenoodlesoop/kelp/tree/main/skills), instructions that teach Kelp to a coding agent. Ask the agent for something small, and then read the brackets.
 

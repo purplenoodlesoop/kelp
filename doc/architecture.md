@@ -350,9 +350,9 @@ same `*core.Var` values. Exhaustiveness is decided in `check/exhaust.go`, and
   `assertEqual` compares structurally (`rt.Equal`) and shows both values with
   `rt.Show`, the runtime's generic printer for Kelp values; it does not use
   `Eq` or `Show` instances.
-- `kelp test` runs the test binary with `KELP_TEST_PLAN` naming a JSON file
+- The test steps run the test binary with `KELP_TEST_PLAN` naming a JSON file
   `{"results", "timeout", "run": [[module, test]], "parent"}` (the last is the
-  file descriptor of a pipe that closes when `kelp` ends, and the binary ends
+  file descriptor of a pipe that closes when the step ends, and the binary ends
   with it). The binary runs the
   listed tests, pure ones in parallel and the others one at a time, and
   appends to the results file one line when a test starts and one with
@@ -364,9 +364,7 @@ same `*core.Var` values. Exhaustiveness is decided in `check/exhaust.go`, and
   tests that remain. What tests print goes to the binary's stdout and stderr,
   which the driver forwards to stderr. Without the variable the binary runs
   every test in order and prints the results on stdout.
-- `kelp test --json` prints diagnostics and results (distinguished by the
-  `"test"` key) and nothing
-  else; the human format prints `PASS module.name (pure)`
+- A step writes the results to `results.jsonl`, and in its log `PASS module.name (pure)`
   or `FAIL module.name` with the message and location.
 
 ### Natives
@@ -465,11 +463,10 @@ prelude for arrays in `rt/array.go`.
 - Each example under `examples/` is its own project with its own `go.mod`.
   End-to-end tests under `tests/` are copied into a temporary project by the
   test harness.
-- The default output directory is `<project>/_kelp`; the packages of generated
-  Go are named as if under `<out>/gen/`: `gen/<Module/Path>/` per module,
-  `gen/rt/`, `gen/main/` (program entry) and `gen/test/` (test runner). Only
-  `kelp emit` writes them there; a build gives them to the go command from
-  files that many runs share (`decisions-driver.md`, "Many runs at once").
+- The Go code of a program that is made as a whole goes to `_kelp/gen/` in the
+  project: `gen/<Module/Path>/` per module, `gen/rt/`, `gen/_main/` (program
+  entry) and `gen/_test/` (test runner). The steps of Nix work in a copy of the
+  project, so only Kelp's own tests see it there.
 - `import js "path" as Name` parses (`syntax.ImportJS`) and is reported by
   the checker as unsupported in v0 (`check.CodeJSImport`).
 
@@ -738,7 +735,7 @@ variant type.
 `Std.Test` is Kelp over the natives of `rt/test.go`. A `Generator` is a pure
 function of a seed and a size. Every random number is computed from the seed
 with splitmix64, so a seed gives the same values everywhere; `rt` picks a
-random one below 2^32 unless the test plan states it (`--seed`). Case `i` uses
+random one below 2^32 unless the test plan states it, as Nix's steps do (`testSeed`). Case `i` uses
 a seed made of the run's seed and `i`, and a size from 0 to 100. A case fails
 when an assertion in it panics or it crashes; the input is shrunk and the
 property is run once more on the smallest one, whose failure is reported with

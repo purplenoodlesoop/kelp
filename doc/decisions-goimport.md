@@ -59,7 +59,7 @@ rewrite history.
 - Packages whose source can change under an unchanged fingerprint (the main module, workspace modules, directory replacements, anything inside the project directory such as vendored copies) are recorded as validators: directory plus a hash of its `.go` files and `go.mod`, checked on every hit for the package and all its transitive dependencies. Edits, added and removed files all invalidate.
 - Not cached: packages that use cgo outside the standard library (or depend on one), whose types can depend on C headers anywhere; everything under `GO111MODULE=off`, with `-overlay` or `-modfile` in `GOFLAGS` or the build flags, or when no go binary is on PATH; failed loads.
 - Entries are written to a temporary file and renamed, so concurrent compilers never read partial entries; unreadable or corrupt entries count as misses and are rewritten.
-- Location: `Config.CacheDir`; without one nothing is kept. The driver names a directory in the project's output directory (decisions-driver.md).
+- Location: `Config.CacheDir`; without one nothing is kept. The go-packages step of Nix makes one for the steps of the modules (decisions-driver.md), and Kelp's tests share one that `KELP_IMPORT_CACHE` names.
 
 ## Environment variables
 

@@ -2,9 +2,13 @@
 
 A test is a top-level function with no parameters that requires `Test`, in the
 module or in `CartTests.kelp` beside it. It may also require `Go` and `Async`; every
-other effect is handled inside it. `kelp test --filter part` picks by
-`Module.name`, and `--seed n` replays a failing property. A test that needs neither `Go`
-nor `Async` is pure, and `nix flake check` repeats it only when something it uses changed.
+other effect is handled inside it. `nix build .#test.CartTests` runs a module's tests,
+`.#test.CartTests.name` one, and `nix flake check` all; none runs again until something it
+uses changed. Properties always get the same values: `testSeed = 1;` in the project's flake
+gives others, and `testTimeout = "2m";` more than 30 seconds for a test. A test runs in a
+sandbox without a network, with the project's files but not its `.kelp` sources.
+`.#test.release.CartTests` runs them in a release build, and `.#test.results.CartTests` writes
+JSON lines to `result/results.jsonl` and does not fail.
 
 ```kelp
 import Std.Array
@@ -109,7 +113,8 @@ mirroringKeepsTheSum[Test]() {
 
 ## Benchmarks
 
-A function with no parameters that requires `Bench`; run with `kelp bench`.
+A function with no parameters that requires `Bench`; run those of the module
+`Speed` with `nix run .#bench.Speed`, which takes `--filter name`.
 
 ```kelp
 import Std.Array

@@ -10,7 +10,7 @@ import (
 	"strconv"
 )
 
-// The runtime side of "kelp bench". The package testing does the timing, but
+// The runtime side of a benchmark. The package testing does the timing, but
 // only the benchmark runner that the compiler writes imports it, so that
 // programs do not link it.
 

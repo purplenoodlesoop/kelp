@@ -8,14 +8,13 @@
         "file": "Recipe.kelp",
         "line": 6,
         "col": 36,
-        "message": "the effect Fail\u003cUnknown\u003e is not handled: minutes does not require it"
+        "message": "the effect Fail<Unknown> is not handled: minutes does not require it"
       }
     ]
   },
   "steps": [
     {
       "files": "steps/1",
-      "checked": null,
       "want": {
         "exit": 0,
         "tests": [

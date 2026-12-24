@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"kelp/internal/core"
 	"kelp/internal/diag"
 	"kelp/internal/emit"
 	"kelp/internal/syntax"
@@ -134,8 +135,7 @@ func TestModulesCompileAsInABuild(t *testing.T) {
 			if err := os.CopyFS(dir, os.DirFS(project)); err != nil {
 				t.Fatal(err)
 			}
-			_ = os.RemoveAll(filepath.Join(dir, "_kelp"))
-			s, err := newSession(context.Background(), &Options{Dir: dir, NoCache: true}, modeEmit)
+			s, err := newSession(context.Background(), &Options{Dir: dir}, modeBuild)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -170,7 +170,7 @@ func TestModulesCompileAsInABuild(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%s: %v %v", name, err, c.ds)
 				}
-				want, err := os.ReadFile(s.genPath(u.files[0]))
+				want, err := os.ReadFile(filepath.Join(s.genDir(), core.PackageDir(name), goFileName))
 				if err != nil {
 					t.Fatal(err)
 				}

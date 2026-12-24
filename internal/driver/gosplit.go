@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"kelp/internal/core"
+	"kelp/internal/iface"
 )
 
 // The Go package of a module is compiled in two parts by compile-module, so
@@ -466,4 +467,53 @@ func withGenerics(src []byte, lacks map[string][]string, has func(pkg string) bo
 	}
 	out.Write(body.Bytes())
 	return out.Bytes(), missing, nil
+}
+
+// needed returns the declarations of an api package: all but the numbered ones
+// that only bodies use, which would change it with every edit of a body.
+func (g *goFile) needed(bodies map[string]bool, hidden func(string) bool) map[*goDecl]bool {
+	keep := map[*goDecl]bool{}
+	var visit func(d *goDecl)
+	visit = func(d *goDecl) {
+		if keep[d] {
+			return
+		}
+		keep[d] = true
+		for _, m := range g.decls {
+			if d.name != "" && (m.recv == d.name || slices.Contains(m.fills, d.name)) {
+				visit(m)
+			}
+		}
+		g.uses(d, bodies, visit)
+	}
+	for _, d := range g.decls {
+		if d.name == testsVar || d.name == benchesVar || hidden != nil && (hidden(d.name) || hidden(d.recv)) {
+			continue
+		}
+		if d.fn != nil && d.name == "" && d.recv == "" && slices.ContainsFunc(d.fills, func(v string) bool { return hidden != nil && hidden(v) }) {
+			continue // the init function of such an instance
+		}
+		// A method goes with its type.
+		if !numbered(d.name) && !numbered(d.recv) {
+			visit(d)
+		}
+	}
+	return keep
+}
+
+// hidden tells the instances that the compiler wrote for a body of the module,
+// for the comparison of an unnamed record for instance: they are not in its
+// interface, and another module that needs one has its own.
+func hidden(ifc *iface.Interface) func(string) bool {
+	var shown []string
+	if ifc != nil {
+		for _, in := range ifc.Instances {
+			shown = append(shown, core.InstanceIdent(in.ID))
+		}
+	}
+	return func(name string) bool {
+		return strings.HasPrefix(name, "I_") && !slices.ContainsFunc(shown, func(i string) bool {
+			return name == i || strings.HasPrefix(name, i+core.Sep)
+		})
+	}
 }

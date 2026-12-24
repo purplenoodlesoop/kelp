@@ -37,8 +37,8 @@ Option<a> optional(a call)
 
 /// Runs Go code whose result depends only on what it is given and that changes nothing outside: a
 /// promise by its author, for code the compiler cannot prove pure. Only modules of `Std` and `Lib`
-/// may use it. The reason is a string literal that says why the promise holds; `kelp doc` shows
-/// it, and `kelp doc --trusted` lists every use.
+/// may use it. The reason is a string literal that says why the promise holds; the documentation
+/// shows it, and lists every use in `trusted.txt`.
 ///
 /// The code may fail and do nothing else besides `Go`. Its result holds no Go value and no
 /// function.
@@ -52,7 +52,7 @@ a pure[r](String reason, a fn[Go, r]() action)
 ///
 /// A `String` that is the whole result is copied and is not erased; a key goes out in a Go value
 /// held by an opaque type, and is erased after its last use. Erasing works on Linux on x86-64 and
-/// ARM, where `kelp build` turns it on for a program that uses this; elsewhere the action just
+/// ARM, where a build turns it on for a program that uses this; elsewhere the action just
 /// runs.
 a erasing[Go, r](a fn[Go, r]() action)
 

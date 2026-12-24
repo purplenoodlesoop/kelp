@@ -49,7 +49,7 @@ func (c *checker) goError(err error, span diag.Span) {
 func (c *checker) suggest(d diag.Diagnostic, span diag.Span, name string, cands []string) diag.Diagnostic {
 	best, bestDist := "", 0
 	// Sorted in a copy: cands may be the field names of an interface, which other
-	// modules read and the cache writes down.
+	// modules read and the steps of a build write down.
 	for _, k := range slices.Sorted(slices.Values(cands)) {
 		if k == name || k == "" {
 			continue

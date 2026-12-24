@@ -9,8 +9,8 @@ import (
 // Views returns what other modules need of the bodies of m to write derived
 // instances out (internal/derive): the instances of its classes for the view
 // types, the defaults of these classes, and the functions of m that those
-// call. It is a part of what Check returns, for a module that is not checked
-// because the cache has its result, and costs little.
+// call. It is a part of what Check returns, for a module that another step
+// of the build checks, and costs little.
 func Views(cfg *Config, m *syntax.Module) *core.Module {
 	c := newChecker(cfg, m)
 	c.declare()

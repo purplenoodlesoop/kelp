@@ -12,7 +12,7 @@ remove it so this file describes the current design only.
 - The package's `checkPhase` runs `go vet ./...` and `go test ./...` over every package, so one derivation is both the build and the test gate; `fmt-check` runs `nixfmt --check` and `gofmt -l`.
 - Tasks find the root by walking up to `flake.nix`, so they work outside a git checkout too.
 - `embed.go` at the module root (package `kelp`) embeds `rt/*.go` and `std/`, because `go:embed` cannot reach parent directories.
-- The default output directory is `<project>/_kelp`: inside the project's Go module (so its `go.mod` supplies third-party packages), importable (unlike a dot directory), and skipped by the user's `./...` patterns.
+- The Go code of a program that is made as a whole goes to `_kelp/gen` in the project: inside its Go module (so its `go.mod` supplies third-party packages), importable (unlike a dot directory), and skipped by `./...` patterns.
 - Each example is its own project with its own `go.mod`, because the http example's `github.com/google/uuid` must not enter the compiler's `go.mod` and module names must be upper-case paths under a root.
 
 ## Lexical and syntax
@@ -90,7 +90,7 @@ remove it so this file describes the current design only.
 - Span file names are project-relative (std files `$std/...`), never absolute, so output is identical across machines.
 - Warnings use the same `E` code namespace as errors; severity is a separate field. Retired codes stay reserved.
 - The human format adds a quoted source line with an underline after SPEC.md's first line, then related spans and notes.
-- Test results are JSON objects with a `"test"` key, printed alongside diagnostics under `kelp test --json`.
+- Test results are JSON objects with a `"test"` key, one per line in the `results.jsonl` of a test step.
 - Types print in the source syntax; a pure function type in a parameter position prints `{}` so printed types never depend on the implicit-polymorphism rule to be read correctly.
 - `check.Interface` and `check.Check` are separate so interfaces can be computed in dependency order and bodies checked in parallel.
 - `goimport.Fake` is provided so the checker and driver can test Go imports without the go command.

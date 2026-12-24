@@ -27,7 +27,7 @@ Nix builds for the kind of machine it runs on. A release can also be made for an
 
 Nix sees only the files that git knows, so run `git add` on a new one.
 
-Where a build says nothing, nothing is wrong. What has not changed since the last time isn’t built or tested again.
+When something is wrong, Nix shows the last 25 lines of what was said, and with `nix build -L` all of them. Where a build says nothing, nothing is wrong. What has not changed since the last time isn’t built or tested again.
 
 ## Tests of the release
 

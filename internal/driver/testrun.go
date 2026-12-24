@@ -16,46 +16,45 @@ import (
 	"kelp/internal/diag"
 )
 
-// selected is one test chosen by the command, in module then source order.
+// selected is one test or benchmark, in module then source order.
 type selected struct {
 	module string
 	testInfo
 }
 
-// selectTests lists the tests of the root modules that the filter selects.
+// selectTests lists the tests or benchmarks of the root modules.
 func (s *session) selectTests() []selected {
 	var ts []selected
 	for _, m := range s.testModules() {
 		for _, t := range s.runnable(s.units[m]) {
-			if strings.Contains(m+"."+t.Name, s.opt.Filter) {
-				ts = append(ts, selected{m, t})
-			}
+			ts = append(ts, selected{m, t})
 		}
 	}
 	return ts
 }
 
-// test builds the test binary and runs the selected tests. No result is kept:
-// each pure test is a check of its own under Nix, which runs it again only when
-// something it depends on changed.
+// test builds the test binary and runs the tests.
 func (s *session) test() ([]TestResult, error) {
+	dir, err := os.MkdirTemp(scratchBase(), "kelp-tests-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	bin := filepath.Join(dir, testsBinary)
+	if err := s.goBuild(testDir, bin); err != nil || !s.ok() {
+		return nil, err
+	}
+	s.scratch = filepath.Join(dir, "tmp")
+	if err := os.Mkdir(s.scratch, 0o700); err != nil {
+		return nil, err
+	}
 	tests := s.selectTests()
-	done := map[[2]string]TestResult{}
 	var todo [][2]string
 	for _, t := range tests {
 		todo = append(todo, [2]string{t.module, t.Name})
 	}
-	var err error
-	if len(todo) > 0 {
-		var bin string
-		if bin, err = s.goBuild(testDir, "test", s.keptBinary("test")); err == nil && s.ok() {
-			s.leave()
-			var gone func()
-			s.scratch, gone = testScratch(scratchBase())
-			err = s.runTests(bin, todo, done)
-			gone()
-		}
-	}
+	done := map[[2]string]TestResult{}
+	err = s.runTests(bin, todo, done)
 	var results []TestResult
 	for _, t := range tests {
 		if r, ok := done[[2]string{t.module, t.Name}]; ok {
@@ -85,8 +84,6 @@ type testPlan struct {
 // again for the rest; one that exits before reporting every test for any
 // other reason is reported with CodeTestCrashed.
 func (s *session) runTests(bin string, todo [][2]string, done map[[2]string]TestResult) error {
-	s.tm.start("run tests")
-	defer s.tm.stop()
 	dir, err := os.MkdirTemp(filepath.Dir(bin), "test-run-*")
 	if err != nil {
 		return err

@@ -27,25 +27,8 @@ type benchPlan struct {
 	Parent  int         `json:"parent"`
 }
 
-// bench builds the benchmark binary and runs the selected benchmarks. What
-// they print goes to Stderr.
-func (s *session) bench() ([]BenchResult, error) {
-	todo := s.selectTests()
-	if len(todo) == 0 {
-		return nil, nil
-	}
-	bin, err := s.goBuild(benchDir, "bench", s.keptBinary("bench"))
-	if err != nil || !s.ok() {
-		return nil, err
-	}
-	s.leave()
-	return s.runBenches(bin, todo)
-}
-
-// runBenches runs benchmarks of a binary.
+// runBenches runs benchmarks of a binary. What they print goes to Stderr.
 func (s *session) runBenches(bin string, todo []selected) ([]BenchResult, error) {
-	s.tm.start("run benchmarks")
-	defer s.tm.stop()
 	dir, err := os.MkdirTemp(s.scratch, "bench-run-*")
 	if err != nil {
 		return nil, err
