@@ -8,30 +8,30 @@ order: 7
 
 Keep this open next to the code.
 
-| Sign                     | Read it as                                    |
-| ------------------------ | --------------------------------------------- |
-| `Int price(Order order)` | price takes an order and gives a whole number |
-| `[Orders, Go]`           | it can touch these, and nothing else          |
-| `{ ... }`                | the steps; the last one is the answer         |
-| `=`                      | is, from here on                              |
-| `==` `!=`                | is the same as, is not                        |
-| `->`                     | then; in a small function: gives              |
-| `(order) -> ...`         | a function without a name                     |
+| Sign                     | Read it as                                          |
+| ------------------------ | --------------------------------------------------- |
+| `Int price(Order order)` | price takes an order and gives a whole number       |
+| `[Orders, Go]`           | it can touch these, and nothing else                |
+| `{ ... }`                | the steps; the last one is the answer               |
+| `=`                      | is, from here on                                    |
+| `==` `!=`                | is the same as, is not                              |
+| `->`                     | then; in a small function: gives                    |
+| `(order) -> ...`         | a function without a name                           |
 | `orders.map(price)`      | do this with orders; the same as map(orders, price) |
-| `++`                     | glued to                                      |
-| `&&` `\|\|` `!`          | and, or, not                                  |
-| `"no order ${id}"`       | text with a hole for `id`                     |
-| `Array<Order>`           | a list of orders                              |
-| `Option<Order>`          | an order, or nothing                          |
-| `Some(x)` `None`         | there it is, there is none                    |
-| `Ok(x)` `Err(e)`         | it worked, it didn’t                          |
-| `...order`               | everything else as it was                     |
-| `with ...`               | from here to the closing brace                |
-| `_`                      | I don’t need this                             |
-| `_ = ...`                | do it, and ignore on purpose what comes back  |
-| `()`                     | nothing                                       |
-| `//`                     | a note for people                             |
-| `///`                    | a note that explains what follows             |
+| `++`                     | glued to                                            |
+| `&&` `\|\|` `!`          | and, or, not                                        |
+| `"no order ${id}"`       | text with a hole for `id`                           |
+| `Array<Order>`           | a list of orders                                    |
+| `Option<Order>`          | an order, or nothing                                |
+| `Some(x)` `None`         | there it is, there is none                          |
+| `Ok(x)` `Err(e)`         | it worked, it didn’t                                |
+| `...order`               | everything else as it was                           |
+| `with ...`               | from here to the closing brace                      |
+| `_`                      | I don’t need this                                   |
+| `_ = ...`                | do it, and ignore on purpose what comes back        |
+| `()`                     | nothing                                             |
+| `//`                     | a note for people                                   |
+| `///`                    | a note that explains what follows                   |
 
 ## The thirteen words
 

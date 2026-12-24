@@ -347,6 +347,9 @@ let
       "test-rt"
       # Here since this part is the shortest.
       "skills"
+      # nix/website.nix. Cloudflare builds the site from main and keeps the old
+      # one when that fails, so a page that shows code nobody compiles is found here.
+      "website"
     ];
     # As long by itself as each of the others.
     emitter = [ "test-emit" ];

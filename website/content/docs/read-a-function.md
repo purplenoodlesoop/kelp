@@ -30,7 +30,7 @@ Some functions have square brackets between the name and the parentheses:
 ```kelp
 Order another[Orders, Fail<String>](String id) {
   order = Orders.find(id).orFail("no order ${id}")
-  bigger = addCup(order)
+  bigger = order.addCup()
   Orders.save(bigger)
   bigger
 }

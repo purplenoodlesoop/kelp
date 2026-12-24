@@ -31,8 +31,8 @@ The brackets are gone from the first line, because every question is answered in
 ```kelp
 aCupIsAdded[Test]() {
   latte = Order(id = "7", size = Medium, cups = 1)
-  Test.assertEqual(Ok(Order(...latte, cups = 2)), withOneOrder(latte, "7"))
-  Test.assertEqual(Err("no order 8"), withOneOrder(latte, "8"))
+  Test.assertEqual(Ok(Order(...latte, cups = 2)), latte.withOneOrder("7"))
+  Test.assertEqual(Err("no order 8"), latte.withOneOrder("8"))
 }
 ```
 

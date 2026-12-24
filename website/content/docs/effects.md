@@ -20,13 +20,13 @@ An effect is a menu. It says that you can find an order and save one, and not ho
 ```kelp
 Order another[Orders, Fail<String>](String id) {
   order = Orders.find(id).orFail("no order ${id}")
-  bigger = addCup(order)
+  bigger = order.addCup()
   Orders.save(bigger)
   bigger
 }
 ```
 
-`Orders.find` and `Orders.save` ask the world for something. `addCup(order)` doesn’t, and you can tell without opening it.
+`Orders.find` and `Orders.save` ask the world for something. `order.addCup()` doesn’t, and you can tell without opening it.
 
 ## Names you will meet in brackets
 
