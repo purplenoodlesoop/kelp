@@ -91,6 +91,28 @@ let
     else
       "";
 
+  # A release build of the tests gives the same, failures, seeds and time limits included.
+  releaseTests =
+    let
+      both = builtins.filter (
+        c:
+        lib.elem c.name [
+          "property_failure"
+          "test_failing"
+          "test_timeout"
+        ]
+      ) cases;
+    in
+    assert builtins.length both == 3;
+    lib.concatMapStringsSep "\n" (
+      case:
+      "tests ${case.name} ${builtins.toFile "want.json" (builtins.toJSON case.want)} ${
+        lib.escapeShellArg (toString (case.flags or [ ]))
+      } ${srcOf case} ${toString (builtins.attrValues (programFor case).releaseTestBinaries)}"
+    ) both;
+  # Its tests have the names of what stands beside tests.
+  init = programFor (lib.findFirst (c: c.name == "go_init") null cases);
+
   # The cases with a Go package in the project.
   ownGo = builtins.filter (c: builtins.pathExists (srcOf c + "/goside")) cases;
 
@@ -195,6 +217,7 @@ pkgs.runCommand "per-module"
     nativeBuildInputs = [
       kelp
       pkgs.curl
+      pkgs.go
       pkgs.jq
     ];
     __darwinAllowLocalNetworking = true;
@@ -231,6 +254,30 @@ pkgs.runCommand "per-module"
     }
 
     ${lib.concatMapStringsSep "\n" check cases}
+    ${releaseTests}
+
+    # The words before a module and the names of tests are never taken for each other.
+    for ran in ${init.test.HashesTest} ${init.test.release.HashesTest} ${init.test.results.HashesTest} \
+      ${init.test.release.results.HashesTest}; do
+      [ "$(jq -r .status "$ran/results.jsonl" | sort | uniq -c | xargs)" = "4 pass" ] || fail go_init "$ran"
+    done
+    ${lib.concatMapStringsSep "\n"
+      (test: ''
+        [ "$(jq -r .test ${init.test.HashesTest.${test}}/results.jsonl)" = ${test} ] || fail go_init ${test}
+        [ "$(jq -r .test ${
+          init.test.release.HashesTest.${test}
+        }/results.jsonl)" = ${test} ] || fail go_init ${test}
+      '')
+      [
+        "name"
+        "release"
+        "results"
+      ]
+    }
+    # The one is made by the go command of the program as a whole, the other linked
+    # from the modules.
+    go version -m ${init.releaseTestBinaries.HashesTest}/tests | grep -q "trimpath=true" || fail go_init "no release"
+    ! go version -m ${init.testBinaries.HashesTest}/tests | grep -q "trimpath=true" || fail go_init "a release"
 
     # Nothing is wrong in them, also with the Go packages that http uses
     # and with a project's own.

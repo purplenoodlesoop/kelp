@@ -50,6 +50,8 @@ import (
 //	doc          what its modules and the shipped ones offer
 //	release      a program as a release build, from its project
 //	library      the Go package of a library
+//	release-tests a binary with the tests of one module, as a release build, for
+//	             run-tests
 //	bench        a binary with the benchmarks of one module
 //	run-bench    runs them
 //
@@ -73,6 +75,7 @@ const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   doc         --source file
   release     --source file --project dir --main module --name name
   library     --source file --project dir --main module --name name [--go-path path] [--c prefix] [--release]
+  release-tests --source file --main module [--project dir]
   bench       --source file --main module [--project dir]
   run-bench   --tests dir [--json] [--filter name] [--benchtime t]
 
@@ -184,7 +187,7 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 		"api": {"out", "archive", "runtime", "module"}, "generic": {"out", "archive", "api"}, "impl": {"out", "api"},
 		"link": {"out", "name", "main", "runtime", "godebug"}, "link-tests": {"out", "name", "main", "runtime", "godebug"},
 		"run-tests": {"out", "tests"}, "run-bench": {"tests"},
-		"check": {"out", "source", "project"}, "known": {"out", "project"}, "doc": {"out", "source"}, "bench": {"out", "source", "main"},
+		"check": {"out", "source", "project"}, "known": {"out", "project"}, "doc": {"out", "source"}, "bench": {"out", "source", "main"}, "release-tests": {"out", "source", "main"},
 		"release": {"out", "source", "project", "main", "name"},
 		"library": {"out", "source", "project", "main", "name"}, "test": {"out", "name", "main", "runtime", "godebug"},
 	}[st.step]
@@ -211,7 +214,7 @@ func compileModule(ctx context.Context, args []string, opt *Options) int {
 func (st *moduleStep) run(ctx context.Context, opt *Options) int {
 	base := scratchBase()
 	switch st.step {
-	case "go-packages", "release", "library", "bench":
+	case "go-packages", "release", "library", "bench", "release-tests":
 		// These compile Go packages that may use C. The C compiler of Nix leaves out
 		// directories of headers that are neither in its store nor in the
 		// directory of the build, and the place in memory is in none.
@@ -264,8 +267,10 @@ func (st *moduleStep) run(ctx context.Context, opt *Options) int {
 			err = b.releaseStep()
 		case "library":
 			err = b.libraryStep()
+		case "release-tests":
+			err = b.runnerStep(modeTest, testDir, testsBinary, testsFile)
 		case "bench":
-			err = b.benchStep()
+			err = b.runnerStep(modeBench, benchDir, "bench", benchFile)
 		case "run-bench":
 			err = b.runBenchStep()
 		}

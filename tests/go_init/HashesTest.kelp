@@ -1,0 +1,19 @@
+import Hashes
+
+theImportDidItsWork[Test, Go]() {
+  Test.assert(Hashes.hasMd5())
+}
+
+// Named like other things that a project's flake has beside the tests.
+
+name[Test]() {
+  Test.assertEqual(1, 1)
+}
+
+release[Test]() {
+  Test.assertEqual(1, 1)
+}
+
+results[Test]() {
+  Test.assertEqual(1, 1)
+}

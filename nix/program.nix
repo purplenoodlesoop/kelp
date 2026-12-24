@@ -628,40 +628,62 @@ let
         && !hasAttr (lib.removePrefix "${toString src}/" path) own;
     };
 
+  # What holds for the tests of a module however they were built. Those with
+  # effects run in a copy of the project's files.
+  testFlags =
+    module:
+    [
+      # Of the build's tools a test sees Go alone, whatever the link needs.
+      "--path"
+      "${pkgs.go}/bin"
+      # A step gives the same whenever it runs.
+      "--seed"
+      (toString testSeed)
+    ]
+    ++ lib.optionals (modules.${module}.otherTests != [ ]) [
+      "--project"
+      "${testProject}"
+    ]
+    ++ timeout;
+  testEnv =
+    module:
+    lib.optionalAttrs (modules.${module}.otherTests != [ ] && testFiles != { }) {
+      KELP_TEST_FILES = "${testFilesDir}";
+    };
+
   # A module's tests are one step, which links them in memory, runs them and
   # writes their results. They share the binary, so a change that reaches one
   # reaches all, and a binary in the store would be most of what a build writes.
-  # Tests with effects run in a copy of the project's files, as kelp test runs
-  # them in the project.
+  # more are flags, and the tests to run when not all.
   testRun =
     module: more:
-    let
-      inherit (modules.${module}) pureTests otherTests;
-      mayTest = otherTests != [ ];
-    in
     (programOf [ module ]).link "test" "kelp-test-${module}" (
       [
         "--main"
         module
-        # Of the build's tools a test sees Go alone, whatever the link needs.
-        "--path"
-        "${pkgs.go}/bin"
-        # A step gives the same whenever it runs.
-        "--seed"
-        (toString testSeed)
       ]
-      ++ flags "--expect" pureTests
-      ++ lib.optionals mayTest [
-        "--project"
-        "${testProject}"
-      ]
-      ++ timeout
+      ++ flags "--expect" modules.${module}.pureTests
+      ++ testFlags module
       ++ more
-    ) (lib.optionalAttrs (mayTest && testFiles != { }) { KELP_TEST_FILES = "${testFilesDir}"; });
+    ) (testEnv module);
 
-  # What of makes with some flags, with the same that says what it finds and does
-  # not fail in results.
-  withResults = of: more: of more // { results = of ([ "--report" ] ++ more); };
+  # The same for a release build, which the go command makes of the whole program
+  # and so of another derivation.
+  releaseTestBinary =
+    module: whole "kelp-release-tests-${module}" (projectStep "release-tests" module [ ]);
+  releaseTestRun =
+    module: more:
+    stepWith "kelp-release-test-${module}" (
+      [
+        "run-tests"
+        "--tests"
+        "${releaseTestBinary module}"
+      ]
+      ++ testFlags module
+      # Without a name, all but none.
+      ++ lib.optional (filter (word: !lib.hasPrefix "--" word) more == [ ]) "--except"
+      ++ more
+    ) (ownStep // testEnv module);
 
   # By the parts of their modules' names, what of makes of each.
   tree =
@@ -670,15 +692,43 @@ let
       all: module: lib.recursiveUpdate all (lib.setAttrByPath (lib.splitString "." module) (of module))
     ) { };
 
-  # test.<Module> runs the tests of a module, and test.<Module>.<test> one.
-  test = tree (
-    module:
-    lib.genAttrs (testsIn module) (t: withResults (testRun module) [ t ])
-    // withResults (testRun module) [ ]
-  ) testModules;
+  # <Module> runs the tests of a module, and <Module>.<test> one. A test comes
+  # before what Nix has of the same name in a derivation, but for what it builds
+  # by, which looks like the name of a test in "type" alone.
+  testsBy =
+    run:
+    tree (
+      module:
+      let
+        all = run module [ ];
+      in
+      all
+      // lib.genAttrs (testsIn module) (t: run module [ t ])
+      // {
+        inherit (all)
+          type
+          drvPath
+          outPath
+          outputName
+          ;
+      }
+    ) testModules;
+
+  # What of makes with some flags, with the same that says what it finds and does
+  # not fail in results. Modules have capital letters, so the words before them are
+  # never taken for one, and no test's name is taken for a word.
+  reporting =
+    run: module: more:
+    run module ([ "--report" ] ++ more);
+  test = testsBy testRun // {
+    results = testsBy (reporting testRun);
+    release = testsBy releaseTestRun // {
+      results = testsBy (reporting releaseTestRun);
+    };
+  };
 
   # Everything that is wrong in the project, whichever program uses it.
-  check = withResults (
+  checkWith =
     more:
     stepWith "${name}-check" (
       [
@@ -697,8 +747,10 @@ let
         "${known}"
       ]
       ++ more
-    ) (ownStep // packageEnv)
-  ) [ ];
+    ) (ownStep // packageEnv);
+  check = checkWith [ ] // {
+    results = checkWith [ "--report" ];
+  };
   # What the check finds out about the modules of the compiler. It is the same
   # after every edit but one that imports another of them.
   known = stepWith "kelp-known" (
@@ -853,6 +905,7 @@ let
         export HOME=$TMPDIR GOPROXY=off
         ${goCaches.use [ "$goCache" ]}
         ${lib.optionalString (hash != null) "ln -s ${goModules} vendor"}
+        ${lib.optionalString (goMod != src + "/go.mod") "cp ${goModFile} go.mod"}
         ${command}
         runHook postBuild
       '';
@@ -901,6 +954,7 @@ else
     inherit testProject;
     # The binary that runs a module's tests, for those that run them elsewhere.
     testBinaries = lib.genAttrs testModules testBinary;
+    releaseTestBinaries = lib.genAttrs testModules releaseTestBinary;
     # Every module of the project, also those no program uses.
     types = pkgs.writeText "${name}-types" (
       concatStringsSep "\n" (

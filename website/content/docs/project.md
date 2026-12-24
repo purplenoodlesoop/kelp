@@ -16,7 +16,7 @@ A project is a folder with a `flake.nix`, and everything you do with it goes thr
 | `nix build .#check`              | shows every error of the project                                                                            |
 | `nix build .#test.Shop`          | runs the tests of the module `Shop`                                                                         |
 | `nix build .#test.Shop.sellsTea` | runs one of them                                                                                            |
-| `nix build .#check.results`      | writes the errors as JSON lines into `result/errors.jsonl`, for programs; `.#test.Shop.results` does so too |
+| `nix build .#check.results`      | writes the errors as JSON lines into `result/errors.jsonl`, for programs; `.#test.results.Shop` does so too |
 | `nix run .#bench.Speed`          | measures the benchmarks of the module `Speed`                                                               |
 | `nix build .#doc`                | writes down what each module offers, `result/Shop.txt`; Kelp’s own modules are there too                    |
 | `nix fmt`                        | lays the code out                                                                                           |
@@ -28,6 +28,22 @@ Nix builds for the kind of machine it runs on. A release can also be made for an
 Nix sees only the files that git knows, so run `git add` on a new one.
 
 Where a build says nothing, nothing is wrong. What has not changed since the last time isn’t built or tested again.
+
+## Tests of the release
+
+The checks run your tests in a development build, which behaves the same as a release. If you want to see it for yourself, `nix build .#test.release.Shop` runs those of the module `Shop` in a release build. To have them among the checks, add them to the project’s:
+
+```nix
+project
+// {
+  checks = builtins.mapAttrs (
+    system: checks:
+    checks // { shop-release = project.legacyPackages.${system}.test.release.Shop; }
+  ) project.checks;
+};
+```
+
+`project` is what `kelp.lib.project` gives.
 
 ## When the flake is more than Kelp
 

@@ -325,19 +325,19 @@ func (b *moduleBuild) libraryStep() error {
 	return os.CopyFS(b.out, os.DirFS(dir))
 }
 
-// benchStep builds the benchmarks of a module as a release build, which is what
-// a program is measured as.
-func (b *moduleBuild) benchStep() error {
-	s, err := b.releaseSession(modeBench)
+// runnerStep builds the benchmarks or the tests of a module as a release build,
+// which is what a program is measured as, with a list of them.
+func (b *moduleBuild) runnerStep(m mode, dir, binary, listFile string) error {
+	s, err := b.releaseSession(m)
 	if err != nil {
 		return err
 	}
 	var todo []selected
 	if s.ok() {
 		if todo = s.selectTests(); len(todo) == 0 {
-			return fmt.Errorf("module %s has no benchmarks", b.main)
+			return fmt.Errorf("module %s has nothing to run", b.main)
 		}
-		if _, err := s.goBuild(benchDir, "bench", filepath.Join(b.out, "bench")); err != nil {
+		if _, err := s.goBuild(dir, binary, filepath.Join(b.out, binary)); err != nil {
 			return err
 		}
 	}
@@ -352,10 +352,10 @@ func (b *moduleBuild) benchStep() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(b.out, benchFile), data, 0o644)
+	return os.WriteFile(filepath.Join(b.out, listFile), data, 0o644)
 }
 
-// runBenchStep runs benchmarks that benchStep built, in the directory that it
+// runBenchStep runs benchmarks that runnerStep built, in the directory that it
 // is started in.
 func (b *moduleBuild) runBenchStep() error {
 	data, err := os.ReadFile(filepath.Join(b.tests, benchFile))

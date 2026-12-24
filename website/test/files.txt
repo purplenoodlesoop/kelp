@@ -378,6 +378,7 @@ cd97fa35bd29d6f7 tests/go_facts/Main.kelp
 5f41488d085e29c4 tests/go_functions/Main.kelp
 6e39079ca4db0895 tests/go_generics/Main.kelp
 157ba4b31b06b730 tests/go_init/Hashes.kelp
+2321c5e020ad57be tests/go_init/HashesTest.kelp
 b074df521a533ed5 tests/go_init/Main.kelp
 d71e831add45d002 tests/go_interfaces/Main.kelp
 4ad52de75a05b607 tests/go_no_import/Main.kelp
