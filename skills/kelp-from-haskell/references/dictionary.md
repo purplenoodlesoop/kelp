@@ -12,9 +12,9 @@
 | `StateT s`, `IORef` | the effect `State<s>` with `runState` |
 | `IO` | `Go` (calls into Go), and effects of your own |
 | `do`, `x <- m`, `let y = e` | a block, `x = m`, `y = e` |
-| `>>=` on `Maybe` or `Either` | `Monad.flatMap` |
-| `mapM`, `traverse` in `IO` or `ExceptT` | `Functor.map`: its function may have effects |
-| `traverse` in `Maybe` | `Traversable.traverse` |
+| `>>=` on `Maybe` or `Either` | `option.flatMap` |
+| `mapM`, `traverse` in `IO` or `ExceptT` | `xs.map`: its function may have effects |
+| `traverse` in `Maybe` | `xs.traverse` |
 | `forM_` | `xs.forEach(f)` |
 | `foldl'` | `xs.fold(start, f)` |
 | `mapAccumL`, a loop with several accumulators | a `fold` with a tuple |

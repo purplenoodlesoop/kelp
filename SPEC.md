@@ -159,7 +159,7 @@ import js "preact" as Preact
 (`C.name`) or by the alias. A parenthesized list also brings types, classes
 and effects into scope by their own names; a type brings its variants, a
 class its methods and an effect its operations. Functions and constants
-cannot be listed: they are always written with their module, `Map.insert`.
+cannot be listed: they are called after a dot, or written with their module, `Map.fromArray`.
 The functions of the prelude and of the module itself are the only ones
 written bare. There is no way to import everything or to hide names. `export
 import M (names)` re-exports any visible names of `M`, functions included,
@@ -495,7 +495,7 @@ users.map(f)                             // same as Functor.map(users, f): "Call
   then gives nothing: `(stream) -> { _ = try(() -> stream.Close()) }`. It may not
   end with any other binding, since nothing could use the name.
 - A function that acts and also returns something that most callers do not need
-  has a form that returns nothing: `Chan.send` beside `Chan.offer`, `Task.start`
+  has a form that returns nothing: `channel.send` beside `channel.offer`, `Task.start`
   beside `Task.spawn`. What a call without effects returns is all that it does, so
   dropping that is an error, with `_ =` too. `Debug.log` is the one exception.
 - Local bindings are not generalized.
@@ -1858,7 +1858,7 @@ Approved for now:
 - A type parameter that is used nowhere cannot have a higher kind.
 - Local functions cannot be mutually recursive.
 - A tail call through a function value or a class constraint uses the stack.
-- No index syntax (`Array.get` returns an `Option`), no tuple field access
+- No index syntax (`xs.get` returns an `Option`), no tuple field access
   (`pair.0`), no range syntax (`Array.range(1, 10)`).
 - No named or default arguments and no variadic Kelp functions.
 - Parameters of top-level functions are names, not patterns.
@@ -1886,7 +1886,7 @@ Approved for now:
 - Two crashes cannot be contained and end the process: a stack overflow,
   and a panic in a goroutine that a Go library started itself. Go offers no
   way to recover from either.
-- No sequencing sugar for `Monad`; chains use `Monad.flatMap` and pipes, and
+- No sequencing sugar for `Monad`; chains use `flatMap` after a dot, and
   effects cover most sequencing.
 - No user-defined operators; the operator set is fixed.
 - One `Go` effect covers every impure Go call; wrappers define precise
@@ -1930,7 +1930,7 @@ Helpers: `Task.all`, which always states how many tasks run at once,
 handlers in scope where it was spawned; section 7 ("Handlers and tasks") says
 what that means for a handler, and describes an `abort` reached from inside a
 task. `Task.start(() -> ...)` starts a task whose result nobody needs, and returns
-nothing. `Task.spawn` gives a `Task<a>` for `Task.await`, which re-raises the task's
+nothing. `Task.spawn` gives a `Task<a>` for `task.await`, which re-raises the task's
 failure. In both cases a failure or crash cancels the others in the scope.
 A task that is cancelled before its first step does nothing, not even its cleanup, which
 it has not reached: cleanup that must happen belongs around the scope.
@@ -2001,13 +2001,13 @@ it is cancelled.
 
 ### Channels
 
-Channels: `Chan.make`, `Chan.send`, `Chan.receive` (returns `None` when
-closed), `Chan.close`, `Chan.select`. `Chan.send` does nothing on a closed
-channel. `Chan.offer` sends in the same way, waiting too, and returns whether the
+Channels: `Chan.make`, `channel.send`, `channel.receive` (returns `None` when
+closed), `channel.close`, `Chan.select`. `channel.send` does nothing on a closed
+channel. `channel.offer` sends in the same way, waiting too, and returns whether the
 value was sent. `Chan.select` is a function taking a list of cases:
-`Chan.onReceive`, `Chan.onSend`, and `Chan.onTimeout(duration, result)` for a
+`channel.onReceive`, `channel.onSend`, and `Chan.onTimeout(duration, result)` for a
 task that waits for a message or for the next thing it has to do. A timeout
-around `Chan.receive` could lose a value it had just taken. Go
+around `channel.receive` could lose a value it had just taken. Go
 channels map to `Chan<a>` (section 9).
 
 ### State
@@ -2042,7 +2042,7 @@ underneath where the Go function is pure.
 - Functions are named briefly and qualified by module (`Array.reverse`,
   `Map.insert`, `String.split`); the prelude's `arrayLength` and similar
   names are renamed to match. Lookups that can miss return `Option`
-  (`Array.get`). The ways a program can crash are listed in section 15.
+  (`xs.get`). The ways a program can crash are listed in section 15.
 - The API of every module is in `doc/std-api/`, approved by the owner.
 - Modules: `Prelude`, `Array`, `Map`, `Set`, `SortedMap`, `SortedSet`,
   `String`, `Char`, `Bytes`, `Json`, `Task`, `Chan`, `Test`, `Go`, `Bits`,

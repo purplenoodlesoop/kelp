@@ -40,7 +40,7 @@ Pages to open when you have their question:
 | `AppM`, `ExceptT` over `StateT` over `IO`, `lift` | to combine effects | each function's brackets list just what it needs |
 | `TVar`s changed together in `atomically` | to change several cells at once | one `State` of one record, changed by a pure rule through `State.modify` |
 | `retry`, `check`, `orElse`, a `changed` flag | to wait for a condition | receive from a channel; for a program that reacts, one owner task (`references/programs.md` of the `kelp` skill) |
-| `TChan` with `dupTChan` | to tell every listener | a channel per listener, which joins by sending it to the owner; the owner sends to each, and drops one whose `Chan.offer` is `False` |
+| `TChan` with `dupTChan` | to tell every listener | a channel per listener, which joins by sending it to the owner; the owner sends to each, and drops one whose `channel.offer` is `False` |
 | `MVar ()` as a lock around `IO` | to keep steps together | a channel with one permit, taken with `using`: the pool of `references/shared-state.md` with one thing in it. In a program with an owner task, that task |
 | lenses, `&`, `.~`, `%~` | nested records | `...` and a named step per level |
 | `Foo.Types`, `Foo.Internal`, re-exports, an export list | compile times, cycles, hiding | one module per idea; `opaque type` and `_names` hide |
@@ -123,12 +123,12 @@ Kelp is strict. Look for these and rewrite them:
 
 - `where` bindings used in only one branch: move them into the branch, or they
   are computed always (and may crash or loop).
-- Infinite lists, `zip [0..]`: use `Array.indexed`, `Array.range`, recursion.
-- `take n . filter p`: filter then `Array.slice`, or recurse to stop early.
+- Infinite lists, `zip [0..]`: use `xs.indexed`, `Array.range`, recursion.
+- `take n . filter p`: filter then `xs.slice`, or recurse to stop early.
 - A value that really must be delayed: `lazy(() -> expensive())`, `force`.
 
 Recursion: a tail call to a known function is a loop; other recursion uses the
-stack, so rewrite a deep `foldr` as `Foldable.fold`.
+stack, so rewrite a deep `foldr` as `xs.fold`.
 
 ```kelp
 import Std.Array

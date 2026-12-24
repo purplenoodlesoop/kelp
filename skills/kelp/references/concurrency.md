@@ -9,7 +9,7 @@ one fails the others are cancelled. There are no locks and no data races.
 
 - `Task.all(items, limit, work)`: the work on every item, `limit` at once,
   results in order. Reach for this first.
-- `Task.scope` with `Task.start(() -> ...)`, or with `Task.spawn` and `Task.await`
+- `Task.scope` with `Task.start(() -> ...)`, or with `Task.spawn` and `task.await`
   for a result; `Task.race(first, second)`;
   `Task.timeout(Time.seconds(1), action)` gives `None` when time is up;
   `Task.sleep`; `Task.attempt` turns a crash into a `Result`.
@@ -18,16 +18,16 @@ one fails the others are cancelled. There are no locks and no data races.
   work.
 - A task uses the handlers in scope where it was spawned, so handler arms may
   run in several tasks at once.
-- `Chan.make(capacity)`, `Chan.send` (nothing happens when closed;
-  `Chan.offer` also waits, and tells whether it was sent), `Chan.receive`
-  (`None` when closed and empty), `Chan.close`, `Chan.forEach`; wait for
+- `Chan.make(capacity)`, `channel.send` (nothing happens when closed;
+  `channel.offer` also waits, and tells whether it was sent), `channel.receive`
+  (`None` when closed and empty), `channel.close`, `channel.forEach`; wait for
   several with `Chan.select([Chan.onReceive(...), Chan.onSend(...)])`.
 - Cancelling reaches a task where it waits or runs code that requires `Async`. Pure
   work runs to its end, under `Task.timeout` and `Task.race` too. To make long work
   stop, let the function that loops require `Async`, as `countTo` below does.
 - A task that is cancelled before its first step does nothing at all, so cleanup
   that must happen (`using`, `finally`) belongs around the scope, not inside the task.
-- Do not wait by polling: receive from a channel. Do not put `Chan.receive` under
+- Do not wait by polling: receive from a channel. Do not put `channel.receive` under
   `Task.timeout` or `Task.race` either: a value received just as the time runs out
   is lost. `Chan.onTimeout(duration, () -> ...)` is a case of `Chan.select`.
 - `Chan.make(0)` hands over directly: a send waits for a receiver, so sending and

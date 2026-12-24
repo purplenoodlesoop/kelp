@@ -55,7 +55,7 @@ an argument (`programs.md`).
 `Test.forAll` needs `Arbitrary` for the value's type. Built-in types,
 containers, functions and your own declared types have it by themselves. Write
 an instance, in the module of the type, to generate only valid values.
-Generators combine with `Functor.map`, `Monad.flatMap` and `Applicative.pure`;
+Generators combine with `generator.map`, `generator.flatMap` and `Applicative.pure`;
 `Test.between(start, end)`, `Test.oneOf(first, others)` and
 `item.arrayOf()` are the starting points. `shrink` returns simpler values to
 try when one fails.

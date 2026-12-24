@@ -114,7 +114,7 @@ tour[Test]() {
   Test.assertEqual(6, total(Array.range(1, 4)))
   Test.assertEqual("just a", size(["a"]))
   Test.assertEqual(3, digits(512, 0))
-  // Chains of `Option` or `Result` go through `Monad.flatMap`.
+  // Chains of `Option` or `Result` go through `option.flatMap`.
   Test.assertEqual(Some(3), Int.parse("6").flatMap((n) -> n.divide(2)))
   Test.assertEqual(Some([1, 2]), ["1", "2"].traverse(Int.parse))
 }
@@ -136,10 +136,10 @@ tour[Test]() {
   arm, stands one expression; steps need braces, `(x) -> { ... }`.
 - The parameters of a lambda have types all or none: `(Int a, Int b) -> a + b` where it gets
   a name, `(a, b) -> a + b` where a function takes it.
-- What you pass to `Functor.map`, `Array.filter`, `Foldable.fold` and the like may
+- What you pass to `xs.map`, `xs.filter`, `xs.fold` and the like may
   have effects and fail; it runs on the items in order, and the first failure ends
   it: `rows.map(parseRow)` where `parseRow` requires `Fail<BadRow>`.
-  `Traversable.traverse` is only for a function that returns an `Option` or
+  `xs.traverse` is only for a function that returns an `Option` or
   `Result`.
 - A lambda may take its parameter apart as a binding does: a tuple,
   `((name, count)) -> "${name}: ${count}"`, in a fold `(sum, (index, line)) -> ...`,

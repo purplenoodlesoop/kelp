@@ -93,7 +93,7 @@ bookings[Test]() {
 | `x: Int`, `fn f() -> Int`, `f(): void` | `Int x`, `Int f()`, `f()`: the type first, none for nothing |
 | `let y = 1`, `x = x + 1` | `y = 1`; a name is bound once |
 | `return`, early exit | the last expression is the value; `if`/`match`, or `fail` |
-| `for`, `while` | `Foldable.fold`, `Functor.map`, `Array.filter`, or recursion |
+| `for`, `while` | `xs.fold`, `xs.map`, `xs.filter`, or recursion |
 | `xs.length`, `xs[0]`, `xs.reduce(f, 0)` | `xs.length()`, `xs.get(0)`, `xs.fold(0, f)`; without parentheses `.` reads a field |
 | `null`, `try`/`catch` | `Option`: `Some(x)`, `None`; `Fail<YourError>` |
 | `x => e`, `\x -> e` | `(x) -> e`; no partial application |

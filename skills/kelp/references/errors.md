@@ -187,9 +187,9 @@ Bool same(Token a, Token b) {
 }
 ```
 
-`expected Array<A>, found Array<Array<?a>>` at `Traversable.traverse`: the function
+`expected Array<A>, found Array<Array<?a>>` at `xs.traverse`: the function
 does not return an `Option` or `Result`. For one with effects or `Fail`, use
-`Functor.map`.
+`xs.map`.
 
 E0305, ambiguous type: nothing says which type is meant. Bind it with a type; give
 a lambda's parameter one, `(BadRow bad) -> bad.line`.
@@ -210,7 +210,7 @@ Bool f() {
 E0306, result discarded: a step that is not last has a value. When the step acts,
 use the value or write `_ = step`. When it has no effects it did nothing at all:
 `ages.insert("Ann", 3)` changes nothing and returns a new map, so give that a
-name, `ages2 = ...`. `Chan.send` and `Task.start` return nothing.
+name, `ages2 = ...`. `channel.send` and `Task.start` return nothing.
 
 ```kelp error=E0306
 Int f(Int x) {

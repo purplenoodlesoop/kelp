@@ -97,7 +97,7 @@ namesWhatItIsGiven[Test, Go, Async]() {
 - Use it for what lasts to the end of the block: handlers, `using`, `Task.scope`, the world
   that a test runs in. A test then begins with `with` and has no indentation for it.
 - Keep the lambda where the action ends before the block does, where it is run for each item or
-  repeatedly (`Foldable.forEach`), where it is short, and where it has two parameters.
+  repeatedly (`xs.forEach`), where it is short, and where it has two parameters.
 - After `with` stands a call, with its parentheses, and something has to follow. In a lambda or
   an arm it needs braces: `(request) -> {`, then the `with`.
 - The block's value is what the function returns. `abort` cannot follow it.

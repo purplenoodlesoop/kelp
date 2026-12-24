@@ -43,8 +43,8 @@ rewritten part a library that Go calls (`references/go.md` of the `kelp` skill).
 | `nil` pointer, `v, ok :=` | `Option` |
 | `panic` | `unreachable`, only for bugs |
 | `defer` | `using(acquire, release, use)` |
-| `for range` | `Foldable.fold`, `Functor.map`, `Array.filter`, recursion |
-| `break` | `Foldable.find`, `Foldable.any`, or recursion that stops |
+| `for range` | `xs.fold`, `xs.map`, `xs.filter`, recursion |
+| `break` | `xs.find`, `xs.any`, or recursion that stops |
 | `x.field = v` | `User(...x, field = v)`, a new value |
 | a variable changed in a loop | the accumulator of `fold` |
 | a mutex and a shared struct | `State<s>` |
