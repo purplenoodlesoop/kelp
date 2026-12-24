@@ -880,7 +880,7 @@ func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Typ
 			}
 		}
 		if len(c.diags) > errors {
-			c.wantedBeside(fnCore, i, args[i])
+			c.wantedBeside(fnCore, i, f.Params[i], errors)
 		}
 	}
 	if !reads() && !c.makesSlice(fnCore, e) {

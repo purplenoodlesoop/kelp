@@ -606,26 +606,77 @@ func (c *checker) aliasOf(decl *syntax.FuncDecl, owns []types.Type) string {
 	return alias
 }
 
-// wantedBeside completes the error about argument i of a call of fn, a function
-// with an effect that its parameter does not allow, when fn requires that effect
-// itself: handle(note), where handle is a fn[Log, r](fn[Memory, r]()).
-func (c *checker) wantedBeside(fn core.Expr, i int, arg core.Expr) {
-	last := &c.diags[len(c.diags)-1]
+// wantedBeside completes the errors after the first `from` about argument i of a
+// call of fn, a function with an effect that its parameter does not allow, when fn
+// requires that effect itself: handle(note), where handle is a fn[Log, r](fn[Memory, r]()).
+// Any other error inside the argument says nothing about the parameter.
+func (c *checker) wantedBeside(fn core.Expr, i int, param types.Type, from int) {
 	f, _ := c.declaredFunc(fn)
-	if last.Code != CodeUnhandledEffect && last.Code != CodeTypeMismatch || f == nil || f.Effects == nil || last.Fix != nil {
+	if f == nil {
 		return
 	}
-	for _, l := range f.Effects.Labels {
-		s := c.beside(fn, l)
-		if s == nil || !slices.Contains(s.params, i) || !performs(types.Zonk(core.TypeOf(arg)), l) && !strings.HasPrefix(last.Message, "the effect "+c.show(l)[0]+" is not handled") {
+	for _, r := range c.refused {
+		if r.at < from || r.at >= len(c.diags) || c.diags[r.at].Fix != nil || !hasPart(param, r.by) {
+			continue
+		}
+		s := c.beside(fn, r.label)
+		if s == nil || !slices.Contains(s.params, i) {
 			continue
 		}
 		s.params = []int{i}
 		name, p := c.calleeText(fn), c.printer()
-		d := last.WithNote("%s requires %s itself, and its parameter does not name it: %s would do", name, p.Type(l), p.Type(withEffect(f.Params[i], s.row, l, l)))
-		*last = c.nameFix(d, s, name, p.Type(l))
-		return
+		d := c.diags[r.at].WithNote("%s requires %s itself, and its parameter does not name it: %s would do", name, p.Type(s.own), p.Type(withEffect(f.Params[i], s.row, s.own, s.own)))
+		c.diags[r.at] = c.nameFix(d, s, name, p.Type(s.own))
 	}
+}
+
+// refusal is an effect that a type does not allow, as an error says.
+type refusal struct {
+	at    int        // which of the errors
+	label types.Type // the effect
+	by    types.Type // the type, or the row of the function, that has no place for it
+}
+
+// refuse adds the error about an effect that by does not allow.
+func (c *checker) refuse(d diag.Diagnostic, label, by types.Type) {
+	// Errors of an attempt that was given up are gone.
+	c.refused = slices.DeleteFunc(c.refused, func(r refusal) bool { return r.at >= len(c.diags) })
+	at := len(c.diags)
+	if c.add(d); len(c.diags) > at {
+		c.refused = append(c.refused, refusal{at: at, label: label, by: by})
+	}
+}
+
+// hasPart reports whether part is t itself or stands somewhere in it, the same one
+// and not only an equal one.
+func hasPart(t, part types.Type) bool {
+	t = types.Resolve(t)
+	if t == types.Resolve(part) {
+		return true
+	}
+	return slices.ContainsFunc(partsOf(t), func(p types.Type) bool { return hasPart(p, part) })
+}
+
+func partsOf(t types.Type) []types.Type {
+	switch t := t.(type) {
+	case *types.Func:
+		parts := append(slices.Clone(t.Params), t.Result)
+		if t.Effects != nil {
+			parts = append(parts, t.Effects)
+		}
+		return parts
+	case *types.App:
+		return []types.Type{t.Fun, t.Arg}
+	case *types.Tuple:
+		return t.Elems
+	case *types.Record:
+		var parts []types.Type
+		for _, f := range t.Fields {
+			parts = append(parts, f.Type)
+		}
+		return parts
+	}
+	return nil
 }
 
 // calleeText is the name of a called function, also of one that is a value.

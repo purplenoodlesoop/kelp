@@ -505,7 +505,7 @@ func (c *checker) reportUnhandled(x *ctx, call *effectCall, ue *types.UnifyError
 		at.span, at.whole = span, whole
 		d.Detail = c.lackOf(x, o, &at, lt)
 	}
-	c.add(d)
+	c.refuse(d, lt, x.amb)
 }
 
 // performed is an expression inside a function passed to Go and the effects

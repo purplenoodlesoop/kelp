@@ -2496,6 +2496,46 @@ String f[Log, r](String fn[Log, r](String fn[Memory, r]()) handle) {
   handle(() -> note())
 }
 
+== a function given to a handler with a mistake that is no effect
+import Std.Process
+
+type Path(String)
+
+show[Go](Path path) {
+  Process.print("${path}")
+}
+
+kept[Go, r](fn[r](String) action) {
+  Process.print("begins")
+  action("a")
+}
+
+f[Go]() {
+  kept((path) -> show(path))
+}
+
+== a function given to a handler with another one inside that allows less
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+String quietly[Memory](String fn[Memory]() action) {
+  action()
+}
+
+String f[Log, r](String fn[Log, r](String fn[Log, Memory, r]()) handle) {
+  handle(() -> quietly(note))
+}
+
 == a handler in a record whose type has the effect, too
 effect Log {
   log(String text)

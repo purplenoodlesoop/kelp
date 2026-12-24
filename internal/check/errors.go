@@ -289,6 +289,10 @@ func (c *checker) mismatch(span diag.Span, expected, found types.Type, err error
 			d = c.foreignMismatch(d, e, expected, found)
 		}
 	}
+	if ue.Kind == types.MissingEffect {
+		c.refuse(d, ue.LabelType, expected)
+		return
+	}
 	c.add(d)
 }
 

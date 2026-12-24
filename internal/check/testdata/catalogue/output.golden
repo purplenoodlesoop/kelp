@@ -1997,6 +1997,15 @@ Main.kelp:15:10: note: the function
     note: handle requires Log itself, and its parameter does not name it: String fn[Log, Memory, r]() would do
     note: match note() with an arm for each operation: Log.log(_) -> ...
     fix: name Log in the parameter of handle
+== a function given to a handler with a mistake that is no effect
+Main.kelp:15:23: error[E0300]: type mismatch: expected Path, found String
+15 |   kept((path) -> show(path))
+   |                       ^~~~
+== a function given to a handler with another one inside that allows less
+Main.kelp:19:24: error[E0300]: type mismatch: expected String fn[Memory](), found String fn[Log, Memory]()
+19 |   handle(() -> quietly(note))
+   |                        ^~~~
+    note: the function requires Log, which the expected type does not allow
 == a handler in a record whose type has the effect, too
 Main.kelp:17:3: error[E0400]: handler.handle requires Log twice: the field names it, and so does the type Handler<[Log]>
 17 |   handler.handle(note)

@@ -66,6 +66,8 @@ type checker struct {
 	// resolution.
 	replaced map[core.Expr]core.Expr
 
+	// refused says more about the errors that are about an effect.
+	refused []refusal
 	// fitted is the expression whose type is being compared with the expected
 	// one, for messages.
 	fitted syntax.Expr
