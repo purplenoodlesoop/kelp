@@ -248,8 +248,28 @@ lib.mapAttrs goTest (
       env.KELP_E2E_CC = "required";
       script = ''
         go vet ./tests
-        go test ./tests -skip '^(TestLibrary|TestSkills)$'
+        go test ./tests -timeout 20m -run '^TestEndToEnd$'
       '';
+    };
+    # What compares whole builds, and all else in tests/ that is no case.
+    e2e-more = {
+      packages = [
+        "tests"
+        "cmd/kelp"
+      ];
+      reads = [
+        cases
+        examples
+        # The library's approved API, which a test compares std/ with.
+        ../doc/std-api
+        # The skills, which must name what the library has.
+        ../skills
+        # What holds the wrappers to their promises (promises_test.go).
+        ../tests/corpus/programs/crypto
+      ];
+      # The case of a Go package that needs C must not be skipped here.
+      env.KELP_E2E_CC = "required";
+      script = "go test ./tests -timeout 20m -skip '^(TestEndToEnd|TestLibrary|TestSkills)$'";
     };
     # The samples of the skills, each compiled.
     skills = {

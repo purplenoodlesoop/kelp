@@ -347,6 +347,7 @@ let
       "test-rt"
       # Here since this part is the shortest.
       "skills"
+      "e2e-more"
       # nix/website.nix. Cloudflare builds the site from main and keeps the old
       # one when that fails, so a page that shows code nobody compiles is found here.
       "website"
