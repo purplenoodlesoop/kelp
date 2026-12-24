@@ -364,10 +364,13 @@ Further rules:
 - A declared type prints, compares and derives in the order its fields are
   declared; an anonymous record in order of field name.
 - External names: a named field may state an external name, `type User(String
-  id as "user_id", String name)`, which derived instances use (section 8).
-  Only a declared type may state external names. Within one product, two
+  id as "user_id", String name)`, and so may each of several variants, `type Risk =
+  Low as "low" | High as "high"`, after its fields if it has any. Derived instances
+  use them (section 8).
+  Only a declared type may state external names; the only variant of a type has none,
+  since its name does not appear outside. Within one product, two
   fields may not have the same external name, nor may an external name equal
-  another field's own name. A field cannot be named like
+  the own name of another field that has none; the same holds for the variants of a type. A field cannot be named like
   a keyword; name it otherwise and give its external name, `String kind as
   "type"`.
 
@@ -905,7 +908,7 @@ type Form = Bare | Single | Unnamed | Named
 
 `name` is the name as written; a field without a name has its position,
 `"0"`, `"1"` and so on, and a tuple and an anonymous record have the empty
-name. `external` is the external name written for a field (section 4). `form`
+name. `external` is the external name written for a field or variant (section 4). `form`
 says how the fields of the type or variant are written: none (`Stop`), one
 without a name (`Email(String)`), several without names (a tuple), or with
 names. In source, a label of a field is a string literal in a type,
@@ -1011,9 +1014,15 @@ instance Column<AsText<label, a>>[Textual<a>] {
 }
 ```
 
+A type with several variants, none of which has fields, has `Textual` without writing it:
+its text is the external name of the variant, or else its own, `Low as "low"`.
+An instance written by hand comes first, as everywhere.
+
 For a type without a written instance, resolution takes the class's instance for
-`AsText` when it has one and the type has an instance of `Textual`, and otherwise the
-one for the type's structure. So a written instance always wins, no two overlap, and
+`AsText` when it has one and the type has a written instance of `Textual`, and otherwise the
+one for the type's structure. Where the class has none for `Variants`, a type with a derived
+`Textual` is `AsText` too. Where it has one, as JSON does, that says more: which names there
+are, and what a naming policy makes of them. So a written instance always wins, no two overlap, and
 an opaque type needs no line of its own. An instance of `Textual` stands in the
 module of its type, so every module sees the same. `Eq`, `Ord`, `Show` and `Hash` have
 none for `AsText`. A secret has no instance of `Textual`.
@@ -1034,11 +1043,13 @@ only the fields' own values to such functions.
 unnamed field as its value alone: `Text("hi")` of a type with several variants
 is `{"Text": "hi"}` and `Email("a@b.c")` is `"a@b.c"`. `Option` is the
 exception: `Some(x)` is `x`, `None` is `null`, and a missing field decodes to
-`None`. A tuple encodes as an array. Another encoding
+`None`. A tuple has no JSON form, since what stands in a JSON text has names: a
+record is written with them, and a list of different things that a service wants
+is built as a `Json` value. A `Map` is an object, and its keys have a `Textual`. Another encoding
 can be chosen per call.
 
 Names in derived instances: a derived encoder or schema takes a naming policy
-per call (snake case, for instance), and a field's external name (section 4)
+per call (snake case, for instance), and the external name of a field or variant (section 4)
 covers the exceptions.
 
 Opting out: `opaque` types are never derived automatically; they have only

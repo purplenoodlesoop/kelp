@@ -219,8 +219,25 @@ func (c *checker) declareData(ld *localData) {
 	for _, p := range ld.info.Params {
 		sc.add(p)
 	}
+	outside := map[string]*syntax.Variant{} // by the names derived instances see
 	for i, v := range ld.decl.Variants {
 		ci := &types.CtorInfo{Name: v.Name.Text, Tag: i}
+		shown, at := v.Name.Text, v.Name.Span()
+		if v.External != nil {
+			ci.External = &v.External.Value
+			shown, at = v.External.Value, v.External.Span()
+		}
+		// Two variants with one name of their own are reported below.
+		if other := outside[shown]; other != nil && (v.External != nil || other.External != nil) {
+			prev := other.Name.Span()
+			if other.External != nil {
+				prev = other.External.Span()
+			}
+			c.add(diag.Errorf(CodeDuplicateField, at, "two variants of %s have the external name %q", ld.info.Name.Name, shown).
+				WithRelated(prev, "the other variant").
+				WithNote("a variant without an external name uses its own name"))
+		}
+		outside[shown] = v
 		c.declareFields(ci, v, sc)
 		ld.info.Ctors = append(ld.info.Ctors, ci)
 		c.registerValue(v.Name.Text, &valueEnt{kind: valCtor, q: ld.info.Name, data: ld.info, ctor: ci}, v.Name.Span())

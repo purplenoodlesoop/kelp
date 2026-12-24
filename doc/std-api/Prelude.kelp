@@ -156,7 +156,8 @@ class Show<a> {
 /// Types whose values are written as a text of their own, such as an address or a day: the one place
 /// that says how. `parse` is `None` for any other text, and `parse(format(value)) == Some(value)`.
 /// JSON, databases, command-line options and messages take a type that has an instance as its text.
-/// A secret has none.
+/// A secret has none. A type whose variants all have no fields has one without writing it: the
+/// external name of the variant, `Low as "low"`, or else its own.
 ///
 /// It is for code that works with any such type. Where the type is known, use its own functions,
 /// which say what they read: `Int.parse(text)`, `Time.parseDate(text)`.
@@ -301,7 +302,8 @@ type Case<label, fields, rest> = IsCase(fields) | OtherCase(rest)
 type NoCases(Never)
 
 /// The view of a type that has an instance of `Textual`. A class with an instance for it uses that
-/// one, and not the one for the structure of the type.
+/// one, and not the one for the structure of the type. Where the instance of `Textual` is derived,
+/// it is the other way round.
 type AsText<label, a>(a value)
 
 /// The name behind a label: `Label<label> label = Known.label()`. Every label has an instance.
@@ -314,7 +316,7 @@ type Label<label>(
   /// As written. A field without a name has its position, `"0"`, `"1"` and so on. Empty for a tuple
   /// and a record, which have no name.
   String name,
-  /// The external name written for a field.
+  /// The external name written for a field or variant.
   Option<String> external,
   /// How the fields of the type or variant are written. A field has `Named` or, without a name,
   /// `Single`.

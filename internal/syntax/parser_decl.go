@@ -529,6 +529,13 @@ func (p *parser) parseTypeDecl(start diag.Pos, doc string, opaque *Token) Decl {
 		single()
 		d.Variants[0].Range = d.Name.Range
 	}
+	if before := p.prevEnd; d.Kind == TypeProduct && p.kind() == KwAs {
+		if ext, span := p.externalName("Low as \"low\""); ext != nil {
+			p.report(diag.Errorf(CodeExternalName, span, "only one of several variants has an external name").
+				WithNote("a type with one variant is its fields outside the program, and its own name does not appear there").
+				WithFix("remove it", p.replace(before, p.prevEnd, "")))
+		}
+	}
 	if t := p.cur(); t.Kind == LowerIdent && t.Text == "deriving" {
 		before := p.prevEnd
 		p.advance()
@@ -564,8 +571,8 @@ func (p *parser) goType(start diag.Pos, name string) {
 }
 
 // variantsAhead reports whether the right side of "type T =" lists
-// variants: it begins with "|", or with a name that is followed by "(" or
-// "|", or by types and a "|" on its line. Anything else is an alias.
+// variants: it begins with "|", or with a name that is followed by "(", "|" or
+// "as", or by types and a "|" on its line. Anything else is an alias.
 func (p *parser) variantsAhead() bool {
 	if p.kind() == Bar {
 		return true
@@ -579,7 +586,7 @@ func (p *parser) variantsAhead() bool {
 			}
 		}
 	}
-	return p.kind() == UpperIdent && (k == LParen || k == Bar)
+	return p.kind() == UpperIdent && (k == LParen || k == Bar || k == KwAs || k == Assign && p.peek(2).Kind == String)
 }
 
 // parseVariants parses "A | B(T)" after "=". headEnd is the end of the
@@ -615,6 +622,16 @@ func (p *parser) moreVariants(d *TypeDecl) {
 		v := &Variant{Doc: doc, Bar: bar, Name: p.declName()}
 		if p.kind() == LParen {
 			v.Fields = p.variantFields(v.Name)
+		}
+		if eq := p.cur(); eq.Kind == Assign && p.peek(1).Kind == String {
+			// "Low = "low"", as an enum of TypeScript or Python.
+			p.advance()
+			v.External = &StringLit{Loc: Loc{p.cur().Span}, Value: decodeString(p.cur().Text)}
+			p.advance()
+			p.lesson(foreign(p.spanFrom(eq.Span.Start), "the name of a variant outside the program is written with as: %s as %s", v.Name.Text, quoteString(v.External.Value)).
+				WithFix("write as", p.replace(v.Name.Range.End, v.External.Range.Start, " as ")), eq.Span.Start, p.prevEnd)
+		} else {
+			v.External, _ = p.externalName(v.Name.Text + " as " + quoteString(strings.ToLower(v.Name.Text)))
 		}
 		v.Range = p.spanFrom(v.Name.Range.Start)
 		d.Variants = append(d.Variants, v)
@@ -829,29 +846,38 @@ func (p *parser) field(declared bool) *FieldType {
 	f := &FieldType{Doc: p.takeDoc()}
 	start := p.cur().Span.Start
 	f.Type, f.Name = p.typedName(true)
-	if as := p.cur(); as.Kind == KwAs {
-		p.advance()
-		t := p.cur()
-		if t.Kind != String {
-			p.errExpected("the external name, a string: String kind as \"type\"")
-		} else {
-			p.advance()
-			f.External = &StringLit{Loc: Loc{t.Span}, Value: decodeString(t.Text)}
-			span := p.spanFrom(as.Span.Start)
-			switch {
-			case strings.HasPrefix(t.Text, `"""`):
-				p.errorf(CodeExternalName, t.Span, "an external name is a one-line string")
-			case !declared:
-				p.errorf(CodeExternalName, span, "only the fields of a declared type have external names")
-				f.External = nil
-			case f.Name == nil:
-				p.errorf(CodeExternalName, span, "only a named field has an external name")
-				f.External = nil
-			}
+	if ext, span := p.externalName("String kind as \"type\""); ext != nil {
+		switch {
+		case !declared:
+			p.errorf(CodeExternalName, span, "only the fields of a declared type have external names")
+		case f.Name == nil:
+			p.errorf(CodeExternalName, span, "only a named field has an external name")
+		default:
+			f.External = ext
 		}
 	}
 	f.Range = p.spanFrom(start)
 	return f
+}
+
+// externalName parses the "as "name"" after a field or variant, if there is
+// one; span covers both words. example shows how it is written.
+func (p *parser) externalName(example string) (ext *StringLit, span diag.Span) {
+	as := p.cur()
+	if as.Kind != KwAs {
+		return nil, span
+	}
+	p.advance()
+	t := p.cur()
+	if t.Kind != String {
+		p.errExpected("the external name, a string: " + example)
+		return nil, span
+	}
+	p.advance()
+	if strings.HasPrefix(t.Text, `"""`) {
+		p.errorf(CodeExternalName, t.Span, "an external name is a one-line string")
+	}
+	return &StringLit{Loc: Loc{t.Span}, Value: decodeString(t.Text)}, p.spanFrom(as.Span.Start)
 }
 
 // parseParam parses "Type" or "Type name".

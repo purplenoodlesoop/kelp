@@ -7,6 +7,7 @@ import (
 
 	"kelp/internal/core"
 	"kelp/internal/diag"
+	"kelp/internal/syntax"
 	"kelp/internal/types"
 )
 
@@ -62,6 +63,7 @@ type solver struct {
 	span      diag.Span
 	literal   bool
 	failed    bool
+	body      *body // whose constraints are solved, for messages
 
 	// into is set while an instance is derived: requirements on its variables
 	// are added to it, and nothing is reported. why is then what is missing,
@@ -314,6 +316,17 @@ func (s *solver) noInstanceBecause(k types.Constraint, t types.Type, top types.C
 	shown := c.show(missing.Type, top.Type, outer.Type)
 	of := func(k types.Constraint, i int) string { return c.qualify(k.Class) + "<" + shown[i] + ">" }
 	what := of(missing, 0)
+	// Several requirements of one call can end in the same part of a type.
+	if because.path != "" {
+		key := fmt.Sprint(s.span.Start.Offset, " ", what)
+		if c.lacked[key] {
+			return
+		}
+		if c.lacked == nil {
+			c.lacked = map[string]bool{}
+		}
+		c.lacked[key] = true
+	}
 	var d diag.Diagnostic
 	if because.path == "" {
 		d = diag.Errorf(CodeNoInstance, s.span, "no instance %s", what)
@@ -357,12 +370,45 @@ func (s *solver) noInstanceBecause(k types.Constraint, t types.Type, top types.C
 	if because.why != "" {
 		d = d.WithNote("%s", because.why)
 	}
-	if because.path != "" {
+	if t, ok := types.Resolve(missing.Type).(*types.Tuple); ok && noTuples[missing.Class] {
+		d = s.namesForTuple(d, t)
+	} else if because.path != "" {
 		if note := c.instanceNote(missing, shown[0]); note != "" {
 			d = d.WithNote("%s", note)
 		}
 	}
 	c.add(d)
+}
+
+// noTuples are the classes that no tuple has an instance of. In JSON the
+// parts of a value have names, and a tuple there is mostly a record whose names
+// were left out.
+var noTuples = map[types.QName]bool{types.ToJSONClass: true, types.FromJSONClass: true}
+
+const tupleNote = "a tuple has no JSON form: give the parts names, `(name = name, age = age)`, which is an object; a list of different things is a `JsonArray` of `Json` values"
+
+// namesForTuple offers the record that a tuple of plain names was meant to be.
+func (s *solver) namesForTuple(d diag.Diagnostic, t *types.Tuple) diag.Diagnostic {
+	if s.body == nil {
+		return d
+	}
+	for _, w := range s.body.tuples {
+		if w.e.Span().Start.Offset < s.span.Start.Offset || !types.Equal(types.Zonk(w.t), types.Zonk(t)) {
+			continue
+		}
+		var edits []diag.TextEdit
+		seen := map[string]bool{}
+		for _, el := range w.e.Elems {
+			id, ok := el.(*syntax.Ident)
+			if !ok || id.Name.Qualifier != "" || id.Name.IsUpper() || seen[id.Name.Name] {
+				return d
+			}
+			seen[id.Name.Name] = true
+			edits = append(edits, s.c.insert(el.Span().Start, id.Name.Name+" = "))
+		}
+		return d.WithFix("write the names", edits...)
+	}
+	return d
 }
 
 // instanceNote says how a part of a type can get the instance it lacks: one
@@ -445,7 +491,7 @@ func (c *checker) solveWanted(b *body, gs []given) {
 	}
 	for n := 0; c.again(b, n) && c.settleStuck(ws, gs); n++ {
 	}
-	s := &solver{c: c, gs: gs}
+	s := &solver{c: c, gs: gs, body: b}
 	for _, w := range ws {
 		s.span = w.span
 		s.literal = w.literal

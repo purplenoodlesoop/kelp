@@ -34,8 +34,15 @@ type body struct {
 	// calls and lambdas are for messages about effects (second.go): what the
 	// body performs and handles, and the values that have a name.
 	calls   []*effectCall
+	tuples  []writtenTuple
 	values  map[*core.Var]diag.Span
 	seconds []diag.Span // reported already
+}
+
+// writtenTuple is a tuple as the body writes it, for messages.
+type writtenTuple struct {
+	e *syntax.Tuple
+	t *types.Tuple
 }
 
 // wanted is a class constraint to be solved; the dictionary goes to slot.
@@ -357,6 +364,7 @@ func (c *checker) infer(x *ctx, e syntax.Expr) (core.Expr, types.Type) {
 			elems[i], ts[i] = c.infer(x, el)
 		}
 		t := &types.Tuple{Elems: ts}
+		x.b.tuples = append(x.b.tuples, writtenTuple{e, t})
 		return &core.Tuple{Info: core.Info{Span: e.Span(), Type: t}, Elems: elems}, t
 	case *syntax.Array:
 		elem := types.Type(c.meta())

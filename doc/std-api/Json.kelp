@@ -3,7 +3,8 @@
 /// A record is an object, an array or a set is an array, and `type Email(String)` is its text. A
 /// variant is `{"Circle": {"radius": 1.0}}`, and one without fields is its name, `"Free"`.
 /// `Some(x)` is `x` and `None` is `null`, so an `Option` inside another loses the difference. A
-/// `Secret` can be decoded and not encoded.
+/// `Secret` can be decoded and not encoded. A tuple has no JSON form: give its parts names, or make
+/// a `JsonArray`.
 ///
 /// To choose another form for a type, write `toJson` and `fromJson` in terms of `Json` values and
 /// leave `write` and `read` out. Those two, over a `JsonWriter` and a `JsonReader`, are how derived

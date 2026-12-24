@@ -1,0 +1,57 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 0,
+    "tests": [
+      {
+        "module": "Main",
+        "test": "theTextIsTheNameOutside",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "everyTextReadsBack",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "whatIsPrintedIsKelp",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aWrittenInstanceComesFirst",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "anOpaqueTypeAsksForIt",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "json",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aNamingLeavesTheOutsideNameAlone",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "whatIsWrongIsSaidInOutsideNames",
+        "pure": true,
+        "status": "pass"
+      }
+    ],
+    "diagnostics": []
+  }
+}

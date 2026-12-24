@@ -821,9 +821,9 @@ opaque type Answer(Array<Array<Cell>> rows)
 
 // What a column can hold
 
-/// Types that a column can hold: numbers, `Bool`, `String`, `Bytes`, `Instant` (in seconds), what has
-/// an instance of `Textual`, a type with one field that is one of these, a type whose variants have
-/// no fields (by their names), and `Option` of these. Any other type is held by a `Document`.
+/// Types that a column can hold: numbers, `Bool`, `String`, `Bytes`, `Instant` (in seconds), what is a
+/// text by `Textual`, as every type whose variants have no fields is, a type with one field that is
+/// one of these, and `Option` of these. Any other type is held by a `Document`.
 class Storable<a> {
   Value toValue(a value),
   /// `None` when it is none of this type.
@@ -1061,20 +1061,6 @@ instance Storable<Record<label, fields>>[OneField<fields>] {
   }
 }
 
-instance Storable<Variants<label, cases>>[NamesOnly<cases>] {
-  toValue(value) { Value(TextCell(NamesOnly.nameOf(value.cases))) },
-  fromValue(value) {
-    match value {
-      Value(TextCell(text)) -> match NamesOnly.named(text) {
-        Some(cases) -> Some(Variants(cases)),
-        None -> None
-      },
-      else -> None
-    }
-  },
-  nature() { Nature(kind = Characters, isOptional = False) }
-}
-
 /// The fields of a type that a column can hold: one that is `Storable`. A type with more is held by
 /// a `Document`.
 class OneField<fields> {
@@ -1094,43 +1080,6 @@ instance OneField<Field<label, t, rest>>[Storable<t>, WithoutFields<rest>] {
   nature() {
     Nature<t> inner = Storable.nature()
     Nature(kind = inner.kind, isOptional = inner.isOptional)
-  }
-}
-
-/// The variants of a type that a column can hold: names without fields. A type with others is held
-/// by a `Document`.
-class NamesOnly<cases> {
-  String nameOf(cases value),
-  Option<cases> named(String name)
-}
-
-instance NamesOnly<NoCases> {
-  nameOf(_) { "" },
-  named(_) { None }
-}
-
-instance NamesOnly<Case<label, fields, rest>>[
-  Known<label>,
-  WithoutFields<fields>,
-  NamesOnly<rest>
-] {
-  nameOf(value) {
-    Label<label> label = Known.label()
-    match value {
-      IsCase(_) -> label.name,
-      OtherCase(rest) -> NamesOnly.nameOf(rest)
-    }
-  },
-  named(name) {
-    Label<label> label = Known.label()
-    if name == label.name {
-      Some(IsCase(WithoutFields.nothing()))
-    } else {
-      match NamesOnly.named(name) {
-        Some(rest) -> Some(OtherCase(rest)),
-        None -> None
-      }
-    }
   }
 }
 

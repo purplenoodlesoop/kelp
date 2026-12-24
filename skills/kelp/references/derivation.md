@@ -65,7 +65,9 @@ A class that needs names asks for `Known<label>` in the instance and reads
 
 A type with an instance of `Textual`, an address or a day, is one thing to most
 classes and not its parts. A class takes all of them with an instance for `AsText`,
-which comes before `Record` and `Variants` and after an instance that is written:
+which comes before `Record` and `Variants` and after an instance that is written. A type
+whose variants all have no fields has a `Textual` derived from their names; for it
+`Variants` comes first, and `AsText` where the class has no such instance:
 
 ```kelp
 import Std.Time (Date)

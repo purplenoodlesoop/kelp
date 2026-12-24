@@ -3,7 +3,8 @@
 /// A record is an object, an array or a set is an array, and `type Email(String)` is its text. A
 /// variant is `{"Circle": {"radius": 1.0}}`, and one without fields is its name, `"Free"`.
 /// `Some(x)` is `x` and `None` is `null`, so an `Option` inside another loses the difference. A
-/// `Secret` can be decoded and not encoded.
+/// `Secret` can be decoded and not encoded. A tuple has no JSON form: give its parts names, or make
+/// a `JsonArray`.
 ///
 /// To choose another form for a type, write `toJson` and `fromJson` in terms of `Json` values and
 /// leave `write` and `read` out. Those two, over a `JsonWriter` and a `JsonReader`, are how derived
@@ -675,8 +676,8 @@ JsonWriter _writeProduct[_ToFields<fields>](
 ) {
   match label.form {
     Named -> _endObject(_ToFields.named(fields, _beginObject(to), options)),
-    Unnamed -> _endArray(_ToFields.unnamed(fields, _beginArray(to), options)),
-    Single -> _ToFields.unnamed(fields, to, options),
+    // A tuple, which is `Unnamed`, has no instance.
+    Single | Unnamed -> _ToFields.unnamed(fields, to, options),
     Bare -> _writeNull(to)
   }
 }
@@ -785,14 +786,11 @@ fields _readProduct[_FromFields<fields>, Fail<JsonError>](
       _demand(_kind(from) == 6, "an object", from)
       _FromFields.named(from, 1, options)
     },
-    Unnamed -> {
-      _demand(_kind(from) == 5, "an array", from)
-      _FromFields.unnamed(from, 1, 0, _number(from), options)
-    },
-    Single -> _FromFields.unnamed(from, 0, 0, 1, options),
+    // A tuple, which is `Unnamed`, has no instance.
+    Single | Unnamed -> _FromFields.unnamed(from, options),
     Bare -> {
       _demand(_kind(from) == 0, "null", from)
-      _FromFields.unnamed(from, 0, 0, 0, options)
+      _FromFields.unnamed(from, options)
     }
   }
 }
@@ -804,18 +802,13 @@ _demand[Fail<JsonError>](Bool holds, String what, JsonReader from) {
 class _FromFields<a> {
   // From an object. The next field is likely to be at `place`.
   a named[Fail<JsonError>](JsonReader object, Int place, JsonOptions options),
-  // From the parts of an array that begin at `place`, the first being the one
-  // numbered `index` of `count`. For the field of Email("a") that is the value
-  // itself.
-  a unnamed[Fail<JsonError>](JsonReader from, Int place, Int index, Int count, JsonOptions options)
+  // From the value itself, as for the field of Email("a").
+  a unnamed[Fail<JsonError>](JsonReader from, JsonOptions options)
 }
 
 instance _FromFields<NoFields> {
   named(_, _, _) { NoFields },
-  unnamed(from, _, index, count, _) {
-    if index < count { _mismatch(from, "expected ${index} items, found ${count}") }
-    NoFields
-  }
+  unnamed(_, _) { NoFields }
 }
 
 instance _FromFields<Field<label, t, rest>>[Known<label>, FromJson<t>, _FromFields<rest>] {
@@ -834,11 +827,8 @@ instance _FromFields<Field<label, t, rest>>[Known<label>, FromJson<t>, _FromFiel
     next = if found > 0 { _after(object, found) } else { place }
     Field(value, rest = _FromFields.named(object, next, options))
   },
-  unnamed(from, place, index, count, options) {
-    if index >= count { _mismatch(from, "the array has only ${index} items") }
-    value = FromJson.read(_at(from, place), options)
-    rest = _FromFields.unnamed(from, _after(from, place), index + 1, count, options)
-    Field(value, rest)
+  unnamed(from, options) {
+    Field(value = FromJson.read(from, options), rest = _FromFields.unnamed(from, options))
   }
 }
 
@@ -855,10 +845,13 @@ cases _readCases[_FromCases<cases>, Fail<JsonError>](JsonReader from, JsonOption
 
 // The names of the variants of a type as written in it, with their external
 // names, and whether none has fields.
-type _Names<cases>(Array<String> names, Bool arePlain)
+type _Names<cases>(Array<(String, Option<String>)> names, Bool arePlain)
 
 String _listed(_Names<cases> known, JsonReader from, JsonOptions options) {
-  String.join(Functor.map(known.names, (name) -> _readName(from, name, options.naming)), ", ")
+  names = Functor.map(known.names, ((name, external)) ->
+    getOr(external, _readName(from, name, options.naming))
+  )
+  String.join(names, ", ")
 }
 
 // The name of the variant, and the value that has its fields: `from` itself
@@ -925,7 +918,8 @@ instance _FromCases<Case<label, fields, rest>>[
   names() {
     Label<label> label = Known.label()
     _Names<rest> others = _FromCases.names()
-    _Names(names = [label.name] ++ others.names, arePlain = label.form == Bare && others.arePlain)
+    names = [(label.name, label.external)] ++ others.names
+    _Names(names, arePlain = label.form == Bare && others.arePlain)
   },
   readCase(name, content, whole, known, options) {
     Label<label> label = Known.label()
@@ -946,7 +940,7 @@ fields _readVariant[_FromFields<fields>, Fail<JsonError>](
 ) {
   if label.form == Bare {
     _checkBare(content, whole, options)
-    _FromFields.unnamed(content, 0, 0, 0, options)
+    _FromFields.unnamed(content, options)
   } else {
     _readProduct(label, _fieldsOf(label.form, name, content, whole, options), options)
   }

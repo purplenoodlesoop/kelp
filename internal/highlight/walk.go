@@ -170,6 +170,7 @@ func (w *walker) decl(d syntax.Decl) {
 		}
 		for _, v := range d.Variants {
 			w.fields(v.Fields)
+			w.external(v.External)
 		}
 		if d.Alias != nil {
 			w.typ(d.Alias)
@@ -233,9 +234,13 @@ func (w *walker) fields(fs []*syntax.FieldType) {
 	for _, f := range fs {
 		w.typ(f.Type)
 		w.name(f.Name, Field)
-		if f.External != nil {
-			w.mark(f.External.Range, External)
-		}
+		w.external(f.External)
+	}
+}
+
+func (w *walker) external(name *syntax.StringLit) {
+	if name != nil {
+		w.mark(name.Range, External)
 	}
 }
 

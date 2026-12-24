@@ -62,7 +62,6 @@ const classes: ReadonlyMap<string, readonly string[]> = new Map([
   ["LikeItsText", ["Lib.Sqlite"]],
   ["Message", ["Lib.Http", "Lib.Protobuf"]],
   ["MethodOrSignal", ["Lib.DBus"]],
-  ["NamesOnly", ["Lib.Sqlite"]],
   ["Number", ["Lib.Sqlite"]],
   ["OnBus", ["Lib.DBus"]],
   ["OneField", ["Lib.Sqlite"]],

@@ -58,7 +58,7 @@ everyKindOfType[Test]() {
     "{\"user_id\":\"1\",\"nickName\":\"Al\",\"shapes\":[{\"Circle\":{\"radius\":1.0}},{\"Text\":\"hi\"},\"Dot\",{\"Rect\":{\"width\":2.0,\"height\":0.5}}],\"plan\":\"PaidMonthly\",\"email\":\"a@b.c\"}",
     user
   )
-  both("[1,\"a\",true]", (1, "a", True))
+  both("[1,\"a\",true]", JsonArray([JsonInt(1), JsonString("a"), JsonBool(True)]))
   both("{\"age\":3,\"name\":\"Ann\"}", (name = "Ann", age = 3))
   both("null", ())
   both("null", Stop)
@@ -131,9 +131,7 @@ errorsSayWhere[Test]() {
     )
   )
   Test.assertEqual("expected an object, found an array", errorOf(tree, "[]"))
-  Test.assertEqual("[1]: expected a string, found true", errorOf((1, "a"), "[1,true]"))
-  Test.assertEqual("the array has only 1 items", errorOf((1, "a"), "[1]"))
-  Test.assertEqual("expected 2 items, found 3", errorOf((1, "a"), "[1,\"a\",2]"))
+  Test.assertEqual("[1]: expected a string, found true", errorOf(["a"], "[\"a\",true]"))
   Test.assertEqual(
     "expected one of Free, PaidMonthly, PaidYearly, found \"Gold\"",
     errorOf(Free, "\"Gold\"")

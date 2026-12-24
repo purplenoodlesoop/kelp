@@ -54,6 +54,9 @@ type CtorInfo struct {
 	// per field, "" where none is stated; nil when no field states one.
 	// Derived instances use them.
 	Externals []string
+	// External is the external name of the variant itself ("Low as \"low\""),
+	// nil when none is stated.
+	External *string
 }
 
 // Named reports whether the constructor's fields are named.

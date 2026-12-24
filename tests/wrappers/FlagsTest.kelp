@@ -86,23 +86,7 @@ optionsComeInAnyOrder[Test]() {
   )
 }
 
-type DayKind = WorkDay | FreeDay
-
-instance Textual<DayKind> {
-  parse(text) {
-    match text {
-      "work" -> Some(WorkDay),
-      "free" -> Some(FreeDay),
-      else -> None
-    }
-  },
-  format(kind) {
-    match kind {
-      WorkDay -> "work",
-      FreeDay -> "free"
-    }
-  }
-}
+type DayKind = WorkDay as "work" | FreeDay as "free"
 
 type Days(Date since, Option<DayKind> only, Float share, Int weekDay)
 

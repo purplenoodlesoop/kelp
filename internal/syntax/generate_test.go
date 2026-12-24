@@ -323,7 +323,7 @@ func (g *generator) decl(i int) string {
 			s += "\n  " + g.pick("", "/// Doc.\n  ") + "|"
 		}
 		for n := 2 + g.r.Intn(3); n > 0; n-- {
-			s += " " + g.upper() + g.pick("", g.fields())
+			s += " " + g.upper() + g.pick("", g.fields()) + g.pick("", "", " as \"x\"")
 			if n > 1 {
 				s += g.pick(" |", "\n|", "\n  // other\n |", " // same line\n |", "\n  /// Doc.\n  |")
 			}

@@ -1,0 +1,16 @@
+/// A tuple where a record was meant, which a test for a refusal would let pass.
+
+import Std.Json (Json, JsonError)
+
+type Order(String summary, Int count)
+
+Result<JsonError, Order> _read(String text) {
+  try(() -> Json.decode(text))
+}
+
+aWholeOrderIsRead[Test]() {
+  summary = "tea"
+  count = 2
+  text = Json.encode((summary = summary, count = count))
+  Test.assertEqual(Ok(Order(summary, count)), _read(text))
+}

@@ -1,0 +1,94 @@
+/// Variants with a name outside the program, and the text of types whose variants have no fields.
+
+import Std.Json (FromJson, Json, JsonError, JsonOptions, ToJson)
+import Std.Map (Map)
+import Std.Test (Arbitrary)
+
+type Risk = Low as "low" | Medium as "medium" | High
+
+type Shape = Circle(Float radius) as "circle" | Label(String) as "label" | Dot as ""
+
+opaque type Code = Red as "r" | Green as "g"
+
+instance Textual<Code>
+
+instance Eq<Code>
+
+type Colour = Blue | White
+
+instance Textual<Colour> {
+  parse(text) {
+    match text {
+      "#00f" -> Some(Blue),
+      "#fff" -> Some(White),
+      else -> None
+    }
+  },
+  format(colour) { if colour == Blue { "#00f" } else { "#fff" } }
+}
+
+type Ticket(Risk risk as "level", Option<Risk> before, Map<Risk, Int> counts)
+
+both[Test, ToJson<a>, FromJson<a>](String text, a value) {
+  Test.assertEqual(text, Json.encode(value))
+  Test.assertEqual(Ok(value), try(() -> Json.decode(text)))
+}
+
+/// Any type with a text, without knowing which.
+String twice[Textual<a>](a value) {
+  "${Textual.format(value)}+${Textual.format(value)}"
+}
+
+theTextIsTheNameOutside[Test]() {
+  Test.assertEqual(["low", "medium", "High"], Functor.map([Low, Medium, High], Textual.format))
+  Test.assertEqual(
+    [Some(Low), Some(High), None, None],
+    Functor.map(["low", "High", "Low", ""], Textual.parse)
+  )
+  Test.assertEqual("medium+medium", twice(Medium))
+  Test.assertEqual("Less", Textual.format(Ord.compare(1, 2)))
+}
+
+everyTextReadsBack[Test]() {
+  Test.forAll((Risk risk) -> Test.assertEqual(Some(risk), Textual.parse(Textual.format(risk))))
+}
+
+whatIsPrintedIsKelp[Test]() {
+  Test.assertEqual("Low", Show.show(Low))
+  Test.assertEqual("Circle(radius = 1.0)", Show.show(Circle(radius = 1.0)))
+}
+
+aWrittenInstanceComesFirst[Test]() {
+  Test.assertEqual("#00f", Textual.format(Blue))
+  both("[\"#00f\",\"#fff\"]", [Blue, White])
+}
+
+anOpaqueTypeAsksForIt[Test]() {
+  Test.assertEqual(Some(Green), Textual.parse("g"))
+  both("\"r\"", Red)
+}
+
+json[Test]() {
+  both("[\"low\",\"High\"]", [Low, High])
+  both(
+    "[{\"circle\":{\"radius\":1.0}},{\"label\":\"a\"},\"\"]",
+    [Circle(radius = 1.0), Label("a"), Dot]
+  )
+  both(
+    "{\"level\":\"low\",\"before\":\"medium\",\"counts\":{\"low\":1,\"High\":2}}",
+    Ticket(risk = Low, before = Some(Medium), counts = Map.fromArray([(Low, 1), (High, 2)]))
+  )
+}
+
+aNamingLeavesTheOutsideNameAlone[Test]() {
+  loud = JsonOptions(...Json.defaults, naming = (name) -> "${name}!")
+  Test.assertEqual("[\"low\",\"High!\"]", Json.encodeWith([Low, High], loud))
+}
+
+whatIsWrongIsSaidInOutsideNames[Test]() {
+  Result<JsonError, Risk> read = try(() -> Json.decode("\"Low\""))
+  Test.assertEqual(Err("expected one of low, medium, High, found \"Low\""), match read {
+    Ok(risk) -> Ok(risk),
+    Err(error) -> Err(Json.errorMessage(error))
+  })
+}

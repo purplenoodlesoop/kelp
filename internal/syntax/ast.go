@@ -241,15 +241,17 @@ type TypeDecl struct {
 }
 
 // Variant is one variant of a type: "None" (Fields nil), "Some(a)" or
-// "Circle(Float radius)". The fields are all named, or there is exactly one
-// and it is unnamed; the parser enforces both.
+// "Circle(Float radius)", with "as \"external\"" after it when External is
+// set, which only a type with several variants has. The fields are all named, or
+// there is exactly one and it is unnamed; the parser enforces both.
 type Variant struct {
 	Loc
 	Doc string
 	// Bar is the span of the "|" written before the variant, if any.
-	Bar    diag.Span
-	Name   *Name
-	Fields []*FieldType
+	Bar      diag.Span
+	Name     *Name
+	Fields   []*FieldType
+	External *StringLit
 }
 
 // ConstDecl is a top-level constant "Int answer = 42", or a native

@@ -6,12 +6,14 @@
 object, `Some(x)` is `x`, `None` is `null` and a missing field, a variant
 without fields is its name, one with fields is `{"Circle": {"radius": 1.0}}`.
 `decode` needs the type to be known and fails with `Fail<JsonError>`;
-`Json.errorMessage` says where. Fields the type does not have are ignored. `String id as "user_id"` sets the JSON name of
-a field. Options: `Json.encodeWith(value, JsonOptions(...Json.defaults, naming =
+`Json.errorMessage` says where. Fields the type does not have are ignored. `String id as "user_id"` sets
+the JSON name of a field, and `type Risk = Low as "low" | High as "high"` that of a variant.
+A tuple has no JSON form: write a record, `Json.encode((id = id, total = total))`. Options: `Json.encodeWith(value, JsonOptions(...Json.defaults, naming =
 Json.snakeCase))`. A shape not known in advance decodes to the `Json` tree.
 A variant whose field has no name holds it directly, `{"Running": 5}`. `Instant`,
 `Date`, `Set` and `Map` have their forms already; a map is an object when its
-keys are text or numbers, or a type with an instance of `Textual`.
+keys are text or numbers, or a type with an instance of `Textual`. A type whose variants
+all have no fields has that by itself: its text is the name, the one after `as` if there is one.
 
 An opaque type needs an instance, so that reading keeps its rule. For one that is
 written as a text, an instance of `Textual` is all: JSON, a column of `Lib.Sqlite`
@@ -58,7 +60,7 @@ import Std.Json (JsonError, JsonOptions)
 
 type Order(String id as "order_id", Int totalCents, Option<String> note)
 
-type Status = Open | Paid(Int cents)
+type Status = Open as "open" | Paid(Int cents) as "paid"
 
 Order read[Fail<JsonError>](String text) {
   Json.decode(text)
@@ -69,7 +71,7 @@ json[Test]() {
   text = Json.encode(order)
   Test.assertEqual("{\"order_id\":\"a\",\"totalCents\":5,\"note\":null}", text)
   Test.assertEqual(Ok(order), try(() -> read(text)))
-  Test.assertEqual("[\"Open\",{\"Paid\":{\"cents\":2}}]", Json.encode([Open, Paid(cents = 2)]))
+  Test.assertEqual("[\"open\",{\"paid\":{\"cents\":2}}]", Json.encode([Open, Paid(cents = 2)]))
   snake = JsonOptions(...Json.defaults, naming = Json.snakeCase)
   Test.assertEqual(
     "{\"order_id\":\"a\",\"total_cents\":5,\"note\":null}",

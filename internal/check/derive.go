@@ -14,9 +14,10 @@ import (
 
 // Derivation (SPEC.md section 8). When no instance is written for a type, a
 // class has one for it if it has one for the type's view: Record<...> for a
-// product, Variants<...> for a type with several variants. A type with an
-// instance of Textual is viewed as AsText<...> by a class that has an instance
-// for it. The instance is
+// product, Variants<...> for a type with several variants. A type with a
+// written instance of Textual is viewed as AsText<...> by a class that has an
+// instance for it, and so is one with a derived instance when the class has none
+// for Variants. The instance is
 // derived once per module, class and type constructor, with the
 // requirements that its parts turn out to have on the type's variables, and
 // the emitter converts the dictionary of the view (core.Derived).
@@ -197,6 +198,9 @@ func (c *checker) shapeOf(t types.Type, inside bool) (s *viewShape, why string) 
 	s.typ = types.Apply(con, own...)
 	for _, ct := range d.Ctors {
 		p := viewProduct{label: types.Label{Name: ct.Name, Form: ctorForm(ct)}}
+		if ct.External != nil {
+			p.label.External, p.label.HasExternal = *ct.External, true
+		}
 		for i, f := range ct.Fields {
 			l := types.FieldLabel(strconv.Itoa(i), "", false)
 			if ct.Named() {
@@ -291,6 +295,14 @@ func (c *checker) asText(cl *types.ClassInfo, t types.Type) *viewShape {
 	return &viewShape{head: head, typ: in.info.Type, vars: in.info.Vars, text: true, label: types.Label{Name: head.Name}}
 }
 
+// namesOnly reports whether a class without an instance for Variants takes a type
+// as a text because Textual is derived for it. Where the class has one, that
+// says more: which names there are, or what a naming policy makes of them.
+func (c *checker) namesOnly(cl *types.ClassInfo, s *viewShape) bool {
+	return s.variants && c.instance(types.InstanceID{Class: cl.Name, Head: types.ViewAsText}) != nil &&
+		c.unfit(c.classByName(types.TextualClass), s) == ""
+}
+
 // canDerive reports whether a class takes part in derivation; why explains
 // it when that could be expected.
 func (c *checker) canDerive(cl *types.ClassInfo) (why string, ok bool) {
@@ -313,8 +325,18 @@ func (c *checker) canDerive(cl *types.ClassInfo) (why string, ok bool) {
 // type of this shape, "" when it is.
 func (c *checker) unfit(cl *types.ClassInfo, s *viewShape) string {
 	has := func(head types.QName) bool { return c.instance(types.InstanceID{Class: cl.Name, Head: head}) != nil }
+	if _, ok := s.typ.(*types.Tuple); ok && noTuples[cl.Name] {
+		return tupleNote
+	}
 	if !has(types.ViewRecord) && !has(types.ViewVariants) {
 		return fmt.Sprintf("%s is for types that are a text: an instance of Textual gives it to one", c.qualify(cl.Name))
+	}
+	if cl.Name == types.TextualClass || !has(types.ViewVariants) && has(types.ViewAsText) {
+		for _, p := range s.products {
+			if s.variants && len(p.fields) > 0 {
+				return fmt.Sprintf("a type is a text by the names of its variants when none of them has fields, and %s has some", p.label.Name)
+			}
+		}
 	}
 	if s.variants && c.instance(types.InstanceID{Class: cl.Name, Head: types.ViewVariants}) == nil {
 		return fmt.Sprintf("%s is derived for types with one variant only", c.qualify(cl.Name))
@@ -358,7 +380,10 @@ func (s *solver) derive(class types.QName, t types.Type) (*derivedInst, string) 
 			return nil, why
 		}
 		if why := c.unfit(cl, shape); why != "" {
-			return nil, why
+			if !c.namesOnly(cl, shape) {
+				return nil, why
+			}
+			shape = &viewShape{head: shape.head, typ: shape.typ, vars: shape.vars, text: true, label: shape.label}
 		}
 	}
 	shape = c.shared(shape)

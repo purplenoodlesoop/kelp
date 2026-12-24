@@ -72,7 +72,7 @@ rowsAreRecords[Test, Go, Async]() {
 
 type Mail(String)
 
-type Phase = Waiting | Running | Done
+type Phase = Waiting | Running as "runs" | Done
 
 type Plan = Send(String to, Int tries) | Forget
 

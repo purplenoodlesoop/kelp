@@ -30,10 +30,11 @@ Database.kelp:55:54: error[E0304]: no instance Sqlite.LikeItsText<Ip>, which Ip 
    |                                                      ^~~~~~~~~~~~~~
     note: Sqlite.Ordered<Ip> is derived from the parts of the type, and each needs an instance
     note: give that part a type of your own, `type Name(Ip)`, and write `instance Sqlite.LikeItsText<Name>`
-Database.kelp:59:52: error[E0304]: no instance Sqlite.Ordered<Phase>
+Database.kelp:59:52: error[E0304]: no instance Sqlite.LikeItsText<Phase>, which Phase needs
 59 |   _ = Sqlite.all(jobs |> Sqlite.sortedBy((job) -> [Sqlite.ascending(job.phase)]))
    |                                                    ^~~~~~~~~~~~~~~~
-    note: Sqlite.Ordered is derived for types with one variant only
+    note: Sqlite.Ordered<Phase> is derived from the parts of the type, and each needs an instance
+    note: write one: `instance Sqlite.LikeItsText<Phase> { ... }`
 Database.kelp:63:48: error[E0304]: no instance Sqlite.LikeItsText<Int>, which Int needs
 63 |   _ = Sqlite.all(jobs |> Sqlite.where((job) -> Sqlite.contains(job.number, "7")))
    |                                                ^~~~~~~~~~~~~~~
@@ -51,11 +52,12 @@ Database.kelp:78:58: error[E0220]: Sqlite.Perhaps is opaque: its values cannot b
 78 |   _ = Sqlite.all(pairs |> Sqlite.where(((_, job)) -> job.phase.is(Waiting)))
    |                                                          ^~~~~
     note: use the functions of Lib.Sqlite
-Database.kelp:83:32: error[E0304]: no instance Sqlite.WithoutFields<Field<"to", String, NoFields>>, which the variant Send of Plan needs
+Database.kelp:83:32: error[E0304]: no instance Sqlite.Storable<Plan>, which the field plan of the record needs
 83 | Numbered<Int, Planned> plans = Sqlite.numbered("plans", (planned) -> planned.number)
    |                                ^~~~~~~~~~~~~~~
     note: Sqlite.Columns<(Column<Int> number, Column<Plan> plan)> is derived from the parts of the type, and each needs an instance
-    note: give that part a type of your own, `type Name(Field<"to", String, NoFields>)`, and write `instance Sqlite.WithoutFields<Name>`
+    note: a type is a text by the names of its variants when none of them has fields, and Send has some
+    note: write one: `instance Sqlite.Storable<Plan> { ... }`
 Database.kelp:87:32: error[E0304]: no instance Sqlite.WithoutFields<Field<"y", b, NoFields>>, which the record needs
 87 | Numbered<Int, Placed> places = Sqlite.numbered("places", (placed) -> placed.number)
    |                                ^~~~~~~~~~~~~~~

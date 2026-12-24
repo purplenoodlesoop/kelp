@@ -2891,3 +2891,35 @@ import Shop
 Array<Item> f(Item item) {
   [item]
 }
+
+== variant with a value, as an enum elsewhere
+type Risk = Low = "low" | High as "high"
+
+== outside name of the only variant
+type Token(String text) as "token"
+
+== two variants with one outside name
+type Risk = Low as "low" | High as "low"
+
+== text of a type with fields
+type Shape = Circle(Float radius) | Dot
+
+String f(Shape shape) {
+  Textual.format(shape)
+}
+
+== tuple in JSON
+import Std.Json
+
+String f(String summary, Int count) {
+  Json.encode((summary, count))
+}
+
+== tuple inside a type in JSON
+import Std.Json
+
+type Page(Array<(String, Int)> lines)
+
+String f(Page page) {
+  Json.encode(page)
+}

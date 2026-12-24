@@ -71,6 +71,7 @@ type checker struct {
 	// messages.
 	fitted  syntax.Expr
 	calling *syntax.Call
+	lacked  map[string]bool // parts of types without an instance, by place
 	noted   map[string]bool // type variables explained as another language's type
 
 	// hint is the type expected of the call that is checked next (hinted).

@@ -12,10 +12,10 @@ cb98fe558cb313d1 doc/std-api/File.kelp
 6c387e01e2837900 doc/std-api/Int16.kelp
 6c666a0e5f8d5d3b doc/std-api/Int32.kelp
 d165d5ac13ca5bff doc/std-api/Int8.kelp
-3ac72696f8cdd8e9 doc/std-api/Json.kelp
+81ca3ec37b9a8059 doc/std-api/Json.kelp
 cdf57d9862dfa860 doc/std-api/Log.kelp
 bfcfd9bb9cb95bee doc/std-api/Map.kelp
-bf0208035852d4e8 doc/std-api/Prelude.kelp
+c662b05d5f7ad3ca doc/std-api/Prelude.kelp
 52301ee5afdbc005 doc/std-api/Process.kelp
 fe35e2ffd558c4e5 doc/std-api/Random.kelp
 314a7056a0eea9b9 doc/std-api/Set.kelp
@@ -188,7 +188,7 @@ c0fc81e03ea34236 lib/Lib/Rpc.kelp
 32d0d1d695196c52 lib/Lib/Rpc/Client.kelp
 f5a0eb3ee06f3492 lib/Lib/Rpc/Server.kelp
 6a900f09c7d90ae8 lib/Lib/Sealing.kelp
-ff41d87642ddd33b lib/Lib/Sqlite.kelp
+aac9dbf2e43d13a2 lib/Lib/Sqlite.kelp
 c06d419d5f16e65a lib/Lib/Ssh.kelp
 c4d6f28ab63726c5 lib/Lib/Terminal.kelp
 32c03914d36eb9b8 lib/Lib/Udp.kelp
@@ -210,10 +210,10 @@ aa79cbf38dcc19ae std/Std/Float32.kelp
 82053f8f3f1671af std/Std/Int16.kelp
 bf6bfc7d03207cd0 std/Std/Int32.kelp
 358837972953f8bb std/Std/Int8.kelp
-7eb7b214757a0d66 std/Std/Json.kelp
+c558d74a2840a8cb std/Std/Json.kelp
 dd59039ce5408d4e std/Std/Log.kelp
 2af028682409cb5c std/Std/Map.kelp
-d24dc4d0b5bff998 std/Std/Prelude.kelp
+d0f060e57dd22e19 std/Std/Prelude.kelp
 1e8be6ff1cb350bc std/Std/Process.kelp
 de3feeacc1be14bb std/Std/Random.kelp
 6bb70ba9f5beab5b std/Std/Set.kelp
@@ -312,6 +312,8 @@ f5b635079bc27210 tests/err_fields_by_position/steps/1/Main.kelp
 30d7e394eb8443ea tests/err_import_twice/Main.kelp
 8ef42bfbc37bf3aa tests/err_import_twice/Rooms.kelp
 e9e6a293b1a2c7ad tests/err_import_twice/steps/1/Main.kelp
+c1833ad56427c313 tests/err_json_tuple/Main.kelp
+bab77f5dc96273c7 tests/err_json_tuple/steps/1/Main.kelp
 f52f874f5ec6e568 tests/err_keyword_names/steps/1/Main.kelp
 3b211a137a6e5e42 tests/err_lambda_forms/steps/2/Main.kelp
 d44969e074c4d6fb tests/err_lib_packet_rules/Main.kelp
@@ -443,7 +445,7 @@ ddff75df569e5d4f tests/std_float/Main.kelp
 cfb0a2c3830f4a34 tests/std_int16/Main.kelp
 ea3e56659b271dc3 tests/std_int32/Main.kelp
 dab46bf3673a015f tests/std_int8/Main.kelp
-fdbf8d64f0f1cda6 tests/std_json/Main.kelp
+329a88db53532ce3 tests/std_json/Main.kelp
 972ecec8e492cf24 tests/std_log/Main.kelp
 51974d58f434cd25 tests/std_log_run/Main.kelp
 275fa8f236988a4e tests/std_prelude/Laws.kelp
@@ -467,6 +469,7 @@ ff19e8a6f9f9ed51 tests/test_filter/Sums.kelp
 2f04b4da391db37e tests/test_fusion/Main.kelp
 972b49c9c5c4cfe3 tests/test_timeout/Slow.kelp
 c5c1b131a59f7874 tests/test_timeout/Waits.kelp
+2779cb0c013ee169 tests/variant_names/Main.kelp
 fb6c124ebdacbffc tests/with_step/Main.kelp
 751c461986d89537 tests/with_step/Scope.kelp
 fd5fa32083660472 tests/wrappers-refused/Calls.kelp
@@ -477,7 +480,7 @@ fd5fa32083660472 tests/wrappers-refused/Calls.kelp
 5d931a06c4b9b761 tests/wrappers/CertificateTest.kelp
 19f2313be8ea021e tests/wrappers/CommandTest.kelp
 df95a0af17ed77a8 tests/wrappers/Everything.kelp
-a062de4259c1da42 tests/wrappers/FlagsTest.kelp
+1141b62b7cfce840 tests/wrappers/FlagsTest.kelp
 d997409ae82ed244 tests/wrappers/Google/Protobuf/Any.kelp
 c2114bb430659b9a tests/wrappers/Google/Protobuf/Duration.kelp
 25d0d5e40c9c9f39 tests/wrappers/Google/Protobuf/FieldMask.kelp
@@ -493,7 +496,7 @@ aab15dddad7088e1 tests/wrappers/Other/Shared.kelp
 28a8bb2df6241bfe tests/wrappers/RpcTest.kelp
 5a6113223387ec3a tests/wrappers/Shared.kelp
 b8a7be4c30fa6893 tests/wrappers/SqliteFilesTest.kelp
-19440afdb61e4c90 tests/wrappers/SqliteTest.kelp
+5b7ac21025d44c63 tests/wrappers/SqliteTest.kelp
 add795bd89f8572b tests/wrappers/TerminalTest.kelp
 f3357775edcdc735 tests/wrappers/TextualTest.kelp
 9dbcb72ce6533417 tests/wrappers/Typed.kelp

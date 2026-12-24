@@ -2250,3 +2250,37 @@ Main.kelp:3:7: error[E0200]: unknown type Item
   |       ^~~~
     note: the module Shop has Item: add it to the import's list, `import Shop (Item)`
     fix: add Item to the import of Shop
+== variant with a value, as an enum elsewhere
+Main.kelp:1:17: error[E0123]: the name of a variant outside the program is written with as: Low as "low"
+1 | type Risk = Low = "low" | High as "high"
+  |                 ^~~~~~~
+    fix: write as
+== outside name of the only variant
+Main.kelp:1:25: error[E0138]: only one of several variants has an external name
+1 | type Token(String text) as "token"
+  |                         ^~~~~~~~~~
+    note: a type with one variant is its fields outside the program, and its own name does not appear there
+    fix: remove it
+== two variants with one outside name
+Main.kelp:1:36: error[E0311]: two variants of Risk have the external name "low"
+1 | type Risk = Low as "low" | High as "low"
+  |                                    ^~~~~
+Main.kelp:1:20: note: the other variant
+    note: a variant without an external name uses its own name
+== text of a type with fields
+Main.kelp:4:3: error[E0304]: no instance Textual<Shape>
+4 |   Textual.format(shape)
+  |   ^~~~~~~~~~~~~~
+    note: a type is a text by the names of its variants when none of them has fields, and Circle has some
+== tuple in JSON
+Main.kelp:4:3: error[E0304]: no instance Json.ToJson<(String, Int)>
+4 |   Json.encode((summary, count))
+  |   ^~~~~~~~~~~
+    note: a tuple has no JSON form: give the parts names, `(name = name, age = age)`, which is an object; a list of different things is a `JsonArray` of `Json` values
+    fix: write the names
+== tuple inside a type in JSON
+Main.kelp:6:3: error[E0304]: no instance Json.ToJson<(String, Int)>, which the field lines of Page needs
+6 |   Json.encode(page)
+  |   ^~~~~~~~~~~
+    note: Json.ToJson<Page> is derived from the parts of the type, and each needs an instance
+    note: a tuple has no JSON form: give the parts names, `(name = name, age = age)`, which is an object; a list of different things is a `JsonArray` of `Json` values

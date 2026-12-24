@@ -88,6 +88,7 @@ type wCtor struct {
 	Fields     []wType  `json:"fields,omitempty"`
 	FieldNames []string `json:"fieldNames,omitempty"`
 	Externals  []string `json:"externals,omitempty"`
+	External   *string  `json:"external,omitempty"`
 }
 
 type wData struct {
@@ -247,7 +248,7 @@ func (e *encoder) data(d *types.DataInfo) wData {
 		if ct.Externals != nil && len(ct.Externals) != len(ct.Fields) {
 			e.fail("variant %s has %d external names for %d fields", ct.Name, len(ct.Externals), len(ct.Fields))
 		}
-		wd.Ctors = append(wd.Ctors, wCtor{Name: ct.Name, Fields: e.types(sc, ct.Fields), FieldNames: ct.FieldNames, Externals: ct.Externals})
+		wd.Ctors = append(wd.Ctors, wCtor{Name: ct.Name, Fields: e.types(sc, ct.Fields), FieldNames: ct.FieldNames, Externals: ct.Externals, External: ct.External})
 	}
 	return wd
 }

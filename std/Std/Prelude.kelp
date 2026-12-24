@@ -243,7 +243,8 @@ class Show<a> {
 /// place that says how. `parse` is `None` for any other text, and `parse(format(value))` is
 /// `Some(value)`.
 /// JSON, databases, command-line options and messages take a type that has an instance as its text.
-/// A secret has none.
+/// A secret has none. A type whose variants all have no fields has one without writing it: the
+/// external name of the variant, `Low as "low"`, or else its own.
 ///
 /// It is for code that works with any such type. Where the type is known, use its own functions,
 /// which say what they read: `Int.parse(text)`, `Time.parseDate(text)`.
@@ -404,7 +405,8 @@ type Case<label, fields, rest> = IsCase(fields) | OtherCase(rest)
 type NoCases(Never)
 
 /// The view of a type that has an instance of `Textual`. A class with an instance for it uses that
-/// one, and not the one for the structure of the type.
+/// one, and not the one for the structure of the type. Where the instance of `Textual` is derived,
+/// it is the other way round.
 type AsText<label, a>(a value)
 
 /// The name behind a label: `Label<label> label = Known.label()`. Every label has an instance.
@@ -417,7 +419,7 @@ type Label<label>(
   /// As written. A field without a name has its position, `"0"`, `"1"` and so on. Empty for a tuple
   /// and a record, which have no name.
   String name,
-  /// The external name written for a field.
+  /// The external name written for a field or variant.
   Option<String> external,
   /// How the fields of the type or variant are written. A field has `Named` or, without a name,
   /// `Single`.
@@ -1443,6 +1445,58 @@ instance _ShowFields<Field<label, t, rest>>[Known<label>, Show<t>, _ShowFields<r
 
 instance _ShowFields<NoFields> {
   showAll(_, _) { "" }
+}
+
+// A type whose variants all have no fields is the text of their names.
+instance Textual<Variants<label, cases>>[_NameCases<cases>] {
+  parse(text) {
+    match _NameCases.named(text) {
+      Some(cases) -> Some(Variants(cases)),
+      None -> None
+    }
+  },
+  format(value) { _NameCases.nameOf(value.cases) }
+}
+
+class _NameCases<cases> {
+  Option<cases> named(String name),
+  String nameOf(cases value)
+}
+
+instance _NameCases<NoCases> {
+  named(_) { None },
+  nameOf(_) { "" }
+}
+
+instance _NameCases<Case<label, fields, rest>>[Known<label>, _Fieldless<fields>, _NameCases<rest>] {
+  named(name) {
+    Label<label> label = Known.label()
+    if name == getOr(label.external, label.name) {
+      Some(IsCase(_Fieldless.nothing()))
+    } else {
+      match _NameCases.named(name) {
+        Some(rest) -> Some(OtherCase(rest)),
+        None -> None
+      }
+    }
+  },
+  nameOf(value) {
+    match value {
+      IsCase(_) -> {
+        Label<label> label = Known.label()
+        getOr(label.external, label.name)
+      },
+      OtherCase(rest) -> _NameCases.nameOf(rest)
+    }
+  }
+}
+
+class _Fieldless<fields> {
+  fields nothing()
+}
+
+instance _Fieldless<NoFields> {
+  nothing() { NoFields }
 }
 
 // Instances for Option, Result and Array

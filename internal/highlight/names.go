@@ -24,7 +24,7 @@ var classHome = map[string][]string{
 	"Columns": {"Lib.Sqlite"}, "Described": {"Lib.Flags", "Lib.Protobuf"}, "Details": {"Lib.Flags"},
 	"FromFlag": {"Lib.Flags"}, "Insertable": {"Lib.Sqlite"}, "Interface": {"Lib.DBus"},
 	"IsColumn": {"Lib.Sqlite"}, "KeyOnBus": {"Lib.DBus"}, "Keyed": {"Lib.Sqlite"}, "LikeItsText": {"Lib.Sqlite"},
-	"Message": {"Lib.Http", "Lib.Protobuf"}, "MethodOrSignal": {"Lib.DBus"}, "NamesOnly": {"Lib.Sqlite"},
+	"Message": {"Lib.Http", "Lib.Protobuf"}, "MethodOrSignal": {"Lib.DBus"},
 	"Number": {"Lib.Sqlite"}, "OnBus": {"Lib.DBus"}, "OneField": {"Lib.Sqlite"}, "OneRowEach": {"Lib.Sqlite"},
 	"OneTable": {"Lib.Sqlite"}, "Ordered": {"Lib.Sqlite"}, "OwnHeader": {"Lib.Http"}, "OwnHeaders": {"Lib.Http"},
 	"Queried": {"Lib.Query"}, "QueryValue": {"Lib.Query"}, "Row": {"Lib.Sqlite"}, "Storable": {"Lib.Sqlite"},

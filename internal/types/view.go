@@ -40,7 +40,7 @@ const (
 // Label is the name of a type, a variant or a field, as a type.
 type Label struct {
 	Name string
-	// External is the external name of a field; HasExternal tells an empty
+	// External is the external name of a field or variant; HasExternal tells an empty
 	// one from none.
 	External    string
 	HasExternal bool

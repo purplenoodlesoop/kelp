@@ -490,7 +490,7 @@ func (f *formatter) typeDecl(d *TypeDecl) doc {
 		if v.Bar.IsValid() {
 			span.Start = v.Bar.Start
 		}
-		items[i] = slot{span, func() doc { return cat(text(nameText(v.Name)), f.variantFields(v)) }}
+		items[i] = slot{span, func() doc { return cat(text(nameText(v.Name)), f.variantFields(v), external(v.External)) }}
 	}
 	if b := f.at(d.Name.Range.End.Offset, d.Range.End.Offset); f.hasComments(b) {
 		for i := range items {
@@ -524,13 +524,18 @@ func (f *formatter) fieldSlots(fs []*FieldType) []slot {
 			if fl.Name != nil {
 				out = cat(out, text(" "+fl.Name.Text))
 			}
-			if fl.External != nil {
-				out = cat(out, text(" as "+quoteString(fl.External.Value)))
-			}
-			return out
+			return cat(out, external(fl.External))
 		}}
 	}
 	return items
+}
+
+// external is the external name after a field or variant.
+func external(name *StringLit) doc {
+	if name == nil {
+		return nil
+	}
+	return text(" as " + quoteString(name.Value))
 }
 
 // endBrace is the zero-width span of the closing brace ending span.

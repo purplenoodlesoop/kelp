@@ -98,6 +98,8 @@ basicTypes[Test]() {
   Test.forAll((UInt16 value) -> holds("Prelude.UInt16", [value]))
   Test.forAll((UInt32 value) -> holds("Prelude.UInt32", [value]))
   holds("Prelude.Bool", [True, False])
+  // Every type whose variants all have no fields.
+  holds("Prelude.Variants", [Less, Equal, Greater])
 }
 
 numbersWithFunctions[Test]() {

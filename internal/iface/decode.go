@@ -33,7 +33,7 @@ func Decode(r io.Reader) (*Interface, error) {
 		params, sc := d.scope(nil, wd.Params)
 		di := &types.DataInfo{Name: q(wd.Name), Params: params, Builtin: wd.Builtin, Opaque: wd.Opaque}
 		for tag, c := range wd.Ctors {
-			di.Ctors = append(di.Ctors, &types.CtorInfo{Name: c.Name, Tag: tag, Fields: d.types(sc, c.Fields), FieldNames: c.FieldNames, Externals: c.Externals})
+			di.Ctors = append(di.Ctors, &types.CtorInfo{Name: c.Name, Tag: tag, Fields: d.types(sc, c.Fields), FieldNames: c.FieldNames, Externals: c.Externals, External: c.External})
 		}
 		out.Data = append(out.Data, di)
 	}
