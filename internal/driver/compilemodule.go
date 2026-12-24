@@ -517,9 +517,7 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 			s.diags.Add(notFound(im))
 		}
 	}
-	if src.module != types.PreludeModule {
-		m.deps = append(m.deps, types.PreludeModule)
-	}
+	m.deps = append(m.deps, implicitDeps(src.module)...)
 	for i := range m.imports {
 		switch im := &m.imports[i]; im.Kind {
 		case syntax.ImportGo:
@@ -646,9 +644,15 @@ func (c *compiled) lostImport(red *syntax.Module, reduced []byte) string {
 		}
 		for _, n := range im.Names {
 			gives = append(gives, n.Text)
-			if t, _ := c.s.reader(c.u).Visible(im.Path, n.Text); t != nil && t.Data != nil {
+			t, _ := c.s.reader(c.u).Visible(im.Path, n.Text)
+			if t != nil && t.Data != nil {
 				for _, v := range t.Data.Ctors {
 					gives = append(gives, v.Name)
+				}
+			}
+			if t != nil && t.Class != nil {
+				for _, m := range t.Class.Methods {
+					gives = append(gives, m.Name) // x.f(y) names no class
 				}
 			}
 		}

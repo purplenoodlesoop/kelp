@@ -12,6 +12,7 @@ let
   inherit (builtins)
     any
     concatLists
+    concatMap
     concatStringsSep
     elem
     elemAt
@@ -204,6 +205,10 @@ let
         in
         {
           name = elemAt i.class 2;
+          methods = concatMap (
+            s:
+            lib.take 1 (filter (n: n != "fn") (map head (filter isList (split "(_*[a-z][A-Za-z0-9_]*)[[(]" s))))
+          ) signatures;
           simple = parameter != null && lib.all (v: v == head parameter || v == "fn") variables;
         };
     in
@@ -219,7 +224,9 @@ let
   ];
 
   # Whether a text may call a method of an instance of the class.
-  callsClass = text: class: elem class operatorClasses || has "${class}." text;
+  callsClass =
+    methods: text: class:
+    elem class operatorClasses || has "${class}." text || any (m: has ".${m}(" text) (methods class);
   classOf = i: if i.class == null then "Eq" else elemAt i.class 2;
 
   # Marks each item whose body is left out: functions, instances whose methods
@@ -231,7 +238,11 @@ let
   # Nor may a body that stays call a generic function that does not. Mentioning
   # a name counts as calling it.
   leaveOut =
-    { simple, generics }:
+    {
+      simple,
+      methods,
+      generics,
+    }:
     items:
     let
       # Derived instances of other modules are written out from the bodies of
@@ -252,7 +263,10 @@ let
       );
       calls =
         text: i:
-        if i.kind == "bodies" then callsClass text (classOf i) else i.name == null || has i.name text;
+        if i.kind == "bodies" then
+          callsClass methods text (classOf i)
+        else
+          i.name == null || has i.name text;
       callees = lib.genAttrs' bodies (i: lib.nameValuePair i.key (filter (calls i.text) bodies));
       calledBy = i: callees.${i.key} or (filter (calls i.text) bodies);
       reach =
@@ -313,7 +327,9 @@ let
   # Whether an import may be used where these words are. variants gives the names
   # that listed types bring along.
   uses =
-    words: variants: item:
+    words:
+    { variants, methods }:
+    item:
     let
       line = head (split " //" (replaceStrings [ "\n" ] [ " " ] (trim item.text)));
       import = importOf item.line;
@@ -328,7 +344,9 @@ let
     || has "//" item.text && has "\n" (trim item.text)
     || words ? ${qualifier}
     || any (n: words ? ${n}) names
-    || names != [ ] && any (n: words ? ${n}) (variants import.path);
+    || names != [ ] && any (n: words ? ${n}) (variants import.path)
+    # A method of a listed class is called with a dot, x.f(y).
+    || any (n: any (m: words ? ${m}) (methods n)) names;
 
   # Whether a module may have an instance that lies neither with its class nor
   # with its type, which only instances for Go types do. Every module above it
@@ -451,12 +469,16 @@ in
   # variants of the types of a module, and simple says whether every class of a
   # name is simple.
   interface =
-    { variants, simple }:
+    {
+      variants,
+      simple,
+      methods,
+    }:
     let
       reduced =
         generics:
         let
-          marked = leaveOut { inherit simple generics; } items;
+          marked = leaveOut { inherit simple methods generics; } items;
           words = wordsOf (
             concatStringsSep "\n" (
               map (
@@ -472,7 +494,7 @@ in
           );
           left = map (
             i:
-            if i.kind == "import" && !uses words variants i then
+            if i.kind == "import" && !uses words { inherit variants methods; } i then
               i
               // {
                 # The lines stay, so that what follows is where it was.

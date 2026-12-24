@@ -15,6 +15,13 @@ let
     ;
   reduce = import ./reduce.nix { inherit lib; };
 
+  # The names between a dot and a parenthesis.
+  dotCalls =
+    text:
+    lib.unique (
+      concatMap (m: if lib.isList m then m else [ ]) (builtins.split "[.](_*[a-z][A-Za-z0-9_]*)[(]" text)
+    );
+
   # Evaluates values before next. Evaluators that use several cores do so for the
   # elements of what they write as JSON, and here they have one per module.
   ahead = values: next: builtins.seq (builtins.toJSON (map (v: builtins.deepSeq v 0) values)) next;
@@ -25,15 +32,35 @@ let
   isStd = lib.hasPrefix "Std.";
   shipped = name: isStd name || lib.hasPrefix "Lib." name;
 
-  # The modules and the Go packages that imports name, with the prelude, which
-  # no module writes.
+  # Those that declare the functions of the built-in types, as TypeModules of
+  # internal/check: a value of such a type has them after a dot.
+  typeModules = map (n: "Std.${n}") [
+    "Array"
+    "Char"
+    "Float"
+    "Float32"
+    "Int"
+    "Int16"
+    "Int32"
+    "Int8"
+    "String"
+    "UInt16"
+    "UInt32"
+    "UInt64"
+    "UInt8"
+  ];
+
+  # The modules and the Go packages that imports name, with those that no module
+  # has to import.
   sides =
     name: imports:
     let
       of = kind: lib.unique (map (i: i.path) (filter (i: i.kind == kind) imports));
     in
     {
-      deps = lib.unique (lib.optional (name != prelude) prelude ++ of "kelp");
+      deps = lib.unique (
+        lib.optional (name != prelude) prelude ++ lib.optionals (!isStd name) typeModules ++ of "kelp"
+      );
       go = of "go";
     };
 in
@@ -128,6 +155,7 @@ in
       # Classes by name alone, since a module may name one of any that it imports.
       classes = lib.groupBy (c: c.name) (concatMap (m: m.classes) (lib.attrValues known));
       simple = name: hasAttr name classes && lib.all (c: c.simple) classes.${name};
+      methods = name: concatMap (c: c.methods) classes.${name} or [ ];
 
       # The modules below each whose instances for Go types it sees.
       foreign = mapAttrs (
@@ -155,7 +183,7 @@ in
           inherit seesGo;
         };
 
-      reduced = mapAttrs (_: m: m.interface { inherit variants simple; }) (
+      reduced = mapAttrs (_: m: m.interface { inherit variants simple methods; }) (
         lib.filterAttrs (name: _: !whole name) known
       );
 
@@ -165,13 +193,21 @@ in
         module:
         lib.optional (reduced.${module}.without or [ ] != [ ]) module
         ++ concatMap apart known.${module}.exports or [ ];
-      # Those of which a text of the module may mention one.
+      # The modules that have a generic function of a name, and the modules below
+      # each: a call with a dot, x.f(y), names neither the module of x's type nor
+      # an import of it.
+      having = lib.zipAttrs (lib.mapAttrsToList (m: i: lib.genAttrs i.without (_: m)) reduced);
+      below = mapAttrs (
+        _: m: lib.foldl' (all: d: all // below.${d} // { ${d} = null; }) { } m.deps
+      ) known;
+      # Those whose generic functions a text of the module may mention.
       genericsIn =
         name: text:
         lib.unique (
           concatMap apart (
             known.${name}.mentions (m: concatMap (from: reduced.${from}.without) (apart m)) text
           )
+          ++ concatMap (f: filter (m: hasAttr m below.${name}) having.${f} or [ ]) (dotCalls text)
         );
 
       interface = mapAttrs (
