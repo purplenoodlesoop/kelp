@@ -121,7 +121,7 @@ let
     assert same "Shapes/Area.kelp" "Int unit = 1" "Int unit = 2 - 1";
     # Importers never compile in a method of an instance for a type without
     # variables.
-    assert same "Shapes/Shape.kelp" "{ _describe(value) }" "{ _describe(value) ++ \"\" }";
+    assert same "Shapes/Shape.kelp" "{ value._describe() }" "{ value._describe() ++ \"\" }";
     # A generic function is compiled into the modules that use it, and is no part
     # of what the others depend on.
     assert differs "Lists.kelp" "a first" "a other";

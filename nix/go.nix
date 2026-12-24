@@ -301,7 +301,7 @@ let
     import Std.Process
 
     main[Go]() {
-      where = (name) -> getOr(Process.variable(name), "")
+      where = (name) -> Process.variable(name).getOr("")
       Process.print("''${Strings.ToUpper("own")} ''${where("PATH")} ''${where("GOROOT")}")
     }
     END

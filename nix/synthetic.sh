@@ -47,7 +47,7 @@ Int total(Int n) {
 }
 
 Int weight(Item$i item) {
-  Foldable.fold(item.parts, 0, (sum, part) -> sum + part % limit)
+  item.parts.fold(0, (sum, part) -> sum + part % limit)
 }
 
 String describe(State$i state) {
@@ -73,7 +73,7 @@ EOF
     # Tests in every second module, and one with effects in one of eight.
     if ((i % 2 == 0)); then
       printf '\nfreshIsEmpty%d[Test]() {\n  Test.assertEqual("nothing yet", describe(Empty%d))\n}\n' "$i" "$i"
-      printf '\nmakesThree%d[Test]() {\n  Test.assertEqual(3, Foldable.fold(make(1).parts, 0, (n, _) -> n + 1))\n}\n' "$i"
+      printf '\nmakesThree%d[Test]() {\n  Test.assertEqual(3, make(1).parts.fold(0, (n, _) -> n + 1))\n}\n' "$i"
     fi
     if ((i % 8 == 0)); then
       printf '\nweighs%d[Test, Go]() {\n  Test.assert(weight(make(1)) >= 0)\n}\n' "$i"
@@ -83,7 +83,7 @@ EOF
       cat <<EOF
 
 Option<b> under$i(Option<a> value, b fn(a) change) {
-  Functor.map(value, change)
+  value.map(change)
 }
 EOF
     fi

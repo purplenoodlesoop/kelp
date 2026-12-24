@@ -517,7 +517,6 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 			s.diags.Add(notFound(im))
 		}
 	}
-	m.deps = append(m.deps, implicitDeps(src.module)...)
 	for i := range m.imports {
 		switch im := &m.imports[i]; im.Kind {
 		case syntax.ImportGo:
@@ -527,6 +526,7 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 			need(im)
 		}
 	}
+	m.deps = append(m.deps, implicitDeps(src.module, len(m.goPaths) > 0)...)
 	slices.Sort(m.deps)
 	m.deps = slices.Compact(m.deps)
 	slices.Sort(m.goPaths)

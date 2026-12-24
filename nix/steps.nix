@@ -35,6 +35,7 @@ let
   # Those that declare the functions of the built-in types, as TypeModules of
   # internal/check: a value of such a type has them after a dot. Those of
   # Go's types are in Std.Go, for a module that imports a Go package.
+  # A Go test compares the list with the compiler's (check.TypeModules).
   typeModules = map (n: "Std.${n}") [
     "Array"
     "Char"

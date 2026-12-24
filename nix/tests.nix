@@ -219,7 +219,7 @@ lib.mapAttrs goTest (
           pkgs.nix
         ];
       };
-      script = "go test ./internal/driver -run '^TestNixSteps' -timeout 20m -v";
+      script = "go test ./internal/driver -run '^Test(NixSteps|DotSteps)' -timeout 20m -v";
     };
     test-rt = {
       packages = [ "rt" ];

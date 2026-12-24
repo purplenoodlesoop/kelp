@@ -3,10 +3,15 @@ package driver
 import (
 	"bytes"
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"testing"
 	"time"
+
+	"kelp/internal/check"
 )
 
 // dotProjects use modules, classes and functions that a call with a dot reaches
@@ -115,10 +120,36 @@ main[Go]() {
 }
 `,
 	},
+	"functions of Std.Go without an import": {
+		"Digits.kelp": "import go \"encoding/hex\" as Hex\n\nInt count(String digits) {\n  match Hex.DecodeString(digits).toBytes() {\n    Fail.raise(_) -> abort 0,\n    else bytes -> bytes.length()\n  }\n}\n",
+		"Main.kelp":   "import Digits\nimport Std.Process\n\nmain[Go]() {\n  Process.print(\"${Digits.count(\"6869\")}\")\n}\n",
+	},
 	"functions of built-in types without an import": {
 		"Words.kelp": "Int count(String text) {\n  text.trim().split(\" \").filter((word) -> !word.isEmpty()).length()\n}\n",
 		"Main.kelp":  "import Std.Process\nimport Words\n\nmain[Go]() {\n  Process.print(Words.count(\" a b \").show())\n}\n",
 	},
+}
+
+// nix/steps.nix has the modules of the built-in types too.
+func TestDotStepsKnowTheTypeModules(t *testing.T) {
+	text, err := os.ReadFile("../../nix/steps.nix")
+	if os.IsNotExist(err) {
+		t.Skip("there is no nix/ here")
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	list := regexp.MustCompile(`(?s)typeModules = map \(n: "Std\.\$\{n\}"\) \[(.*?)\]`).FindSubmatch(text)
+	if list == nil {
+		t.Fatal("nix/steps.nix has no typeModules")
+	}
+	var got []string
+	for _, m := range regexp.MustCompile(`"(\w+)"`).FindAllSubmatch(list[1], -1) {
+		got = append(got, "Std."+string(m[1]))
+	}
+	slices.Sort(got)
+	if want := check.TypeModules(); !slices.Equal(got, want) {
+		t.Errorf("nix/steps.nix has %v, and the compiler %v", got, want)
+	}
 }
 
 // The steps that Nix runs build what kelp build does.
