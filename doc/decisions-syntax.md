@@ -137,6 +137,7 @@ standard library.
 - Broken variants: `type T =`, then each variant on its own indented line after `| `. The leading `|` is written only then.
 - A guard that does not fit beside its pattern has a line of its own, two levels in, so that it does not look like the arm's body.
 - A signature that does not fit breaks its parameters first, then its requirements, and its result type last. Function types follow the same order.
+- A chain is two calls with a dot or more, one on the result of the other. When it does not fit on one line, or a step holds something always broken, each call has an indented line that begins with its dot. Fields read before the first call stay with what they are read of, those read after a call with that call. A single call with a dot is laid out as any call.
 - Broken pipes put each `|>` at the start of an indented line; broken operator chains (one precedence level) put the operator at the end of the line and indent the operands. A line is never broken after `>`, which would end the step.
 - Spacing: one space around binary operators, `->`, `=` and `|` and after commas; spaces inside the braces of a one-line block, none inside parentheses, brackets and type arguments.
 - Blank lines: where the source has one or more blank lines between two declarations, members, variants, steps or arms, one is kept; none is added. Imports are followed by exactly one blank line. No blank line at the start or end of a body.

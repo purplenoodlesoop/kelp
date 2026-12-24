@@ -219,8 +219,9 @@ Int f(Int x) {
 }
 ```
 
-E0308, no such field. There are no methods on Kelp values: `xs.length` is
-`Array.length(xs)`.
+E0308, no such field, or nothing of that name to call: `x.f(y)` finds functions of the module of
+`x`'s type and methods of classes in scope. The note says where the function is, if anywhere.
+E0206 after a dot: two of them fit, so write out the one that is meant, `Cart.total(cart)`.
 
 `no instance Show<fn()>, which the field onClick of Button needs`: a part has no
 instance, so nothing is derived; write the instance. E0207 `orphan instance`: an instance lives in the module of its class or

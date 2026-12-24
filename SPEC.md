@@ -31,7 +31,7 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned
 | Go import | Automatic from Go type information, trusting (values assumed non-nil, checked at the call boundary) |
 | Foreign data | Go named types are opaque; conversions between Kelp and Go collections copy |
 | Concurrency | Green threads in scopes, immutable data, one atomic `State`, channels; no locks |
-| One way | A thing is written in one way. Operations are called through their effect, methods through their class, functions through their module |
+| One way | A thing is written in one way. A value's own functions and the methods of its classes are called after a dot, `users.map(f)`. Any other function is called through its module, a method through its class, an operation through its effect |
 | Compiler | Written in Go first, self-hosted later |
 | Build | Nix-native, one derivation per module; no import-from-derivation |
 | Tooling | Machine-readable diagnostics, property testing, a Nix check for each pure test |
@@ -185,7 +185,10 @@ declaration (function, constant, type, effect or class) that mentions a
 private type, effect or class is an error.
 
 `Std.Prelude` is imported implicitly, unqualified, by every module except
-itself. This is the only implicit import and it never varies.
+itself. This is the only implicit import and it never varies. The modules of the built-in types,
+such as `Std.String` and `Std.Array`, belong to what every module outside the standard library
+depends on, since a value has the functions of its type without an import; their names are in
+scope only when they are imported.
 
 A program's entry point is `main` in the module given to the compiler:
 `main[Go, Async]()`. It takes no parameters, returns nothing (its type is
@@ -303,16 +306,16 @@ instance Show<Option<a>>[Show<a>] {
   quantified (rank 1).
 - An effect operation may have its own type variables. It has no requirements
   of its own.
-- A class method is always called through its class, `Functor.map(items,
-  change)`, `Ord.compare(a, b)`, `Show.show(x)`; operators are the only other
-  way to reach one. A module does not define a second copy of a method its
+- A class method is called after a dot, `items.map(change)`, or through its class,
+  `Functor.map(items, change)` (section 6, "Calls with a dot"). An operator is the only
+  other way to reach one. A module does not define a second copy of a method its
   type has through an instance, so there is no `Array.map`.
 - A class method may have a body, which is its default. Instance methods are
   written without types, with a block body.
 - A function or constant declared without a body is a native, allowed only
   in the standard library.
 - Data comes first: a function's primary subject is its first parameter, so
-  that `x |> f(y)` reads naturally.
+  that `x.f(y)` reads naturally.
 - Top-level declarations may refer to each other in any order and may be
   mutually recursive. Constants may not depend on each other in a cycle.
   Constants are evaluated once, on first use.
@@ -477,6 +480,7 @@ User(...user, name = "Anna")             // updating: the rest comes from `user`
 Some(42)   Email("a@b.c")                // unnamed fields by position
 (id = "1", name = "Ann")                 // anonymous record
 user.name                                // field access
+users.map(f)                             // same as Functor.map(users, f): "Calls with a dot"
 (a, b)   [1, 2, 3]                       // tuple, array
 x |> f(y)                                // same as f(x, y); x |> f is f(x)
 ```
@@ -517,6 +521,47 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
   Other recursion, tail calls through a function value or a class constraint
   included, is bounded by Go's stack.
 - `unreachable(message)` crashes (section 15) and has any type.
+
+### Calls with a dot
+
+`x.f(y)` calls `x`'s `f` and means `f(x, y)`. It is checked and compiled as that call: with
+the same types and effects, trailing `with` and cost. `x` is evaluated first, then the arguments.
+
+```
+users.filter(isActive).map((user) -> user.email.toLower())
+Functor.map(Array.filter(users, isActive), (user) -> String.toLower(user.email))   // the same
+```
+
+`f` is one of these:
+
+- a function of the module that declares the type of `x`, which takes `x` first. Its first
+  parameter has that type, or is a type variable whose classes the type has. The functions of a
+  built-in type are those of the module with its name, `Std.String` for `String`;
+- a method that takes a value of its class's type first, when the type of `x` has an instance. The
+  class is one that can be written here without a module (of the prelude, of this module, or in
+  the list of an import), or one of the module that declares the type;
+- a field of `x` that holds a function.
+
+Rules:
+
+- When more than one fits, it is an error that names them. Nothing is preferred. The call is
+  then written out, `Shop.price(item)`, `Priced.price(item)`, or `(item.price)()` for a field.
+- Without parentheses after it, `x.f` is a field, and so it is in `(x.f)(y)`.
+- The type of `x` has to be known where the call stands. It may be found out later in the
+  function, as for the method of a Go value. Of a type that is not known at all, the error says
+  where to write it.
+- No import is needed for it: whoever has the value can call its functions. A private function
+  can be called in its own module only. Within the standard library, a module imports those of
+  the built-in types that it uses.
+- When the type of `x` is a type variable, `f` is a method of a class that its constraints name,
+  or of a superclass.
+- An alias has the functions of the type that it stands for. A tuple, an anonymous record and a
+  function are declared by no module: they have the methods of classes, and a record its fields.
+- `x` may be a literal, `"a b".split(" ")`, `5.abs()`. A name with a capital before a dot is a module,
+  an effect or a class, so a variant without fields has parentheses, `(None).getOr(1)`. So has a
+  negative number, since `-5.abs()` could be `(-5).abs()` or `-(5.abs())`; without them it is an error.
+- A function that takes the value elsewhere than first, or that belongs to another module than the
+  type, is called as ever: `String.join(parts, ", ")`, `Map.fromArray(pairs)`.
 
 ### `with`
 
@@ -1583,6 +1628,8 @@ options. It changes the parse tree in one way only: braces around a single
 expression after `->` or `=` are removed. In a text or a character it
 writes what would not be seen, such as a space that does not break, as an escape. `--check` exits non-zero and lists the files that would change;
 `nix flake check` runs it over the standard library and the examples.
+A chain of calls with a dot that does not fit on one line has each call on its own, beginning
+with the dot.
 
 ### Dependencies
 

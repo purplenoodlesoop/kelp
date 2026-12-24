@@ -422,6 +422,13 @@ func desugarPipe(p *syntax.Pipe) *syntax.Call {
 // position and no name, so it cannot be a named field.
 func (c *checker) inferPipe(x *ctx, p *syntax.Pipe) (core.Expr, types.Type) {
 	call := desugarPipe(p)
+	if OnPipe != nil {
+		OnPipe(c.name, p)
+		if c.pipes == nil {
+			c.pipes = map[*syntax.Call]*syntax.Pipe{}
+		}
+		c.pipes[call] = p
+	}
 	if id, ok := stripParens(call.Fn).(*syntax.Ident); ok && id.Name.IsUpper() && c.goQuals[id.Name.Qualifier] == nil {
 		if ent, found := c.lookupValue(id.Name); !found {
 			call.Spread = nil
@@ -732,7 +739,9 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 		}
 		fnCore, ft := c.valueRef(x, ent, fn.Span())
 		c.hint = hint
-		return c.applyFn(x, e, fnCore, ft, q.String())
+		ce, t := c.applyFn(x, e, fnCore, ft, q.String())
+		c.observe(x, e, ent, ce)
+		return ce, t
 	case *syntax.Select:
 		if ent, ok := c.lookupSelected(fn); !ok {
 			c.inferArgs(x, e.Args)

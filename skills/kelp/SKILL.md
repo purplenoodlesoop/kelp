@@ -94,7 +94,7 @@ bookings[Test]() {
 | `let y = 1`, `x = x + 1` | `y = 1`; a name is bound once |
 | `return`, early exit | the last expression is the value; `if`/`match`, or `fail` |
 | `for`, `while` | `Foldable.fold`, `Functor.map`, `Array.filter`, or recursion |
-| `xs.map(f)`, `xs.length`, `xs[0]` | `Functor.map(xs, f)`, `Array.length(xs)`, `Array.get(xs, 0)`; `.` reads fields, and calls methods of Go values only |
+| `xs.length`, `xs[0]`, `xs.reduce(f, 0)` | `xs.length()`, `xs.get(0)`, `xs.fold(0, f)`; without parentheses `.` reads a field |
 | `null`, `try`/`catch` | `Option`: `Some(x)`, `None`; `Fail<YourError>` |
 | `x => e`, `\x -> e` | `(x) -> e`; no partial application |
 | `xs.push(x)`, `[...xs, x]` | `xs ++ [x]`, a new array; a text likewise, `a ++ b` |
@@ -110,6 +110,10 @@ bookings[Test]() {
   A bare `id` means `id = id`, in patterns too. `User(...old, age = 31)` copies. In a
   pattern, `User(id, ...)` skips the others and `Circle(...)` all of them, never `Circle(_)`. Only a field declared without a
   name goes by position: `type Email(String)`, `Email("a@b.c")`.
+- **`x.f(y)`** is `f(x, y)`, where `f` is of the module that declares `x`'s type, or a method of a
+  class: `users.filter(isNew).map((user) -> user.name)`. No import is needed for it. What takes the
+  value elsewhere, or is of another module, is called with its module: `String.join(parts, ", ")`.
+  Where the compiler finds two, or does not know the type of `x`, it says so.
 - **Blocks.** A step that is not last returns nothing or is bound; `_ = f()` drops a
   result. After `->` stands one expression; several steps need `{ ... }`.
 - **`match`** covers every case, with commas between arms. An `if` after a pattern is a pure guard.
@@ -124,11 +128,11 @@ bookings[Test]() {
   effects and classes in the list; functions keep their module, `Time.today(zone)`. A file
   `Shop/Cart.kelp` is the module `Shop.Cart`, used as `Cart.add`.
 
-Used all the time: `Foldable.fold(xs, 0, (sum, x) -> sum + x)`, `Foldable.forEach(xs, f)`,
-`Array.filterMap(xs, toOption)`, `Array.sort(xs, key)`, `Array.indexed(xs)`, `Map.get(map, key)`
-(an `Option`), `Map.insert(map, key, value)`, `String.split(text, ",")`, `String.join(parts, ", ")`.
+Used all the time: `xs.map(f)`, `xs.fold(0, (sum, x) -> sum + x)`, `xs.forEach(f)`,
+`xs.filterMap(toOption)`, `xs.sort(key)`, `xs.indexed()`, `map.get(key)` (an `Option`),
+`map.insert(key, value)`, `option.getOr(other)`, `text.split(",")`, `x.show()`.
 Functions given to these may have effects and fail. Do not guess others: `kelp doc` has
-them, and there is no `Array.map`, `Option.map`, `take`, `drop`, `flatten`, `toString` or `print`.
+them, and there is no `take`, `drop`, `flatten`, `toString` or `print`.
 
 ## Which question, which page
 

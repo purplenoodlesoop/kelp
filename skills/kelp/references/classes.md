@@ -1,6 +1,6 @@
 # Classes and instances
 
-A method is always called through its class: `Show.show(x)`,
+A method is called after a dot, `x.show()`, or through its class: `Show.show(x)`,
 `Functor.map(xs, f)`. Operators are methods too (`==` is `Eq`, `<` is `Ord`,
 `+` is `Num`, `++` is `Append`).
 

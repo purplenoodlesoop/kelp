@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -33,10 +34,8 @@ type meaning struct {
 }
 
 // typeHomes are the modules whose functions a value of type t has: the one that
-// declares it, and for a built-in type the one with its name (Std.String for
-// String), since the prelude has only its declaration.
-//
-// Inside the standard library, whose modules import each other, the second one
+// declares it, which for a built-in type is the one with its name, Std.String for
+// String. Inside the standard library, whose modules import each other, that one
 // is seen only where it is imported.
 func (c *checker) typeHomes(t types.Type) []string {
 	h, _ := types.Spine(types.Zonk(t))
@@ -50,8 +49,9 @@ func (c *checker) typeHomes(t types.Type) []string {
 	if con.Name.Module == types.PreludeModule && typeModules[con.Name.Name] {
 		if home := "Std." + con.Name.Name; !strings.HasPrefix(c.name, "Std.") || home == c.name ||
 			slices.ContainsFunc(c.imports, func(i *importInfo) bool { return i.path == home }) {
-			return []string{types.PreludeModule, home}
+			return []string{home}
 		}
+		return nil
 	}
 	return []string{con.Name.Module}
 }
@@ -78,7 +78,7 @@ func (c *checker) meanings(x *ctx, t types.Type, name string) []meaning {
 		}
 	}
 	for _, home := range c.typeHomes(t) {
-		if ent := c.functionOf(home, name); ent != nil && takesFirst(ent, t) {
+		if ent := c.functionOf(home, name); ent != nil && c.takesFirst(x, ent, t) {
 			out = append(out, meaning{ent: ent, home: home})
 		}
 	}
@@ -87,7 +87,28 @@ func (c *checker) meanings(x *ctx, t types.Type, name string) []meaning {
 			out = append(out, meaning{ent: &valueEnt{kind: valMethod, q: cl.Name, class: cl, method: m}})
 		}
 	}
+	if len(out) > 1 {
+		// An instance that would be derived may fail at a part of the type: what
+		// holds a function has no JSON.
+		out = slices.DeleteFunc(out, func(m meaning) bool {
+			return m.ent != nil && m.ent.kind == valMethod && !c.derives(x, m.ent.class, t)
+		})
+	}
 	return out
+}
+
+// derives reports whether t has an instance of a class with all that it asks of the
+// parts of t. Nothing is left of the instances that are derived to find out.
+func (c *checker) derives(x *ctx, cl *types.ClassInfo, t types.Type) bool {
+	if types.ResolveKind(cl.Param.Kind) != types.Kind(types.KStar) {
+		return true
+	}
+	derived, insts, next := maps.Clone(c.derived), len(c.derivedInsts), c.nextVar
+	k := types.Constraint{Class: cl.Name, Type: types.Zonk(t)}
+	try := &solver{c: c, gs: c.givensIn(x.b), dry: true}
+	try.entail(k, k, 0)
+	c.derived, c.derivedInsts, c.nextVar = derived, c.derivedInsts[:insts], next
+	return !try.failed
 }
 
 // fieldOf returns the type of a field that can be read here.
@@ -125,9 +146,10 @@ func (v *valueEnt) globalScheme() *types.Scheme {
 	return v.scheme
 }
 
-// takesFirst reports whether the first parameter of a function has the type of
-// t: Option<a> for an Option<Int>, but not a variable, which stands for any type.
-func takesFirst(ent *valueEnt, t types.Type) bool {
+// takesFirst reports whether a function takes a value of type t first: its first
+// parameter has the type of t, Option<a> for an Option<Int>, or is a variable,
+// a or c<a>, whose classes t has an instance of.
+func (c *checker) takesFirst(x *ctx, ent *valueEnt, t types.Type) bool {
 	sc := ent.globalScheme()
 	if sc == nil {
 		return false
@@ -135,6 +157,19 @@ func takesFirst(ent *valueEnt, t types.Type) bool {
 	f, ok := sc.Type.(*types.Func)
 	if !ok || len(f.Params) == 0 {
 		return false
+	}
+	h, args := types.Spine(types.Resolve(f.Params[0]))
+	if isTypeVar(h) {
+		if _, own := types.Spine(types.Zonk(t)); len(own) < len(args) {
+			return false
+		}
+		return !slices.ContainsFunc(sc.Constraints, func(k types.Constraint) bool {
+			if of, _ := types.Spine(types.Resolve(k.Type)); of != h {
+				return false
+			}
+			cl := c.classByName(k.Class)
+			return cl == nil || !c.hasInstance(x, cl, t)
+		})
 	}
 	head, ok := types.HeadName(types.Zonk(t))
 	first, is := types.HeadName(types.Resolve(f.Params[0]))
