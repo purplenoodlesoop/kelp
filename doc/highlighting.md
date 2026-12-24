@@ -14,7 +14,7 @@ kind has the colour of `local`. All of them have a contrast of at least 4.5 to 1
 | Kind | What it is | Example | Dark | Light | |
 |---|---|---|---|---|---|
 | `keyword` | The thirteen reserved words, `go` and `js` after `import`, and `with` where a step begins | `match`, `abort` | `#a9b8f5` | `#4a55b8` |  |
-| `operator` | Operators, and the signs `=`, `->`, `\|` and `...` | `\|>`, `++` | `#8fb3ad` | `#4f6e6c` |  |
+| `operator` | Operators, and the signs `=`, `->`, `\|` and `...` | `==`, `++` | `#8fb3ad` | `#4f6e6c` |  |
 | `punctuation` | Brackets, also `<` and `>` around the arguments of a type, commas, points, and `_` | `[`, `,` | `#7d9f9b` | `#5e7775` |  |
 | `comment` | `//` to the end of its line | `// why` | `#7a9c97` | `#627a77` |  |
 | `doc` | A documentation comment | `/// What it is for` | `#9dbfb0` | `#4a6d61` |  |

@@ -397,8 +397,8 @@ prelude for arrays in `rt/array.go`.
 - The checker puts a diagnostic on the smallest node that explains it and
   adds related spans for the other side.
 - Core nodes carry the span of the source construct they came from;
-  desugared nodes take the span of the sugar (a pipe's call has the pipe's
-  span, a handling match's Handle has the match's span).
+  desugared nodes take the span of the sugar (a call with a dot has that of the
+  whole call, a handling match's Handle has the match's span).
 
 ### Diagnostics
 

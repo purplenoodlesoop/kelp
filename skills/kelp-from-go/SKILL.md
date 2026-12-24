@@ -91,9 +91,11 @@ import Std.Int
 type BadLine(Int number, String text)
 
 Int total[Fail<BadLine>](Array<String> lines) {
-  Foldable.fold(Array.indexed(lines), 0, (sum, (index, line)) ->
-    sum + orFail(Int.parse(line), BadLine(number = index + 1, text = line))
-  )
+  lines
+    .indexed()
+    .fold(0, (sum, (index, line)) ->
+      sum + Int.parse(line).orFail(BadLine(number = index + 1, text = line))
+    )
 }
 
 totals[Test]() {
@@ -118,7 +120,7 @@ effect Orders {
 type NotFound(String id)
 
 pay[Orders, Fail<NotFound>](String id) {
-  order = orFail(Orders.find(id), NotFound(id))
+  order = Orders.find(id).orFail(NotFound(id))
   Orders.save(Order(...order, paid = True))
 }
 
@@ -137,7 +139,7 @@ payingMarksTheOrder[Test]() {
 
 - Integer division by zero crashes, as a panic does; `Int.divide` is checked.
 - Strings count and index characters, not bytes: `len(s)` is
-  `Bytes.length(Bytes.fromString(s))`, `len([]rune(s))` is `String.length(s)`.
+  `Bytes.fromString(s).length()`, `len([]rune(s))` is `s.length()`.
 - Iterating a Go `map` had random order; `Map` keeps insertion order.
 - Goroutines become tasks: a `sync.WaitGroup` with a limit is `Task.all`, a
   channel is `Chan<a>`, `select` is `Chan.select` (the `kelp` skill,

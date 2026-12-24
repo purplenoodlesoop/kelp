@@ -28,7 +28,7 @@ type Pattern =
 /// Every piece of the text that has the form, from left to right.
 Array<String> findAll[Go](Pattern pattern, String text) {
   // A Go slice is mutable: copy it into an Array before it leaves.
-  Go.sliceToArray(Regexp.MustCompile(_written(pattern)).FindAllString(text, -1))
+  Regexp.MustCompile(pattern._written()).FindAllString(text, -1).sliceToArray()
 }
 
 String _written(Pattern pattern) {
@@ -36,9 +36,9 @@ String _written(Pattern pattern) {
     Text(text) -> Regexp.QuoteMeta(text),
     Digit -> "[0-9]",
     Letter -> "\\p{L}",
-    Sequence(parts) -> String.join(Functor.map(parts, _written), ""),
-    Either(parts) -> "(?:${String.join(Functor.map(parts, _written), "|")})",
-    Many(part) -> "(?:${_written(part)})+"
+    Sequence(parts) -> String.join(parts.map(_written), ""),
+    Either(parts) -> "(?:${String.join(parts.map(_written), "|")})",
+    Many(part) -> "(?:${part._written()})+"
   }
 }
 ```
@@ -49,6 +49,6 @@ import Pattern (Pattern)
 findsVersions[Test, Go]() {
   number = Many(Digit)
   version = Sequence([number, Text("."), number])
-  Test.assertEqual(["1.12", "2.0"], Pattern.findAll(version, "from 1.12 to 2.0, not 3x4"))
+  Test.assertEqual(["1.12", "2.0"], version.findAll("from 1.12 to 2.0, not 3x4"))
 }
 ```

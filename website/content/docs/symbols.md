@@ -17,7 +17,7 @@ Keep this open next to the code.
 | `==` `!=`                | is the same as, is not                        |
 | `->`                     | then; in a small function: gives              |
 | `(order) -> ...`         | a function without a name                     |
-| `\|>`                    | and hand that to                              |
+| `orders.map(price)`      | do this with orders; the same as map(orders, price) |
 | `++`                     | glued to                                      |
 | `&&` `\|\|` `!`          | and, or, not                                  |
 | `"no order ${id}"`       | text with a hole for `id`                     |

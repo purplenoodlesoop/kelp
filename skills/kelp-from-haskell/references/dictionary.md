@@ -15,15 +15,15 @@
 | `>>=` on `Maybe` or `Either` | `Monad.flatMap` |
 | `mapM`, `traverse` in `IO` or `ExceptT` | `Functor.map`: its function may have effects |
 | `traverse` in `Maybe` | `Traversable.traverse` |
-| `forM_` | `Foldable.forEach` |
-| `foldl'` | `Foldable.fold` |
-| `mapAccumL`, a loop with several accumulators | `Foldable.fold` with a tuple |
-| `fmap`, `<$>` | `Functor.map` |
-| `concatMap`, `mapMaybe`, `[f x \| x <- xs, p x]` | `Monad.flatMap`, `Array.filterMap`, `Array.filter` then `Functor.map` |
-| `maybe d f m`, `either f g e` | a `match`; `fromMaybe d m` is `getOr(m, d)` |
+| `forM_` | `xs.forEach(f)` |
+| `foldl'` | `xs.fold(start, f)` |
+| `mapAccumL`, a loop with several accumulators | a `fold` with a tuple |
+| `fmap`, `<$>` | `x.map(f)` |
+| `concatMap`, `mapMaybe`, `[f x \| x <- xs, p x]` | `xs.flatMap(f)`, `xs.filterMap(f)`, `xs.filter(p).map(f)` |
+| `maybe d f m`, `either f g e` | a `match`; `fromMaybe d m` is `m.getOr(d)` |
 | `<>`, `mempty` | `++`, `Empty.empty()` |
 | `f . g`, partial application, sections | a lambda: `(x) -> f(g(x))` |
-| `x & f y` | `x \|> f(y)` |
+| `x & f y`, `f y x` | `x.f(y)`, when `f` takes `x` first |
 | `[a]` | `Array<a>`; no cons, so build with `++` or `fold` |
 | `Text`, `String`; `ByteString` | `String`; `Bytes` |
 | `UTCTime`, `NominalDiffTime`, `Day` | `Instant`, `Duration`, `Date` (`Std.Time`) |

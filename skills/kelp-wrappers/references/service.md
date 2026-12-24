@@ -28,30 +28,30 @@ effect Web {
 
 /// The page at the address, whatever its status.
 Page get[Web, Fail<WebError>](Address address) {
-  orRaise(Web.fetch(address))
+  Web.fetch(address).orRaise()
 }
 
 /// Handles `Web` with real requests.
 a run[Go, r](a fn[Web, r]() action) {
   match action() {
-    Web.fetch(address) -> try(() -> _request(_url(address)))
+    Web.fetch(address) -> try(() -> _request(address._url()))
   }
 }
 
 String _url(Address address) {
-  String.join(["https://${address.host}"] ++ Functor.map(address.path, Url.PathEscape), "/")
+  String.join(["https://${address.host}"] ++ address.path.map(Url.PathEscape), "/")
 }
 
 Page _request[Go, Fail<WebError>](String url) {
   mapError(
-    (error) -> WebError(message = Go.errorMessage(error)),
+    (error) -> WebError(message = error.errorMessage()),
     () -> {
       response = Http.Get(url)
       using(
         () -> response.Body,
         (body) -> _close(body),
         (body) -> {
-          text = Go.bytesToString(Io.ReadAll(body))
+          text = Io.ReadAll(body).bytesToString()
           Page(status = response.StatusCode, body = text)
         }
       )
@@ -74,7 +74,7 @@ The application's logic requires `Web`, and its test supplies the pages:
 import Web (Address, Web, Page, WebError)
 
 Bool isUp[Web, Fail<WebError>](String host) {
-  page = Web.get(Address(host, path = []))
+  page = Address(host, path = []).get()
   page.status == 200
 }
 

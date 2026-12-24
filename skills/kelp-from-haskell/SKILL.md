@@ -94,7 +94,7 @@ effect Accounts {
 }
 
 Account withdraw[Accounts, Fail<Refusal>](String owner, Int cents) {
-  account = orFail(Accounts.lookup(owner), Unknown)
+  account = Accounts.lookup(owner).orFail(Unknown)
   // An `if` without `else` returns nothing, as `when` does.
   if cents > account.balance { fail(Insufficient) }
   updated = Account(...account, balance = account.balance - cents)
@@ -137,12 +137,12 @@ import Std.Array
 type Item(Int price, Bool active)
 
 Int total(Array<Item> items) {
-  items |> Array.filter((item) -> item.active) |> Functor.map((item) -> item.price) |> Foldable.sum
+  items.filter((item) -> item.active).map((item) -> item.price).sum()
 }
 
 // `span`-like recursion: stop at the first that fails.
 Int leading(Array<Int> numbers, Int from) {
-  match Array.get(numbers, from) {
+  match numbers.get(from) {
     Some(n) if n > 0 -> leading(numbers, from + 1),
     else -> from
   }
@@ -173,7 +173,7 @@ instance Show<Box<a>>[Show<a>] {
 }
 
 mapsTheItem[Test]() {
-  Test.assertEqual("Box 2", "${Functor.map(Box(item = 1), (n) -> n + 1)}")
+  Test.assertEqual("Box 2", "${Box(item = 1).map((n) -> n + 1)}")
 }
 ```
 

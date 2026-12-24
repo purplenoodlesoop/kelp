@@ -21,8 +21,8 @@ import Std.Task
 type Connection(Int number)
 
 Chan<Connection> pool[Async](Array<Connection> connections) {
-  free = Chan.make(Array.length(connections))
-  Foldable.forEach(connections, (connection) -> give(free, connection))
+  free = Chan.make(connections.length())
+  connections.forEach((connection) -> give(free, connection))
   free
 }
 
@@ -31,14 +31,14 @@ a withConnection[Async, r](Chan<Connection> free, a fn[r](Connection) use) {
 }
 
 Connection take[Async](Chan<Connection> free) {
-  match Chan.receive(free) {
+  match free.receive() {
     Some(connection) -> connection,
     None -> unreachable("the pool is never closed")
   }
 }
 
 give[Async](Chan<Connection> free, Connection connection) {
-  Chan.send(free, connection)
+  free.send(connection)
 }
 
 moreWorkThanConnections[Test, Async]() {
@@ -58,19 +58,19 @@ type Seats(Int free, Map<String, Int> byGuest)
 
 /// The seat number, `None` when all are taken. A guest who has a seat keeps it.
 (Option<Int>, Seats) take(Seats seats, String guest) {
-  match Map.get(seats.byGuest, guest) {
+  match seats.byGuest.get(guest) {
     Some(seat) -> (Some(seat), seats),
     None if seats.free == 0 -> (None, seats),
     None -> {
       seat = seats.free
-      (Some(seat), Seats(free = seat - 1, byGuest = Map.insert(seats.byGuest, guest, seat)))
+      (Some(seat), Seats(free = seat - 1, byGuest = seats.byGuest.insert(guest, seat)))
     }
   }
 }
 
 // In a program with tasks: atomic, without `atomically`.
 Option<Int> reserve[State<Seats>](String guest) {
-  State.modify((seats) -> take(seats, guest))
+  State.modify((seats) -> seats.take(guest))
 }
 
 aGuestKeepsTheSeat[Test]() {

@@ -17,11 +17,11 @@ instance Count<Int> {
 }
 
 instance Count<Record<label, fields>>[Count<fields>] {
-  count(value) { Count.count(value.fields) }
+  count(value) { value.fields.count() }
 }
 
 instance Count<Field<label, t, rest>>[Count<t>, Count<rest>] {
-  count(value) { Count.count(value.value) + Count.count(value.rest) }
+  count(value) { value.value.count() + value.rest.count() }
 }
 
 instance Count<NoFields> {
@@ -29,14 +29,14 @@ instance Count<NoFields> {
 }
 
 instance Count<Variants<label, cases>>[Count<cases>] {
-  count(value) { Count.count(value.cases) }
+  count(value) { value.cases.count() }
 }
 
 instance Count<Case<label, fields, rest>>[Count<fields>, Count<rest>] {
   count(value) {
     match value {
-      IsCase(fields) -> Count.count(fields),
-      OtherCase(rest) -> Count.count(rest)
+      IsCase(fields) -> fields.count(),
+      OtherCase(rest) -> rest.count()
     }
   }
 }
@@ -50,9 +50,9 @@ type Point(Int x, Int y)
 type Shape = Dot | Line(Point from, Point to)
 
 counts[Test]() {
-  Test.assertEqual(2, Count.count(Point(x = 1, y = 2)))
+  Test.assertEqual(2, Point(x = 1, y = 2).count())
   Test.assertEqual(0, Count.count(Dot))
-  Test.assertEqual(4, Count.count(Line(from = Point(x = 0, y = 0), to = Point(x = 1, y = 1))))
+  Test.assertEqual(4, Line(from = Point(x = 0, y = 0), to = Point(x = 1, y = 1)).count())
 }
 ```
 
@@ -83,12 +83,12 @@ instance ToCell<Int> {
 }
 
 instance ToCell<AsText<label, a>>[Textual<a>] {
-  toCell(value) { Written(Textual.toText(value.value)) }
+  toCell(value) { Written(value.value.toText()) }
 }
 
 aDayIsItsText[Test]() {
   Option<Date> day = Time.parseDate("2026-12-22")
-  Test.assertEqual(Some(Written("2026-12-22")), Functor.map(day, ToCell.toCell))
+  Test.assertEqual(Some(Written("2026-12-22")), day.map(ToCell.toCell))
 }
 ```
 
@@ -114,7 +114,7 @@ Form<a> form(a value, Each<Option, a> given) {
 type Pet(String name, Int age)
 
 readsTheFieldsOfTheVariable[Test]() {
-  pet = form(Pet(name = "Rex", age = 3), (name = Some("Rex"), age = None))
+  pet = Pet(name = "Rex", age = 3).form((name = Some("Rex"), age = None))
   Test.assertEqual(Some("Rex"), pet.given.name)
 }
 ```

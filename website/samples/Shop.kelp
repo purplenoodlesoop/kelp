@@ -11,18 +11,17 @@ Table<String, Order> orders = Sqlite.table("orders", (row) -> row.id)
 
 a inDatabase[Stored, r](a fn[Orders, Stored, r]() action) {
   match action() {
-    Orders.find(id) -> Sqlite.get(orders, id),
-    Orders.save(order) -> Sqlite.put(orders, order)
+    Orders.find(id) -> orders.get(id),
+    Orders.save(order) -> orders.put(order)
   }
 }
 
 Array<Order> biggest[Stored]() {
-  Sqlite.all(
-    orders
-      |> Sqlite.where((row) -> row.size.is(Large))
-      |> Sqlite.sortedBy((row) -> [Sqlite.descending(row.cups)])
-      |> Sqlite.take(10)
-  )
+  orders
+    .where((row) -> row.size.is(Large))
+    .sortedBy((row) -> [row.cups.descending()])
+    .take(10)
+    .all()
 }
 
 effect Roasters {
@@ -42,7 +41,7 @@ String menu(Array<Order> made) {
 
 theDatabaseKeepsOrders[Test, Go, Async]() {
   Result<SqliteError, String> kept = try(() -> {
-    with Sqlite.inMemory(Sqlite.schema(orders))
+    with orders.schema().inMemory()
     with inDatabase()
     Orders.save(Order(id = "7", size = Large, cups = 2))
     Orders.save(Order(id = "8", size = Small, cups = 1))

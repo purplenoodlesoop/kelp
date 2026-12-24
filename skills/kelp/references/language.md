@@ -27,7 +27,7 @@ Int limit = 10
 Int depth(Tree<a> tree) {
   match tree {
     Leaf -> 0,
-    Node(left, right, ...) -> 1 + Ord.max(depth(left), depth(right))
+    Node(left, right, ...) -> 1 + left.depth().max(right.depth())
   }
 }
 
@@ -47,8 +47,8 @@ building[Test]() {
   (number, word) = (1, "one")
   Point origin = (x = 0, y = 0)
   moved = (...origin, x = number)
-  Test.assertEqual((1, 3), (moved.x, String.length(word)))
-  Test.assertEqual(1, depth(Node(left = Leaf, value = 1, right = Leaf)))
+  Test.assertEqual((1, 3), (moved.x, word.length()))
+  Test.assertEqual(1, Node(left = Leaf, value = 1, right = Leaf).depth())
 }
 ```
 
@@ -61,7 +61,7 @@ Rules that bite:
   `type Email(String)` is built `Email("a@b.c")`.
 - A field's bare name is the binding: `User(id, ...)` binds `id`. If `id` is
   already bound, rename: `User(id = other, ...)`.
-- A constructor with one unnamed field is a function (`Functor.map(xs, Some)`);
+- A constructor with one unnamed field is a function (`xs.map(Some)`);
   one with named fields is not: `(id) -> User(id, age = 0)`.
 - Leaving a field out of a pattern needs `...`; `Circle(...)` ignores them all,
   also when there is one: `Circle(_)` is an error for a named field.
@@ -74,19 +74,19 @@ import Std.Int
 
 // Parameter and result types are always written on top-level functions.
 Int total(Array<Int> numbers) {
-  Foldable.fold(numbers, 0, (sum, n) -> sum + n)
+  numbers.fold(0, (sum, n) -> sum + n)
 }
 
 // A function type is the declaration with `fn` for the name.
 Array<Int> twice(Array<Int> numbers, Int fn(Int) change) {
-  numbers |> Functor.map((n) -> change(change(n)))
+  numbers.map((n) -> change(change(n)))
 }
 
 String size(Array<String> items) {
   match items {
     [] -> "none",
     [only] if only != "" -> "just ${only}",
-    [first, ...rest] -> "${first} and ${Array.length(rest)} more"
+    [first, ...rest] -> "${first} and ${rest.length()} more"
   }
 }
 
@@ -115,8 +115,8 @@ tour[Test]() {
   Test.assertEqual("just a", size(["a"]))
   Test.assertEqual(3, digits(512, 0))
   // Chains of `Option` or `Result` go through `Monad.flatMap`.
-  Test.assertEqual(Some(3), Int.parse("6") |> Monad.flatMap((n) -> Int.divide(n, 2)))
-  Test.assertEqual(Some([1, 2]), Traversable.traverse(["1", "2"], Int.parse))
+  Test.assertEqual(Some(3), Int.parse("6").flatMap((n) -> n.divide(2)))
+  Test.assertEqual(Some([1, 2]), ["1", "2"].traverse(Int.parse))
 }
 ```
 
@@ -138,7 +138,7 @@ tour[Test]() {
   a name, `(a, b) -> a + b` where a function takes it.
 - What you pass to `Functor.map`, `Array.filter`, `Foldable.fold` and the like may
   have effects and fail; it runs on the items in order, and the first failure ends
-  it: `Functor.map(rows, parseRow)` where `parseRow` requires `Fail<BadRow>`.
+  it: `rows.map(parseRow)` where `parseRow` requires `Fail<BadRow>`.
   `Traversable.traverse` is only for a function that returns an `Option` or
   `Result`.
 - A lambda may take its parameter apart as a binding does: a tuple,
@@ -182,7 +182,7 @@ Cart add(Cart cart, Int price) {
 }
 
 Int total(Cart cart) {
-  Foldable.sum(cart.prices)
+  cart.prices.sum()
 }
 ```
 
@@ -191,15 +191,15 @@ import Shop.Cart (Cart)
 import Std.Process as P
 
 Cart filled() {
-  Cart.add(Cart.add(Cart.empty, 2), 3)
+  Cart.empty.add(2).add(3)
 }
 
 main[Go]() {
-  P.print("${Cart.total(filled())}")
+  P.print("${filled().total()}")
 }
 
 adds[Test]() {
-  Test.assertEqual(5, Cart.total(filled()))
+  Test.assertEqual(5, filled().total())
 }
 ```
 

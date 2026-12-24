@@ -42,11 +42,11 @@ Its sibling is `Result`: either `Ok` with the answer, or `Err` with what went wr
 
 ## One step after another
 
-`|>` hands the value on the left to the function on the right. It reads like a list of instructions:
+A dot after a value calls one of its functions, and the next dot does something with the result. It reads like a list of instructions:
 
 ```kelp
 Array<Int> prices(Array<Order> orders) {
-  orders |> Array.filter((order) -> order.cups > 0) |> Functor.map(price)
+  orders.filter((order) -> order.cups > 0).map(price)
 }
 ```
 

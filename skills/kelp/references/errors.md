@@ -83,16 +83,16 @@ write instead; read its note.
 
 ## Names
 
-E0200, unknown name. A module's function needs both the import and the prefix.
+E0200, unknown name. A function that is called through its module needs both the import and the prefix.
 
 ```kelp error=E0200
-Int f(Array<Int> xs) {
-  Array.length(xs)
+Array<Int> f() {
+  Array.range(0, 3)
 }
 ```
 
 E0203, the module has no such function. Run `kelp doc`. Mapping is
-`Functor.map`, folding `Foldable.fold`:
+a method of a class, called after a dot:
 
 ```kelp error=E0203
 import Std.Array
@@ -104,7 +104,7 @@ Array<Int> f(Array<Int> xs) {
 
 ```kelp
 Array<Int> f(Array<Int> xs) {
-  Functor.map(xs, (x) -> x + 1)
+  xs.map((x) -> x + 1)
 }
 ```
 
@@ -131,8 +131,8 @@ E0202, two imports under one name. `import Std.Time (Clock)` already gives
 `Time.format`, so one line is enough; of two modules, one gets another name with `as`. When the import is what is missing, the note
 says so:
 
-- `Array.length(xs)` without the module: add `import Std.Array`. The same holds
-  for `String`, `Char` and the number types.
+- `Array.range(0, 3)` without the module: add `import Std.Array`. The same holds
+  for `String`, `Char` and the number types. What is called after a dot needs no import.
 - A type, class or effect of an imported module, written bare and not listed:
   add it to the import's list, `import Std.Chan (Chan)`,
   `import Std.Json (Json, ToJson)`.
@@ -160,12 +160,12 @@ Int f(String text) {
 import Std.Int
 
 Int f(String text) {
-  getOr(Int.parse(text), 0)
+  Int.parse(text).getOr(0)
 }
 ```
 
 E0304, no instance. `"n = " + n` is a `+` on strings: interpolate. An `Option` or a task
-in a sum is not its value: `getOr(x, 0)`, `Task.await(task)`. An opaque type derives
+in a sum is not its value: `x.getOr(0)`, `task.await()`. An opaque type derives
 nothing:
 
 ```kelp error=E0304
@@ -209,7 +209,7 @@ Bool f() {
 
 E0306, result discarded: a step that is not last has a value. When the step acts,
 use the value or write `_ = step`. When it has no effects it did nothing at all:
-`Map.insert(ages, "Ann", 3)` changes nothing and returns a new map, so give that a
+`ages.insert("Ann", 3)` changes nothing and returns a new map, so give that a
 name, `ages2 = ...`. `Chan.send` and `Task.start` return nothing.
 
 ```kelp error=E0306

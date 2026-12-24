@@ -64,7 +64,7 @@ and effects.
 - An `error` that Go gives your function is an `Option<Go.Error>`:
   `(path, entry, error) -> match error { Some(why) -> ..., None -> ... }`.
 - Go's time from an `Instant`, with `import go "time" as GoTime`:
-  `GoTime.Parse(GoTime.RFC3339Nano, Time.format(instant))`.
+  `GoTime.Parse(GoTime.RFC3339Nano, instant.format())`.
 - Text from Go that is not UTF-8 has the bad bytes replaced with U+FFFD.
 
 ```kelp
@@ -79,23 +79,23 @@ import go "time" as Time
 
 // An `error` result is a failure; `try` or `mapError` handle it.
 Int port[Fail<String>](String text) {
-  mapError((error) -> Go.errorMessage(error), () -> Strconv.Atoi(text))
+  mapError((error) -> error.errorMessage(), () -> Strconv.Atoi(text))
 }
 
 Array<String> fields[Go](String text) {
-  Go.sliceToArray(Strings.Fields(text))
+  Strings.Fields(text).sliceToArray()
 }
 
 // A callback, over a Go slice that Go changes in place.
 Array<String> byLength[Go](Array<String> words) {
   slice = Go.arrayToSlice(words)
-  Sort.SliceStable(slice, (i, j) -> size(Go.sliceGet(slice, i)) < size(Go.sliceGet(slice, j)))
-  Go.sliceToArray(slice)
+  Sort.SliceStable(slice, (i, j) -> size(slice.sliceGet(i)) < size(slice.sliceGet(j)))
+  slice.sliceToArray()
 }
 
 Int size(Option<String> word) {
   match word {
-    Some(text) -> String.length(text),
+    Some(text) -> text.length(),
     None -> 0
   }
 }
@@ -107,8 +107,8 @@ structs[Test, Go]() {
   Go.update(server, (Addr = ":2"))
   Test.assertEqual(":2", server.Addr)
   table = Go.arrayToMap([("a", 1)])
-  Go.mapSet(table, "b", 2)
-  Test.assertEqual(Some(2), Go.mapGet(table, "b"))
+  table.mapSet("b", 2)
+  Test.assertEqual(Some(2), table.mapGet("b"))
 }
 
 // Reading a field through a pointer is a Go effect.
@@ -220,7 +220,7 @@ effect Names {
 a library[Go, Async, r](a fn[Names, Go, Async, r]() serve) {
   (result, _) = runState(0, () -> match serve() {
     Names.count() -> State.get(),
-    Names.add(name) -> if String.isEmpty(name) {
+    Names.add(name) -> if name.isEmpty() {
       Err(Errors.New("a name has a letter"))
     } else {
       Ok(State.modify((n) -> (n + 1, n + 1)))
@@ -234,7 +234,7 @@ counting[Test, Go, Async]() {
   library(() -> {
     match Names.add("Ann") {
       Ok(count) -> Test.assertEqual(1, count),
-      Err(error) -> unreachable(Go.errorMessage(error))
+      Err(error) -> unreachable(error.errorMessage())
     }
     Test.assertEqual(1, Names.count())
   })

@@ -41,13 +41,13 @@ import Std.Time (Duration)
 
 /// The next value, `None` when none came within the patience or the channel is closed.
 Option<a> receiveWithin[Async](Chan<a> channel, Duration patience) {
-  Chan.select([Chan.onReceive(channel, (value) -> value), Chan.onTimeout(patience, () -> None)])
+  Chan.select([channel.onReceive((value) -> value), Chan.onTimeout(patience, () -> None)])
 }
 
 aValueInTimeIsReceived[Test, Async]() {
   channel = Chan.make(1)
   Test.assertEqual(None, receiveWithin(channel, Time.milliseconds(1)))
-  Chan.send(channel, 5)
+  channel.send(5)
   Test.assertEqual(Some(5), receiveWithin(channel, Time.seconds(10)))
 }
 ```
@@ -79,7 +79,7 @@ Int countTo[Async](Int end, Int n) {
   Task.scope(() -> {
     first = Task.spawn(() -> slowly(2))
     second = Task.spawn(() -> slowly(1))
-    (Task.await(first), Task.await(second))
+    (first.await(), second.await())
   })
 }
 
@@ -88,10 +88,10 @@ Int produced[Async]() {
   channel = Chan.make(0)
   Task.scope(() -> {
     Task.start(() -> {
-      Foldable.forEach([1, 2, 3], (n) -> Chan.send(channel, n))
-      Chan.close(channel)
+      [1, 2, 3].forEach((n) -> channel.send(n))
+      channel.close()
     })
-    (_, total) = runState(0, () -> Chan.forEach(channel, (n) -> State.update((sum) -> sum + n)))
+    (_, total) = runState(0, () -> channel.forEach((n) -> State.update((sum) -> sum + n)))
     total
   })
 }
@@ -110,7 +110,7 @@ tasks[Test, Async]() {
 
 ## Waiting and trying again
 
-What waits says `Clock.sleep(duration)`. Under `Time.runClockFrom(start, action)` nobody
+What waits says `Clock.sleep(duration)`. Under `start.runClockFrom(action)` nobody
 waits: each sleep moves the clock on and returns at once.
 
 ```kelp
@@ -122,13 +122,13 @@ a answer[Clock, r](Duration pause, Option<a> fn[r]() ask) {
     Some(found) -> found,
     None -> {
       Clock.sleep(pause)
-      answer(Time.milliseconds(Time.toMilliseconds(pause) * 2), ask)
+      answer(Time.milliseconds(pause.toMilliseconds() * 2), ask)
     }
   }
 }
 
 theThirdAnswerComesAfterThreeSeconds[Test]() {
-  after = Time.runClockFrom(Time.fromUnix(0), () -> {
+  after = Time.fromUnix(0).runClockFrom(() -> {
     ask = () ->
       State.modify((Int asked) -> (if asked == 2 { Some("yes") } else { None }, asked + 1))
     _ = runState(0, () -> answer(Time.seconds(1), ask))

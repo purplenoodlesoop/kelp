@@ -13,7 +13,7 @@ When `None` means nothing special, there is a function that says so:
 | `None` means | Write |
 |---|---|
 | nothing happens | `option.forEach(action)` |
-| `None` again | `Functor.map`, `Monad.flatMap` |
+| `None` again | `option.map(change)`, `option.flatMap(next)` |
 | a default | `option.getOr(fallback)` |
 | a failure | `option.orFail(error)` |
 | `False` | `option.any(test)`, or `option != None` |
@@ -172,7 +172,7 @@ work. Arms that do the same are one arm with `|`.
 3. **Names follow the library.** What reads text and may refuse is `parse`, what writes it
    `format`; a plain conversion says what it gives, `tokenOf(code)`. The module's name is
    part of the name: `Cart.add`, not `Cart.addToCart`. The subject is the first parameter,
-   so that `cart |> Cart.add(5)` reads well.
+   so that `cart.add(5)` reads well.
 4. **A secret has no `Show`**, so printing it does not compile.
 5. **A failure says what the caller can act on**, and no more. When there is only one thing
    to say, return an `Option`; never a sentinel like `-1`.

@@ -49,28 +49,28 @@ Duration patience = Time.minutes(3)
 /// Announces each change once.
 (Array<Action>, Devices) step(Devices devices, Instant now, Event event) {
   match event {
-    Beat(device) -> _beat(devices, now, device),
-    Tick -> _tick(devices, now)
+    Beat(device) -> devices._beat(now, device),
+    Tick -> devices._tick(now)
   }
 }
 
 (Array<Action>, Devices) _beat(Devices devices, Instant now, Device device) {
-  actions = match Map.get(devices.all, device) {
+  actions = match devices.all.get(device) {
     Some(Alive(...)) -> [],
     Some(Silent) | None -> [AnnounceAlive(device)]
   }
-  (actions, Devices(all = Map.insert(devices.all, device, Alive(lastBeat = now))))
+  (actions, Devices(all = devices.all.insert(device, Alive(lastBeat = now))))
 }
 
 (Array<Action>, Devices) _tick(Devices devices, Instant now) {
-  overdue = Map.filter(devices.all, (_, life) -> _isOverdue(life, now))
-  silenced = Functor.map(overdue, (_) -> Silent)
-  (Functor.map(Map.keys(overdue), AnnounceSilent), Devices(all = devices.all ++ silenced))
+  overdue = devices.all.filter((_, life) -> life._isOverdue(now))
+  silenced = overdue.map((_) -> Silent)
+  (overdue.keys().map(AnnounceSilent), Devices(all = devices.all ++ silenced))
 }
 
 Bool _isOverdue(_Life life, Instant now) {
   match life {
-    Alive(lastBeat) -> Time.add(lastBeat, patience) <= now,
+    Alive(lastBeat) -> lastBeat.add(patience) <= now,
     Silent -> False
   }
 }
@@ -103,7 +103,7 @@ Device phone = Device("phone")
 
 // The actions for each event, when the events come at these seconds.
 Array<Array<Action>> told(Array<(Int, Event)> story) {
-  (_, all) = Foldable.fold(story, (Empty.empty(), []), ((devices, before), (second, event)) -> {
+  (_, all) = story.fold((Empty.empty(), []), ((devices, before), (second, event)) -> {
     (actions, next) = Heartbeats.step(devices, Time.fromUnix(second), event)
     (next, before ++ [actions])
   })
@@ -140,10 +140,10 @@ main[Go, Async]() {
 
 // The only task that has the state.
 own[Async, Clock, Announcer](Chan<Event> events, Devices devices) {
-  match Chan.receive(events) {
+  match events.receive() {
     Some(event) -> {
-      (actions, next) = Heartbeats.step(devices, Clock.now(), event)
-      Foldable.forEach(actions, perform)
+      (actions, next) = devices.step(Clock.now(), event)
+      actions.forEach(perform)
       own(events, next)
     },
     None -> ()
@@ -161,16 +161,16 @@ perform[Announcer](Action action) {
 readBeats[Go, Async](Chan<Event> events) {
   match Process.readLine() {
     Some(name) -> {
-      Chan.send(events, Beat(Device(name)))
+      events.send(Beat(Device(name)))
       readBeats(events)
     },
-    None -> Chan.close(events)
+    None -> events.close()
   }
 }
 
 tick[Async, Clock](Chan<Event> events) {
   Clock.sleep(Time.seconds(1))
-  Chan.send(events, Tick)
+  events.send(Tick)
   tick(events)
 }
 
@@ -182,10 +182,10 @@ a printing[Go, r](a fn[Announcer, r]() action) {
 
 theOwnerPerformsTheActions[Test, Async]() {
   events = Chan.make(2)
-  Chan.send(events, Beat(Device("phone")))
-  Chan.close(events)
+  events.send(Beat(Device("phone")))
+  events.close()
   owner = () -> own(events, Empty.empty())
-  (_, lines) = runState([], () -> match Time.runClockFrom(Time.fromUnix(0), owner) {
+  (_, lines) = runState([], () -> match Time.fromUnix(0).runClockFrom(owner) {
     Announcer.announce(line) -> State.update((all) -> all ++ [line])
   })
   Test.assertEqual(["phone is alive"], lines)
@@ -199,7 +199,7 @@ theOwnerPerformsTheActions[Test, Async]() {
   moves needs no care. A program that is mostly idle, or has to be punctual, waits
   for the next event or its next deadline with
   `Chan.select([Chan.onReceive(...), Chan.onTimeout(rest, ...)])`. Do not write
-  `Task.timeout(rest, () -> Chan.receive(events))` for that: when both come
+  `Task.timeout(rest, () -> events.receive())` for that: when both come
   together, the event is received and lost.
 - Programs of several modules in this shape: `examples/uptime` in the Kelp
   repository, a service over HTTP, and

@@ -56,7 +56,7 @@ instance _Fields<Field<label, column, rest>>[Known<label>, _Named<column>, _Fiel
   all() {
     Label<label> label = Known.label()
     Field(
-      value = _Named.named(getOr(label.external, Json.snakeCase(label.name))),
+      value = _Named.named(label.external.getOr(Json.snakeCase(label.name))),
       rest = _Fields.all()
     )
   }
@@ -79,7 +79,7 @@ type Device(String name, Int since, Bool isLost)
 Table<Device> devices = Table.of("devices")
 
 namesTheColumnByItsField[Test]() {
-  lost = Table.explain(devices, (device) -> Table.is(device.isLost, True))
+  lost = devices.explain((device) -> device.isLost.is(True))
   Test.assertEqual("devices where is_lost = True", lost)
 }
 ```

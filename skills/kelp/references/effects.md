@@ -16,7 +16,7 @@ type Missing(String id)
 
 // Everything needed is in the brackets: effects and class constraints.
 User rename[Users, Fail<Missing>](String id, String name) {
-  user = Users.find(id) |> orFail(Missing(id))
+  user = Users.find(id).orFail(Missing(id))
   renamed = User(...user, name)
   Users.save(renamed)
   renamed
@@ -37,17 +37,17 @@ Result<Missing, User> renameIn(User only, String id, String name) {
 // A handler that keeps state uses `State`, run by `runState`.
 (a, Array<User>) inMemory[r](Array<User> users, a fn[Users, r]() action) {
   runState(users, () -> match action() {
-    Users.find(id) -> Foldable.find(State.get(), (user) -> user.id == id),
-    Users.save(user) -> State.update((all) -> Foldable.fold(all, [user], (kept, other) ->
-      if other.id == user.id { kept } else { kept ++ [other] }
-    ))
+    Users.find(id) -> State.get().find((user) -> user.id == id),
+    Users.save(user) -> State.update((all) ->
+      all.fold([user], (kept, other) -> if other.id == user.id { kept } else { kept ++ [other] })
+    )
   })
 }
 
 renaming[Test]() {
   ann = User(id = "1", name = "Ann")
-  Test.assertEqual(Ok(User(...ann, name = "Anna")), renameIn(ann, "1", "Anna"))
-  Test.assertEqual(Err(Missing(id = "2")), renameIn(ann, "2", "Bo"))
+  Test.assertEqual(Ok(User(...ann, name = "Anna")), ann.renameIn("1", "Anna"))
+  Test.assertEqual(Err(Missing(id = "2")), ann.renameIn("2", "Bo"))
   (result, users) = inMemory([ann], () -> try(() -> rename("1", "Anna")))
   Test.assertEqual(Ok(User(...ann, name = "Anna")), result)
   Test.assertEqual([User(...ann, name = "Anna")], users)

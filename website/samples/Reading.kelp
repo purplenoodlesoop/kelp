@@ -46,8 +46,8 @@ effect Orders {
 }
 
 Order another[Orders, Fail<String>](String id) {
-  order = Orders.find(id) |> orFail("no order ${id}")
-  bigger = addCup(order)
+  order = Orders.find(id).orFail("no order ${id}")
+  bigger = order.addCup()
   Orders.save(bigger)
   bigger
 }
@@ -63,12 +63,12 @@ Result<String, Order> withOneOrder(Order only, String id) {
 
 aCupIsAdded[Test]() {
   latte = Order(id = "7", size = Medium, cups = 1)
-  Test.assertEqual(Ok(Order(...latte, cups = 2)), withOneOrder(latte, "7"))
-  Test.assertEqual(Err("no order 8"), withOneOrder(latte, "8"))
+  Test.assertEqual(Ok(Order(...latte, cups = 2)), latte.withOneOrder("7"))
+  Test.assertEqual(Err("no order 8"), latte.withOneOrder("8"))
 }
 
 Array<Int> prices(Array<Order> orders) {
-  orders |> Array.filter((order) -> order.cups > 0) |> Functor.map(price)
+  orders.filter((order) -> order.cups > 0).map(price)
 }
 
 String loud(String text) {
@@ -77,12 +77,12 @@ String loud(String text) {
 
 String firstLine[Go, Fail<FileError>](String path) {
   text = File.read(path)
-  getOr(Array.get(String.split(text, "\n"), 0), "")
+  text.split("\n").get(0).getOr("")
 }
 
 main[Go]() {
   match firstLine("menu.txt") {
-    Fail.raise(error) -> abort Process.printError(File.errorMessage(error)),
+    Fail.raise(error) -> abort Process.printError(error.errorMessage()),
     else line -> Process.print(line)
   }
 }

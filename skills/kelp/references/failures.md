@@ -10,7 +10,7 @@ type Invalid = NotANumber(String text) | Negative(Int value)
 
 Int amount[Fail<Invalid>](String text) {
   // `orFail` turns an Option into a failure.
-  number = orFail(Int.parse(text), NotANumber(text))
+  number = Int.parse(text).orFail(NotANumber(text))
   if number < 0 { fail(Negative(value = number)) } else { number }
 }
 
@@ -33,7 +33,7 @@ failing[Test]() {
   Test.assertEqual(Ok(5), try(() -> amount("5")))
   Test.assertEqual(Err(Negative(value = -1)), try(() -> amount("-1")))
   Test.assertEqual(Err(Refused(reason = "x is not a number")), try(() -> order("x")))
-  Test.assertEqual(0, getOr(Int.parse("x"), 0))
+  Test.assertEqual(0, Int.parse("x").getOr(0))
 }
 ```
 
@@ -54,7 +54,7 @@ Order load[Go, Fail<FileError>, Fail<JsonError>](String path) {
 
 main[Go]() {
   match load("order.json") {
-    Fail.raise(error) -> abort Process.printError(File.errorMessage(error)),
+    Fail.raise(error) -> abort Process.printError(error.errorMessage()),
     Fail.raise(error) -> abort Process.printError(Json.errorMessage(error)),
     else order -> Process.print("${order.id}: ${order.cents}")
   }
@@ -77,7 +77,7 @@ import Std.Int
 
 Int parsed[Fail<String>, Fail<Int>](String text) {
   if text == "" { fail(0) }
-  orFail(Int.parse(text), "not a number")
+  Int.parse(text).orFail("not a number")
 }
 
 Bool isGood[Fail<Int>](String text) {

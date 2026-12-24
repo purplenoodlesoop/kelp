@@ -64,7 +64,7 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned
   "`with`").
 - There is no `let`, `where`, `handle`, `return`, `test`, `assert`, `data` or
   `deriving` keyword, no semicolon and no colon.
-- Operators, lowest to highest precedence: `|>` (left), `||`, `&&`,
+- Operators, lowest to highest precedence: `||`, `&&`,
   `== != < <= > >=` (non-associative), `++` (right), `+ -`, `* / %`, unary
   `- !`, then calls and field access.
 - Nesting deeper than 1,000 levels is an error.
@@ -106,7 +106,7 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned
 - Steps of a block are separated by newlines. A newline ends a step unless it
   is inside `(...)` or `[...]`, the line ends with `(`, `[` or `{`, the line
   ends with a binary operator, `,`, `=` or `->`, or the next line begins with
-  `.`, `|>` or `|`. A line ending in `>` does not continue. A line that begins
+  `.` or `|`. A line ending in `>` does not continue. A line that begins
   with `(`, `[` or `-` starts a new step, unless the line before it ends in a
   way that continues: the previous line's ending takes precedence, so `x =`
   followed by `(a, b)` is one step.
@@ -187,8 +187,8 @@ private type, effect or class is an error.
 `Std.Prelude` is imported implicitly, unqualified, by every module except
 itself. This is the only implicit import and it never varies. The modules of the built-in types,
 such as `Std.String` and `Std.Array`, belong to what every module outside the standard library
-depends on, since a value has the functions of its type without an import; their names are in
-scope only when they are imported.
+depends on, since a value has the functions of its type without an import, and so does `Std.Go`
+to a module that imports a Go package; their names are in scope only when they are imported.
 
 A program's entry point is `main` in the module given to the compiler:
 `main[Go, Async]()`. It takes no parameters, returns nothing (its type is
@@ -249,7 +249,7 @@ User rename[UsersRepository, Fail<String>](String id, String name) {
 
 // Pure function, generic over `a`
 Option<a> first(Array<a> items) {
-  Array.get(items, 0)
+  items.get(0)
 }
 
 // Class and instance
@@ -482,7 +482,6 @@ Some(42)   Email("a@b.c")                // unnamed fields by position
 user.name                                // field access
 users.map(f)                             // same as Functor.map(users, f): "Calls with a dot"
 (a, b)   [1, 2, 3]                       // tuple, array
-x |> f(y)                                // same as f(x, y); x |> f is f(x)
 ```
 
 ### Bindings, blocks and functions
@@ -510,7 +509,6 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
   name of their own take names only.
 - A local function may call itself by name: only a lambda bound to a name may
   call itself.
-- Anything of function type may follow `|>`, including a lambda.
 - There is no partial application, no composition operator and no operator
   sections; a lambda does all three, `(x) -> add(x, 1)`.
 - `if` chains with `else if`.
@@ -637,11 +635,8 @@ Further rules:
 
 - An anonymous record pattern matches anonymous records only; a declared type
   is matched with its name.
-- A constructor with an unnamed field is also a function, `Functor.map(items,
-  Some)`. One with named fields is not, because its fields go by name; write
+- A constructor with an unnamed field is also a function, `items.map(Some)`. One with named fields is not, because its fields go by name; write
   `(id, name) -> User(id, name)`.
-- A constructor with named fields cannot follow `|>`, because the piped value
-  has no field name.
 - Ordinary functions have no named arguments; naming is for the fields of a
   product only.
 - `value.field` reads a named field of an anonymous record or of a type with
@@ -673,7 +668,7 @@ Further rules:
 - Numeric conversions are explicit functions named for the target type:
   `Int.fromInt32(x)`, `Float.fromInt(x)`. Widening always succeeds, and
   every type has it for each smaller type that always fits, `UInt32.fromUInt16(x)`;
-  narrowing and `Float.truncate(x)` return an `Option`.
+  narrowing and `x.truncate()` return an `Option`.
 - Integer arithmetic wraps on overflow. Integer division truncates toward
   zero and its corner cases wrap, as in Go. Division by zero with `/` or `%`
   crashes (section 15) with a message and location. `Int.divide` and
@@ -719,7 +714,7 @@ Further rules:
 
 ### Laziness
 
-`lazy(() -> e)` makes a `Lazy<a>` and `force(x)` evaluates it, at most once.
+`lazy(() -> e)` makes a `Lazy<a>` and `x.force()` evaluates it, at most once.
 The delayed function must be pure. No keyword. `Lazy` is safe across tasks;
 forcing a value from inside its own computation crashes (section 15).
 
@@ -735,7 +730,7 @@ pattern arms and the `else` arm receive the final result:
 
 ```
 result = match rename("1", "Anna") {
-  UsersRepository.find(id) -> Map.get(users, id),  // returned to the caller of find
+  UsersRepository.find(id) -> users.get(id),  // returned to the caller of find
   UsersRepository.save(user) -> (),
   Fail.raise(message) -> abort Err(message),  // abandon the computation; the match evaluates to Err(message)
   else value -> Ok(value)
@@ -966,7 +961,7 @@ a value to print. Such a helper class can be private:
 instance Show<Record<label, fields>>[Known<label>, _ShowFields<fields>] {
   show(value) {
     Label<label> label = Known.label()
-    label.name ++ "(" ++ _ShowFields.all(value.fields, "") ++ ")"
+    label.name ++ "(" ++ value.fields.all("") ++ ")"
   }
 }
 
@@ -978,7 +973,7 @@ instance _ShowFields<Field<label, t, rest>>[Known<label>, Show<t>, _ShowFields<r
   all(fields, before) {
     Label<label> label = Known.label()
     name = if label.form == Named { label.name ++ " = " } else { "" }
-    before ++ name ++ Show.show(fields.value) ++ _ShowFields.all(fields.rest, ", ")
+    before ++ name ++ fields.value.show() ++ fields.rest.all(", ")
   }
 }
 
@@ -992,21 +987,21 @@ key of an object:
 
 ```
 instance ToJson<Record<label, fields>>[_ToFields<fields>] {
-  toJson(value) { "{" ++ _ToFields.all(value.fields, "") ++ "}" }
+  toJson(value) { "{" ++ value.fields.all("") ++ "}" }
 }
 
 instance ToJson<Variants<label, cases>>[ToJson<cases>] {
-  toJson(value) { ToJson.toJson(value.cases) }
+  toJson(value) { value.cases.toJson() }
 }
 
 instance ToJson<Case<label, fields, rest>>[Known<label>, _ToFields<fields>, ToJson<rest>] {
   toJson(value) {
     Label<label> label = Known.label()
-    name = Show.show(label.name)
+    name = label.name.show()
     match value {
       IsCase(_) if label.form == Bare -> name,
-      IsCase(fields) -> "{" ++ name ++ ": {" ++ _ToFields.all(fields, "") ++ "}}",
-      OtherCase(rest) -> ToJson.toJson(rest)
+      IsCase(fields) -> "{" ++ name ++ ": {" ++ fields.all("") ++ "}}",
+      OtherCase(rest) -> rest.toJson()
     }
   }
 }
@@ -1014,8 +1009,8 @@ instance ToJson<Case<label, fields, rest>>[Known<label>, _ToFields<fields>, ToJs
 instance _ToFields<Field<label, t, rest>>[Known<label>, ToJson<t>, _ToFields<rest>] {
   all(fields, before) {
     Label<label> label = Known.label()
-    name = getOr(label.external, label.name)
-    before ++ Show.show(name) ++ ": " ++ ToJson.toJson(fields.value) ++ _ToFields.all(fields.rest, ", ")
+    name = label.external.getOr(label.name)
+    before ++ name.show() ++ ": " ++ fields.value.toJson() ++ fields.rest.all(", ")
   }
 }
 ```
@@ -1163,7 +1158,7 @@ hand-written bindings.
 
 ```
 server = Http.Server(Addr = ":8080", Handler = mux)        // create a Go struct
-writer = Io.Writer(Write = (bytes) -> Bytes.length(bytes))  // implement a Go interface
+writer = Io.Writer(Write = (bytes) -> bytes.length())  // implement a Go interface
 Go.update(server, (Addr = ":9090"))                        // server is a pointer: changed in place
 message = match err {                                      // type assertion
   Go.Ptr<Os.PathError> pathError -> pathError.Path,
@@ -1272,7 +1267,7 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   Go's own vet tool uses for copied locks.
 - A Go struct or interface is created the way a declared type is, by
   naming its fields after the type's name: `Http.Server(Addr = ":8080",
-  Handler = mux)`, `Io.Writer(Write = (bytes) -> Bytes.length(bytes))`. For a
+  Handler = mux)`, `Io.Writer(Write = (bytes) -> bytes.length())`. For a
   struct the named fields are set (the rest are zero); for an interface one
   function is given per method.
 - `Go.update(pointer, (Field = x))` writes fields through a pointer, and only
@@ -1685,7 +1680,7 @@ Property testing:
 
 ```
 reverseTwiceIsIdentity[Test]() {
-  Test.forAll((Array<Int> items) -> Test.assertEqual(Array.reverse(Array.reverse(items)), items))
+  Test.forAll((Array<Int> items) -> Test.assertEqual(items.reverse().reverse(), items))
 }
 ```
 
@@ -1916,7 +1911,7 @@ Awaiting the owner's decision:
   Task.scope(() -> {
     a = Task.spawn(() -> load("1"))
     b = Task.spawn(() -> load("2"))
-    (Task.await(a), Task.await(b))
+    (a.await(), b.await())
   })
 }
 ```
@@ -2056,7 +2051,7 @@ underneath where the Go function is pure.
 - Classes: `Eq`, `Ord`, `Show`, `Hash`, `Num`, `Append`, `Empty`, `Functor`,
   `Applicative`, `Monad`, `Foldable`, `Traversable`.
 - `Map` and `Set` are hashed and iterate in insertion order, so results are
-  deterministic. `Hash.hash(value, seed)` takes the seed as an argument, so it
+  deterministic. `value.hash(seed)` takes the seed as an argument, so it
   is pure; collections pass one chosen when the process starts, which protects
   them against crafted keys and cannot be observed; `SortedMap` and `SortedSet` are ordered by key. `Map` and
   `Set` are written in Kelp on one native array primitive; natives never take
@@ -2073,10 +2068,10 @@ underneath where the Go function is pure.
   only its owner can read. Regular expressions are a wrapper library, not part of `Std`.
 - Ranges leave out their end: `Array.range(1, 10)` stops at 9. Sorting always
   takes a key, and `Descending(key)` turns the order of one around. Parsing returns an `Option`, or requires `Fail` when the reason
-  matters; `orFail(option, error)` turns the first into the second. `orRaise(result)`
+  matters; `option.orFail(error)` turns the first into the second. `result.orRaise()`
   turns a `Result` back into a failure, as `try` turns a failure into one, and
-  `toOption(result)` forgets the error.
-- Loops go through the class, `Foldable.fold(items, ...)`, and an empty
+  `result.toOption()` forgets the error.
+- Loops go through the class `Foldable`, `items.fold(0, ...)`, and an empty
   collection is `Empty.empty()`.
 - `Bytes` is immutable and `Go.Bytes` mutable; converting between them copies.
 - `Json.decode` and `Json.encode` work on any type through derivation.

@@ -27,7 +27,7 @@ opaque type Name(String text)
 
 /// `None` for an empty text.
 Option<Name> parse(String text) {
-  if String.isEmpty(text) { None } else { Some(Name(text)) }
+  if text.isEmpty() { None } else { Some(Name(text)) }
 }
 
 String format(Name name) {
@@ -36,14 +36,14 @@ String format(Name name) {
 
 instance Textual<Name> {
   parse(text) { parse(text) },
-  toText(name) { format(name) }
+  toText(name) { name.format() }
 }
 
 anEmptyNameIsRefused[Test]() {
   Result<JsonError, Array<Name>> read = try(() -> Json.decode("[\"Ann\", \"\"]"))
   Test.assertEqual("[1]: \"\" is not a valid Name", match read {
     Ok(_) -> "read",
-    Err(error) -> Json.errorMessage(error)
+    Err(error) -> error.errorMessage()
   })
 }
 ```

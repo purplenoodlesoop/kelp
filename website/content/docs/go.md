@@ -25,7 +25,7 @@ String loud(String text) {
 ```kelp
 String firstLine[Go, Fail<FileError>](String path) {
   text = File.read(path)
-  getOr(Array.get(String.split(text, "\n"), 0), "")
+  text.split("\n").get(0).getOr("")
 }
 ```
 

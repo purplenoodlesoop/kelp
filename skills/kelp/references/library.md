@@ -3,9 +3,9 @@
 To find the module that has what you need. `kelp doc Std.<Module>` then prints its
 signatures with their documentation; these lists are only an index.
 
-Import a module to call it (`import Std.Array`, then `Array.length`). `Int` and
-`String` the types need no import, their modules do. A module's own types are
-imported by name: `import Std.Time (Clock, Instant, Duration, Date)`,
+What takes a value of the module's type first is called after a dot and needs no import:
+`xs.length()`, `text.trim()`. For the rest import the module: `import Std.Array`, then
+`Array.range(0, 3)`. A module's own types are imported by name: `import Std.Time (Clock, Instant, Duration, Date)`,
 `import Std.File (FileError)`, `import Std.Bytes (Bytes)`,
 `import Std.Map (Map)`, `import Std.Chan (Chan)`,
 `import Std.Test (Arbitrary, Generator)`. That import also gives the module's
@@ -19,29 +19,30 @@ functions.
   `toOption` (a `Result` without its error), `getOr`, `unreachable`, `runState`,
   `using`, `finally`, `lazy`, `force`, `secret`, `expose` (a `Secret<a>` shows as `***`).
 - Effects `Go`, `Async`, `Fail<e>`, `State<s>`, `Test`, `Bench`.
-- Classes, always used as `Class.method`: `Functor.map`, `Monad.flatMap`,
+- Classes, whose methods are called after a dot, `xs.map(f)`: `Functor.map`, `Monad.flatMap`,
   `Foldable.fold`, `Foldable.forEach`, `Foldable.any`, `Foldable.all`,
   `Foldable.find`, `Foldable.sum`, `Traversable.traverse`, `Ord.compare`,
   `Ord.min`, `Ord.max`, `Show.show`, `Num.abs`, `Bounded.minimum`,
   `Bounded.maximum`, `Empty.empty`, `Fractional.round`, `Fractional.floor`,
-  `Fractional.squareRoot`, `Fractional.power`, `Hash.hash`, `Applicative.pure`;
+  `Fractional.squareRoot`, `Fractional.power`, `Hash.hash`, `Applicative.pure`. Those that
+  take no value first are called through the class: `Empty.empty()`, `Bounded.maximum()`;
   `Num`, `Integral`, `Append` (`++`) and `Eq` are behind the operators. To write an
   instance, the methods are `Eq.eq`, `Ord.compare`, `Show.show`, `Hash.hash` and
   `Empty.empty`; the rest have defaults or are in `kelp doc Std.Prelude`.
 
-There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
-`Functor.map` and `Monad.flatMap`.
+There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
+`option.orFail(error)`, `option.map(f)` and `option.flatMap(f)`.
 
 ## Collections and text
 
 - `Std.Array`, immutable: `Array.length`, `Array.isEmpty`, `Array.get`,
   `Array.last`, `Array.set`, `Array.slice`, `Array.contains`, `Array.count`,
   `Array.findIndex`, `Array.filter`, `Array.filterMap`, `Array.reverse`,
-  `Array.sort` (by a key, smallest first: `Array.sort(users, (u) ->
+  `Array.sort` (by a key, smallest first: `users.sort((u) ->
   (Descending(u.age), u.name))` puts the oldest first, after
   `import Std.Array (Descending)`), `Array.minimum`,
   `Array.maximum`, `Array.zip`, `Array.indexed`, `Array.chunk`, `Array.range`
-  (end left out), `Array.repeat`. Join with `++`, map with `Functor.map`.
+  (end left out), `Array.repeat`. Join with `++`, map with `xs.map(f)`.
 - `Std.String`, counts characters: `String.length`, `String.isEmpty`,
   `String.get`, `String.slice`, `String.toArray`, `String.fromArray`,
   `String.fromBytes`, `String.contains`, `String.startsWith`,
@@ -99,13 +100,13 @@ There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
   for a wrapper over Go's `os`.
 - `Std.Time`, after `import Std.Time (Clock)`: `Clock.now()` and
   `Clock.sleep(duration)`, handled by `Time.runClock`, and in a test by
-  `Time.runClockFrom(start, action)`, where a sleep moves the clock and takes no time; `Time.milliseconds`, `Time.seconds`, `Time.minutes`,
+  `start.runClockFrom(action)`, where a sleep moves the clock and takes no time; `Time.milliseconds`, `Time.seconds`, `Time.minutes`,
   `Time.hours`, `Time.toMilliseconds`, `Time.elapsed`, `Time.add`,
   `Time.parse`, `Time.format`, `Time.fromUnix`, `Time.toUnix`. An `Instant` is a
   moment; a calendar day is a `Date`: `Time.parseDate` (`2026-12-22`),
-  `Time.formatDate`, `Time.year`, `Time.month`, `Time.day`, `Time.addDays`, `Time.daysBetween`, `Time.today(zone)`,
-  `Time.dateIn(instant, zone)`, `Time.formatIn(instant, zone)`
-  (`2026-12-22T18:30:00+02:00`), `Time.at(date, hour, minute, zone)`, with
+  `Time.formatDate`, `Time.year`, `Time.month`, `Time.day`, `Time.addDays`, `Time.daysBetween`, `zone.today()`,
+  `instant.dateIn(zone)`, `instant.formatIn(zone)`
+  (`2026-12-22T18:30:00+02:00`), `date.at(hour, minute, zone)`, with
   `Time.utc`, `Time.zone("Europe/Kyiv")` (an `Option`) and `Time.localZone()`.
 - `Std.Random`, after `import Std.Random (Random)`: `Random.between(1, 7)`
   (end left out) and `Random.fraction()`, handled by `Random.run` or
@@ -128,17 +129,15 @@ import Std.Map (Map)
 type UserId(Int)
 
 Map<String, Int> counts(Array<String> words) {
-  Foldable.fold(words, Empty.empty(), (seen, word) ->
-    Map.update(seen, word, (old) -> Some(getOr(old, 0) + 1))
-  )
+  words.fold(Empty.empty(), (seen, word) -> seen.update(word, (old) -> Some(old.getOr(0) + 1)))
 }
 
 counting[Test]() {
   seen = counts(["b", "a", "b"])
-  Test.assertEqual(Some(2), Map.get(seen, "b"))
-  Test.assertEqual(["b", "a"], Map.keys(seen))
+  Test.assertEqual(Some(2), seen.get("b"))
+  Test.assertEqual(["b", "a"], seen.keys())
   names = Map.insert(Empty.empty(), UserId(1), "Ann")
-  Test.assert(Map.contains(names, UserId(1)))
+  Test.assert(names.contains(UserId(1)))
 }
 ```
 
@@ -151,13 +150,13 @@ type Loan(String title, Date due)
 
 /// Days are compared with `<`; a loan is late from the day after it is due.
 Int daysLate[Clock](Loan loan, Zone zone) {
-  Ord.max(Time.daysBetween(loan.due, Time.today(zone)), 0)
+  loan.due.daysBetween(zone.today()).max(0)
 }
 
 aLoanIsLateFromTheNextDay[Test]() {
   loan = Loan(title = "Dune", due = day("2026-12-20"))
-  lateOn = (String date) -> Time.runClockFrom(noonOn(day(date)), () -> daysLate(loan, Time.utc))
-  Test.assertEqual([0, 0, 2], Functor.map(["2026-12-19", "2026-12-20", "2026-12-22"], lateOn))
+  lateOn = (String date) -> noonOn(day(date)).runClockFrom(() -> loan.daysLate(Time.utc))
+  Test.assertEqual([0, 0, 2], ["2026-12-19", "2026-12-20", "2026-12-22"].map(lateOn))
 }
 
 Date day(String text) {
@@ -168,7 +167,7 @@ Date day(String text) {
 }
 
 Instant noonOn(Date date) {
-  match Time.at(date, 12, 0, Time.utc) {
+  match date.at(12, 0, Time.utc) {
     Some(noon) -> noon,
     None -> unreachable("noon is on every clock")
   }
@@ -192,7 +191,6 @@ Instant noonOn(Date date) {
 ## A sample
 
 ```kelp
-import Std.Array
 import Std.File (FileError)
 import Std.Int
 import Std.Process
@@ -200,15 +198,15 @@ import Std.String
 
 // The pure part: text in, text out.
 String report(String text) {
-  amounts = String.lines(text) |> Array.filterMap(Int.parse)
-  "${Array.length(amounts)} amounts, ${Foldable.sum(amounts)} in total"
+  amounts = text.lines().filterMap(Int.parse)
+  "${amounts.length()} amounts, ${amounts.sum()} in total"
 }
 
 main[Go]() {
-  match Array.get(Process.arguments(), 0) {
+  match Process.arguments().get(0) {
     None -> Process.printError("usage: report <file>"),
     Some(path) -> match File.read(path) {
-      Fail.raise(error) -> abort Process.printError(File.errorMessage(error)),
+      Fail.raise(error) -> abort Process.printError(error.errorMessage()),
       else text -> Process.print(report(text))
     }
   }

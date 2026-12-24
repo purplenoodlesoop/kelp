@@ -1,7 +1,7 @@
 # Classes and instances
 
-A method is called after a dot, `x.show()`, or through its class: `Show.show(x)`,
-`Functor.map(xs, f)`. Operators are methods too (`==` is `Eq`, `<` is `Ord`,
+A method is called after a dot, `x.show()`, or through its class, `Show.show(x)`,
+where the dot would mean two things. Operators are methods too (`==` is `Eq`, `<` is `Ord`,
 `+` is `Num`, `++` is `Append`).
 
 **`Eq`, `Ord`, `Show` and `Hash` are derived** for every declared type, tuple and
@@ -23,7 +23,7 @@ class Priced<a> {
   Money price(a item),
   // A method with a body is a default.
   Bool isFree(a item) {
-    Priced.price(item) == Money(cents = 0)
+    item.price() == Money(cents = 0)
   }
 }
 
@@ -35,12 +35,12 @@ instance Priced<Book> {
 
 // A constraint goes in the same brackets as effects.
 Money dearest[Priced<a>](Array<a> items) {
-  Foldable.fold(items, Money(cents = 0), (most, item) -> Ord.max(most, Priced.price(item)))
+  items.fold(Money(cents = 0), (most, item) -> most.max(item.price()))
 }
 
 pricing[Test]() {
   Test.assertEqual("20 cents", "${dearest([Book(pages = 10), Book(pages = 3)])}")
-  Test.assert(!Priced.isFree(Book(pages = 1)))
+  Test.assert(!Book(pages = 1).isFree())
   Test.assert(Money(cents = 1) < Money(cents = 2))
 }
 ```

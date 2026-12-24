@@ -11,9 +11,9 @@ import Std.Array
 import Std.Test
 
 reversingTwice[Test]() {
-  Test.assertEqual([1, 2], Array.reverse([2, 1]))
+  Test.assertEqual([1, 2], [2, 1].reverse())
   // A property: tried on 100 generated values, a failing one is shrunk.
-  Test.forAll((Array<Int> items) -> Test.assertEqual(items, Array.reverse(Array.reverse(items))))
+  Test.forAll((Array<Int> items) -> Test.assertEqual(items, items.reverse().reverse()))
 }
 ```
 
@@ -35,14 +35,14 @@ Int roll[Random]() {
 }
 
 String stamp[Clock]() {
-  Time.format(Clock.now())
+  Clock.now().format()
 }
 
 controlled[Test]() {
   // The same seed gives the same numbers.
   rolled = Random.runSeeded(1, () -> roll())
   Test.assert(rolled >= 1 && rolled <= 6)
-  Test.assertEqual("1970-01-01T12:00:00Z", Time.runClockFrom(Time.fromUnix(43200), stamp))
+  Test.assertEqual("1970-01-01T12:00:00Z", Time.fromUnix(43200).runClockFrom(stamp))
 }
 ```
 
@@ -57,7 +57,7 @@ containers, functions and your own declared types have it by themselves. Write
 an instance, in the module of the type, to generate only valid values.
 Generators combine with `Functor.map`, `Monad.flatMap` and `Applicative.pure`;
 `Test.between(start, end)`, `Test.oneOf(first, others)` and
-`Test.arrayOf(item)` are the starting points. `shrink` returns simpler values to
+`item.arrayOf()` are the starting points. `shrink` returns simpler values to
 try when one fails.
 
 ```kelp
@@ -68,14 +68,12 @@ type Tree = Leaf(Int value) | Node(Tree left, Tree right)
 
 // A recursive type needs a bound on the depth, or generation never ends.
 Generator<Tree> trees(Int depth) {
-  leaf = Functor.map(Test.between(0, 100), (value) -> Leaf(value))
+  leaf = Test.between(0, 100).map((value) -> Leaf(value))
   if depth == 0 {
     leaf
   } else {
-    node = Monad.flatMap(trees(depth - 1), (left) ->
-      Functor.map(trees(depth - 1), (right) -> Node(left, right))
-    )
-    Monad.flatMap(Test.between(0, 2), (choice) -> if choice == 0 { leaf } else { node })
+    node = trees(depth - 1).flatMap((left) -> trees(depth - 1).map((right) -> Node(left, right)))
+    Test.between(0, 2).flatMap((choice) -> if choice == 0 { leaf } else { node })
   }
 }
 
@@ -92,20 +90,20 @@ instance Arbitrary<Tree> {
 Int sum(Tree tree) {
   match tree {
     Leaf(value) -> value,
-    Node(left, right) -> sum(left) + sum(right)
+    Node(left, right) -> left.sum() + right.sum()
   }
 }
 
 Tree mirror(Tree tree) {
   match tree {
     Leaf(...) -> tree,
-    Node(left, right) -> Node(left = mirror(right), right = mirror(left))
+    Node(left, right) -> Node(left = right.mirror(), right = left.mirror())
   }
 }
 
 mirroringKeepsTheSum[Test]() {
-  Test.forAll((Tree tree) -> Test.assertEqual(sum(tree), sum(mirror(tree))))
-  Test.forAllWith(500, (Tree tree) -> Test.assertEqual(tree, mirror(mirror(tree))))
+  Test.forAll((Tree tree) -> Test.assertEqual(tree.sum(), tree.mirror().sum()))
+  Test.forAllWith(500, (Tree tree) -> Test.assertEqual(tree, tree.mirror().mirror()))
 }
 ```
 

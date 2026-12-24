@@ -19,7 +19,7 @@ An effect is a menu. It says that you can find an order and save one, and not ho
 
 ```kelp
 Order another[Orders, Fail<String>](String id) {
-  order = Orders.find(id) |> orFail("no order ${id}")
+  order = Orders.find(id).orFail("no order ${id}")
   bigger = addCup(order)
   Orders.save(bigger)
   bigger

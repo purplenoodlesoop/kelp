@@ -104,7 +104,7 @@ specification. `internal/emit` does not compile until it does.
 - A missing import is said before any guess. A type, class or effect written bare that an imported module has but the import does not list gets the import line with the name added, and a fix when one module has it. `Array.length` without `import Std.Array` gets that line and a fix that inserts it, unless `length` is a name written without a module (a function of this module or the prelude, a method or an operation), which keeps "write length".
 - Selections `x.f` decide between a Go field or method and a field of a product by the type of `x`, deferred until it is known (see "Checker rules of milestone 2").
 - A bare name that exists only behind a qualifier (`find`, `show`, `insert`) is reported with the full name as a fix.
-- A piped value has no name, so `x |> User(name = "Ann")` is an error, although `User(x, name = "Ann")` would read `x` as the field `x`.
+- `x.f(y)` becomes the call `f(x, y)` before it is checked (`check/dot.go`): `Call.Dot` is the call as written, and `checker.ready` holds what is known of `x` already, so that nothing is checked twice and both forms give the same core. Of a derived instance only its head is looked at when a method after a dot is looked for; when more than one meaning is found, the whole instance is tried, since a type that holds a function has no JSON and no order.
 - Two fields with the same external name, or an external name equal to the name of a field that states none, are E0311: a derived instance could not tell them apart.
 - An instance for a Go type (also one of `Std.Go`) may be declared anywhere. Two of them are reported in every module that depends on both.
 

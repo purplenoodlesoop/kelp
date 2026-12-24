@@ -45,7 +45,7 @@ effect Hall {
 }
 
 Booking book[Hall, Fail<Refused>](String name, String count) {
-  seats = orFail(Int.parse(count), NoNumber(text = count))
+  seats = Int.parse(count).orFail(NoNumber(text = count))
   free = Hall.free()
   if seats > free { fail(TooMany(free)) }
   booking = Booking(name, seats)
@@ -72,7 +72,7 @@ a inMemory[r](Int size, a fn[Hall, r]() action) {
 main[Go]() {
   match Process.arguments() {
     [name, count] -> match inMemory(10, () -> book(name, count)) {
-      Fail.raise(refused) -> abort Process.printError(explain(refused)),
+      Fail.raise(refused) -> abort Process.printError(refused.explain()),
       else booking -> Process.print("${booking.name} has ${booking.seats} seats")
     },
     else -> Process.printError("usage: seats <name> <count>")
@@ -120,12 +120,12 @@ bookings[Test]() {
 - **Effects** go into the brackets of every function on the way up, until one handles them.
   `main` and tests may have only `Go` (the outside world) and `Async` (waiting,
   tasks), and a test `Test`.
-- **Failures.** `try(() -> f())` gives `Ok(value)` or `Err(error)`; `orFail(option, error)`
-  and `orRaise(result)` fail; `getOr(option, other)` does not. In a handler's arm `abort` leaves the
+- **Failures.** `try(() -> f())` gives `Ok(value)` or `Err(error)`; `option.orFail(error)`
+  and `result.orRaise()` fail; `option.getOr(other)` does not. In a handler's arm `abort` leaves the
   `match`. A function may list several `Fail<...>`; the `match` in `main` then has an arm
   `Fail.raise(error) -> abort f(error)` for each, told apart by the type that `f` takes.
 - **Imports** come first. `import Std.Time (Clock, Date)` brings the module and the types,
-  effects and classes in the list; functions keep their module, `Time.today(zone)`. A file
+  effects and classes in the list; what is not called after a dot keeps its module, `Time.seconds(3)`. A file
   `Shop/Cart.kelp` is the module `Shop.Cart`, used as `Cart.add`.
 
 Used all the time: `xs.map(f)`, `xs.fold(0, (sum, x) -> sum + x)`, `xs.forEach(f)`,
