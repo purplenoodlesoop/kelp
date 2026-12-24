@@ -314,7 +314,9 @@ func (s *session) compile(paths []string) error {
 		return err
 	}
 
+	loaded := s.loadAhead()
 	s.parsePhase()
+	loaded()
 	s.goImportPhase()
 	s.interfacePhase()
 	if err := s.ctx.Err(); err != nil {
@@ -371,6 +373,7 @@ func (s *session) parsePhase() {
 			todo = append(todo, u)
 		}
 	}
+	longestFirst(todo)
 	parallel(len(todo), s.par, func(i int) { s.parse(todo[i]) })
 	s.tm.stop()
 }
@@ -401,6 +404,35 @@ func (s *session) mayMiss() map[string]bool {
 		}
 	}
 	return r
+}
+
+// loadAhead begins to read what a build system's cache has of the Go packages,
+// which can go on beside the parsing. Its result waits for the end.
+func (s *session) loadAhead() func() {
+	if s.goImportCache == "" || len(s.goPaths) == 0 {
+		return func() {}
+	}
+	imp := s.goImporter()
+	if imp == nil {
+		return func() {}
+	}
+	var wrong *diag.Diagnostic
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		wrong = guard("go import", "", "", func() { imp.Load(s.goPaths) })
+	}()
+	return func() {
+		if <-done; wrong != nil {
+			s.bug(*wrong)
+		}
+	}
+}
+
+// longestFirst puts the modules in an order in which the last to be finished is
+// none that takes long.
+func longestFirst(us []*unit) {
+	slices.SortStableFunc(us, func(a, b *unit) int { return len(b.src) - len(a.src) })
 }
 
 // goImportPhase loads, in one batch, the Go packages of the whole program,
@@ -728,6 +760,7 @@ func (s *session) checkPhase() {
 			todo = append(todo, u)
 		}
 	}
+	longestFirst(todo)
 	parallel(len(todo), s.par, func(i int) { s.checkOne(todo[i]) })
 }
 
@@ -743,6 +776,11 @@ func (s *session) checkOne(u *unit) {
 		u.ifaceDiags = nil
 		u.failed = true
 		return
+	}
+	if s.modules != nil {
+		// The run ends with the errors, and what else was found out of a large
+		// project fills hundreds of megabytes.
+		defer func() { u.ast, u.result = nil, nil }()
 	}
 	cfg := s.config(u, s.reader(u))
 	defer func() { u.key = moduleKey(u.base, cfg.Deps.Reads(), u.asked.Answers().Digest()) }()

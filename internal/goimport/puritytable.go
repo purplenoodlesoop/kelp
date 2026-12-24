@@ -273,7 +273,8 @@ func buildTable(a *analyzer, lp *packages.Package, d *pkgDesc) *purityTable {
 			pkgs[p.PkgPath] = p.Types
 		}
 	})
-	for _, td := range d.Types {
+	for _, ref := range d.Types {
+		td := ref.desc()
 		tp := pkgs[td.Pkg]
 		if tp == nil {
 			continue

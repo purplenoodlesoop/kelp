@@ -47,11 +47,11 @@ func translate(pkg *gotypes.Package, mainModule string) *pkgDesc {
 		td := tr.typeDesc(n)
 		tr.descs[td.key()] = td
 	}
-	d.Types = make([]typeDesc, 0, len(tr.descs))
-	for _, td := range tr.descs {
-		d.Types = append(d.Types, *td)
+	d.Types = make([]*typeRef, 0, len(tr.descs))
+	for key, td := range tr.descs {
+		d.Types = append(d.Types, &typeRef{key: key, d: td})
 	}
-	sort.Slice(d.Types, func(i, j int) bool { return d.Types[i].key() < d.Types[j].key() })
+	sort.Slice(d.Types, func(i, j int) bool { return d.Types[i].key < d.Types[j].key })
 	return d
 }
 
