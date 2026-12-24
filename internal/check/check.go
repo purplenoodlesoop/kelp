@@ -117,6 +117,7 @@ func Check(cfg *Config, m *syntax.Module) (*Result, []diag.Diagnostic) {
 	c := newChecker(cfg, m)
 	c.declare()
 	mod := c.checkBodies()
+	c.noPipes()
 	mod.KnowFields(mod)
 	if b := c.unreported; b != nil && !diag.HasErrors(c.diags) {
 		span := diag.Span{File: c.file}

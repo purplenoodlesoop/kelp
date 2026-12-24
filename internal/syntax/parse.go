@@ -41,6 +41,7 @@ func Parse(filename string, src []byte) (*Module, []diag.Diagnostic) {
 	clean := len(diags) == 0
 	p.parseModule(m)
 	p.finishDocs(m, clean && len(p.diags) == 0)
+	m.Pipes = p.pipes
 	diags = append(header, p.settle(l.diags)...)
 	if m.Imports == nil {
 		m.Imports = []Import{}

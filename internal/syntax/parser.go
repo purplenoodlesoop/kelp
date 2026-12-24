@@ -35,6 +35,7 @@ type parser struct {
 	arrow   int   // index of the "->" that ends the guard being parsed, or 0
 	hasUnit bool  // the module itself declares or imports a name "Unit"
 	docs    []*docBlock
+	pipes   []*Pipe
 	claims  []claim      // see habits.go
 	inHead  bool         // in the condition of an "if" or what a "match" looks at, outside brackets
 	typed   *[]typedPart // the typed names in the parameter of a lambda being parsed

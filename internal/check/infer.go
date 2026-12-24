@@ -407,43 +407,6 @@ func (c *checker) infer(x *ctx, e syntax.Expr) (core.Expr, types.Type) {
 	return errExpr(e.Span()), types.ErrorType
 }
 
-// desugarPipe turns "x |> f(y)" into "f(x, y)" and "x |> f" into "f(x)",
-// with the pipe's span.
-func desugarPipe(p *syntax.Pipe) *syntax.Call {
-	left := &syntax.Arg{Loc: syntax.Loc{Range: p.Left.Span()}, Value: p.Left}
-	if call, ok := stripParens(p.Right).(*syntax.Call); ok && p.Right == syntax.Expr(call) {
-		args := append([]*syntax.Arg{left}, call.Args...)
-		return &syntax.Call{Loc: p.Loc, Fn: call.Fn, TypeArgs: call.TypeArgs, Spread: call.Spread, Args: args}
-	}
-	return &syntax.Call{Loc: p.Loc, Fn: p.Right, Args: []*syntax.Arg{left}}
-}
-
-// inferPipe checks a pipe as the call it stands for. The piped value has a
-// position and no name, so it cannot be a named field.
-func (c *checker) inferPipe(x *ctx, p *syntax.Pipe) (core.Expr, types.Type) {
-	call := desugarPipe(p)
-	if OnPipe != nil {
-		OnPipe(c.name, p)
-		if c.pipes == nil {
-			c.pipes = map[*syntax.Call]*syntax.Pipe{}
-		}
-		c.pipes[call] = p
-	}
-	if id, ok := stripParens(call.Fn).(*syntax.Ident); ok && id.Name.IsUpper() && c.goQuals[id.Name.Qualifier] == nil {
-		if ent, found := c.lookupValue(id.Name); !found {
-			call.Spread = nil
-			c.inferArgs(x, call.Args)
-			return errExpr(p.Span()), types.ErrorType
-		} else if ent.kind == valCtor && ent.ctor.Named() {
-			c.positionalField(p.Left.Span(), ent.ctor, c.mod.Text(call.Fn.Span()), "building", []string{c.mod.Text(p.Left.Span())})
-			c.inferArgs(x, call.Args)
-			_, res, _ := c.instCtor(ent.data, ent.ctor)
-			return errExpr(p.Span()), res
-		}
-	}
-	return c.inferCall(x, call)
-}
-
 // ---------------------------------------------------------------------------
 // Class methods
 
@@ -740,6 +703,7 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 		fnCore, ft := c.valueRef(x, ent, fn.Span())
 		c.hint = hint
 		ce, t := c.applyFn(x, e, fnCore, ft, q.String())
+		c.pipeCalled(x, e, ent, ce)
 		c.observe(x, e, ent, ce)
 		return ce, t
 	case *syntax.Select:
@@ -1435,7 +1399,7 @@ func (c *checker) fieldSelect(x *ctx, e *syntax.Select, recv core.Expr, rt types
 			return bad()
 		}
 		if _, isFunc := types.Resolve(rt).(*types.Func); isFunc {
-			d = d.WithNote("a point reads a field; functions are put together by a lambda, (x) -> f(g(x)), or in the order they run, x |> g |> f")
+			d = d.WithNote("a point reads a field; functions are put together by a lambda, (x) -> f(g(x))")
 		}
 		if dt, _ := c.declaredType(rt); dt != nil && !c.isOpaque(dt) {
 			if len(dt.Ctors) > 1 {

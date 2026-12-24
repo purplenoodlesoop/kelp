@@ -89,6 +89,9 @@ type Module struct {
 	// Comments holds every comment of the file in source order. Comments
 	// are not attached to nodes; the formatter places them by span.
 	Comments []*Comment
+	// Pipes are the uses of |>, which is no part of the language any more
+	// (Pipe).
+	Pipes []*Pipe
 }
 
 // Text is the source at a span of the module, for a fix that moves it.
@@ -741,8 +744,9 @@ type Paren struct {
 	Inner Expr
 }
 
-// Pipe is "x |> f(y)" (meaning f(x, y)) or "x |> f" (meaning f(x)). The
-// checker desugars it; the AST keeps it for error spans and the formatter.
+// Pipe is "x |> f(y)" (which meant f(x, y)) or "x |> f" (which meant f(x)). It is
+// no part of the language: the parser reads it without an error, and the checker
+// says how it is written, since that depends on the type of x.
 type Pipe struct {
 	Loc
 	Left  Expr

@@ -1,12 +1,14 @@
-// Command dots rewrites calls f(x, y) of a project into x.f(y), once, where
-// the compiler finds the same f and the text reads at least as well. It works in
-// the directory that it is given, which has to be a copy.
+// Command dots rewrites a project once: x |> f(y) and f(x, y) become x.f(y) where
+// the compiler finds the same f and the text reads at least as well, and a pipe
+// becomes an ordinary call elsewhere.
 //
-//	go run ./tools/dots <project directory> [-n]
+//	go run ./tools/dots [-n] [-library <repository>] <project directory> [file or directory ...]
 //
-// What it writes gives the same Go code as before but for positions: a file
-// whose Go changes, or that no longer checks, gets its calls in halves until
-// the one that makes the difference is found and left as it was.
+// The Go code stays the same but for positions, and every run proves it: a file
+// whose Go changes, or that no longer checks, gets its changes in halves until
+// the one that makes the difference is found and left as it was. A second run
+// changes nothing. -n only counts. With -library it rewrites std/ and lib/ of a
+// repository of Kelp, as far as the project imports them, and not the project.
 package main
 
 import (
@@ -36,6 +38,7 @@ type site struct {
 	start, end int
 	edits      []edit
 	why        string // why it stays, "" for one to rewrite
+	line       int
 }
 
 type edit struct {
@@ -45,7 +48,7 @@ type edit struct {
 
 type round struct {
 	sites []*site
-	pipes map[*syntax.Pipe]string
+	pipes []*site
 	goOf  map[string]string // by module
 	files map[string]string // module -> file
 	ds    []diag.Diagnostic
@@ -68,31 +71,50 @@ func normal(files []emit.File) string {
 	return b.String()
 }
 
+// library is the repository whose std/ and lib/ are rewritten, or "".
+var library string
+
+// wanted reports whether a file is one to rewrite, and where it is.
+func pathOf(dir, file string) (string, bool) {
+	if rest, ok := strings.CutPrefix(file, "$std/"); ok {
+		return filepath.Join(library, "std", rest), library != ""
+	}
+	if rest, ok := strings.CutPrefix(file, "$lib/"); ok {
+		return filepath.Join(library, "lib", rest), library != ""
+	}
+	if strings.HasPrefix(file, "$") {
+		return "", false
+	}
+	return filepath.Join(dir, file), library == ""
+}
+
 func run(dir string, paths []string) *round {
-	r := &round{pipes: map[*syntax.Pipe]string{}, goOf: map[string]string{}, files: map[string]string{}, src: map[string][]byte{}}
+	r := &round{goOf: map[string]string{}, files: map[string]string{}, src: map[string][]byte{}}
 	var mu sync.Mutex
 	check.OnCall = func(c check.CallSite) {
 		file := c.Call.Range.File
-		if c.Pipe != nil {
-			file = c.Pipe.Range.File
-		}
-		if strings.HasPrefix(file, "$") {
+		if _, ok := pathOf(dir, file); !ok {
 			return
 		}
 		mu.Lock()
-		r.sites = append(r.sites, &site{CallSite: c, file: file})
+		r.sites = append(r.sites, &site{CallSite: c, file: file, line: c.Call.Range.Start.Line})
 		mu.Unlock()
 	}
-	check.OnPipe = func(module string, p *syntax.Pipe) {
-		if strings.HasPrefix(p.Range.File, "$") {
+	check.OnPipe = func(module string, p *syntax.Pipe, text string, whole bool) {
+		if _, ok := pathOf(dir, p.Range.File); !ok {
 			return
 		}
+		s := &site{file: p.Range.File, line: p.Range.Start.Line, edits: []edit{{p.Range.Start.Offset, p.Range.End.Offset, text}}}
+		s.Module, s.Name = module, "|>"
+		if !whole {
+			s.why = "a comment in between"
+		}
 		mu.Lock()
-		r.pipes[p] = module
+		r.pipes = append(r.pipes, s)
 		mu.Unlock()
 	}
 	check.OnChecked = func(module string, m *core.Module) {
-		if strings.HasPrefix(m.File, "$") {
+		if _, ok := pathOf(dir, m.File); !ok {
 			return
 		}
 		files, err := emit.Module(m, emit.Options{GenImportPath: "x/gen", ProjectFromGen: "../.."})
@@ -104,35 +126,39 @@ func run(dir string, paths []string) *round {
 		r.goOf[module], r.files[module] = text, m.File
 		mu.Unlock()
 	}
-	var err error
-	r.ds, err = driver.Check(context.Background(), &driver.Options{Dir: dir, NoCache: true, Stdout: io.Discard, Stderr: io.Discard}, paths)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	opt := &driver.Options{Dir: dir, NoCache: true, Stdout: io.Discard, Stderr: io.Discard}
+	if library != "" {
+		opt.WithSources(os.DirFS(filepath.Join(library, "std")), os.DirFS(filepath.Join(library, "lib")))
 	}
+	var err error
+	r.ds, err = driver.Check(context.Background(), opt, paths)
+	fatal(err)
 	return r
 }
 
-func parens(e syntax.Expr) syntax.Expr {
-	for {
-		p, ok := e.(*syntax.Paren)
-		if !ok {
-			return e
-		}
-		e = p.Inner
+func fatal(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
 
 func main() {
 	check.AllowTuples()
-	dir := os.Args[1]
-	dry := slices.Contains(os.Args[2:], "-n")
-	var paths []string
-	for _, a := range os.Args[2:] {
-		if a != "-n" {
-			paths = append(paths, a)
+	check.AllowPipes = true
+	dry := false
+	args := os.Args[1:]
+	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		switch args[0] {
+		case "-n":
+			dry = true
+		case "-library":
+			args = args[1:]
+			library = args[0]
 		}
+		args = args[1:]
 	}
+	dir, paths := args[0], args[1:]
 	if len(paths) == 0 {
 		paths = []string{"."}
 	}
@@ -143,89 +169,92 @@ func main() {
 		}
 		os.Exit(1)
 	}
+	first.read(dir, first.pipes)
+	before := first
+	if !dry && len(first.pipes) > 0 {
+		apply(dir, paths, before, first, first.pipes)
+		first = run(dir, paths)
+	}
+	first.read(dir, first.sites)
 	byFile := map[string][]*site{}
 	for _, s := range first.sites {
-		if first.src[s.file] == nil {
-			b, err := os.ReadFile(filepath.Join(dir, s.file))
-			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				os.Exit(1)
-			}
-			first.src[s.file] = b
-		}
 		byFile[s.file] = append(byFile[s.file], s)
 	}
-	comments := map[string][][2]int{}
-	for file, src := range first.src {
-		m, _ := syntax.Parse(file, src)
+	for file, ss := range byFile {
+		var comments [][2]int
+		m, _ := syntax.Parse(file, first.src[file])
 		for _, c := range m.Comments {
-			comments[file] = append(comments[file], [2]int{c.Range.Start.Offset, c.Range.End.Offset})
+			comments = append(comments, [2]int{c.Range.Start.Offset, c.Range.End.Offset})
 		}
-	}
-	for _, ss := range byFile {
-		choose(ss, comments[ss[0].file])
+		choose(ss, comments)
 	}
 	report(first)
-	if dry {
-		return
+	if !dry {
+		apply(dir, paths, before, first, first.sites)
 	}
+}
 
-	// Rewrite, in halves where something goes wrong.
-	good := map[string][]*site{}
-	todo := map[string][][]*site{}
-	for f, ss := range byFile {
-		var out []*site
-		for _, s := range ss {
-			if s.why == "" {
-				out = append(out, s)
-			}
+// read reads the files that sites are in.
+func (r *round) read(dir string, ss []*site) {
+	for _, s := range ss {
+		if r.src[s.file] == nil {
+			path, _ := pathOf(dir, s.file)
+			b, err := os.ReadFile(path)
+			fatal(err)
+			r.src[s.file] = b
 		}
-		if len(out) > 0 {
-			todo[f] = [][]*site{out}
+	}
+}
+
+// apply writes the sites that have no reason to stay into the files of now, as
+// far as the Go code stays that of before.
+func apply(dir string, paths []string, before, now *round, sites []*site) {
+	good, todo := map[string][]*site{}, map[string][][]*site{}
+	for _, s := range sites {
+		if s.why != "" {
+			continue
 		}
+		if todo[s.file] == nil {
+			todo[s.file] = [][]*site{nil}
+		}
+		todo[s.file][0] = append(todo[s.file][0], s)
 	}
 	moduleOf := map[string]string{}
-	for m, f := range first.files {
+	for m, f := range before.files {
 		moduleOf[f] = m
 	}
 	write := func(f string, ss []*site) {
-		if err := os.WriteFile(filepath.Join(dir, f), rewritten(f, first.src[f], ss), 0o644); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
+		path, _ := pathOf(dir, f)
+		fatal(os.WriteFile(path, rewritten(f, now.src[f], ss), 0o644))
 	}
 	for n := 0; len(todo) > 0; n++ {
 		for f, chunks := range todo {
 			write(f, append(slices.Clone(good[f]), chunks[0]...))
 		}
 		r := run(dir, paths)
-		wrong := map[string]bool{}
 		said := map[string]string{}
 		for _, d := range r.ds {
-			if d.Severity == diag.Error {
-				wrong[d.Span.File] = true
-				if said[d.Span.File] == "" {
-					said[d.Span.File] = d.Message
-				}
+			if d.Severity == diag.Error && said[d.Span.File] == "" {
+				said[d.Span.File] = d.Message
 			}
 		}
-		fmt.Fprintf(os.Stderr, "round %d: %d files, %d with errors\n", n, len(todo), len(wrong))
+		fmt.Fprintf(os.Stderr, "round %d: %d files, %d with errors\n", n, len(todo), len(said))
+		moved := false
 		for f, chunks := range todo {
-			chunk, rest := chunks[0], chunks[1:]
-			m := moduleOf[f]
-			switch ok := !wrong[f] && r.goOf[m] == first.goOf[m]; {
-			case ok:
+			chunk, rest, m := chunks[0], chunks[1:], moduleOf[f]
+			if said[f] == "" && r.goOf[m] == "" && len(said) > 0 {
+				continue // a module below has errors: this one is not known yet
+			}
+			moved = true
+			switch {
+			case said[f] == "" && r.goOf[m] == before.goOf[m]:
 				good[f] = append(good[f], chunk...)
 			case len(chunk) == 1:
 				why := said[f]
 				if why == "" {
-					why = "other Go code" + firstDifference(first.goOf[m], r.goOf[m])
-					if r.goOf[m] == "" {
-						why = "a module below has errors"
-					}
+					why = "other Go code" + firstDifference(before.goOf[m], r.goOf[m])
 				}
-				chunk[0].why = "fails: " + why
-				fmt.Printf("left %s:%d %s: %s\n", f, chunk[0].Call.Range.Start.Line, chunk[0].Name, why)
+				fmt.Printf("left %s:%d %s: %s\n", f, chunk[0].line, chunk[0].Name, why)
 			default:
 				rest = append([][]*site{chunk[:len(chunk)/2], chunk[len(chunk)/2:]}, rest...)
 			}
@@ -236,20 +265,25 @@ func main() {
 				todo[f] = rest
 			}
 		}
-	}
-	last := run(dir, paths)
-	bad := 0
-	for m, text := range first.goOf {
-		if last.goOf[m] != text {
-			bad++
-			fmt.Printf("DIFFERENT %s\n", m)
+		if !moved {
+			fmt.Println("errors in files that are not rewritten:", said)
+			os.Exit(1)
 		}
 	}
-	n := 0
+	last, bad, n := run(dir, paths), 0, 0
+	for m, text := range before.goOf {
+		if last.goOf[m] != text {
+			bad++
+			fmt.Printf("DIFFERENT %s%s\n", m, firstDifference(text, last.goOf[m]))
+		}
+	}
 	for _, ss := range good {
 		n += len(ss)
 	}
-	fmt.Printf("rewrote %d calls in %d files; %d modules compared, %d differ; errors: %v\n", n, len(good), len(first.goOf), bad, diag.HasErrors(last.ds))
+	fmt.Printf("rewrote %d places in %d files; %d modules compared, %d differ; errors: %v\n", n, len(good), len(before.goOf), bad, diag.HasErrors(last.ds))
+	if bad > 0 {
+		os.Exit(1)
+	}
 }
 
 // rewritten applies the edits and removes the imports that nothing names any more.
@@ -277,7 +311,9 @@ func rewritten(file string, src []byte, ss []*site) []byte {
 	if diag.HasErrors(ds) {
 		return text
 	}
-	if text = withoutUnused(src, text, m); true {
+	// In the standard library an import is what gives a built-in type its functions.
+	if !strings.HasPrefix(file, "$std/") {
+		text = withoutUnused(src, text, m)
 		m, _ = syntax.Parse(file, text)
 	}
 	var b bytes.Buffer

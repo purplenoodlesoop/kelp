@@ -79,7 +79,7 @@ type checker struct {
 	// one with a dot, and homeScopes the names of the modules of types (dot.go).
 	ready      map[syntax.Expr]inferred
 	homeScopes map[string]*scope
-	pipes      map[*syntax.Call]*syntax.Pipe // for tools/dots
+	pipes      map[*syntax.Pipe]*pipeName // pipe.go
 
 	// updates holds the record of a Go.update that is not written in place.
 	updates map[*core.GoBuild]*core.Let

@@ -416,7 +416,9 @@ func (p *parser) parseBinary(min int) Expr {
 		}
 		span := left.Span().Join(right.Span())
 		if t.Kind == PipeGt {
-			left = &Pipe{Loc: Loc{span}, Left: left, Right: right}
+			pipe := &Pipe{Loc: Loc{span}, Left: left, Right: right}
+			p.pipes = append(p.pipes, pipe)
+			left = pipe
 		} else {
 			left = &Binary{Loc: Loc{span}, Op: op, OpPos: t.Span, Left: left, Right: right}
 		}

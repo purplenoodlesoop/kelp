@@ -43,9 +43,6 @@ func reason(s *site, chosen map[*syntax.Call]bool) string {
 	case "several":
 		return "several meanings:" + s.Others
 	}
-	if s.Pipe != nil {
-		return "a pipe"
-	}
 	return subject(s.Call.Args[0].Value, chosen)
 }
 
@@ -105,17 +102,7 @@ func report(r *round) {
 	count := map[string]int{}
 	several := map[string]int{}
 	none := map[string]int{}
-	pipes := map[string]int{}
-	seen := map[*syntax.Pipe]bool{}
 	for _, s := range r.sites {
-		if s.Pipe != nil {
-			seen[s.Pipe] = true
-			pipes[s.Status]++
-			if s.Status == "none" {
-				pipes["  none: "+s.Of+" |> "+text(r, s.Call.Fn)]++
-			}
-			continue
-		}
 		why := s.why
 		if strings.HasPrefix(why, "several") {
 			several[why]++
@@ -128,16 +115,6 @@ func report(r *round) {
 			why = "rewritten"
 		}
 		count[why]++
-	}
-	for p := range r.pipes {
-		if !seen[p] {
-			fn := p.Right
-			if c, ok := fn.(*syntax.Call); ok {
-				fn = c.Fn
-			}
-			pipes["  other: "+text(r, fn)]++
-			pipes["other"]++
-		}
 	}
 	show := func(title string, m map[string]int, most int) {
 		fmt.Println("--", title)
@@ -159,7 +136,6 @@ func report(r *round) {
 	show("several meanings", several, 30)
 	show("not reached", none, 45)
 	fmt.Println("-- pipes:", len(r.pipes))
-	show("pipes", pipes, 60)
 }
 
 func text(r *round, x syntax.Expr) string {
