@@ -2,7 +2,7 @@
   "command": "bench",
   "flags": [
     "--benchtime",
-    "20x"
+    "200x"
   ],
   "want": {
     "exit": 1,
