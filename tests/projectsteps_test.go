@@ -45,8 +45,8 @@ func TestCheckStepFindsWhatCheckDoes(t *testing.T) {
 			}
 			write(t, filepath.Join(proj, "go.mod"), gomod)
 			out := t.TempDir()
-			step := moduleStep("check", "--source", proj, "--out", out)
-			reported := moduleStep("check", "--source", proj, "--out", out, "--report")
+			step := moduleStep("check", "--source", proj, "--project", proj, "--out", out)
+			reported := moduleStep("check", "--source", proj, "--project", proj, "--out", out, "--report")
 			found, err := os.ReadFile(filepath.Join(out, "errors.jsonl"))
 			if err != nil {
 				t.Fatal(err)
@@ -70,7 +70,7 @@ func TestCheckStepFindsWhatCheckDoes(t *testing.T) {
 func TestDocStepWritesWhatDocPrints(t *testing.T) {
 	proj, out := t.TempDir(), t.TempDir()
 	copyTree(t, "../examples/todo", proj, nil)
-	if r := moduleStep("doc", "--source", proj, "--out", out); r.exit != 0 {
+	if r := moduleStep("doc", "--source", proj, "--project", proj, "--out", out); r.exit != 0 {
 		t.Fatal(r.stderr)
 	}
 	for file, args := range map[string][]string{
