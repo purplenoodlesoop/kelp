@@ -2196,7 +2196,8 @@ own tools need it, and Nix fetches what it names.
   }`. Each is a package, with `<name>-release` beside it; `default` and
   `release` hold all of them.
 - The result is an ordinary set, so a flake built some other way can take
-  `.packages.<system>` and `.checks.<system>` from it.
+  its parts from it, `.packages.<system>` and the others. The commands for work on the
+  project ("Per-module Nix" below) stand in `.legacyPackages.<system>`.
 - `libraries` names Go packages made of Kelp modules (section 9, "Kelp called from
   Go"), `libraries.edge = { module = "Edge"; path = "example.org/app/edge"; c = "wg"; }`,
   where `path` and `c` may be left out. Each is a package of the flake, with

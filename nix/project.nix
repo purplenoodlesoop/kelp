@@ -1,6 +1,6 @@
 # kelp.lib.project: the flake outputs of a Kelp project, for every system
 # (SPEC.md section 17, "Projects"). The result is a plain set, so a flake made
-# some other way can take .packages.<system> and .checks.<system> from it.
+# some other way can take its parts, .packages.<system> and the others.
 { self, nixpkgs }:
 let
   inherit (nixpkgs) lib;
