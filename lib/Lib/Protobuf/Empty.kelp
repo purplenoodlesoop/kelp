@@ -1,0 +1,24 @@
+/// The messages and methods of `google/protobuf/empty.proto`, written by protoc-gen-kelp. Do not edit.
+
+import Lib.Protobuf (Described, ProtoFile, Schema)
+
+/// A generic empty message that you can re-use to avoid defining duplicated
+/// empty messages in your APIs. A typical example is to use it as the request
+/// or the response type of an API method. For instance:
+///
+/// service Foo {
+/// rpc Bar(google.protobuf.Empty) returns (google.protobuf.Empty);
+/// }
+type Empty
+
+instance Described<Empty> {
+  schema() { Schema(name = "google.protobuf.Empty", file = protoFile) }
+}
+
+/// `google/protobuf/empty.proto` as protoc compiled it, for the JSON form.
+ProtoFile protoFile = ProtoFile(
+  content = """
+    Chtnb29nbGUvcHJvdG9idWYvZW1wdHkucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiIHCgVFbXB0eWIGcHJvdG8z
+    """,
+  imports = []
+)

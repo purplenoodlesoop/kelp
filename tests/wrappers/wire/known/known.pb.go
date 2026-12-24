@@ -10,7 +10,9 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	anypb "google.golang.org/protobuf/types/known/anypb"
+	apipb "google.golang.org/protobuf/types/known/apipb"
 	durationpb "google.golang.org/protobuf/types/known/durationpb"
+	emptypb "google.golang.org/protobuf/types/known/emptypb"
 	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	structpb "google.golang.org/protobuf/types/known/structpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -40,6 +42,8 @@ type Known struct {
 	Any           *anypb.Any              `protobuf:"bytes,8,opt,name=any,proto3" json:"any,omitempty"`
 	Renamed       string                  `protobuf:"bytes,9,opt,name=renamed,json=otherName,proto3" json:"renamed,omitempty"`
 	Snake_Case_1  string                  `protobuf:"bytes,10,opt,name=snake_Case_1,json=snakeCase1,proto3" json:"snake_Case_1,omitempty"`
+	Nothing       *emptypb.Empty          `protobuf:"bytes,11,opt,name=nothing,proto3" json:"nothing,omitempty"`
+	Api           *apipb.Api              `protobuf:"bytes,12,opt,name=api,proto3" json:"api,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -144,11 +148,25 @@ func (x *Known) GetSnake_Case_1() string {
 	return ""
 }
 
+func (x *Known) GetNothing() *emptypb.Empty {
+	if x != nil {
+		return x.Nothing
+	}
+	return nil
+}
+
+func (x *Known) GetApi() *apipb.Api {
+	if x != nil {
+		return x.Api
+	}
+	return nil
+}
+
 var File_known_proto protoreflect.FileDescriptor
 
 const file_known_proto_rawDesc = "" +
 	"\n" +
-	"\vknown.proto\x12\x05known\x1a\x19google/protobuf/any.proto\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\"\xc2\x03\n" +
+	"\vknown.proto\x12\x05known\x1a\x19google/protobuf/any.proto\x1a\x19google/protobuf/api.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\"\x9c\x04\n" +
 	"\x05Known\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x123\n" +
 	"\alasting\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\alasting\x12.\n" +
@@ -161,7 +179,9 @@ const file_known_proto_rawDesc = "" +
 	"\arenamed\x18\t \x01(\tR\totherName\x12 \n" +
 	"\fsnake_Case_1\x18\n" +
 	" \x01(\tR\n" +
-	"snakeCase1B!Z\x1fexample.org/wrappers/wire/knownb\x06proto3"
+	"snakeCase1\x120\n" +
+	"\anothing\x18\v \x01(\v2\x16.google.protobuf.EmptyR\anothing\x12&\n" +
+	"\x03api\x18\f \x01(\v2\x14.google.protobuf.ApiR\x03apiB!Z\x1fexample.org/wrappers/wire/knownb\x06proto3"
 
 var (
 	file_known_proto_rawDescOnce sync.Once
@@ -186,21 +206,25 @@ var file_known_proto_goTypes = []any{
 	(*wrapperspb.Int64Value)(nil),  // 6: google.protobuf.Int64Value
 	(*wrapperspb.StringValue)(nil), // 7: google.protobuf.StringValue
 	(*anypb.Any)(nil),              // 8: google.protobuf.Any
+	(*emptypb.Empty)(nil),          // 9: google.protobuf.Empty
+	(*apipb.Api)(nil),              // 10: google.protobuf.Api
 }
 var file_known_proto_depIdxs = []int32{
-	1, // 0: known.Known.at:type_name -> google.protobuf.Timestamp
-	2, // 1: known.Known.lasting:type_name -> google.protobuf.Duration
-	3, // 2: known.Known.mask:type_name -> google.protobuf.FieldMask
-	4, // 3: known.Known.object:type_name -> google.protobuf.Struct
-	5, // 4: known.Known.value:type_name -> google.protobuf.Value
-	6, // 5: known.Known.large:type_name -> google.protobuf.Int64Value
-	7, // 6: known.Known.text:type_name -> google.protobuf.StringValue
-	8, // 7: known.Known.any:type_name -> google.protobuf.Any
-	8, // [8:8] is the sub-list for method output_type
-	8, // [8:8] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	1,  // 0: known.Known.at:type_name -> google.protobuf.Timestamp
+	2,  // 1: known.Known.lasting:type_name -> google.protobuf.Duration
+	3,  // 2: known.Known.mask:type_name -> google.protobuf.FieldMask
+	4,  // 3: known.Known.object:type_name -> google.protobuf.Struct
+	5,  // 4: known.Known.value:type_name -> google.protobuf.Value
+	6,  // 5: known.Known.large:type_name -> google.protobuf.Int64Value
+	7,  // 6: known.Known.text:type_name -> google.protobuf.StringValue
+	8,  // 7: known.Known.any:type_name -> google.protobuf.Any
+	9,  // 8: known.Known.nothing:type_name -> google.protobuf.Empty
+	10, // 9: known.Known.api:type_name -> google.protobuf.Api
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_known_proto_init() }

@@ -4,6 +4,9 @@ import Lib.Protobuf (Described, ProtoFile, ProtobufError, Schema, Value)
 import Std.Bytes (Binary, Bytes)
 import Std.Map (Map)
 import Lib.Ip
+import Lib.Protobuf.Duration
+import Lib.Protobuf.Times
+import Lib.Protobuf.Timestamp
 import Lib.X25519
 import Std.Time
 
@@ -215,24 +218,117 @@ instance Described<Network> {
   schema() { Schema(name = "typed.Network", file = protoFile) }
 }
 
+type Next = At(Time.Instant at) | After(Time.Duration after)
+
+/// When something was, in the messages of Google's.
+type Visit(
+  Time.Instant start,
+  Option<Time.Instant> end,
+  Time.Duration lasting,
+  Option<Time.Duration> rest,
+  Array<Time.Instant> seen,
+  Map<String, Time.Duration> byName,
+  Option<Next> next,
+  /// Without a type of its own.
+  Option<Timestamp.Timestamp> raw
+)
+
+// `Visit` as it is on the wire.
+
+type _WireNext = _WireAt(Timestamp.Timestamp at as "7") | _WireAfter(Duration.Duration after as "8")
+
+type _WireVisit(
+  Option<Timestamp.Timestamp> start as "1",
+  Option<Timestamp.Timestamp> end as "2",
+  Option<Duration.Duration> lasting as "3",
+  Option<Duration.Duration> rest as "4",
+  Array<Timestamp.Timestamp> seen as "5",
+  Map<String, Duration.Duration> byName as "6",
+  Option<_WireNext> next,
+  Option<Timestamp.Timestamp> raw as "9"
+)
+
+_WireVisit _toWireVisit(Visit message) {
+  _WireVisit(
+    start = Some(Times.ofInstant(message.start)),
+    end = message.end.map((value) -> Times.ofInstant(value)),
+    lasting = Some(Times.ofDuration(message.lasting)),
+    rest = message.rest.map((value) -> Times.ofDuration(value)),
+    seen = message.seen.map((value) -> Times.ofInstant(value)),
+    byName =
+      Map.fromArray(message.byName.toArray().map(((key, value)) -> (key, Times.ofDuration(value)))),
+    next = message.next.map((choice) -> match choice {
+      At(at) -> _WireAt(at = Times.ofInstant(at)),
+      After(after) -> _WireAfter(after = Times.ofDuration(after))
+    }),
+    raw = message.raw
+  )
+}
+
+Visit _ofWireVisit[Fail<ProtobufError>](_WireVisit wire) {
+  Visit(
+    start = Times.toInstant("Visit.start", Protobuf.there("Visit.start", wire.start)),
+    end = wire.end.map((value) -> Times.toInstant("Visit.end", value)),
+    lasting = Times.toDuration("Visit.lasting", Protobuf.there("Visit.lasting", wire.lasting)),
+    rest = wire.rest.map((value) -> Times.toDuration("Visit.rest", value)),
+    seen = wire.seen.map((value) -> Times.toInstant("Visit.seen", value)),
+    byName = Map.fromArray(
+      wire.byName
+        .toArray()
+        .map(((key, value)) -> (key, Times.toDuration("Visit.by_name.value", value)))
+    ),
+    next = wire.next.map((choice) -> match choice {
+      _WireAt(at) -> At(at = Times.toInstant("Visit.at", at)),
+      _WireAfter(after) -> After(after = Times.toDuration("Visit.after", after))
+    }),
+    raw = wire.raw
+  )
+}
+
+instance Protobuf.Message<Visit> {
+  toBytes(message) { Protobuf.encode(message._toWireVisit()) },
+  fromBytes(bytes) { _ofWireVisit(Protobuf.decode(bytes)) }
+}
+
+instance Value<Visit> {
+  toWire(message, encoding) { message._toWireVisit().toWire(encoding) },
+  fromWire(wire, encoding, depth) { _ofWireVisit(Value.fromWire(wire, encoding, depth)) },
+  kind(encoding) { Protobuf.messageKind() },
+  toFields(message, format) { message._toWireVisit().toFields(format) },
+  fromFields(fields, format, depth) { _ofWireVisit(Value.fromFields(fields, format, depth)) }
+}
+
+instance Described<Visit> {
+  schema() { Schema(name = "typed.Visit", file = protoFile) }
+}
+
 /// `typed.proto` as protoc compiled it, for the JSON form.
 ProtoFile protoFile = ProtoFile(
   content = """
-    Cgt0eXBlZC5wcm90bxIFdHlwZWQiggQKBFBlZXISGAoHYWRkcmVzcxgBIAEoCVIHYWRkcmVzcxIaCghlbmRwb2ludBgC
-    IAEoCVIIZW5kcG9pbnQSEAoDa2V5GAMgASgMUgNrZXkSFwoHb2xkX2tleRgEIAEoDFIGb2xkS2V5EhIKBHBvcnQYBSAB
-    KA1SBHBvcnQSHQoKb3RoZXJfcG9ydBgGIAEoB1IJb3RoZXJQb3J0EhYKBmpvaW5lZBgHIAEoA1IGam9pbmVkEhIKBGxl
-    ZnQYCCABKARSBGxlZnQSFgoGcm91dGVzGAkgAygJUgZyb3V0ZXMSEgoEa2V5cxgKIAMoDFIEa2V5cxIXCgRib3JuGAsg
-    ASgJSANSBGJvcm6IAQESGQoFbGV2ZWwYDCABKA1IBFIFbGV2ZWyIAQESEgoEbm90ZRgNIAEoCVIEbm90ZRIWCgVyZWFj
-    aBgOIAEoCUgAUgVyZWFjaBIYCgZudW1iZXIYDyABKAVIAFIGbnVtYmVyEh0KCXNpZ25lZF9ieRgQIAEoDEgAUghzaWdu
-    ZWRCeRIUCgR3b3JkGBEgASgJSAFSBHdvcmQSFgoFY291bnQYEiABKAVIAVIFY291bnQSGAoGcHJlZml4GBMgASgJSAJS
-    BnByZWZpeEIJCgdjb250YWN0QgcKBXBsYWluQgYKBG9ubHlCBwoFX2Jvcm5CCAoGX2xldmVsIt0DCgdOZXR3b3JrEh8K
-    BGVkZ2UYASABKAsyCy50eXBlZC5QZWVyUgRlZGdlEiEKBXBlZXJzGAIgAygLMgsudHlwZWQuUGVlclIFcGVlcnMSMwoH
-    YnlfbmFtZRgDIAMoCzIaLnR5cGVkLk5ldHdvcmsuQnlOYW1lRW50cnlSBmJ5TmFtZRIvCgVwb3J0cxgGIAMoCzIZLnR5
-    cGVkLk5ldHdvcmsuUG9ydHNFbnRyeVIFcG9ydHMSLAoEa2V5cxgHIAMoCzIYLnR5cGVkLk5ldHdvcmsuS2V5c0VudHJ5
-    UgRrZXlzEiEKBHBlZXIYBCABKAsyCy50eXBlZC5QZWVySABSBHBlZXISFAoEdGV4dBgFIAEoCUgAUgR0ZXh0GkYKC0J5
-    TmFtZUVudHJ5EhAKA2tleRgBIAEoCVIDa2V5EiEKBXZhbHVlGAIgASgLMgsudHlwZWQuUGVlclIFdmFsdWU6AjgBGjgK
-    ClBvcnRzRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4ARo3CglLZXlzRW50cnkS
-    EAoDa2V5GAEgASgNUgNrZXkSFAoFdmFsdWUYAiABKAxSBXZhbHVlOgI4AUIGCgRraW5kYgZwcm90bzM=
+    Cgt0eXBlZC5wcm90bxIFdHlwZWQaHmdvb2dsZS9wcm90b2J1Zi9kdXJhdGlvbi5wcm90bxofZ29vZ2xlL3Byb3RvYnVm
+    L3RpbWVzdGFtcC5wcm90byKCBAoEUGVlchIYCgdhZGRyZXNzGAEgASgJUgdhZGRyZXNzEhoKCGVuZHBvaW50GAIgASgJ
+    UghlbmRwb2ludBIQCgNrZXkYAyABKAxSA2tleRIXCgdvbGRfa2V5GAQgASgMUgZvbGRLZXkSEgoEcG9ydBgFIAEoDVIE
+    cG9ydBIdCgpvdGhlcl9wb3J0GAYgASgHUglvdGhlclBvcnQSFgoGam9pbmVkGAcgASgDUgZqb2luZWQSEgoEbGVmdBgI
+    IAEoBFIEbGVmdBIWCgZyb3V0ZXMYCSADKAlSBnJvdXRlcxISCgRrZXlzGAogAygMUgRrZXlzEhcKBGJvcm4YCyABKAlI
+    A1IEYm9ybogBARIZCgVsZXZlbBgMIAEoDUgEUgVsZXZlbIgBARISCgRub3RlGA0gASgJUgRub3RlEhYKBXJlYWNoGA4g
+    ASgJSABSBXJlYWNoEhgKBm51bWJlchgPIAEoBUgAUgZudW1iZXISHQoJc2lnbmVkX2J5GBAgASgMSABSCHNpZ25lZEJ5
+    EhQKBHdvcmQYESABKAlIAVIEd29yZBIWCgVjb3VudBgSIAEoBUgBUgVjb3VudBIYCgZwcmVmaXgYEyABKAlIAlIGcHJl
+    Zml4QgkKB2NvbnRhY3RCBwoFcGxhaW5CBgoEb25seUIHCgVfYm9ybkIICgZfbGV2ZWwi3QMKB05ldHdvcmsSHwoEZWRn
+    ZRgBIAEoCzILLnR5cGVkLlBlZXJSBGVkZ2USIQoFcGVlcnMYAiADKAsyCy50eXBlZC5QZWVyUgVwZWVycxIzCgdieV9u
+    YW1lGAMgAygLMhoudHlwZWQuTmV0d29yay5CeU5hbWVFbnRyeVIGYnlOYW1lEi8KBXBvcnRzGAYgAygLMhkudHlwZWQu
+    TmV0d29yay5Qb3J0c0VudHJ5UgVwb3J0cxIsCgRrZXlzGAcgAygLMhgudHlwZWQuTmV0d29yay5LZXlzRW50cnlSBGtl
+    eXMSIQoEcGVlchgEIAEoCzILLnR5cGVkLlBlZXJIAFIEcGVlchIUCgR0ZXh0GAUgASgJSABSBHRleHQaRgoLQnlOYW1l
+    RW50cnkSEAoDa2V5GAEgASgJUgNrZXkSIQoFdmFsdWUYAiABKAsyCy50eXBlZC5QZWVyUgV2YWx1ZToCOAEaOAoKUG9y
+    dHNFbnRyeRIQCgNrZXkYASABKAlSA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgBGjcKCUtleXNFbnRyeRIQCgNr
+    ZXkYASABKA1SA2tleRIUCgV2YWx1ZRgCIAEoDFIFdmFsdWU6AjgBQgYKBGtpbmQimwQKBVZpc2l0EjAKBXN0YXJ0GAEg
+    ASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFIFc3RhcnQSLAoDZW5kGAIgASgLMhouZ29vZ2xlLnByb3RvYnVm
+    LlRpbWVzdGFtcFIDZW5kEjMKB2xhc3RpbmcYAyABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb25SB2xhc3RpbmcS
+    LQoEcmVzdBgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvblIEcmVzdBIuCgRzZWVuGAUgAygLMhouZ29vZ2xl
+    LnByb3RvYnVmLlRpbWVzdGFtcFIEc2VlbhIxCgdieV9uYW1lGAYgAygLMhgudHlwZWQuVmlzaXQuQnlOYW1lRW50cnlS
+    BmJ5TmFtZRIsCgJhdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIAFICYXQSMQoFYWZ0ZXIYCCABKAsy
+    GS5nb29nbGUucHJvdG9idWYuRHVyYXRpb25IAFIFYWZ0ZXISLAoDcmF3GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRp
+    bWVzdGFtcFIDcmF3GlQKC0J5TmFtZUVudHJ5EhAKA2tleRgBIAEoCVIDa2V5Ei8KBXZhbHVlGAIgASgLMhkuZ29vZ2xl
+    LnByb3RvYnVmLkR1cmF0aW9uUgV2YWx1ZToCOAFCBgoEbmV4dGIGcHJvdG8z
     """,
-  imports = []
+  imports = [Duration.protoFile, Timestamp.protoFile]
 )

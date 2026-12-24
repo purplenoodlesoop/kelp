@@ -7,7 +7,8 @@
 /// With `--kelp_opt=types=island/v1/island.types` fields have types of Kelp's, as `Types` says.
 ///
 /// Without `module`, which is for a single file, `island/v1/island.proto` becomes the module
-/// `Island.V1.Island`.
+/// `Island.V1.Island`. The files of `google/protobuf` come with Kelp: `timestamp.proto` is the module
+/// `Lib.Protobuf.Timestamp`, and nobody has to generate it.
 
 import Lib.Protobuf
 import Std.Array
@@ -83,7 +84,14 @@ String _moduleOf(Request request, File file) {
     (Some(module), [only]) if only == file.name -> module,
     else -> {
       path = file.name.stripSuffix(".proto").getOr(file.name)
-      String.join(path.split("/").map(Names.typeName), ".")
+      parts = path.split("/").map(Names.typeName)
+      String.join(
+        match parts {
+          ["Google", "Protobuf", ...rest] -> ["Lib", "Protobuf"] ++ rest,
+          else -> parts
+        },
+        "."
+      )
     }
   }
 }

@@ -92,6 +92,7 @@ const classes: ReadonlyMap<string, readonly string[]> = new Map([
 const members: ReadonlyMap<string, readonly string[]> = new Map([
   ["Bits", ["and", "or", "xor", "not", "shiftLeft", "shiftRight", "countOnes"]],
   ["DBus", ["ask"]],
+  ["Empty", ["empty"]],
   ["Firewall", ["replace", "remove"]],
   ["Go", []],
   ["Hash", ["hash"]],

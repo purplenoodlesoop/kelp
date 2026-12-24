@@ -5,7 +5,9 @@ package known;
 option go_package = "example.org/wrappers/wire/known";
 
 import "google/protobuf/any.proto";
+import "google/protobuf/api.proto";
 import "google/protobuf/duration.proto";
+import "google/protobuf/empty.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
@@ -23,4 +25,6 @@ message Known {
   google.protobuf.Any any = 8;
   string renamed = 9 [json_name = "otherName"];
   string snake_Case_1 = 10;
+  google.protobuf.Empty nothing = 11;
+  google.protobuf.Api api = 12;
 }

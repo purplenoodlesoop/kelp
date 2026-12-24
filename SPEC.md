@@ -2124,7 +2124,9 @@ there, and Go types may be visible in it.
 definition. `protoc-gen-kelp`, a package of this flake, writes a Kelp module from
 it: each message is a declared type whose fields have their numbers as external
 names, `String host as "1"`, and derivation does the rest. The module is
-committed, and a check of the project writes it again and compares.
+committed, and a check of the project writes it again and compares. The files of
+`google/protobuf` are the exception: they come with Kelp, `timestamp.proto` as the
+module `Lib.Protobuf.Timestamp`, and nobody generates them.
 
 A field can have a type of Kelp's instead of the one of Protocol Buffers. A file
 beside the `.proto`, which stays as it is, says so, one line for each field, and
@@ -2135,18 +2137,24 @@ island.v1.Peer.address = Lib.Ip.Ip
 island.v1.Peer.endpoint = Option<Lib.Ip.Endpoint>
 island.v1.Peer.port = UInt16
 island.v1.Peer.joined = Std.Time.Instant
+island.v1.Peer.seen = Option<Std.Time.Instant>
 ```
 
 - A `string` has any type with an instance of `Textual`, `bytes` any with one of
   `Binary` (`Std.Bytes`); `uint32` can be `UInt16` or `UInt8`, and `int64` or `uint64`
-  seconds since 1970, `Std.Time.Instant`. The type of a repeated field is that of its
+  seconds since 1970, `Std.Time.Instant`. A `google.protobuf.Timestamp` can be a
+  `Std.Time.Instant` too, and a `google.protobuf.Duration` a `Std.Time.Duration`, both
+  to the nanosecond. The type of a repeated field is that of its
   items, and a map has two, `Network.peers.key` and `Network.peers.value`.
 - Protocol Buffers do not tell a missing field from one with its default, so the file
   says which it is: a field with a bare type must be there, and one in `Option` is
   `None` for the default. So 0 counts as a missing number, unless the field is marked
-  `optional` in the `.proto`.
+  `optional` in the `.proto`. A message, a `Timestamp` for instance, is there or not
+  whatever it holds.
 - Decoding fails for a required field that is missing and for content that is not of
-  the type, and names the field: `Peer.address is not valid`. A server of `Lib.Rpc.Server`
+  the type, and names the field: `Peer.address is not valid`. For a `Timestamp` that is
+  a time outside the years 1 to 9999, and for a `Duration` one of more than about 292
+  years. A server of `Lib.Rpc.Server`
   answers `InvalidArgument` with that text; `Server.refusing` gives a route its own answer
   where every refusal has to be the same.
 - What is on the wire stays the same, so the other side need not know.

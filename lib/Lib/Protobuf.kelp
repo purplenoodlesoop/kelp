@@ -19,6 +19,10 @@
 /// | `fixed32`, `sfixed64` and the like | the same types, with `as "3 fixed"` |
 /// | `oneof` | `Option` of a type with one variant per choice, `Pin(String pin as "2")` |
 /// | an enum | a type with one variant per value and one for unknown numbers |
+///
+/// The messages of `google/protobuf` come with Kelp, `google.protobuf.Any` as the `Any` of
+/// `Lib.Protobuf.Any`. Of these a `Timestamp` can be a `Std.Time.Instant` and a `Duration` a
+/// `Std.Time.Duration`, as `Lib.Protobuf.Times` says.
 
 import Std.Array
 import Std.Bits (Bits)

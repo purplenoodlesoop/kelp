@@ -4,6 +4,9 @@ package typed;
 
 option go_package = "example.org/wrappers/wire/typed";
 
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
 // A machine in a network.
 message Peer {
   // Where it is.
@@ -48,4 +51,20 @@ message Network {
     Peer peer = 4;
     string text = 5;
   }
+}
+
+// When something was, in the messages of Google's.
+message Visit {
+  google.protobuf.Timestamp start = 1;
+  google.protobuf.Timestamp end = 2;
+  google.protobuf.Duration lasting = 3;
+  google.protobuf.Duration rest = 4;
+  repeated google.protobuf.Timestamp seen = 5;
+  map<string, google.protobuf.Duration> by_name = 6;
+  oneof next {
+    google.protobuf.Timestamp at = 7;
+    google.protobuf.Duration after = 8;
+  }
+  // Without a type of its own.
+  google.protobuf.Timestamp raw = 9;
 }

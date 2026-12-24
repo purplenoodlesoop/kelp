@@ -39,6 +39,7 @@ var classHome = map[string][]string{
 var members = map[string][]string{
 	"Bits":      {"and", "or", "xor", "not", "shiftLeft", "shiftRight", "countOnes"},
 	"DBus":      {"ask"},
+	"Empty":     {"empty"},
 	"Firewall":  {"replace", "remove"},
 	"Go":        {},
 	"Hash":      {"hash"},

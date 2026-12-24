@@ -8,6 +8,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"example.org/wrappers/wire/typed"
 )
@@ -39,6 +41,58 @@ func RandomNetwork(seed int64) ([]byte, error) {
 		m.Kind = &typed.Network_Peer{Peer: peer(r)}
 	}
 	return proto.MarshalOptions{Deterministic: true}.Marshal(m)
+}
+
+// RandomVisit does so for the message with Google's times, over all of the years 1
+// to 9999 and all lengths that a Duration of Go has, which is that of Kelp.
+func RandomVisit(seed int64) ([]byte, error) {
+	r := rand.New(rand.NewPCG(uint64(seed), 7))
+	at := func() *timestamppb.Timestamp {
+		return &timestamppb.Timestamp{Seconds: r.Int64N(315537897600) - 62135596800, Nanos: part(r)}
+	}
+	long := func() *durationpb.Duration {
+		if r.IntN(3) == 0 {
+			return durationpb.New(time.Duration(r.Int64N(4e9) - 2e9))
+		}
+		return durationpb.New(time.Duration(r.Uint64()))
+	}
+	m := &typed.Visit{Start: at(), Lasting: long(), ByName: map[string]*durationpb.Duration{}}
+	if r.IntN(2) == 0 {
+		m.End, m.Rest, m.Raw = at(), long(), at()
+	}
+	for i := range r.IntN(3) {
+		m.Seen = append(m.Seen, at())
+		m.ByName[fmt.Sprint(i)] = long()
+	}
+	switch r.IntN(3) {
+	case 0:
+		m.Next = &typed.Visit_At{At: at()}
+	case 1:
+		m.Next = &typed.Visit_After{After: long()}
+	}
+	return proto.MarshalOptions{Deterministic: true}.Marshal(m)
+}
+
+// part is a part of a second in nanoseconds, often none or one with few digits.
+func part(r *rand.Rand) int32 {
+	switch r.IntN(3) {
+	case 0:
+		return 0
+	case 1:
+		return r.Int32N(1000) * 1000000
+	}
+	return r.Int32N(1000000000)
+}
+
+// VisitOf is a visit with that start, or that length when isLength.
+func VisitOf(isLength bool, seconds int64, nanos int32) ([]byte, error) {
+	m := &typed.Visit{Start: &timestamppb.Timestamp{}, Lasting: &durationpb.Duration{}}
+	if isLength {
+		m.Lasting = &durationpb.Duration{Seconds: seconds, Nanos: nanos}
+	} else {
+		m.Start = &timestamppb.Timestamp{Seconds: seconds, Nanos: nanos}
+	}
+	return proto.Marshal(m)
 }
 
 func address(r *rand.Rand) netip.Addr {
@@ -125,10 +179,13 @@ func PortsWith(address string, port uint32) ([]byte, error) {
 }
 
 // SameTyped says how two messages of typed.proto differ.
-func SameTyped(network bool, a, b []byte) (string, error) {
+func SameTyped(message string, a, b []byte) (string, error) {
 	var x, y proto.Message = &typed.Peer{}, &typed.Peer{}
-	if network {
+	switch message {
+	case "Network":
 		x, y = &typed.Network{}, &typed.Network{}
+	case "Visit":
+		x, y = &typed.Visit{}, &typed.Visit{}
 	}
 	if err := proto.Unmarshal(a, x); err != nil {
 		return "", err

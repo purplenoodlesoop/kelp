@@ -1,0 +1,231 @@
+/// The messages and methods of `google/protobuf/type.proto`, written by protoc-gen-kelp. Do not edit.
+
+import Lib.Protobuf (Described, ProtoFile, Schema)
+import Lib.Protobuf.Any
+import Lib.Protobuf.SourceContext
+
+/// The syntax in which a protocol buffer element is defined.
+type Syntax =
+  /// Syntax `proto2`.
+  | SyntaxProto2
+  /// Syntax `proto3`.
+  | SyntaxProto3
+  /// Syntax `editions`.
+  | SyntaxEditions
+  | UnknownSyntax(Int32)
+
+/// Basic field types.
+type Kind =
+  /// Field type unknown.
+  | KindTypeUnknown
+  /// Field type double.
+  | KindTypeDouble
+  /// Field type float.
+  | KindTypeFloat
+  /// Field type int64.
+  | KindTypeInt64
+  /// Field type uint64.
+  | KindTypeUint64
+  /// Field type int32.
+  | KindTypeInt32
+  /// Field type fixed64.
+  | KindTypeFixed64
+  /// Field type fixed32.
+  | KindTypeFixed32
+  /// Field type bool.
+  | KindTypeBool
+  /// Field type string.
+  | KindTypeString
+  /// Field type group. Proto2 syntax only, and deprecated.
+  | KindTypeGroup
+  /// Field type message.
+  | KindTypeMessage
+  /// Field type bytes.
+  | KindTypeBytes
+  /// Field type uint32.
+  | KindTypeUint32
+  /// Field type enum.
+  | KindTypeEnum
+  /// Field type sfixed32.
+  | KindTypeSfixed32
+  /// Field type sfixed64.
+  | KindTypeSfixed64
+  /// Field type sint32.
+  | KindTypeSint32
+  /// Field type sint64.
+  | KindTypeSint64
+  | UnknownKind(Int32)
+
+/// Whether a field is optional, required, or repeated.
+type Cardinality =
+  /// For fields with unknown cardinality.
+  | CardinalityUnknown
+  /// For optional fields.
+  | CardinalityOptional
+  /// For required fields. Proto2 syntax only.
+  | CardinalityRequired
+  /// For repeated fields.
+  | CardinalityRepeated
+  | UnknownCardinality(Int32)
+
+/// A protocol buffer message type.
+///
+/// New usages of this message as an alternative to DescriptorProto are strongly
+/// discouraged. This message does not reliability preserve all information
+/// necessary to model the schema and preserve semantics. Instead make use of
+/// FileDescriptorSet which preserves the necessary information.
+type Type(
+  /// The fully qualified message name.
+  String name as "1",
+  /// The list of fields.
+  Array<FieldMessage> fields as "2",
+  /// The list of types appearing in `oneof` definitions in this type.
+  Array<String> oneofs as "3",
+  /// The protocol buffer options.
+  Array<OptionMessage> options as "4",
+  /// The source context.
+  Option<SourceContext.SourceContext> sourceContext as "5",
+  /// The source syntax.
+  Syntax syntax as "6",
+  /// The source edition string, only valid when syntax is SYNTAX_EDITIONS.
+  String edition as "7"
+)
+
+instance Described<Type> {
+  schema() { Schema(name = "google.protobuf.Type", file = protoFile) }
+}
+
+/// A single field of a message type.
+///
+/// New usages of this message as an alternative to FieldDescriptorProto are
+/// strongly discouraged. This message does not reliability preserve all
+/// information necessary to model the schema and preserve semantics. Instead
+/// make use of FileDescriptorSet which preserves the necessary information.
+type FieldMessage(
+  /// The field type.
+  Kind kind as "1",
+  /// The field cardinality.
+  Cardinality cardinality as "2",
+  /// The field number.
+  Int32 number as "3",
+  /// The field name.
+  String name as "4",
+  /// The field type URL, without the scheme, for message or enumeration
+  /// types. Example: `"type.googleapis.com/google.protobuf.Timestamp"`.
+  String typeUrl as "6",
+  /// The index of the field type in `Type.oneofs`, for message or enumeration
+  /// types. The first type has index 1; zero means the type is not in the list.
+  Int32 oneofIndex as "7",
+  /// Whether to use alternative packed wire representation.
+  Bool packed as "8",
+  /// The protocol buffer options.
+  Array<OptionMessage> options as "9",
+  /// The field JSON name.
+  String jsonName as "10",
+  /// The string value of the default value of this field. Proto2 syntax only.
+  String defaultValue as "11"
+)
+
+instance Described<FieldMessage> {
+  schema() { Schema(name = "google.protobuf.Field", file = protoFile) }
+}
+
+/// Enum type definition.
+///
+/// New usages of this message as an alternative to EnumDescriptorProto are
+/// strongly discouraged. This message does not reliability preserve all
+/// information necessary to model the schema and preserve semantics. Instead
+/// make use of FileDescriptorSet which preserves the necessary information.
+type Enum(
+  /// Enum type name.
+  String name as "1",
+  /// Enum value definitions.
+  Array<EnumValue> enumvalue as "2",
+  /// Protocol buffer options.
+  Array<OptionMessage> options as "3",
+  /// The source context.
+  Option<SourceContext.SourceContext> sourceContext as "4",
+  /// The source syntax.
+  Syntax syntax as "5",
+  /// The source edition string, only valid when syntax is SYNTAX_EDITIONS.
+  String edition as "6"
+)
+
+instance Described<Enum> {
+  schema() { Schema(name = "google.protobuf.Enum", file = protoFile) }
+}
+
+/// Enum value definition.
+///
+/// New usages of this message as an alternative to EnumValueDescriptorProto are
+/// strongly discouraged. This message does not reliability preserve all
+/// information necessary to model the schema and preserve semantics. Instead
+/// make use of FileDescriptorSet which preserves the necessary information.
+type EnumValue(
+  /// Enum value name.
+  String name as "1",
+  /// Enum value number.
+  Int32 number as "2",
+  /// Protocol buffer options.
+  Array<OptionMessage> options as "3"
+)
+
+instance Described<EnumValue> {
+  schema() { Schema(name = "google.protobuf.EnumValue", file = protoFile) }
+}
+
+/// A protocol buffer option, which can be attached to a message, field,
+/// enumeration, etc.
+///
+/// New usages of this message as an alternative to FileOptions, MessageOptions,
+/// FieldOptions, EnumOptions, EnumValueOptions, ServiceOptions, or MethodOptions
+/// are strongly discouraged.
+type OptionMessage(
+  /// The option's name. For protobuf built-in options (options defined in
+  /// descriptor.proto), this is the short name. For example, `"map_entry"`.
+  /// For custom options, it should be the fully-qualified name. For example,
+  /// `"google.api.http"`.
+  String name as "1",
+  /// The option's value packed in an Any message. If the value is a primitive,
+  /// the corresponding wrapper type defined in google/protobuf/wrappers.proto
+  /// should be used. If the value is an enum, it should be stored as an int32
+  /// value using the google.protobuf.Int32Value type.
+  Option<Any.Any> value as "2"
+)
+
+instance Described<OptionMessage> {
+  schema() { Schema(name = "google.protobuf.Option", file = protoFile) }
+}
+
+/// `google/protobuf/type.proto` as protoc compiled it, for the JSON form.
+ProtoFile protoFile = ProtoFile(
+  content = """
+    Chpnb29nbGUvcHJvdG9idWYvdHlwZS5wcm90bxIPZ29vZ2xlLnByb3RvYnVmGhlnb29nbGUvcHJvdG9idWYvYW55LnBy
+    b3RvGiRnb29nbGUvcHJvdG9idWYvc291cmNlX2NvbnRleHQucHJvdG8ipwIKBFR5cGUSEgoEbmFtZRgBIAEoCVIEbmFt
+    ZRIuCgZmaWVsZHMYAiADKAsyFi5nb29nbGUucHJvdG9idWYuRmllbGRSBmZpZWxkcxIWCgZvbmVvZnMYAyADKAlSBm9u
+    ZW9mcxIxCgdvcHRpb25zGAQgAygLMhcuZ29vZ2xlLnByb3RvYnVmLk9wdGlvblIHb3B0aW9ucxJFCg5zb3VyY2VfY29u
+    dGV4dBgFIAEoCzIeLmdvb2dsZS5wcm90b2J1Zi5Tb3VyY2VDb250ZXh0Ug1zb3VyY2VDb250ZXh0Ei8KBnN5bnRheBgG
+    IAEoDjIXLmdvb2dsZS5wcm90b2J1Zi5TeW50YXhSBnN5bnRheBIYCgdlZGl0aW9uGAcgASgJUgdlZGl0aW9uIrQGCgVG
+    aWVsZBIvCgRraW5kGAEgASgOMhsuZ29vZ2xlLnByb3RvYnVmLkZpZWxkLktpbmRSBGtpbmQSRAoLY2FyZGluYWxpdHkY
+    AiABKA4yIi5nb29nbGUucHJvdG9idWYuRmllbGQuQ2FyZGluYWxpdHlSC2NhcmRpbmFsaXR5EhYKBm51bWJlchgDIAEo
+    BVIGbnVtYmVyEhIKBG5hbWUYBCABKAlSBG5hbWUSGQoIdHlwZV91cmwYBiABKAlSB3R5cGVVcmwSHwoLb25lb2ZfaW5k
+    ZXgYByABKAVSCm9uZW9mSW5kZXgSFgoGcGFja2VkGAggASgIUgZwYWNrZWQSMQoHb3B0aW9ucxgJIAMoCzIXLmdvb2ds
+    ZS5wcm90b2J1Zi5PcHRpb25SB29wdGlvbnMSGwoJanNvbl9uYW1lGAogASgJUghqc29uTmFtZRIjCg1kZWZhdWx0X3Zh
+    bHVlGAsgASgJUgxkZWZhdWx0VmFsdWUiyAIKBEtpbmQSEAoMVFlQRV9VTktOT1dOEAASDwoLVFlQRV9ET1VCTEUQARIO
+    CgpUWVBFX0ZMT0FUEAISDgoKVFlQRV9JTlQ2NBADEg8KC1RZUEVfVUlOVDY0EAQSDgoKVFlQRV9JTlQzMhAFEhAKDFRZ
+    UEVfRklYRUQ2NBAGEhAKDFRZUEVfRklYRUQzMhAHEg0KCVRZUEVfQk9PTBAIEg8KC1RZUEVfU1RSSU5HEAkSDgoKVFlQ
+    RV9HUk9VUBAKEhAKDFRZUEVfTUVTU0FHRRALEg4KClRZUEVfQllURVMQDBIPCgtUWVBFX1VJTlQzMhANEg0KCVRZUEVf
+    RU5VTRAOEhEKDVRZUEVfU0ZJWEVEMzIQDxIRCg1UWVBFX1NGSVhFRDY0EBASDwoLVFlQRV9TSU5UMzIQERIPCgtUWVBF
+    X1NJTlQ2NBASInQKC0NhcmRpbmFsaXR5EhcKE0NBUkRJTkFMSVRZX1VOS05PV04QABIYChRDQVJESU5BTElUWV9PUFRJ
+    T05BTBABEhgKFENBUkRJTkFMSVRZX1JFUVVJUkVEEAISGAoUQ0FSRElOQUxJVFlfUkVQRUFURUQQAyKZAgoERW51bRIS
+    CgRuYW1lGAEgASgJUgRuYW1lEjgKCWVudW12YWx1ZRgCIAMoCzIaLmdvb2dsZS5wcm90b2J1Zi5FbnVtVmFsdWVSCWVu
+    dW12YWx1ZRIxCgdvcHRpb25zGAMgAygLMhcuZ29vZ2xlLnByb3RvYnVmLk9wdGlvblIHb3B0aW9ucxJFCg5zb3VyY2Vf
+    Y29udGV4dBgEIAEoCzIeLmdvb2dsZS5wcm90b2J1Zi5Tb3VyY2VDb250ZXh0Ug1zb3VyY2VDb250ZXh0Ei8KBnN5bnRh
+    eBgFIAEoDjIXLmdvb2dsZS5wcm90b2J1Zi5TeW50YXhSBnN5bnRheBIYCgdlZGl0aW9uGAYgASgJUgdlZGl0aW9uImoK
+    CUVudW1WYWx1ZRISCgRuYW1lGAEgASgJUgRuYW1lEhYKBm51bWJlchgCIAEoBVIGbnVtYmVyEjEKB29wdGlvbnMYAyAD
+    KAsyFy5nb29nbGUucHJvdG9idWYuT3B0aW9uUgdvcHRpb25zIkgKBk9wdGlvbhISCgRuYW1lGAEgASgJUgRuYW1lEioK
+    BXZhbHVlGAIgASgLMhQuZ29vZ2xlLnByb3RvYnVmLkFueVIFdmFsdWUqQwoGU3ludGF4EhEKDVNZTlRBWF9QUk9UTzIQ
+    ABIRCg1TWU5UQVhfUFJPVE8zEAESEwoPU1lOVEFYX0VESVRJT05TEAJiBnByb3RvMw==
+    """,
+  imports = [Any.protoFile, SourceContext.protoFile]
+)

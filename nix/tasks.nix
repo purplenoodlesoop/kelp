@@ -60,7 +60,7 @@ in
     };
 
     wrappers-generate = {
-      description = "Write the code of tests/wrappers/proto again";
+      description = "Write the code of tests/wrappers/proto and the messages in lib/Lib/Protobuf again";
       body = ''
         set -euo pipefail
         ${toRoot}

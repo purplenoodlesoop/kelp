@@ -1179,6 +1179,20 @@ while building it:
 6. `Rpc.refusing(route, refusal)` decides what a caller gets whose message cannot be read,
    in binary or JSON. A message that is too large, or in a form that is neither, is refused
    before any route sees it.
+
+## The messages of Google's, 2026-12-24
+
+Section 17 ("Wrapper libraries") has `google.protobuf.Timestamp` and `Duration` among the
+types of fields. Settled while building it:
+
+1. The files of `google/protobuf` in proto3 are modules of Lib, written by the same
+   generator, `Lib.Protobuf.Timestamp` and so on. A project neither lists nor generates them.
+2. They stay messages where the file of types says nothing, as an `int64` stays an `Int`.
+3. Reading refuses what the `.proto` of Google's forbids, and a `Duration` of more than
+   the 292 years that Kelp's has. Writing cannot fail, so an `Instant` outside the years 1
+   to 9999 is written as it is: whoever reads it refuses it, and `toJson` fails.
+4. `Lib.Protobuf.Times` turns one into the other also for a program that has such a message.
+
 ## Two limits of Go interop, 2026-12-23
 
 The owner approved leaving out two rare cases, now in section 14: a type that

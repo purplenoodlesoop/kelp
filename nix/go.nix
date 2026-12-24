@@ -139,13 +139,19 @@ let
         ];
       }
       ''
-        mkdir new
-        sh ${../tests/wrappers}/generate.sh "$PWD/new"
-        find new -name '*.kelp' | while read -r file; do
-          diff -u "${../tests/wrappers}/''${file#new/}" "$file" || {
+        mkdir -p new lib
+        sh ${../tests/wrappers}/generate.sh "$PWD/new" "$PWD/lib"
+        same() {
+          diff -u "$1" "$2" || {
             echo "run: nix run .#wrappers-generate"
             exit 1
           }
+        }
+        find new -name '*.kelp' | while read -r file; do
+          same "${../tests/wrappers}/''${file#new/}" "$file"
+        done
+        find lib -name '*.kelp' | while read -r file; do
+          same "${../lib}/''${file#lib/}" "$file"
         done
         touch "$out"
       '';

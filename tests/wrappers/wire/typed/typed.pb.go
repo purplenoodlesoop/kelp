@@ -9,6 +9,8 @@ package typed
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -426,11 +428,151 @@ func (*Network_Peer) isNetwork_Kind() {}
 
 func (*Network_Text) isNetwork_Kind() {}
 
+// When something was, in the messages of Google's.
+type Visit struct {
+	state   protoimpl.MessageState          `protogen:"open.v1"`
+	Start   *timestamppb.Timestamp          `protobuf:"bytes,1,opt,name=start,proto3" json:"start,omitempty"`
+	End     *timestamppb.Timestamp          `protobuf:"bytes,2,opt,name=end,proto3" json:"end,omitempty"`
+	Lasting *durationpb.Duration            `protobuf:"bytes,3,opt,name=lasting,proto3" json:"lasting,omitempty"`
+	Rest    *durationpb.Duration            `protobuf:"bytes,4,opt,name=rest,proto3" json:"rest,omitempty"`
+	Seen    []*timestamppb.Timestamp        `protobuf:"bytes,5,rep,name=seen,proto3" json:"seen,omitempty"`
+	ByName  map[string]*durationpb.Duration `protobuf:"bytes,6,rep,name=by_name,json=byName,proto3" json:"by_name,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Types that are valid to be assigned to Next:
+	//
+	//	*Visit_At
+	//	*Visit_After
+	Next isVisit_Next `protobuf_oneof:"next"`
+	// Without a type of its own.
+	Raw           *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=raw,proto3" json:"raw,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Visit) Reset() {
+	*x = Visit{}
+	mi := &file_typed_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Visit) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Visit) ProtoMessage() {}
+
+func (x *Visit) ProtoReflect() protoreflect.Message {
+	mi := &file_typed_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Visit.ProtoReflect.Descriptor instead.
+func (*Visit) Descriptor() ([]byte, []int) {
+	return file_typed_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Visit) GetStart() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Start
+	}
+	return nil
+}
+
+func (x *Visit) GetEnd() *timestamppb.Timestamp {
+	if x != nil {
+		return x.End
+	}
+	return nil
+}
+
+func (x *Visit) GetLasting() *durationpb.Duration {
+	if x != nil {
+		return x.Lasting
+	}
+	return nil
+}
+
+func (x *Visit) GetRest() *durationpb.Duration {
+	if x != nil {
+		return x.Rest
+	}
+	return nil
+}
+
+func (x *Visit) GetSeen() []*timestamppb.Timestamp {
+	if x != nil {
+		return x.Seen
+	}
+	return nil
+}
+
+func (x *Visit) GetByName() map[string]*durationpb.Duration {
+	if x != nil {
+		return x.ByName
+	}
+	return nil
+}
+
+func (x *Visit) GetNext() isVisit_Next {
+	if x != nil {
+		return x.Next
+	}
+	return nil
+}
+
+func (x *Visit) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		if x, ok := x.Next.(*Visit_At); ok {
+			return x.At
+		}
+	}
+	return nil
+}
+
+func (x *Visit) GetAfter() *durationpb.Duration {
+	if x != nil {
+		if x, ok := x.Next.(*Visit_After); ok {
+			return x.After
+		}
+	}
+	return nil
+}
+
+func (x *Visit) GetRaw() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Raw
+	}
+	return nil
+}
+
+type isVisit_Next interface {
+	isVisit_Next()
+}
+
+type Visit_At struct {
+	At *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=at,proto3,oneof"`
+}
+
+type Visit_After struct {
+	After *durationpb.Duration `protobuf:"bytes,8,opt,name=after,proto3,oneof"`
+}
+
+func (*Visit_At) isVisit_Next() {}
+
+func (*Visit_After) isVisit_Next() {}
+
 var File_typed_proto protoreflect.FileDescriptor
 
 const file_typed_proto_rawDesc = "" +
 	"\n" +
-	"\vtyped.proto\x12\x05typed\"\x82\x04\n" +
+	"\vtyped.proto\x12\x05typed\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x82\x04\n" +
 	"\x04Peer\x12\x18\n" +
 	"\aaddress\x18\x01 \x01(\tR\aaddress\x12\x1a\n" +
 	"\bendpoint\x18\x02 \x01(\tR\bendpoint\x12\x10\n" +
@@ -476,7 +618,21 @@ const file_typed_proto_rawDesc = "" +
 	"\tKeysEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\rR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01B\x06\n" +
-	"\x04kindB!Z\x1fexample.org/wrappers/wire/typedb\x06proto3"
+	"\x04kind\"\x9b\x04\n" +
+	"\x05Visit\x120\n" +
+	"\x05start\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05start\x12,\n" +
+	"\x03end\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x03end\x123\n" +
+	"\alasting\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\alasting\x12-\n" +
+	"\x04rest\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\x04rest\x12.\n" +
+	"\x04seen\x18\x05 \x03(\v2\x1a.google.protobuf.TimestampR\x04seen\x121\n" +
+	"\aby_name\x18\x06 \x03(\v2\x18.typed.Visit.ByNameEntryR\x06byName\x12,\n" +
+	"\x02at\x18\a \x01(\v2\x1a.google.protobuf.TimestampH\x00R\x02at\x121\n" +
+	"\x05after\x18\b \x01(\v2\x19.google.protobuf.DurationH\x00R\x05after\x12,\n" +
+	"\x03raw\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x03raw\x1aT\n" +
+	"\vByNameEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12/\n" +
+	"\x05value\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x05value:\x028\x01B\x06\n" +
+	"\x04nextB!Z\x1fexample.org/wrappers/wire/typedb\x06proto3"
 
 var (
 	file_typed_proto_rawDescOnce sync.Once
@@ -490,27 +646,41 @@ func file_typed_proto_rawDescGZIP() []byte {
 	return file_typed_proto_rawDescData
 }
 
-var file_typed_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_typed_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_typed_proto_goTypes = []any{
-	(*Peer)(nil),    // 0: typed.Peer
-	(*Network)(nil), // 1: typed.Network
-	nil,             // 2: typed.Network.ByNameEntry
-	nil,             // 3: typed.Network.PortsEntry
-	nil,             // 4: typed.Network.KeysEntry
+	(*Peer)(nil),                  // 0: typed.Peer
+	(*Network)(nil),               // 1: typed.Network
+	(*Visit)(nil),                 // 2: typed.Visit
+	nil,                           // 3: typed.Network.ByNameEntry
+	nil,                           // 4: typed.Network.PortsEntry
+	nil,                           // 5: typed.Network.KeysEntry
+	nil,                           // 6: typed.Visit.ByNameEntry
+	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),   // 8: google.protobuf.Duration
 }
 var file_typed_proto_depIdxs = []int32{
-	0, // 0: typed.Network.edge:type_name -> typed.Peer
-	0, // 1: typed.Network.peers:type_name -> typed.Peer
-	2, // 2: typed.Network.by_name:type_name -> typed.Network.ByNameEntry
-	3, // 3: typed.Network.ports:type_name -> typed.Network.PortsEntry
-	4, // 4: typed.Network.keys:type_name -> typed.Network.KeysEntry
-	0, // 5: typed.Network.peer:type_name -> typed.Peer
-	0, // 6: typed.Network.ByNameEntry.value:type_name -> typed.Peer
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	0,  // 0: typed.Network.edge:type_name -> typed.Peer
+	0,  // 1: typed.Network.peers:type_name -> typed.Peer
+	3,  // 2: typed.Network.by_name:type_name -> typed.Network.ByNameEntry
+	4,  // 3: typed.Network.ports:type_name -> typed.Network.PortsEntry
+	5,  // 4: typed.Network.keys:type_name -> typed.Network.KeysEntry
+	0,  // 5: typed.Network.peer:type_name -> typed.Peer
+	7,  // 6: typed.Visit.start:type_name -> google.protobuf.Timestamp
+	7,  // 7: typed.Visit.end:type_name -> google.protobuf.Timestamp
+	8,  // 8: typed.Visit.lasting:type_name -> google.protobuf.Duration
+	8,  // 9: typed.Visit.rest:type_name -> google.protobuf.Duration
+	7,  // 10: typed.Visit.seen:type_name -> google.protobuf.Timestamp
+	6,  // 11: typed.Visit.by_name:type_name -> typed.Visit.ByNameEntry
+	7,  // 12: typed.Visit.at:type_name -> google.protobuf.Timestamp
+	8,  // 13: typed.Visit.after:type_name -> google.protobuf.Duration
+	7,  // 14: typed.Visit.raw:type_name -> google.protobuf.Timestamp
+	0,  // 15: typed.Network.ByNameEntry.value:type_name -> typed.Peer
+	8,  // 16: typed.Visit.ByNameEntry.value:type_name -> google.protobuf.Duration
+	17, // [17:17] is the sub-list for method output_type
+	17, // [17:17] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_typed_proto_init() }
@@ -530,13 +700,17 @@ func file_typed_proto_init() {
 		(*Network_Peer)(nil),
 		(*Network_Text)(nil),
 	}
+	file_typed_proto_msgTypes[2].OneofWrappers = []any{
+		(*Visit_At)(nil),
+		(*Visit_After)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_typed_proto_rawDesc), len(file_typed_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

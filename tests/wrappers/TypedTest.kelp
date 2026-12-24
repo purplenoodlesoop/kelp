@@ -2,11 +2,14 @@
 
 import Lib.Ip
 import Lib.Protobuf (Message, ProtobufError)
+import Lib.Protobuf.Times
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Go
+import Std.Test
+import Std.Time (Duration, Instant)
 import go "example.org/wrappers/compare" as Compare
-import Typed (Network, Peer)
+import Typed (Network, Next, Peer, Visit)
 
 a sure[Go, r](a fn[Fail<Go.Error>, r]() action) {
   match try(action) {
@@ -16,21 +19,119 @@ a sure[Go, r](a fn[Fail<Go.Error>, r]() action) {
 }
 
 // Reads and writes, and lets Go say whether it is still the same message.
-String again[Go, Message<a>](Bytes bytes, Bool isNetwork, a message) {
-  sure(() ->
-    Compare.SameTyped(isNetwork, Go.fromBytes(bytes), Go.fromBytes(Protobuf.encode(message)))
-  )
+String again[Go, Message<a>](Bytes bytes, String name, a message) {
+  sure(() -> Compare.SameTyped(name, Go.fromBytes(bytes), Go.fromBytes(Protobuf.encode(message))))
 }
 
 typedMessagesAreGosMessages[Test, Go]() {
   Array.range(0, 500).forEach((seed) -> {
     bytes = sure(() -> Compare.RandomPeer(seed)).toBytes()
     Result<ProtobufError, Peer> peer = try(() -> Protobuf.decode(bytes))
-    Test.assertEqual((seed, Ok("")), (seed, peer.map((message) -> again(bytes, False, message))))
+    Test.assertEqual((seed, Ok("")), (seed, peer.map((message) -> again(bytes, "Peer", message))))
     inside = sure(() -> Compare.RandomNetwork(seed)).toBytes()
     Result<ProtobufError, Network> network = try(() -> Protobuf.decode(inside))
-    Test.assertEqual((seed, Ok("")), (seed, network.map((message) -> again(inside, True, message))))
+    Test.assertEqual(
+      (seed, Ok("")),
+      (seed, network.map((message) -> again(inside, "Network", message)))
+    )
   })
+}
+
+googlesTimesAreTimes[Test, Go]() {
+  Array.range(0, 1000).forEach((seed) -> {
+    bytes = sure(() -> Compare.RandomVisit(seed)).toBytes()
+    Result<ProtobufError, Visit> visit = try(() -> Protobuf.decode(bytes))
+    Test.assertEqual((seed, Ok("")), (seed, visit.map((message) -> again(bytes, "Visit", message))))
+  })
+}
+
+// What came of a visit with that start, or with that length.
+String visited[Go](Bool isLength, Int seconds, Int32 nanos) {
+  bytes = sure(() -> Compare.VisitOf(isLength, seconds, nanos)).toBytes()
+  Result<ProtobufError, Visit> read = try(() -> Protobuf.decode(bytes))
+  match read {
+    Ok(visit) -> if isLength { "${visit.lasting}" } else { "${visit.start}" },
+    Err(error) -> Protobuf.errorMessage(error)
+  }
+}
+
+aTimeIsReadToTheNanosecond[Test, Go]() {
+  Test.assertEqual("1970-01-01T00:00:00Z", visited(False, 0, 0))
+  Test.assertEqual("1969-12-31T23:59:59.000000001Z", visited(False, -1, 1))
+  Test.assertEqual("0001-01-01T00:00:00Z", visited(False, -62_135_596_800, 0))
+  Test.assertEqual("9999-12-31T23:59:59.999999999Z", visited(False, 253_402_300_799, 999_999_999))
+  Test.assertEqual("-1.5s", visited(True, -1, -500_000_000))
+  Test.assertEqual("-1ns", visited(True, 0, -1))
+  Test.assertEqual("2562047h47m16.854775807s", visited(True, 9_223_372_036, 854_775_807))
+  Test.assertEqual("-2562047h47m16.854775808s", visited(True, -9_223_372_036, -854_775_808))
+}
+
+aTimeThatIsNoneIsRefused[Test, Go]() {
+  Foldable.forEach(
+    [
+      (253_402_300_800, 0),
+      (-62_135_596_801, 999_999_999),
+      (Bounded.maximum(), 0),
+      (Bounded.minimum(), 0),
+      (0, -1),
+      (0, 1_000_000_000)
+    ],
+    ((seconds, nanos)) ->
+      Test.assertEqual("Visit.start is not valid", visited(False, seconds, nanos))
+  )
+  Foldable.forEach(
+    [
+      (9_223_372_036, 854_775_808),
+      (-9_223_372_036, -854_775_809),
+      (315_576_000_000, 0),
+      (Bounded.maximum(), 999_999_999),
+      (Bounded.minimum(), -999_999_999),
+      (1, -1),
+      (-1, 1),
+      (0, 1_000_000_000)
+    ],
+    ((seconds, nanos)) ->
+      Test.assertEqual("Visit.lasting is not valid", visited(True, seconds, nanos))
+  )
+}
+
+aTimeThatIsMissingIsMissing[Test]() {
+  Result<ProtobufError, Visit> read = try(() -> Protobuf.decode(Empty.empty()))
+  Test.assertEqual(Err(ProtobufField(field = "Visit.start", message = "is missing")), read)
+}
+
+everyInstantComesBack[Test]() {
+  Test.forAll((Instant instant) ->
+    Test.assertEqual(Ok(instant), try(() -> Times.toInstant("", Times.ofInstant(instant))))
+  )
+}
+
+everyDurationComesBack[Test]() {
+  Test.forAll((Duration duration) ->
+    Test.assertEqual(Ok(duration), try(() -> Times.toDuration("", Times.ofDuration(duration))))
+  )
+}
+
+// Protocol Buffers have no such year, and the JSON form says so.
+aTimeAfterTheYear9999HasNoJson[Test]() {
+  late = Visit(
+    start = Time.fromUnix(253_402_300_800),
+    end = None,
+    lasting = Time.seconds(1),
+    rest = None,
+    seen = [],
+    byName = Empty.empty(),
+    next = Some(After(after = Time.seconds(2))),
+    raw = None
+  )
+  Test.assert(try(() -> Protobuf.toJson(late)).toOption() == None)
+  Result<ProtobufError, Visit> read = try(() -> Protobuf.decode(Protobuf.encode(late)))
+  Test.assertEqual(Err(ProtobufField(field = "Visit.start", message = "is not valid")), read)
+  early = Visit(...late, start = Time.fromUnix(1))
+  Test.assertEqual(
+    Ok("{\"start\":\"1970-01-01T00:00:01Z\",\"lasting\":\"1s\",\"after\":\"2s\"}"),
+    try(() -> Protobuf.toJson(early))
+  )
 }
 
 String refusal[Go](String field, String content) {

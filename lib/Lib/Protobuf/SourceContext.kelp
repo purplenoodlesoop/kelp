@@ -1,0 +1,24 @@
+/// The messages and methods of `google/protobuf/source_context.proto`, written by protoc-gen-kelp. Do not edit.
+
+import Lib.Protobuf (Described, ProtoFile, Schema)
+
+/// `SourceContext` represents information about the source of a
+/// protobuf element, like the file in which it is defined.
+type SourceContext(
+  /// The path-qualified name of the .proto file that contained the associated
+  /// protobuf element.  For example: `"google/protobuf/source_context.proto"`.
+  String fileName as "1"
+)
+
+instance Described<SourceContext> {
+  schema() { Schema(name = "google.protobuf.SourceContext", file = protoFile) }
+}
+
+/// `google/protobuf/source_context.proto` as protoc compiled it, for the JSON form.
+ProtoFile protoFile = ProtoFile(
+  content = """
+    CiRnb29nbGUvcHJvdG9idWYvc291cmNlX2NvbnRleHQucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiIsCg1Tb3VyY2VDb250
+    ZXh0EhsKCWZpbGVfbmFtZRgBIAEoCVIIZmlsZU5hbWViBnByb3RvMw==
+    """,
+  imports = []
+)

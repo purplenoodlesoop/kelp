@@ -92,9 +92,13 @@ Set<String> _wordsOf(String body) {
 
 Array<String> _modulesOf(Context context) {
   ofTypes = context.types.values().map((fieldType) -> fieldType.module)
-  all = context.modules.values() ++ ofTypes.filter((module) -> module != "")
+  // What turns the messages for times into them.
+  times = if ofTypes.contains("Std.Time") { [_times] } else { [] }
+  all = context.modules.values() ++ ofTypes.filter((module) -> module != "") ++ times
   Set.fromArray(all).toArray().sort((module) -> module)
 }
+
+String _times = "Lib.Protobuf.Times"
 
 String _lastPart(String module) {
   module.split(".").last().getOr(module)
@@ -559,9 +563,9 @@ _Conversion _ofField[Fail<String>](
   if field.label == Repeated {
     if fieldType.isOptional { fail("the items of ${field.name} cannot be an Option") }
     _Conversion(name, write = written, read = "wire.${name}.map(${read})")
-  } else if field.isOptional && fieldType.isOptional {
+  } else if _isInOption(field) && fieldType.isOptional {
     _Conversion(name, write = written, read = "wire.${name}.map(${read})")
-  } else if field.isOptional {
+  } else if _isInOption(field) {
     _Conversion(
       name,
       write = "Some(${item.write("message.${name}")})",
@@ -579,6 +583,11 @@ _Conversion _ofField[Fail<String>](
   }
 }
 
+// Whether a missing one is told from one that has its default.
+Bool _isInOption(Member field) {
+  field.isOptional || field.kind == 11
+}
+
 String _lambda(String fn(String) change) {
   "(value) -> ${change("value")}"
 }
@@ -592,6 +601,7 @@ _Item _item[Fail<String>](Context context, Member field, FieldType fieldType, St
   whole = "${fieldType.module}.${fieldType.name}"
   call = (String function) -> (String value) -> "${function}(${label}, ${value})"
   isMap = context.entries.contains(field.typeName)
+  times = context._shortName(_times)
   match field.kind {
     9 -> _Item(write = (value) -> "${value}.toText()", read = call("Protobuf.textOf")),
     12 -> _Item(write = (value) -> "Binary.toBytes(${value})", read = call("Protobuf.binaryOf")),
@@ -603,10 +613,14 @@ _Item _item[Fail<String>](Context context, Member field, FieldType fieldType, St
       _Item(write = (value) -> "${value}.toUnix()", read = (value) -> "Time.fromUnix(${value})"),
     4 | 6 if whole == "Std.Time.Instant" ->
       _Item(write = (value) -> "Protobuf.secondsOf(${value})", read = call("Protobuf.instantOf")),
+    11 if field.typeName == ".google.protobuf.Timestamp" && whole == "Std.Time.Instant" ->
+      _Item(write = (value) -> "${times}.ofInstant(${value})", read = call("${times}.toInstant")),
+    11 if field.typeName == ".google.protobuf.Duration" && whole == "Std.Time.Duration" ->
+      _Item(write = (value) -> "${times}.ofDuration(${value})", read = call("${times}.toDuration")),
     else -> fail(if isMap {
       "${field.name} is a map: its keys and values have types of their own, ${field.name}.key and ${field.name}.value"
     } else {
-      "${field.name} cannot be a ${fieldType.name}: a string or bytes has any type with an instance of Textual or Binary, uint32 can be UInt16 or UInt8, and int64 or uint64 Std.Time.Instant"
+      "${field.name} cannot be a ${fieldType.name}: a string or bytes has any type with an instance of Textual or Binary, uint32 can be UInt16 or UInt8, int64, uint64 or google.protobuf.Timestamp Std.Time.Instant, and google.protobuf.Duration Std.Time.Duration"
     })
   }
 }
@@ -660,7 +674,7 @@ _Shape _shapeOf[Fail<String>](Context context, Place place, Member field) {
     Some(entry) -> context._map(field, entry),
     None -> match field.label {
       Repeated -> _Shape(...single, typeName = "Array<${single.typeName}>"),
-      else -> if field.isOptional || field.kind == 11 {
+      else -> if _isInOption(field) {
         _Shape(...single, typeName = "Option<${single.typeName}>")
       } else {
         single

@@ -1,6 +1,7 @@
 // Lib.Protobuf against Go's own implementation, on the messages of proto/.
 
 import Lib.Protobuf (Message, ProtobufError)
+import Lib.Protobuf.Timestamp (Timestamp)
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Go
@@ -9,7 +10,6 @@ import Std.Test
 import go "bytes" as GoBytes
 import go "example.org/wrappers/compare" as Compare
 import Everything (Everything, EverythingInner, Level)
-import Google.Protobuf.Timestamp (Timestamp)
 import Known (Known)
 
 Bytes random[Go](Int seed, Bool withChoices) {
