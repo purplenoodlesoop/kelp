@@ -35,7 +35,25 @@
       },
       {
         "module": "Main",
+        "test": "theSignalThatEndedItIsNamed",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aTimeLimitIsOneOfTasks",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "outputHasALimit",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "muchOutputIsWhole",
         "pure": false,
         "status": "pass"
       },

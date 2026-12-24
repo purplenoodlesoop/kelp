@@ -15,8 +15,42 @@ import go "time" as GoTime
 type Unfinished =
   | CommandNotFound(String program)
   | CommandNotStarted(String program, String message)
-  /// A signal ended it: `killed`.
-  | CommandKilled(String program, String signal)
+  /// A signal ended it, from outside or for a fault of its own.
+  | CommandKilled(String program, Signal signal)
+
+/// What ended a program that did not end by itself. It shows in the system's words, `killed`.
+type Signal =
+  /// What it ran in is gone, such as a terminal.
+  | HungUp
+  /// Ctrl-C.
+  | Interrupted
+  /// It was asked to end.
+  | Terminated
+  /// It was ended at once, which the system also does when memory runs out.
+  | Killed
+  /// It gave up by itself, on a failed assertion for instance.
+  | Aborted
+  /// It used memory that is not its own.
+  | SegmentationFault
+  /// It wrote to one that no longer reads.
+  | BrokenPipe
+  /// Any other, by its number on this system.
+  | OtherSignal(Int)
+
+instance Show<Signal> {
+  show(signal) {
+    match signal {
+      HungUp -> "hangup",
+      Interrupted -> "interrupt",
+      Terminated -> "terminated",
+      Killed -> "killed",
+      Aborted -> "aborted",
+      SegmentationFault -> "segmentation fault",
+      BrokenPipe -> "broken pipe",
+      OtherSignal(number) -> "signal ${number}"
+    }
+  }
+}
 
 /// One line for people.
 String describe(Unfinished why) {
@@ -62,10 +96,12 @@ Int run[Go, Async, Fail<Unfinished>](String program, Go.Ptr<Exec.Cmd> process) {
 // The system's own error for a folder that is missing is the one for a program that is.
 _requireFolder[Go, Fail<Unfinished>](String program, String folder) {
   if folder != "" {
-    mapError(
-      (error) -> CommandNotStarted(program, message = "its folder: ${error.errorMessage()}"),
-      () -> { _ = Os.Stat(folder) }
-    )
+    match try(() -> File.info(folder)) {
+      Ok(Some(info)) if info.isFolder -> (),
+      Ok(_) -> fail(CommandNotStarted(program, message = "there is no folder ${folder}")),
+      Err(_) ->
+        fail(CommandNotStarted(program, message = "the folder ${folder} cannot be looked at"))
+    }
   }
 }
 
@@ -132,11 +168,10 @@ Option<(String, String)> _stateAndGroup[Go](Bytes stat) {
 // The status of a program that ran, and why there is none otherwise.
 Int _statusOf[Go, Fail<Unfinished>](String program, Go.Error error) {
   match error {
-    Go.Ptr<Exec.ExitError> ended -> if _wasKilled(error) {
-      signal = ended.Error().stripPrefix("signal: ").getOr(ended.Error())
-      fail(CommandKilled(program, signal))
-    } else {
-      ended.ExitCode()
+    Go.Ptr<Exec.ExitError> ended -> match ended.Sys() {
+      Syscall.WaitStatus status if status.Signaled() ->
+        fail(CommandKilled(program, signal = _signalOf(status.Signal()))),
+      else -> ended.ExitCode()
     },
     // It ended well, and one that it started still has its output open.
     else -> if Errors.Is(error, Exec.ErrWaitDelay) {
@@ -146,6 +181,22 @@ Int _statusOf[Go, Fail<Unfinished>](String program, Go.Error error) {
     } else {
       fail(CommandNotStarted(program, message = error.errorMessage()))
     }
+  }
+}
+
+Signal _signalOf(Syscall.Signal signal) {
+  known = [
+    (Syscall.SIGHUP, HungUp),
+    (Syscall.SIGINT, Interrupted),
+    (Syscall.SIGTERM, Terminated),
+    (Syscall.SIGKILL, Killed),
+    (Syscall.SIGABRT, Aborted),
+    (Syscall.SIGSEGV, SegmentationFault),
+    (Syscall.SIGPIPE, BrokenPipe)
+  ]
+  match known.find(((number, _)) -> number == signal) {
+    Some((_, named)) -> named,
+    None -> OtherSignal(Go.underlying(signal))
   }
 }
 

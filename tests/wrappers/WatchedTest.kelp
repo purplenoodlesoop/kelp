@@ -1,6 +1,6 @@
 // A program that a person watches: at a terminal of its own, and without one.
 
-import Lib.Command (Command, Unfinished)
+import Lib.Command (Command, Signal, Unfinished)
 import Lib.Terminal
 import Std.Array
 import Std.File (FileError)
@@ -89,7 +89,7 @@ aProgramThatCtrlCKillsWasKilled[Test, Go, Async]() {
 withoutATerminalTheStatusTells[Test, Go, Async]() {
   Test.assertEqual((Ok(0), Ok(7)), (_watched("true"), _watched("exit 7")))
   Test.assertEqual(
-    Err(Command.CommandKilled(program = "/bin/sh", signal = "killed")),
+    Err(Command.CommandKilled(program = "/bin/sh", signal = Killed)),
     _watched("kill -9 $$")
   )
   Test.assertEqual(

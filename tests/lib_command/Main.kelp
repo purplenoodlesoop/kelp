@@ -1,9 +1,11 @@
 // Lib.Command with the programs that every system has.
 
-import Lib.Command (Command, CommandError, Commands, NoOutput, Output, Unfinished)
+import Lib.Command (Command, CommandError, Commands, NoOutput, Output, Signal, Unfinished)
+import Std.Array
 import Std.Bytes (Bytes)
 import Std.File (FileError)
 import Std.Map
+import Std.String
 import Std.Task
 import Std.Time
 
@@ -42,15 +44,34 @@ whatCannotRunSaysWhy[Test, Go, Async]() {
     run(Command.of("/", []))
   )
   Test.assertEqual(
-    Err(CommandUnfinished(CommandNotStarted(
-      program = "cat",
-      message = "its folder: stat /no/such: no such file or directory"
-    ))),
+    Err(CommandUnfinished(
+      CommandNotStarted(program = "cat", message = "there is no folder /no/such")
+    )),
     run(Command(...Command.of("cat", []), folder = Some("/no/such")))
   )
   Test.assertEqual(
-    Err(CommandUnfinished(CommandKilled(program = "sh", signal = "killed"))),
-    run(shell("kill -9 $$"))
+    Err(CommandUnfinished(
+      CommandNotStarted(program = "cat", message = "no variable can have the name \"A=B\"")
+    )),
+    run(Command(...Command.of("cat", []), environment = Map.fromArray([("A=B", "c")])))
+  )
+}
+
+theSignalThatEndedItIsNamed[Test, Go, Async]() {
+  killed = (Signal signal) -> Err(CommandUnfinished(CommandKilled(program = "sh", signal)))
+  Test.assertEqual(killed(Killed), run(shell("kill -KILL $$")))
+  Test.assertEqual(killed(Terminated), run(shell("kill -TERM $$")))
+  Test.assertEqual(killed(OtherSignal(14)), run(shell("kill -ALRM $$")))
+  Test.assertEqual(
+    "sh was ended by a signal: killed",
+    Command.unfinishedMessage(CommandKilled(program = "sh", signal = Killed))
+  )
+}
+
+aTimeLimitIsOneOfTasks[Test, Go, Async]() {
+  Test.assertEqual(
+    None,
+    Task.timeout(Time.milliseconds(50), () -> run(Command.of("sleep", ["300"])))
   )
 }
 
@@ -58,6 +79,12 @@ outputHasALimit[Test, Go, Async]() {
   endless = Command(...shell("while :; do echo 12345678; done"), limit = 100)
   Test.assertEqual(Err(CommandTooLong(program = "sh", limit = 100)), run(endless))
   Test.assertEqual(Ok(output(0, "123", "")), run(Command(...shell("printf 123"), limit = 3)))
+}
+
+muchOutputIsWhole[Test, Go, Async]() {
+  numbers = Command(...shell("i=0; while [ $i -lt 30000 ]; do echo $i; i=$((i+1)); done"))
+  expected = Array.range(0, 30_000).map((number) -> "${number}\n")
+  Test.assertEqual(Ok(output(0, String.join(expected, ""), "")), run(numbers))
 }
 
 theEndOfTheErrorsIsKept[Test, Go, Async]() {
