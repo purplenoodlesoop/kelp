@@ -10,7 +10,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -640,13 +639,13 @@ func (c *compiled) lacking(hasGo bool) *diag.Diagnostic {
 	// A type that Go declares may be of a standard module that no module below
 	// imports, and then no build has it. Names such as
 	// "go:net/http" are of no module.
-	for _, m := range slices.Sorted(maps.Keys(iface.Asked(c.s.reader(c.u).Reads()))) {
+	for _, m := range c.s.reader(c.u).Asked() {
 		imported := slices.ContainsFunc(c.u.module.imports, func(im syntax.Import) bool { return im.Path == m })
 		if modulePath.MatchString(m) && m != name && !(hasGo && isStdModule(m)) && c.s.units[m] == nil && !imported {
 			return lacked(c.u.file, "%s is compiled without the module %s, which its types lead to", name, m)
 		}
 	}
-	if !hasGo && !c.u.std && !c.u.asked.Answers().None() {
+	if !hasGo && !c.u.std && c.u.asked.Any() {
 		return lacked(c.u.file, "%s is compiled without the program's Go packages, which its types lead to", name)
 	}
 	return nil
