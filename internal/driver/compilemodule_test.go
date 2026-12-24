@@ -198,13 +198,13 @@ func TestMissesSource(t *testing.T) {
 
 // Every step but the check stops at what the go-packages step found wrong in
 // kelp.facts.
-func TestFactsStep(t *testing.T) {
+func TestGoCheckedStep(t *testing.T) {
 	project, found := t.TempDir(), t.TempDir()
 	writeFile(t, filepath.Join(project, "kelp.facts"), "a\nwrong line\n")
 	run := func() (string, int, string) {
 		out := filepath.Join(t.TempDir(), "out")
 		var said bytes.Buffer
-		code := Main([]string{"compile-module", "facts", "--out", out, "--go-packages", found, "--project", project}, &said, &said)
+		code := Main([]string{"compile-module", "go-checked", "--out", out, "--go-packages", found, "--project", project}, &said, &said)
 		return out, code, said.String()
 	}
 	out, code, said := run()
@@ -216,7 +216,7 @@ func TestFactsStep(t *testing.T) {
 	if err := diag.WriteJSON(&lines, []diag.Diagnostic{diag.Errorf("E0509", at, "no such member")}); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(found, factsErrorsFile), lines.String())
+	writeFile(t, filepath.Join(found, goErrorsFile), lines.String())
 	_, code, said = run()
 	if want := "kelp.facts:2:1: error[E0509]: no such member\n2 | wrong line\n  | ^~~~~\n"; code != 1 || said != want {
 		t.Errorf("exit %d, want 1:\n%s\nwant\n%s", code, said, want)

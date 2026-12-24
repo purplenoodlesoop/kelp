@@ -96,6 +96,12 @@ let
 
   synthetic = mainOf ../tests/nix_modules;
   http = mainOf (examples + "/http");
+  goerrors =
+    (build {
+      src = ../tests/nix_goerrors;
+      name = "goerrors";
+      mains.main = "Main";
+    }).check.results;
 
   # An edit of a body must leave what importers depend on as it is.
   edits =
@@ -249,6 +255,17 @@ pkgs.runCommand "per-module"
       c:
       "refused ${c.name} ${builtins.toFile "want.json" (builtins.toJSON c.want)} ${(programFor c).check.results}/errors.jsonl"
     ) refused}
+    # A Go package that does not compile and one that go.mod does not have are
+    # errors among the others.
+    found=0
+    while read -r want <&3 && read -r got <&4; do
+      jq -en --argjson want "$want" --argjson got "$got" \
+        '$want[:4] == [$got.code, $got.span.file, $got.span.start.line, $got.span.start.col]
+          and ($got.message | startswith($want[4]))' >/dev/null ||
+        fail goerrors "$got"
+      found=$((found + 1))
+    done 3<${../tests/nix_goerrors}/errors.json 4<${goerrors}/errors.jsonl
+    [ "$found" = 3 ] && [ "$(wc -l <${goerrors}/errors.jsonl)" -eq 3 ] || fail goerrors "$found errors"
     grep -q "Int doubled(Int n)" ${synthetic.doc}/Lists.txt || fail doc "no Lists.doubled"
 
     ${lib.getExe synthetic} >stdout

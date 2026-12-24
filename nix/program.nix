@@ -269,6 +269,17 @@ let
   # As the go command tells the standard library from the rest.
   foreignGo = path: ownGo path || lib.hasInfix "." (head (lib.splitString "/" path));
 
+  # Whether a package is one of a Go module that go.mod may name. Without that
+  # there is nothing to fetch, and the go command says what is wrong with the
+  # import. Every word of go.mod counts as the name of a module.
+  fetched =
+    let
+      words = filter (w: lib.isString w && lib.hasInfix "." w) (
+        builtins.split "[][ \t\r\n\"(),]+" (readFile goMod)
+      );
+    in
+    path: foreignGo path && !ownGo path && lib.any (m: path == m || lib.hasPrefix "${m}/" path) words;
+
   # What the go command needs of the project. A filter by path is of no use
   # here: src may be reached through a symbolic link, which it does not say.
   goProjectFor =
@@ -280,7 +291,7 @@ let
         path = toFile name (readFile (src + "/${name}"));
       };
       vendor =
-        if !lib.any (path: foreignGo path && !ownGo path) paths then
+        if !lib.any fetched paths then
           null
         else if hash != null then
           goModules
@@ -350,7 +361,7 @@ let
             (src + "/go.mod")
             (src + "/go.sum")
           ]
-          + importsFile
+          + fetchedImports
         )
       );
     in
@@ -370,23 +381,25 @@ let
         cp -R ${files} project
         chmod -R u+w project
         cd project
-        ${shellOverlay}
+        ${overlayWith fetchedImports}
         go mod vendor -overlay "$overlay" -o "$out"
       '';
 
   # Go's own tools do not read Kelp, and leave out what only Kelp code
   # imports. They are told with a Go file that is not in the project: -overlay
   # makes the go command see it, in a directory that is not there either.
-  importsFile = toFile "imports.go" (
-    "package imports\n"
-    + lib.concatMapStrings (path: "import _ \"${path}\"\n") (
-      filter (path: foreignGo path && !ownGo path) goPaths
-    )
-  );
-  shellOverlay = ''
+  importsFile =
+    paths:
+    toFile "imports.go" (
+      "package imports\n" + lib.concatMapStrings (path: "import _ \"${path}\"\n") paths
+    );
+  fetchedImports = importsFile (filter fetched goPaths);
+  overlayWith = imports: ''
     overlay=$(mktemp)
-    printf '{"Replace":{"%s/kelp-imports/imports.go":"%s"}}' "$PWD" ${importsFile} >"$overlay"
+    printf '{"Replace":{"%s/kelp-imports/imports.go":"%s"}}' "$PWD" ${imports} >"$overlay"
   '';
+  # What completes go.mod has to know the others too.
+  shellOverlay = overlayWith (importsFile (filter (path: foreignGo path && !ownGo path) goPaths));
 
   # Only a program with Go packages from outside the standard library may need
   # a C compiler. This step finds out, and the links take it from there.
@@ -443,19 +456,15 @@ let
     ++ [ "--" ]
     ++ goPaths
   ) { };
-  # A project whose kelp.facts is wrong has them for its check alone, which says
-  # what is wrong there with all else.
-  goPackages =
-    if builtins.pathExists (src + "/kelp.facts") then
-      step "kelp-go-facts" [
-        "facts"
-        "--go-packages"
-        "${foundGoPackages}"
-        "--project"
-        "${goProject}"
-      ]
-    else
-      foundGoPackages;
+  # Where something is wrong with them, the check alone gets them, and says it
+  # with all else. For the other steps this one fails.
+  goPackages = step "kelp-go-checked" [
+    "go-checked"
+    "--go-packages"
+    "${foundGoPackages}"
+    "--project"
+    "${goProject}"
+  ];
 
   goSide =
     if goPaths == [ ] then

@@ -148,11 +148,11 @@ func checkedByStep(t *testing.T, opt Options, sources, goDir string, goPaths, us
 		g := runOnce(t, inputs, "", "", func(out string) []string {
 			return append([]string{"go-packages", "--out", out, "--std", shipped.dir, "--project", goDir, "--"}, goPaths...)
 		})
-		// Where the go command finds a package wrong, Nix gets no further.
-		if g.code == 0 {
-			args = append(args, "--go-packages", g.dir)
-			known = append(known, "--go-packages", g.dir)
+		if g.code != 0 {
+			t.Fatalf("the go-packages step ends with %d and says\n%s", g.code, g.text)
 		}
+		args = append(args, "--go-packages", g.dir)
+		known = append(known, "--go-packages", g.dir)
 	}
 	k := &stepResult{dir: filepath.Join(dir, "known")}
 	knownArgs := func(out string) []string { return append(append(slices.Clone(known), "--out", out), used...) }
@@ -451,5 +451,129 @@ func TestNixStepsCheckLayouts(t *testing.T) {
 				t.Errorf("kelp check ends with %d:\n%s", want.code, want.human)
 			}
 		})
+	}
+}
+
+// What is wrong with a Go package stands with the other errors, at its import.
+func TestNixStepsCheckGoErrors(t *testing.T) {
+	needNix(t)
+	if _, err := exec.LookPath("cc"); err != nil {
+		t.Skip("no C compiler")
+	}
+	t.Setenv("CGO_ENABLED", "1")
+	t.Setenv(importCacheEnv, t.TempDir())
+	const inBody = "package bad\n\nfunc F() int {\n\treturn \"x\"\n}\n"
+	for _, c := range []struct {
+		name string
+		path string // the package imported, example.org/p/bad unless it is another
+		mod  string // more of go.mod
+		go_  map[string]string
+		// extra is what only a compilation finds, so the check from nothing does not.
+		extra string
+		// stops says whether a build of a program ends before its modules.
+		stops bool
+	}{
+		{name: "right", go_: map[string]string{"bad/a.go": "package bad\n\nfunc F() int { return 1 }\n"}},
+		{name: "a declaration", go_: map[string]string{"bad/a.go": "package bad\n\nfunc F() Nope { return 1 }\n"}, stops: true},
+		{name: "a body", go_: map[string]string{"bad/a.go": inBody}, stops: true,
+			extra: `Go package "example.org/p/bad" does not compile: bad/a.go:4:9: cannot use "x" (untyped string constant) as int value in return statement`},
+		{name: "a body below", go_: map[string]string{"low/a.go": strings.Replace(inBody, "bad", "low", 1), "bad/a.go": "package bad\n\nimport \"example.org/p/low\"\n\nfunc F() int { return low.F() }\n"}, stops: true,
+			extra: `Go package "example.org/p/bad" does not compile: dependency example.org/p/low: low/a.go:4:9: cannot use "x" (untyped string constant) as int value in return statement`},
+		{name: "syntax", go_: map[string]string{"bad/a.go": "package bad\n\nfunc F( {\n"}, stops: true},
+		{name: "two packages", go_: map[string]string{"bad/a.go": "package bad\n", "bad/b.go": "package other\n"}, stops: true},
+		{name: "a program", go_: map[string]string{"bad/a.go": "package main\n\nfunc main() {}\n"}},
+		{name: "not there", stops: true},
+		{name: "not in the standard library", path: "stringz", stops: true},
+		{name: "not in go.mod", path: "example.net/other/x", stops: true},
+		{name: "not in go.mod, below", go_: map[string]string{"bad/a.go": "package bad\n\nimport \"example.net/other/x\"\n\nfunc F() int { return x.Y }\n"}, stops: true},
+		{name: "not in vendor", path: "example.net/other/x", mod: "\nrequire example.net/other v1.0.0\n",
+			go_: map[string]string{"vendor/modules.txt": "# example.net/other v1.0.0\n## explicit\n"}, stops: true},
+		{name: "a vendor directory of another go.mod", path: "example.net/other/x", mod: "\nrequire example.net/other v1.0.0\n",
+			go_: map[string]string{"vendor/modules.txt": "# example.net/more v1.0.0\n## explicit\n"}, stops: true},
+		{name: "no go.sum", path: "example.net/other/x", mod: "\nrequire example.net/other v1.0.0\n", stops: true},
+		{name: "a header", go_: map[string]string{"bad/a.go": "package bad\n\n// #include <nothere.h>\nimport \"C\"\n\nfunc F() int { return int(C.zork()) }\n"}, stops: true},
+		{name: "a name of C", go_: map[string]string{"bad/a.go": "package bad\n\n// int one(void);\nimport \"C\"\n\nfunc F() int { return int(C.two()) }\n"}, stops: true},
+		{name: "C code", go_: map[string]string{"bad/a.go": "package bad\n\n// int one(void);\nimport \"C\"\n\nfunc F() int { return int(C.one()) }\n", "bad/b.c": "int one(void) { return nothere; }\n"}, stops: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := c.path
+			if path == "" {
+				path = "example.org/p/bad"
+			}
+			files := map[string]string{
+				"go.mod":     "module example.org/p\n\ngo 1.23\n" + c.mod,
+				"Uses.kelp":  "import go \"strings\" as Strings\nimport go \"" + path + "\" as Bad\n\nInt used[Go]() {\n  Bad.F()\n}\n\nString upper(String s) {\n  Strings.ToUpper(s)\n}\n",
+				"Also.kelp":  "import go \"" + path + "\" as Bad\n\nInt one = 1\n",
+				"Wrong.kelp": "import Uses\n\nInt one = \"\"\n",
+			}
+			maps.Copy(files, c.go_)
+			for name, text := range files {
+				writeFile(t, filepath.Join(dir, filepath.FromSlash(name)), text)
+			}
+			opt := Options{packages: []string{}}
+			want, goPaths, used := checkedWhole(t, opt, dir)
+			goDir := goSideOf(t, dir)
+			got := checkedByStep(t, opt, nixSources(t, []string{dir})[0], goDir, goPaths, used)
+			// The project lies elsewhere for the steps, and some messages say where.
+			places := strings.NewReplacer(goDir, "PROJECT", dir, "PROJECT")
+			read := func(v verdict) []string {
+				return strings.Split(strings.TrimSpace(places.Replace(v.json)), "\n")
+			}
+			extra := 0
+			rest := slices.DeleteFunc(read(got), func(line string) bool {
+				quoted, _ := json.Marshal(c.extra)
+				if c.extra == "" || !strings.Contains(line, strings.Trim(string(quoted), `"`)) {
+					return false
+				}
+				extra++
+				for _, at := range []string{`"file":"Uses.kelp","start":{"offset":41,"line":2,`, `"file":"Also.kelp","start":{"offset":10,"line":1,`} {
+					if strings.Contains(line, at) {
+						return true
+					}
+				}
+				t.Errorf("not at an import: %s", line)
+				return true
+			})
+			if whole := read(want); !slices.Equal(rest, whole) {
+				t.Errorf("the step says\n%s\na check from nothing\n%s", strings.Join(rest, "\n"), strings.Join(whole, "\n"))
+			}
+			if c.extra != "" && extra != 2 {
+				t.Errorf("%d of 2 errors of the compilation:\n%s", extra, got.json)
+			}
+			if got.code != 1 {
+				t.Errorf("the check ends with %d", got.code)
+			}
+
+			packages := filepath.Join(t.TempDir(), "found")
+			shipped, err := shippedOnce()
+			if err != nil {
+				t.Fatal(err)
+			}
+			step(t, "", "", append([]string{"go-packages", "--out", packages, "--std", shipped.dir, "--project", goDir, "--"}, goPaths...)...)
+			var said bytes.Buffer
+			code := Main([]string{"compile-module", "go-checked", "--out", filepath.Join(t.TempDir(), "out"), "--go-packages", packages, "--project", goDir}, &said, &said)
+			if stops := code != 0; stops != c.stops {
+				t.Errorf("the go-checked step ends with %d:\n%s", code, said.String())
+			}
+		})
+	}
+}
+
+// What the machine is to blame for is no property of the project, and is not
+// written down as one.
+func TestGoErrorsOfTheMachine(t *testing.T) {
+	for text, want := range map[string]bool{
+		"# p\nwrite $WORK/b001/_pkg_.a: no space left on device":        true,
+		"# p\ncompile: signal: killed":                                  true,
+		"fork/exec /bin/compile: resource temporarily unavailable":      true,
+		"# p\np/a.go:3:1: internal compiler error: bad":                 true,
+		"# p\np/a.go:2:1: undefined: signal":                            false,
+		"# p\np/a.go:3:11: fatal error: 'nothere.h' file not found":     false,
+		"no required module provides package example.net/x; to add it:": false,
+	} {
+		if got := machineFault.MatchString(text); got != want {
+			t.Errorf("%q: the machine's fault: %v", text, got)
+		}
 	}
 }

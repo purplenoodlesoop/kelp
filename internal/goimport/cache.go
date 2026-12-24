@@ -198,7 +198,9 @@ type cacheEntry struct {
 	Schema     string      `json:"schema"`
 	Path       string      `json:"path"`
 	Validators []validator `json:"validators"`
-	Desc       *pkgDesc    `json:"desc"`
+	Desc       *pkgDesc    `json:"desc,omitempty"`
+	// Err is why the package cannot be used, in the cache of a build system.
+	Err *Error `json:"err,omitempty"`
 }
 
 // dirHash hashes the names and contents of a directory's .go files and
@@ -309,21 +311,22 @@ func (r *Real) entryPath(fp, path string) string {
 	return filepath.Join(r.cacheDir, hex.EncodeToString(sum[:])+".json")
 }
 
-// cacheGet returns the cached description of path, or nil.
-func (r *Real) cacheGet(fp, path string) *pkgDesc {
+// cacheGet returns the cached description of path or what is wrong with it, or
+// neither.
+func (r *Real) cacheGet(fp, path string) (*pkgDesc, *Error) {
 	file := r.entryPath(fp, path)
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var e cacheEntry
-	if json.Unmarshal(data, &e) != nil || e.Schema != cacheSchema || e.Path != path || e.Desc == nil {
-		return nil
+	if json.Unmarshal(data, &e) != nil || e.Schema != cacheSchema || e.Path != path || e.Desc == nil && e.Err == nil {
+		return nil, nil
 	}
 	if !r.holds(e.Validators) {
-		return nil
+		return nil, nil
 	}
-	return e.Desc
+	return e.Desc, e.Err
 }
 
 // holds reports whether the sources that an entry was made from are as they were.
@@ -337,17 +340,22 @@ func (r *Real) holds(vs []validator) bool {
 // cachePut stores a description atomically (write and rename), so that
 // concurrent compilers never read a partial entry.
 func (r *Real) cachePut(fp, path string, vs []validator, d *pkgDesc) error {
+	return r.putEntry(fp, &cacheEntry{Path: path, Validators: vs, Desc: d})
+}
+
+func (r *Real) putEntry(fp string, e *cacheEntry) error {
 	if err := os.MkdirAll(r.cacheDir, 0o755); err != nil {
 		return err
 	}
-	if vs == nil {
-		vs = []validator{}
+	e.Schema = cacheSchema
+	if e.Validators == nil {
+		e.Validators = []validator{}
 	}
-	data, err := json.Marshal(&cacheEntry{Schema: cacheSchema, Path: path, Validators: vs, Desc: d})
+	data, err := json.Marshal(e)
 	if err != nil {
 		return err
 	}
-	return r.writeEntry(r.entryPath(fp, path), data)
+	return r.writeEntry(r.entryPath(fp, e.Path), data)
 }
 
 // writeEntry writes a cache file atomically (write and rename), so that

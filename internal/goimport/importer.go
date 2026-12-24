@@ -237,21 +237,25 @@ func (r *Real) Load(paths []string) map[string]error {
 	if len(todo) > 0 {
 		fp := r.fingerprint()
 		// A program imports dozens of packages, and each entry is read whole.
-		kept := make([]*pkgDesc, len(todo))
+		kept, wrong := make([]*pkgDesc, len(todo)), make([]*Error, len(todo))
 		if fp != "" {
 			var wg sync.WaitGroup
 			for i, p := range todo {
 				wg.Add(1)
-				go func() { defer wg.Done(); kept[i] = r.cacheGet(fp, p) }()
+				go func() { defer wg.Done(); kept[i], wrong[i] = r.cacheGet(fp, p) }()
 			}
 			wg.Wait()
 		}
 		var miss []string
 		for i, p := range todo {
 			if fp != "" {
-				if d := kept[i]; d != nil {
+				if kept[i] != nil || wrong[i] != nil {
 					r.stats.hits.Add(1)
-					r.install(p, d, nil)
+					if wrong[i] != nil {
+						r.install(p, nil, wrong[i])
+					} else {
+						r.install(p, kept[i], nil)
+					}
 					continue
 				}
 				r.stats.misses.Add(1)
@@ -288,7 +292,7 @@ func (r *Real) loadGo(fp string, paths []string) {
 	if err != nil {
 		msg := strings.TrimSpace(r.rel(err.Error()))
 		for _, p := range paths {
-			r.install(p, nil, &Error{Code: CodePackageNotFound, Message: fmt.Sprintf("cannot load Go package %q: %s", p, msg)})
+			r.fail(fp, p, &Error{Code: CodePackageNotFound, Message: fmt.Sprintf("cannot load Go package %q: %s", p, msg)})
 		}
 		return
 	}
@@ -302,11 +306,11 @@ func (r *Real) loadGo(fp string, paths []string) {
 	for _, p := range paths {
 		lp := byPath[p]
 		if lp == nil {
-			r.install(p, nil, &Error{Code: CodePackageNotFound, Message: fmt.Sprintf("cannot find Go package %q", p)})
+			r.fail(fp, p, &Error{Code: CodePackageNotFound, Message: fmt.Sprintf("cannot find Go package %q", p)})
 			continue
 		}
 		if err := r.check(p, lp); err != nil {
-			r.install(p, nil, err)
+			r.fail(fp, p, err)
 			continue
 		}
 		d := translate(lp.Types, r.mainModule)
@@ -321,6 +325,15 @@ func (r *Real) loadGo(fp string, paths []string) {
 	}
 }
 
+// fail installs the error of a package. A build system's cache keeps it: its
+// inputs do not change, and it looks at the error before it trusts the cache.
+func (r *Real) fail(fp, path string, err *Error) {
+	r.install(path, nil, err)
+	if fp != "" && r.cfg.Fixed {
+		_ = r.putEntry(fp, &cacheEntry{Path: path, Err: err}) // found out again otherwise
+	}
+}
+
 // rel shortens absolute paths under the project directory in go's
 // messages.
 func (r *Real) rel(msg string) string {
@@ -328,7 +341,7 @@ func (r *Real) rel(msg string) string {
 }
 
 // check turns load errors into an *Error.
-func (r *Real) check(path string, lp *packages.Package) error {
+func (r *Real) check(path string, lp *packages.Package) *Error {
 	listErrs, hard := r.hardErrors(lp)
 	if lp.Name == "" || (len(lp.GoFiles) == 0 && len(lp.CompiledGoFiles) == 0 && len(listErrs) > 0) {
 		msg := fmt.Sprintf("cannot find Go package %q", path)

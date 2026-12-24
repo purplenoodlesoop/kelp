@@ -72,6 +72,7 @@ type session struct {
 	goImportCache string
 	// factsErrors is what is wrong in kelp.facts, where a step before found it out.
 	factsErrors  []diag.Diagnostic
+	goFailures   map[string]string // see goBuildFile
 	importerOnce sync.Once
 	importer     goimport.Importer
 
@@ -328,6 +329,7 @@ func (s *session) compile(paths []string) error {
 	s.parsePhase()
 	loaded()
 	s.goImportPhase()
+	s.reportGoFailures()
 	s.interfacePhase()
 	if err := s.ctx.Err(); err != nil {
 		return err

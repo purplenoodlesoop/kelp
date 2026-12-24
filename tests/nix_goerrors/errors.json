@@ -1,0 +1,3 @@
+["E0300","Count.kelp",1,11,"type mismatch: expected Int, found String"]
+["E0500","Main.kelp",1,11,"cannot find Go package \"example.net/nowhere/there\""]
+["E0506","Main.kelp",2,11,"Go package \"example.org/goerrors/half\" does not compile: half/half.go:5:"]

@@ -89,7 +89,10 @@ func (b *moduleBuild) projectSession(files sourceFiles) (*session, error) {
 	if b.goPackages != "" {
 		s.goEnv = b.moduleGoEnv(b.goPackages)
 		s.goImportCache = filepath.Join(b.goPackages, goImportDir)
-		if s.factsErrors, err = readFactsErrors(b.goPackages); err != nil {
+		if s.factsErrors, err = readGoErrors(b.goPackages, factsErrorsFile); err != nil {
+			return nil, err
+		}
+		if s.goFailures, err = readGoFailures(b.goPackages); err != nil {
 			return nil, err
 		}
 	}

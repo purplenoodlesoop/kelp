@@ -422,6 +422,8 @@ fa36d21dbf7bc157 tests/netlibs/UnprivilegedTest.kelp
 7704ac15853e4662 tests/nix_cgo/Main.kelp
 dbbf63bbc394bf91 tests/nix_deps/Main.kelp
 21058c2bb46fdb43 tests/nix_deps/package/Greeting.kelp
+0e468f11c64aa246 tests/nix_goerrors/Count.kelp
+b4c41ef9c4dd397f tests/nix_goerrors/Main.kelp
 2fc99ec1dad842a7 tests/nix_modules/AreaTests.kelp
 1c85ccf0269fcead tests/nix_modules/Drafts.kelp
 42bad507cce444da tests/nix_modules/Letter.kelp

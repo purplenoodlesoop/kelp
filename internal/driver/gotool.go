@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"go/build"
 	"go/version"
-	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -97,31 +96,25 @@ func (b *moduleBuild) command(dir string, env []string, name string, args ...str
 	return out.Bytes(), nil
 }
 
-// goPackage is what "go list -export" says of a package.
+// goPackage is what "go list" says of a package.
 type goPackage struct {
 	ImportPath string
 	Export     string
 	Standard   bool
 	CgoFiles   []string
+	Deps       []string
+	Error      *struct{ Err string }
 }
 
-// exportPackages compiles packages and all they import, and lists them.
+// exportPackages compiles packages and all they import, and lists them. What is
+// wrong with one of them is in its Error.
 func (b *moduleBuild) exportPackages(dir string, env []string, patterns ...string) ([]goPackage, error) {
-	args := append([]string{"list", "-export", "-deps", "-trimpath", "-buildvcs=false", "-json=ImportPath,Export,Standard,CgoFiles", "--"}, patterns...)
+	args := append([]string{"list", "-e", "-export", "-deps", "-trimpath", "-buildvcs=false", "-json=ImportPath,Export,Standard,CgoFiles,Deps,Error", "--"}, patterns...)
 	out, err := b.goCommand(dir, env, args...)
 	if err != nil {
 		return nil, err
 	}
-	var ps []goPackage
-	for dec := json.NewDecoder(bytes.NewReader(out)); ; {
-		var p goPackage
-		if err := dec.Decode(&p); err == io.EOF {
-			return ps, nil
-		} else if err != nil {
-			return nil, err
-		}
-		ps = append(ps, p)
-	}
+	return listErrors(out)
 }
 
 // installPackages copies archives to the output and writes its importcfg.
@@ -151,30 +144,40 @@ func (b *moduleBuild) installPackages(ps []goPackage) error {
 // the standard library, and asks the importer everything the checker may ask about them, so
 // that its cache answers in every module's step.
 func (b *moduleBuild) goPackagesStep() error {
-	if err := b.checkPackageMods(); err != nil {
+	wrong := &goErrors{}
+	var err error
+	if wrong.diags, err = b.checkPackageMods(); err != nil {
 		return err
 	}
 	needs := func(p goPackage) bool { return !p.Standard && len(p.CgoFiles) > 0 }
-	list, err := b.goCommand(b.project, b.stepEnv(true), append([]string{"list", "-e", "-deps", "-json=ImportPath,Standard,CgoFiles", "--"}, b.args...)...)
-	if err != nil {
+	var loaded []goPackage
+	list, err := b.goCommand(b.project, b.stepEnv(true), append([]string{"list", "-e", "-deps", "-json=ImportPath,Standard,CgoFiles,Error", "--"}, b.args...)...)
+	switch {
+	case err == nil:
+		if loaded, err = listErrors(list); err != nil {
+			return err
+		}
+	case projectFault.MatchString(err.Error()) && !machineFault.MatchString(err.Error()):
+		wrong.add(err.Error())
+	default:
 		return err
 	}
 	cgo, foreign := false, false
-	for dec := json.NewDecoder(bytes.NewReader(list)); dec.More(); {
-		var p goPackage
-		if err := dec.Decode(&p); err != nil {
-			return err
-		}
+	notLoaded := map[string]bool{}
+	for _, p := range loaded {
 		cgo, foreign = cgo || needs(p), foreign || !p.Standard
+		notLoaded[p.ImportPath] = p.Error != nil
 	}
 	cgo = cgo && mayUseC(os.Environ())
-	var own []goPackage
+	var compiled, own []goPackage
 	if foreign {
-		ps, err := b.exportPackages(b.project, b.stepEnv(cgo), b.args...)
-		if err != nil {
+		if compiled, err = b.exportPackages(b.project, b.stepEnv(cgo), b.args...); err != nil {
 			return err
 		}
-		for _, p := range ps {
+		for _, p := range compiled {
+			if p.Error != nil && !notLoaded[p.ImportPath] && !compilerSaid.MatchString(p.Error.Err) {
+				return fmt.Errorf("go list: %s: %s", p.ImportPath, p.Error.Err)
+			}
 			// With cgo some packages of the standard library differ too.
 			if !p.Standard || cgo {
 				own = append(own, p)
@@ -212,6 +215,9 @@ func (b *moduleBuild) goPackagesStep() error {
 	errs := imp.Load(b.args)
 	for _, p := range b.args {
 		if errs[p] != nil {
+			if machineFault.MatchString(errs[p].Error()) {
+				return errs[p]
+			}
 			continue // reported where the package is imported
 		}
 		if l, ok := imp.(interface {
@@ -222,76 +228,37 @@ func (b *moduleBuild) goPackagesStep() error {
 			}
 		}
 	}
-	// The check step reports what is wrong in the project's facts among the other
-	// errors, and factsStep to all other steps, which rely on them.
+	wrong.addPackages(compiled, b.args, errs)
+	var facts []diag.Diagnostic
 	if f, ok := imp.(interface{ CheckFacts() []diag.Diagnostic }); ok {
-		if ds := f.CheckFacts(); len(ds) > 0 {
-			var lines bytes.Buffer
-			if err := diag.WriteJSON(&lines, ds); err != nil {
-				return err
-			}
-			return os.WriteFile(filepath.Join(b.out, factsErrorsFile), lines.Bytes(), 0o644)
-		}
+		facts = f.CheckFacts()
 	}
-	return nil
-}
-
-// factsErrorsFile is in the output of the go-packages step when kelp.facts is
-// wrong.
-const factsErrorsFile = "facts.jsonl"
-
-func readFactsErrors(goPackages string) ([]diag.Diagnostic, error) {
-	f, err := os.Open(filepath.Join(goPackages, factsErrorsFile))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	} else if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return diag.ReadJSON(f)
-}
-
-// factsStep gives the Go packages on when the project's facts are right.
-func (b *moduleBuild) factsStep() error {
-	ds, err := readFactsErrors(b.goPackages)
-	if err != nil {
-		return err
-	}
-	if len(ds) > 0 {
-		return &moduleFailed{diags: ds, source: func(file string) []byte {
-			data, _ := os.ReadFile(filepath.Join(b.project, filepath.FromSlash(file)))
-			return data
-		}}
-	}
-	return errors.Join(os.Remove(b.out), os.Symlink(b.goPackages, b.out))
+	return wrong.write(b.out, facts)
 }
 
 // checkPackageMods checks the project's go.mod against those of the Kelp
 // packages the program uses, as checkWrapperDeps does in kelp build.
-func (b *moduleBuild) checkPackageMods() error {
+func (b *moduleBuild) checkPackageMods() ([]diag.Diagnostic, error) {
 	goMod, err := os.ReadFile(filepath.Join(b.project, "go.mod"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	p := &project{goMod: goMod}
 	s := &session{proj: p, g: &graph{mods: map[string]*module{}}}
 	for _, file := range b.packageMods {
 		data, err := os.ReadFile(file)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		pkg := &kelpPackage{}
 		if pkg.name, pkg.requires, err = packageGoMod(data); err != nil {
-			return fmt.Errorf("%s: %w", file, err)
+			return nil, fmt.Errorf("%s: %w", file, err)
 		}
 		s.g.mods[pkg.name] = &module{source: &source{module: pkg.name, file: "go.mod", pkg: pkg}}
 		s.g.order = append(s.g.order, pkg.name)
 	}
 	s.checkWrapperDeps()
-	if ds := s.diags.Sorted(); len(ds) > 0 {
-		return &moduleFailed{diags: ds, source: func(string) []byte { return nil }}
-	}
-	return nil
+	return s.diags.Sorted(), nil
 }
 
 // toolsFile, in the output of the runtime step, names the directory of Go's
