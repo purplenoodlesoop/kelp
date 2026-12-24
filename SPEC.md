@@ -2260,12 +2260,15 @@ These are for work on the project, beside the programs and checks:
 | `nix build .#check` | the errors of all modules at once, as `kelp check` finds them |
 | `nix build .#test.<Module>` | the tests of one module; `.#test.<Module>.<test>` runs one |
 | `nix build .#check.results`, `.#test.<Module>.results` | the same as JSON lines in `errors.jsonl` and `results.jsonl`, without failing |
-| `nix build .#doc` | the documentation of every module, `<Module>.txt` and `<Module>.jsonl` |
+| `nix build .#doc` | the documentation of every module, those of the packages and of Kelp too, `<Module>.txt` and `<Module>.jsonl`, and the uses of `Go.pure` in `trusted.txt` |
 | `nix run .#bench.<Module>` | runs the benchmarks of a module, in a release build; takes `--json`, `--filter` and `--benchtime` |
 
 `check` is one derivation, which checks the whole project from nothing each time. It
 gets all modules in one file, and does not wait for the interfaces and
 implementations above, which also compile Go.
+
+Without a project, `nix build github:purplenoodlesoop/kelp#doc` has the documentation of
+Kelp's own modules.
 
 Properties are tried with the seed `testSeed` of `kelp.lib.project`, 0 unless it is
 given, so a check that failed fails again until the program changes.

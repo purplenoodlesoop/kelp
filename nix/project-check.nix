@@ -113,6 +113,9 @@ pkgs.runCommand "projects"
 
     equal "$(${lib.getExe cgo.packages.${system}.default})" 300286872
 
+    # A project's documentation has that of its packages.
+    grep -q '^String greeting(' ${greeter.legacyPackages.${system}.doc}/Greeting.txt
+
     export HOME=$PWD
     # The package's version, the newest of what is new, and nothing unused.
     cp -R ${../tests/nix_deps} behind

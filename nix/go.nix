@@ -157,6 +157,12 @@ let
         touch "$out"
       '';
 
+  # The documentation of the modules that ship with Kelp, without a project.
+  doc = pkgs.runCommandLocal "kelp-doc" { } ''
+    touch none
+    ${lib.getExe kelp} compile-module doc --source none --out "$out"
+  '';
+
   # What every project needs and none changes, for the binary cache that CI
   # publishes to (.github/workflows/publish.yml). The rest of what they need,
   # Go and the C toolchain, is in the cache of nixpkgs.
@@ -383,7 +389,12 @@ in
 {
   flake = {
     packages = {
-      inherit kelp prebuilt protoc-gen-kelp;
+      inherit
+        kelp
+        prebuilt
+        protoc-gen-kelp
+        doc
+        ;
       default = kelp;
     };
     shell = [

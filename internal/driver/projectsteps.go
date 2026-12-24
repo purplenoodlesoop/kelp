@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -36,7 +37,7 @@ func (b *moduleBuild) projectOptions() (*Options, error) {
 		return nil, err
 	}
 	dir := filepath.Join(b.tmp, "project")
-	if err := files.write(dir); err != nil {
+	if err := errors.Join(os.MkdirAll(dir, 0o755), files.write(dir)); err != nil {
 		return nil, err
 	}
 	if b.project != "" {
@@ -183,8 +184,8 @@ func noteUnknownToGit(ds []diag.Diagnostic) {
 	}
 }
 
-// docStep writes the documentation of every module of the project and of those
-// that the compiler ships: <Module>.txt to read, and <Module>.jsonl.
+// docStep writes the documentation of every module of the project, of its packages
+// and of those that the compiler ships: <Module>.txt to read, and <Module>.jsonl.
 func (b *moduleBuild) docStep() error {
 	opt, err := b.projectOptions()
 	if err != nil {
@@ -207,6 +208,9 @@ func (b *moduleBuild) docStep() error {
 	if err != nil {
 		return err
 	}
+	packages := &project{}
+	s.openRoots(packages)
+	names = append(names, slices.Sorted(maps.Keys(packages.packages))...)
 	write := func(name string, print func(asJSON bool, to *bytes.Buffer)) error {
 		var text, lines bytes.Buffer
 		print(false, &text)
