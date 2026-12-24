@@ -183,3 +183,35 @@ keep[Go, Async](Path path) {
   with file = using(() -> Os.Create("${folder}/notes.md"), (file) -> file.Close())
   Telegram.send(telegram, "written to ${file.Name()}")
 }
+
+chained() {
+  names = users.filter(isNew).map((user) -> user.name)
+  longer = usersOfThisWorkplace
+    .filter((user) -> user.isActive && user.since > beginningOfTheYear)
+    .map((user) -> user.name.trim().toLower())
+    .sort((name) -> name)
+  body = response.message.body.text().lines()
+  Test.assertEqual(
+    ["a name that is long enough", "another name that is long enough", "a third"],
+    usersOfThisWorkplace.map((user) -> user.name)
+  )
+  one = usersOfThisWorkplace.flatMap((user) ->
+    addressesOfTheUserThatAreKnown(user, beginningOfTheYear, isActive)
+  )
+  usersOfThisWorkplace.forEach((user) -> {
+    first(user)
+    second(user)
+  })
+  usersOfThisWorkplace
+    .filter(isNew)
+    .forEach((user) -> {
+      first(user)
+      second(user)
+    })
+  within(
+    usersOfThisWorkplace
+      .filter((user) -> user.isActive && user.since > beginningOfTheYear)
+      .map((user) -> user.name)
+  )
+  file.Header.Get("Content-Type").toLower()
+}

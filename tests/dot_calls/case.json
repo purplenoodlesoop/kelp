@@ -1,0 +1,51 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 0,
+    "tests": [
+      {
+        "module": "Main",
+        "test": "functionsOfAModuleThatIsNotImported",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "functionsOfBuiltInTypes",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aFieldInParentheses",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aTypeThatIsKnownLater",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "variablesWithClasses",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "effectsAndWith",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aGoSliceReadAtOnce",
+        "pure": true,
+        "status": "pass"
+      }
+    ],
+    "diagnostics": []
+  }
+}

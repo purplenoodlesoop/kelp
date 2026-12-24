@@ -521,7 +521,8 @@ type Ident struct {
 // Call is "f(a, b)", and also a constructor applied to its fields:
 // "Some(42)", "User(id = \"1\", name)", "User(...user, name = \"Anna\")".
 // Fn may be any expression, including a field access ("db.Ping()" is
-// Call{Fn: Select{db, Ping}}).
+// Call{Fn: Select{db, Ping}}). x.f(y) is a Call with a Select as its Fn, whatever
+// f is.
 //
 // Named arguments and Spread appear only when Fn is an *Ident with an
 // upper-case name (the parser rejects them elsewhere). Whether that name is
@@ -530,6 +531,9 @@ type Ident struct {
 // bare lower-case name: when the constructor's fields are named it stands
 // for "name = name". When an argument is named or Spread is set, the
 // parser guarantees that every unnamed argument is such a bare name.
+//
+// Dot is set by the checker only, on a call f(x, y) that it has written out from
+// the call x.f(y), which Dot is.
 type Call struct {
 	Loc
 	Fn Expr
@@ -541,6 +545,7 @@ type Call struct {
 	// first.
 	Spread Expr
 	Args   []*Arg
+	Dot    *Call
 }
 
 // Arg is an argument of a Call: "value", or "name = value" (Name set, of

@@ -26,6 +26,9 @@ type goSlices struct {
 	// function that makes it, or nil for one of Std.Go.
 	offered map[*syntax.Call]bool
 	made    map[*syntax.Call]*types.GoFunc
+	// first are the pure calls in front of a dot, Hex.DecodeString(text).toBytes(),
+	// which are checked before it is known what reads them.
+	first map[*syntax.Call]bool
 }
 
 var (
@@ -55,6 +58,9 @@ func stdGoName(fn core.Expr) string {
 // result tells, once the argument is checked, whether it was one.
 func (c *checker) readsSlice(fn core.Expr, e *syntax.Call) (fresh func() bool) {
 	call := argCall(e, 0)
+	if e.Dot != nil && call != nil {
+		return func() bool { return c.slices.first[call] } // inferSubject
+	}
 	if call == nil || !sliceReaders[stdGoName(fn)] {
 		return func() bool { return false }
 	}
@@ -63,6 +69,35 @@ func (c *checker) readsSlice(fn core.Expr, e *syntax.Call) (fresh func() bool) {
 	return func() bool {
 		c.slices.read = outer
 		return c.slices.pure == call
+	}
+}
+
+// inferSubject checks what is in front of a dot.
+func (c *checker) inferSubject(x *ctx, sel *syntax.Select) (core.Expr, types.Type) {
+	call, ok := stripParens(sel.X).(*syntax.Call)
+	if !ok || !sliceReaders[sel.Name] {
+		return c.infer(x, sel.X)
+	}
+	outer := c.slices.read
+	c.slices.read = call
+	ce, t := c.infer(x, sel.X)
+	c.slices.read = outer
+	if c.slices.pure == call {
+		if c.slices.first == nil {
+			c.slices.first = map[*syntax.Call]bool{}
+		}
+		c.slices.first[call] = true
+	}
+	return ce, t
+}
+
+// notRead adds the requirement of Go of a slice in front of a dot after which
+// stands no function of Std.Go that reads it.
+func (c *checker) notRead(x *ctx, e *syntax.Call, ent *valueEnt) {
+	call := argCall(e, 0)
+	if c.slices.first[call] && !(ent.kind == valGlobal && ent.q.Module == types.GoModule) {
+		delete(c.slices.first, call)
+		c.effects(x, call.Span(), c.goRow(nil))
 	}
 }
 
@@ -81,10 +116,14 @@ func (c *checker) offerSlice(call *syntax.Call) {
 // makesSlice reports whether e, a call of fn, makes a slice where one is
 // offered. Its requirement of Go is then up to goCalled.
 func (c *checker) makesSlice(fn core.Expr, e *syntax.Call) bool {
-	if !c.slices.offered[e] || !sliceMakers[stdGoName(fn)] {
+	at := e
+	if e.Dot != nil {
+		at = e.Dot
+	}
+	if !c.slices.offered[at] || !sliceMakers[stdGoName(fn)] {
 		return false
 	}
-	c.slices.made[e] = nil
+	c.slices.made[at] = nil
 	return true
 }
 

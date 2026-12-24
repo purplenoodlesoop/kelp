@@ -135,7 +135,7 @@ ee8f9790eed7f6e3 internal/emit/testdata/corpus/records.kelp
 80e0e84af1c8b27a internal/emit/testdata/corpus/textual/Main.kelp
 f2296e6eb2d602c6 internal/emit/testdata/corpus/textual/Names.kelp
 d3c35d230d7cba7f internal/emit/testdata/corpus/variants.kelp
-967e5ca5ac8ae293 internal/syntax/testdata/format/layout.kelp
+f717ecdaf55dcc34 internal/syntax/testdata/format/layout.kelp
 f48e1cdb00afc656 internal/syntax/testdata/parse/bindings.kelp
 e223c849099751cc internal/syntax/testdata/parse/comments.kelp
 c803e8c18318556d internal/syntax/testdata/parse/decls.kelp
@@ -266,6 +266,10 @@ cc05216841f2a5e2 tests/corpus/programs/notes/Main.kelp
 83aad2a28e99cadd tests/doc_module/Shapes.kelp
 62847e9959b76148 tests/doc_pure/lib/Lib/Digest.kelp
 62847e9959b76148 tests/doc_trusted/lib/Lib/Digest.kelp
+bfe144e099c0cf29 tests/dot_calls/Digits.kelp
+5bb8cffcf96ffa59 tests/dot_calls/Item.kelp
+9c766db44fd9b1c8 tests/dot_calls/Main.kelp
+064e07b802a380d2 tests/dot_calls/Store.kelp
 e08bae21b82631a8 tests/each_variable/Asked.kelp
 9ce2c1ae55215a8a tests/each_variable/Main.kelp
 9b1002dd71ac3784 tests/each_variable/Secrets.kelp
@@ -281,6 +285,9 @@ c2f6f94be8666a0d tests/err_bench/Main.kelp
 aaef45e89e5f2769 tests/err_clock_unhandled/Main.kelp
 b96f276d12af8e7f tests/err_clock_unhandled/steps/1/Main.kelp
 c391228c5446b894 tests/err_clock_unhandled/steps/2/Main.kelp
+6f57ffd4042ad7e0 tests/err_dot/Main.kelp
+61b639d7fd487a0d tests/err_dot/steps/1/Main.kelp
+9ecab54e061cd831 tests/err_dot/steps/2/Main.kelp
 e15bb0fb78db38c1 tests/err_effect_way/Bakery.kelp
 83b1d41549bff97b tests/err_effect_way/Main.kelp
 59e4c74eb0879153 tests/err_effect_way/Mill.kelp
@@ -498,7 +505,7 @@ aab15dddad7088e1 tests/wrappers/Other/Shared.kelp
 b8a7be4c30fa6893 tests/wrappers/SqliteFilesTest.kelp
 5b7ac21025d44c63 tests/wrappers/SqliteTest.kelp
 add795bd89f8572b tests/wrappers/TerminalTest.kelp
-f3357775edcdc735 tests/wrappers/TextualTest.kelp
+f549a8ffb35e4b8d tests/wrappers/TextualTest.kelp
 9dbcb72ce6533417 tests/wrappers/Typed.kelp
 08c7a1cd1b924aaf tests/wrappers/TypedTest.kelp
 8260ebf627d75705 tests/wrappers/UnixTest.kelp

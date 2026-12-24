@@ -818,6 +818,9 @@ func (f *formatter) boundBody(x Expr) doc {
 // opens reports whether x, when it does not fit on a line, is best begun
 // there and broken inside its own brackets.
 func opens(x Expr) bool {
+	if isChain(x) {
+		return false // it is broken before its dots
+	}
 	switch x := x.(type) {
 	case *Block, *Match, *If, *Call, *Tuple, *Array, *RecordLit, *Lambda:
 		return true
@@ -1013,13 +1016,10 @@ func (f *formatter) expr(e Expr) doc {
 	case *Ident:
 		return f.qual(e.Name)
 	case *Call:
-		fn := f.expr(e.Fn)
-		as := e.Range
-		as.Start = e.Fn.Span().End
-		if n := len(e.TypeArgs); n > 0 {
-			as.Start = e.TypeArgs[n-1].Span().End
+		if isChain(e) {
+			return f.dots(e)
 		}
-		return cat(fn, f.typeArgs(e.TypeArgs), f.args(e, as))
+		return cat(f.expr(e.Fn), f.called(e))
 	case *Lambda:
 		return cat(f.lambdaHead(e), f.body(e.Body))
 	case *Block:
@@ -1043,6 +1043,9 @@ func (f *formatter) expr(e Expr) doc {
 		}
 		return f.list("(", ")", items, e.Range)
 	case *Select:
+		if isChain(e) {
+			return f.dots(e)
+		}
 		return cat(f.expr(e.X), text("."+e.Name))
 	case *Tuple:
 		return f.list("(", ")", f.exprSlots(e.Elems), e.Range)
@@ -1079,6 +1082,85 @@ func (f *formatter) expr(e Expr) doc {
 		return cat(text("abort "), f.expr(e.Value))
 	}
 	return text("?")
+}
+
+// called prints what stands after the function in a call.
+func (f *formatter) called(e *Call) doc {
+	as := e.Range
+	as.Start = e.Fn.Span().End
+	if n := len(e.TypeArgs); n > 0 {
+		as.Start = e.TypeArgs[n-1].Span().End
+	}
+	return cat(f.typeArgs(e.TypeArgs), f.args(e, as))
+}
+
+// beforeDot returns what x, a call or a selection, is written after with a dot, and
+// whether x is a call: users.map(f) is written after users. It is nil for any
+// other expression.
+func beforeDot(x Expr) (before *Select, isCall bool) {
+	c, isCall := x.(*Call)
+	if isCall {
+		x = c.Fn
+	}
+	sel, _ := x.(*Select)
+	return sel, isCall
+}
+
+// isChain reports whether x has two calls with a dot or more, one on the result
+// of the other: users.filter(isNew).map(nameOf). When they do not fit on a
+// line, each has its own.
+func isChain(x Expr) bool {
+	calls := 0
+	for {
+		sel, isCall := beforeDot(x)
+		if sel == nil {
+			return false
+		}
+		if isCall {
+			if calls++; calls == 2 {
+				return true
+			}
+		}
+		x = sel.X
+	}
+}
+
+// dots prints a chain. The fields read before the first call stay with what they
+// are read of, and those read after a call with that call.
+func (f *formatter) dots(e Expr) doc {
+	type link struct {
+		sel  *Select
+		call *Call // nil for a field
+	}
+	var links []link
+	x := e
+	for {
+		sel, isCall := beforeDot(x)
+		if sel == nil {
+			break
+		}
+		l := link{sel: sel}
+		if isCall {
+			l.call = x.(*Call)
+		}
+		links = append(links, l)
+		x = sel.X
+	}
+	slices.Reverse(links)
+	head := docCat{f.expr(x)}
+	for links[0].call == nil {
+		head = append(head, text("."+links[0].sel.Name))
+		links = links[1:]
+	}
+	var steps docCat
+	for _, l := range links {
+		if l.call == nil {
+			steps = append(steps, text("."+l.sel.Name))
+		} else {
+			steps = append(steps, softline, text("."+l.sel.Name), f.called(l.call))
+		}
+	}
+	return group(head, nest(steps))
 }
 
 // chain prints a chain of operators of one level: its first operand, and the

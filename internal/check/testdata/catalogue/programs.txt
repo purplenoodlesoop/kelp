@@ -129,11 +129,6 @@ f[Go](Array<Int> xs) {
   Array.forEach(xs, (x) -> ())
 }
 
-== method map
-Array<Int> f(Array<Int> xs) {
-  xs.map((x) -> x + 1)
-}
-
 == length
 Int f(Array<Int> xs) {
   xs.length
@@ -142,11 +137,6 @@ Int f(Array<Int> xs) {
 == len
 Int f(Array<Int> xs) {
   len(xs)
-}
-
-== string length method
-Int f(String s) {
-  s.length()
 }
 
 == throw
@@ -1150,17 +1140,6 @@ Int f(Option<Int> o) {
 == string map
 String f(String s) {
   String.map(s, (c) -> c)
-}
-
-== own function as a method
-type User(String name)
-
-String greeting(User user) {
-  "hi ${user.name}"
-}
-
-String f(User user) {
-  user.greeting()
 }
 
 == first element
@@ -2922,4 +2901,101 @@ type Page(Array<(String, Int)> lines)
 
 String f(Page page) {
   Json.encode(page)
+}
+
+== dot, a function and a method
+type Order(Int total)
+
+String show(Order order) {
+  "${order.total}"
+}
+
+String f(Order order) {
+  order.show()
+}
+
+== dot, a field and a function
+type Button(String fn(Int) press)
+
+String press(Button button, Int times) {
+  (button.press)(times)
+}
+
+String f(Button button) {
+  button.press(3)
+}
+
+== dot, a function of this module about another's type
+import Shop (Item)
+
+String label(Item item) {
+  item.name
+}
+
+String f(Item item) {
+  item.label()
+}
+
+== dot, the value is no first argument
+String f(Array<String> parts) {
+  ", ".join(parts)
+}
+
+== dot, a function of another module about this type
+String f(Array<String> parts) {
+  parts.join(", ")
+}
+
+== dot, a class that is not listed
+import Shop as S
+
+class Weighed<a> {
+  Int weigh(a value)
+}
+
+Int f(String text) {
+  text.weigh()
+}
+
+== dot, a class that the variable has not
+String f(a value) {
+  value.show()
+}
+
+== dot, a field that is no function
+type User(Int age)
+
+Int f(User user) {
+  user.age()
+}
+
+== dot, a variant without fields
+Int f() {
+  None.getOr(1)
+}
+
+== dot, the type is not known
+Int f() {
+  size = (value) -> value.length()
+  1
+}
+
+== dot, too few arguments
+Array<Int> f(Array<Int> xs) {
+  xs.slice(1)
+}
+
+== dot, a near name
+Array<Int> f(Array<Int> xs) {
+  xs.fliter((x) -> x > 1)
+}
+
+== dot, a map of a string
+String f(String text) {
+  text.map((c) -> c)
+}
+
+== dot, a mistake in an argument
+Array<Int> f(Array<Int> xs) {
+  xs.map((x) -> x ++ "a")
 }

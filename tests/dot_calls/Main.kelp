@@ -1,0 +1,66 @@
+/// x.f(y) in every place that f can come from.
+
+import Digits
+import Store
+import Std.Array
+import Std.Map (Map)
+import Std.Process
+import Std.String
+
+String loud[Show<a>](a value) {
+  value.show().toUpper()
+}
+
+b total[Foldable<f>, Num<b>](f<b> all) {
+  all.fold(Num.fromInt(0), (sum, one) -> sum + one)
+}
+
+main[Go]() {
+  Process.print(total([1, 2]).show())
+}
+
+functionsOfAModuleThatIsNotImported[Test]() {
+  tea = Store.find("tea")
+  Test.assertEqual(Some(6), tea.map((item) -> item.doubled().price()))
+  Test.assertEqual(Some("TEA"), tea.map((item) -> item.loud().name))
+  Test.assertEqual(Some(2), tea.map((item) -> item.discount(34)))
+  Test.assertEqual("tea", Store.boxed().changed((item) -> item.name).content)
+}
+
+functionsOfBuiltInTypes[Test]() {
+  Test.assertEqual(["a", "b"], " a, b ".trim().split(",").map((part) -> part.trim()))
+  Test.assertEqual(2, [1, 2, 3].filter((n) -> n > 1).length())
+  Test.assertEqual(5, (-5).abs())
+  Test.assertEqual(3, (None).getOr(3))
+  Test.assertEqual(Some(1), Map.fromArray([("a", 1)]).get("a"))
+}
+
+aFieldInParentheses[Test]() {
+  Foldable.forEach(Store.find("pie"), (item) -> {
+    Test.assertEqual(2, item.discount(50))
+    Test.assertEqual(2, (item.discount)(50))
+  })
+}
+
+aTypeThatIsKnownLater[Test]() {
+  long = (text) -> text.length() > 3
+  Test.assertEqual(["long one"], ["a", "long one"].filter(long))
+}
+
+variablesWithClasses[Test]() {
+  Test.assertEqual("SOME(1)", loud(Some(1)))
+  Test.assertEqual(3, total(Some(3)))
+}
+
+effectsAndWith[Test]() {
+  (_, sum) = runState(0, () -> {
+    Store.find("tea").forEach((item) -> item.priced((cents) -> State.update((all) -> all + cents)))
+    with item = Store.boxed().content.priced()
+    Test.assertEqual(3, item)
+  })
+  Test.assertEqual(3, sum)
+}
+
+aGoSliceReadAtOnce[Test]() {
+  Test.assertEqual(Some("hi"), toOption(try(() -> Digits.text("6869"))))
+}

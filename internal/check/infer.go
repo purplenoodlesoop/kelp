@@ -33,10 +33,13 @@ type body struct {
 	unknownRows []types.Type
 	// calls and lambdas are for messages about effects (second.go): what the
 	// body performs and handles, and the values that have a name.
-	calls   []*effectCall
-	tuples  []writtenTuple
-	values  map[*core.Var]diag.Span
-	seconds []diag.Span // reported already
+	calls  []*effectCall
+	tuples []writtenTuple
+	// gs are the constraints of the declaration, and given those with their
+	// superclasses (givensIn).
+	gs, given []given
+	values    map[*core.Var]diag.Span
+	seconds   []diag.Span // reported already
 }
 
 // writtenTuple is a tuple as the body writes it, for messages.
@@ -210,6 +213,9 @@ func stripParens(e syntax.Expr) syntax.Expr {
 // check checks e against an expected type, pushing the expectation into
 // branches so that errors land on the smallest expression.
 func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
+	if done, ok := c.ready[e]; ok {
+		return c.fits(x, e, done.core, want, done.t)
+	}
 	switch e := e.(type) {
 	case *syntax.Paren:
 		return c.check(x, e.Inner, want)
@@ -325,6 +331,9 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 }
 
 func (c *checker) infer(x *ctx, e syntax.Expr) (core.Expr, types.Type) {
+	if done, ok := c.ready[e]; ok {
+		return done.core, done.t
+	}
 	switch e := e.(type) {
 	case *syntax.IntLit:
 		return c.intLit(x, e.Span(), e.Value, e.Neg)
@@ -736,9 +745,17 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 			c.hint = hint
 			return c.applyFn(x, e, fnCore, ft, fn.Name)
 		}
-		recv, rt := c.infer(x, fn.X)
-		if c.selectorUnknown(rt) {
+		_, isDot := e.Fn.(*syntax.Select) // (x.f)(y) calls a field
+		recv, rt := c.inferSubject(x, fn)
+		if isDot && c.dotUnknown(rt, fn.Name) || !isDot && c.selectorUnknown(rt) {
 			return c.deferSelect(x, fn, e, recv, rt)
+		}
+		if isDot {
+			c.hint = hint
+			if ce, t, ok := c.dotCall(x, e, fn, inferred{recv, rt}, nil); ok {
+				return ce, t
+			}
+			c.hint = nil
 		}
 		if gt, ok := c.goTypeOfValue(rt); ok {
 			obj := c.goSelector(gt, fn)
@@ -754,7 +771,6 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 			c.hint = hint
 			return c.applyFn(x, e, fc, ft, fn.Name)
 		}
-		c.calling = e
 		fc, ft := c.fieldSelect(x, fn, recv, rt)
 		c.hint = hint
 		return c.applyFn(x, e, fc, ft, fn.Name)
@@ -909,6 +925,17 @@ func (c *checker) arityError(e *syntax.Call, name string, want int) {
 		return
 	}
 	span := e.Span()
+	given := len(e.Args)
+	if e.Dot != nil {
+		// What is in front of the dot is no argument to who wrote the call.
+		given, want = given-1, want-1
+		if len(e.Args) > want+1 {
+			span = e.Args[want+1].Span().Join(e.Args[len(e.Args)-1].Span())
+		}
+		c.add(diag.Errorf(CodeArityMismatch, span, "after a dot, %s takes %d argument%s, but %d %s given", name, want, plural(want), given, isAre(given)).
+			WithNote("the value before the dot is the first of all: %s", c.callText(name, e.Dot, e.Dot.Fn.(*syntax.Select), 0)))
+		return
+	}
 	if len(e.Args) > want {
 		span = e.Args[want].Span().Join(e.Args[len(e.Args)-1].Span())
 	}
@@ -1360,8 +1387,6 @@ func (c *checker) inferSelect(x *ctx, e *syntax.Select) (core.Expr, types.Type) 
 // variant whose fields are named.
 func (c *checker) fieldSelect(x *ctx, e *syntax.Select, recv core.Expr, rt types.Type) (core.Expr, types.Type) {
 	bad := func() (core.Expr, types.Type) { return errExpr(e.Span()), types.ErrorType }
-	call := c.calling
-	c.calling = nil
 	if types.ContainsError(rt) {
 		return bad()
 	}
@@ -1388,11 +1413,11 @@ func (c *checker) fieldSelect(x *ctx, e *syntax.Select, recv core.Expr, rt types
 			c.add(d.WithNote("%s", note))
 			return bad()
 		}
-		if h, ok := c.fieldInside(d, e, rt); ok && call == nil && c.innerHas(rt, e.Name) {
+		if h, ok := c.fieldInside(d, e, rt); ok && c.innerHas(rt, e.Name) {
 			c.add(h)
 			return bad()
 		}
-		if h, ok := c.methodOnValue(d, e, call, rt); ok {
+		if h, ok := c.notCalled(x, d, e, rt); ok {
 			c.add(h)
 			return bad()
 		}
@@ -1421,7 +1446,7 @@ func (c *checker) fieldSelect(x *ctx, e *syntax.Select, recv core.Expr, rt types
 			labels = data.Single().FieldNames
 		}
 		d := c.unknownField(e.NameSpan, shown, e.Name, labels)
-		if h, ok := c.methodOnValue(diag.Errorf(d.Code, d.Span, "%s", d.Message), e, call, rt); ok && d.Fix == nil {
+		if h, ok := c.notCalled(x, diag.Errorf(d.Code, d.Span, "%s", d.Message), e, rt); ok && d.Fix == nil {
 			d = h
 		}
 		c.add(d)

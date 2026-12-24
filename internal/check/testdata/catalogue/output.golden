@@ -131,29 +131,17 @@ Main.kelp:2:3: error[E0200]: Array is not a module, an effect or a class in scop
   |   ^~~~~
     note: forEach is a method of the class Foldable, which works on every type that has an instance: Foldable.forEach(...)
     fix: write Foldable.forEach
-== method map
-Main.kelp:2:6: error[E0308]: the type Array<Int> has no field map
-2 |   xs.map((x) -> x + 1)
-  |      ^~~
-    note: values have no methods: a function takes the value first, Functor.map(value, ...)
-    fix: write Functor.map(...)
 == length
 Main.kelp:2:6: error[E0308]: the type Array<Int> has no field length
 2 |   xs.length
   |      ^~~~~~
-    note: values have no methods: a function takes the value first, Array.length(value), with import Std.Array
-    fix: write Array.length(...)
+    note: without parentheses a point reads a field; length is a function: xs.length()
+    fix: call it
 == len
 Main.kelp:2:3: error[E0200]: unknown name len
 2 |   len(xs)
   |   ^~~
     note: every collection has its own: Array.length(xs), String.length(text), Map.length(entries), each with its import
-== string length method
-Main.kelp:2:5: error[E0308]: the type String has no field length
-2 |   s.length()
-  |     ^~~~~~
-    note: values have no methods: a function takes the value first, String.length(value), with import Std.String
-    fix: write String.length(...)
 == throw
 Main.kelp:3:5: error[E0123]: Kelp has no exceptions: a failure is an effect, fail(error)
 3 |     throw "negative"
@@ -634,11 +622,11 @@ Main.kelp:2:3: error[E0200]: unknown name toString
     note: Show.show(value) is the text of a value; inside a string, "n is ${n}" does the same
     fix: write Show.show
 == show
-Main.kelp:2:5: error[E0308]: the type Int has no field toString
+Main.kelp:2:5: error[E0308]: Int has no toString to call
 2 |   n.toString()
   |     ^~~~~~~~
-    note: values have no methods: a function takes the value first, Show.show(value)
-    fix: write Show.show(...)
+    note: in Kelp it is called show
+    fix: write show
 == concat
 Main.kelp:2:6: error[E0304]: + adds numbers; arrays are joined with ++
 2 |   xs + [1]
@@ -1098,10 +1086,10 @@ Main.kelp:2:3: error[E0200]: unknown name filter
   |   ^~~~~~
     note: a function is written with its module: Array.filter, Map.filter, Set.filter, SortedMap.filter, SortedSet.filter
 == reduce
-Main.kelp:2:6: error[E0308]: the type Array<Int> has no field reduce
+Main.kelp:2:6: error[E0308]: Array<Int> has no reduce to call
 2 |   xs.reduce((a, b) -> a + b, 0)
   |      ^~~~~~
-    note: a collection is reduced with Foldable.fold(xs, 0, (sum, x) -> sum + x): the start comes second, and the function takes what is computed so far first
+    note: a collection is reduced with xs.fold(0, (sum, x) -> sum + x): the start comes first, and the function takes what is computed so far first
 == option map
 Main.kelp:2:3: error[E0200]: Option is not a module, an effect or a class in scope
 2 |   Option.map(x, (n) -> n + 1)
@@ -1109,7 +1097,7 @@ Main.kelp:2:3: error[E0200]: Option is not a module, an effect or a class in sco
     note: map is a method of the class Functor, which works on every type that has an instance: Functor.map(...)
     fix: write Functor.map
 == maybe unwrap
-Main.kelp:2:5: error[E0308]: the type Option<Int> has no field unwrap
+Main.kelp:2:5: error[E0308]: Option<Int> has no unwrap to call
 2 |   o.unwrap()
   |     ^~~~~~
     note: getOr(option, default) replaces a missing value, orFail(option, error) fails without one, and a match handles both cases
@@ -1118,23 +1106,17 @@ Main.kelp:2:3: error[E0200]: String is not a module, an effect or a class in sco
 2 |   String.map(s, (c) -> c)
   |   ^~~~~~
     note: a String is no collection of its own: Functor.map goes through String.toArray(text), and String.fromArray(chars) puts one together
-== own function as a method
-Main.kelp:8:8: error[E0308]: the type User has no field greeting
-8 |   user.greeting()
-  |        ^~~~~~~~
-    note: values have no methods: a function takes the value first, greeting(value)
-    fix: write greeting(...)
 == first element
-Main.kelp:2:6: error[E0308]: the type Array<Int> has no field first
+Main.kelp:2:6: error[E0308]: Array<Int> has no first to call
 2 |   xs.first()
   |      ^~~~~
     note: Array.get(xs, 0) is the first element as an Option; match xs { [first, ...rest] -> ..., [] -> ... } takes an array apart
 == toUpperCase
-Main.kelp:2:5: error[E0308]: the type String has no field toUpperCase
+Main.kelp:2:5: error[E0308]: String has no toUpperCase to call
 2 |   s.toUpperCase()
   |     ^~~~~~~~~~~
-    note: values have no methods: a function takes the value first, String.toUpper(value), with import Std.String
-    fix: write String.toUpper(...)
+    note: in Kelp it is called toUpper
+    fix: write toUpper
 == print a line
 Main.kelp:4:3: error[E0200]: unknown name putStrLn
 4 |   putStrLn("hi")
@@ -2284,3 +2266,80 @@ Main.kelp:6:3: error[E0304]: no instance Json.ToJson<(String, Int)>, which the f
   |   ^~~~~~~~~~~
     note: Json.ToJson<Page> is derived from the parts of the type, and each needs an instance
     note: a tuple has no JSON form: give the parts names, `(name = name, age = age)`, which is an object; a list of different things is a `JsonArray` of `Json` values
+== dot, a function and a method
+Main.kelp:8:9: error[E0206]: show after the dot can be this module's show or Show.show
+8 |   order.show()
+  |         ^~~~
+    note: write out the one that is meant, `show(order)` or `Show.show(order)`, or give one of them another name
+== dot, a field and a function
+Main.kelp:8:10: error[E0206]: press after the dot can be the field press or this module's press
+8 |   button.press(3)
+  |          ^~~~~
+    note: write out the one that is meant, `(button.press)(3)` or `press(button, 3)`, or give one of them another name
+== dot, a function of this module about another's type
+Main.kelp:8:8: error[E0308]: Item has no label to call
+8 |   item.label()
+  |        ^~~~~
+    note: it is an ordinary call, label(item): after a dot stand the functions of the type's own module and the methods of classes
+    fix: write label(...)
+== dot, the value is no first argument
+Main.kelp:2:8: error[E0308]: String has no join to call
+2 |   ", ".join(parts)
+  |        ^~~~
+    note: String.join takes it as argument 2, and the value before a dot is the first: write String.join(parts, ", ")
+    fix: write String.join(...)
+== dot, a function of another module about this type
+Main.kelp:2:9: error[E0308]: Array<String> has no join to call
+2 |   parts.join(", ")
+  |         ^~~~
+    note: it is an ordinary call, String.join(parts, ", "): after a dot stand the functions of the type's own module and the methods of classes
+    fix: write String.join(...)
+== dot, a class that is not listed
+Main.kelp:8:8: error[E0308]: String has no weigh to call
+8 |   text.weigh()
+  |        ^~~~~
+    note: weigh is a method of the class Weighed, of which String has no instance
+== dot, a class that the variable has not
+Main.kelp:2:9: error[E0308]: a has no show to call
+2 |   value.show()
+  |         ^~~~
+    note: nothing is known of the type a but what the brackets say: with [Show<a>] it has the methods of Show
+== dot, a field that is no function
+Main.kelp:4:8: error[E0300]: age is a field of type Int, not a function
+4 |   user.age()
+  |        ^~~
+    note: a field is read without parentheses
+    fix: remove the parentheses
+== dot, a variant without fields
+Main.kelp:2:3: error[E0200]: None is not a module, an effect or a class in scope
+2 |   None.getOr(1)
+  |   ^~~~
+    note: None is a value, and a name with a capital before a dot is a module, an effect or a class: a value of one word has parentheses there, (None).getOr
+    fix: write (None)
+== dot, the type is not known
+Main.kelp:2:21: error[E0305]: the type of this value is not known here, so neither is what length means
+2 |   size = (value) -> value.length()
+  |                     ^~~~~
+Main.kelp:2:11: note: value gets its name here
+    note: write its type there, before the name: (Type value) -> ... for a parameter, Type value = ... for a binding
+== dot, too few arguments
+Main.kelp:2:3: error[E0303]: after a dot, Array.slice takes 2 arguments, but 1 is given
+2 |   xs.slice(1)
+  |   ^~~~~~~~~~~
+    note: the value before the dot is the first of all: Array.slice(xs, 1)
+    note: its type is Array<?a> fn(Array<?a>, Int, Int)
+== dot, a near name
+Main.kelp:2:6: error[E0308]: Array<Int> has no fliter to call
+2 |   xs.fliter((x) -> x > 1)
+  |      ^~~~~~
+    note: did you mean filter?
+    fix: replace with filter
+== dot, a map of a string
+Main.kelp:2:8: error[E0308]: String has no map to call
+2 |   text.map((c) -> c)
+  |        ^~~
+    note: a String is no collection of its own: its characters are, text.toArray().map(...), and String.fromArray(chars) puts them together
+== dot, a mistake in an argument
+Main.kelp:2:22: error[E0300]: type mismatch: expected Int, found String
+2 |   xs.map((x) -> x ++ "a")
+  |                      ^~~

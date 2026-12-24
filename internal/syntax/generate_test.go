@@ -179,6 +179,19 @@ func (g *generator) expr(d int) string {
 	case 2:
 		return g.simple(d-1) + " > " + g.simple(d-1)
 	case 3:
+		if g.one(2) {
+			s := g.simple(0)
+			if strings.HasPrefix(s, "-") {
+				s = "x" // a number with a sign has parentheses before a dot
+			}
+			for n := 1 + g.r.Intn(4); n > 0; n-- {
+				s += g.pick("", "\n", "\n  // why\n  ") + "." + g.lower()
+				if !g.one(4) {
+					s += g.list("(", ")", g.r.Intn(3), func(int) string { return g.expr(d - 1) })
+				}
+			}
+			return s
+		}
 		return g.simple(0) + " |> " + g.simple(0) + "\n  |> " + g.simple(0)
 	case 4:
 		return g.pick("-", "!") + g.simple(d-1)

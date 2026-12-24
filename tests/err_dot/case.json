@@ -1,0 +1,77 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0308",
+        "file": "Main.kelp",
+        "line": 8,
+        "col": 15,
+        "message": "Array<Int> has no size to call"
+      },
+      {
+        "code": "E0308",
+        "file": "Main.kelp",
+        "line": 12,
+        "col": 15,
+        "message": "the type Array<Int> has no field length"
+      },
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 16,
+        "col": 9,
+        "message": "id is a field of type String, not a function"
+      },
+      {
+        "code": "E0308",
+        "file": "Main.kelp",
+        "line": 20,
+        "col": 32,
+        "message": "Int has no toString to call"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "files": "steps/1",
+      "checked": null,
+      "want": {
+        "exit": 1,
+        "diagnostics": [
+          {
+            "code": "E0308",
+            "file": "Main.kelp",
+            "line": 16,
+            "col": 12,
+            "message": "String has no toUpperCase to call"
+          },
+          {
+            "code": "E0308",
+            "file": "Main.kelp",
+            "line": 20,
+            "col": 40,
+            "message": "Array<String> has no join to call"
+          }
+        ]
+      }
+    },
+    {
+      "files": "steps/2",
+      "checked": null,
+      "want": {
+        "exit": 0,
+        "tests": [
+          {
+            "module": "Main",
+            "test": "allOfIt",
+            "pure": true,
+            "status": "pass"
+          }
+        ],
+        "diagnostics": []
+      }
+    }
+  ]
+}

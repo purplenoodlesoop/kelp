@@ -69,9 +69,6 @@ func buildGraph(gs graphSource, roots []*source, par int) (*graph, []diag.Diagno
 		for _, m := range wave {
 			deps := map[string]bool{}
 			gos := map[string]bool{}
-			if m.module != types.PreludeModule {
-				deps[types.PreludeModule] = true
-			}
 			for i := range m.imports {
 				im := &m.imports[i]
 				switch im.Kind {
@@ -118,19 +115,24 @@ func buildGraph(gs graphSource, roots []*source, par int) (*graph, []diag.Diagno
 					next = append(next, n)
 				}
 			}
-			if deps[types.PreludeModule] && g.mods[types.PreludeModule] == nil && !missing[types.PreludeModule] {
-				s, found, err := gs.resolve(types.PreludeModule)
-				if err != nil || !found {
-					ds = append(ds, diag.Errorf(CodeModuleNotFound, diag.Span{File: m.file}, "the standard library has no module %s (the compiler is broken)", types.PreludeModule))
-					missing[types.PreludeModule] = true
-				} else {
-					n := &module{source: s}
-					g.mods[s.module] = n
-					next = append(next, n)
+			for _, implicit := range implicitDeps(m.module) {
+				deps[implicit] = true
+				if g.mods[implicit] == nil && !missing[implicit] {
+					s, found, err := gs.resolve(implicit)
+					if err != nil || !found {
+						missing[implicit] = true
+						if implicit == types.PreludeModule {
+							ds = append(ds, diag.Errorf(CodeModuleNotFound, diag.Span{File: m.file}, "the standard library has no module %s (the compiler is broken)", implicit))
+						}
+					} else {
+						n := &module{source: s}
+						g.mods[s.module] = n
+						next = append(next, n)
+					}
 				}
-			}
-			if missing[types.PreludeModule] && m.module != types.PreludeModule {
-				m.broken = true
+				if missing[types.PreludeModule] {
+					m.broken = true
+				}
 			}
 			for d := range deps {
 				if !missing[d] {
@@ -148,6 +150,19 @@ func buildGraph(gs graphSource, roots []*source, par int) (*graph, []diag.Diagno
 	ds = append(ds, g.findCycles()...)
 	g.topoSort()
 	return g, ds
+}
+
+// implicitDeps are the modules that a module sees without importing them: the
+// prelude, and outside the standard library those with the functions of the
+// built-in types, which a value has after a dot.
+func implicitDeps(module string) []string {
+	switch {
+	case module == types.PreludeModule:
+		return nil
+	case isStdModule(module):
+		return []string{types.PreludeModule}
+	}
+	return append([]string{types.PreludeModule}, check.TypeModules()...)
 }
 
 // notSeen is the diagnostic for an import of a module that m may not see.

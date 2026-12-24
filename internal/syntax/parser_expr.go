@@ -508,6 +508,11 @@ func (p *parser) postfix(x Expr) Expr {
 		case Dot:
 			p.advance()
 			n := p.cur()
+			if neg, text := negative(x); neg && n.Kind == LowerIdent {
+				p.report(diag.Errorf(CodeUnexpectedToken, x.Span(), "%s before a dot can be read in two ways", p.textOf(x.Span())).
+					WithNote("write (-%s).%s for the negative number, or -(%s.%s(...)) for the negative of the result", text, n.Text, text, n.Text).
+					WithFix("write (-"+text+")", p.insert(x.Span().Start, "("), p.insert(x.Span().End, ")")))
+			}
 			if (n.Kind == Int || n.Kind == Float) && n.Span.Start == p.prevEnd {
 				p.advance()
 				p.errorf(CodeUnexpectedToken, n.Span, "a tuple's parts have no names; take it apart with a pattern: (first, second) = pair")
@@ -532,6 +537,18 @@ func (p *parser) postfix(x Expr) Expr {
 			return x
 		}
 	}
+}
+
+// negative reports whether x is a number with a minus sign, and its text without
+// the sign.
+func negative(x Expr) (bool, string) {
+	switch x := x.(type) {
+	case *IntLit:
+		return x.Neg, x.Text
+	case *FloatLit:
+		return x.Neg, x.Text
+	}
+	return false, ""
 }
 
 // indexable reports whether "[" directly after x reads an element in other

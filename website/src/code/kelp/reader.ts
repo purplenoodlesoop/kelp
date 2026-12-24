@@ -649,7 +649,7 @@ export class Reader {
       this.#row("effect");
     } else if (
       this.#kind() === "|" ||
-      (this.#kind() === "upper" && ["(", "|"].includes(this.#kind(1)))
+      (this.#kind() === "upper" && ["(", "|", "as"].includes(this.#kind(1)))
     ) {
       this.#got("|");
       while (this.#kind() === "upper") {
@@ -669,6 +669,13 @@ export class Reader {
     if (this.#kind() === "(") {
       this.#fields();
     }
+    this.#externalName();
+  }
+
+  #externalName(): void {
+    if (this.#got("as") && this.#kind() === "string") {
+      this.#take("external");
+    }
   }
 
   /** `(Type name as "external", ...)`; also the parts of a tuple, which have no names. */
@@ -678,9 +685,7 @@ export class Reader {
       if (["upper", "lower"].includes(this.#kind())) {
         this.#take("field");
       }
-      if (this.#got("as") && this.#kind() === "string") {
-        this.#take("external");
-      }
+      this.#externalName();
     });
   }
 

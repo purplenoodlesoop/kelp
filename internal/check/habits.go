@@ -532,60 +532,6 @@ func (c *checker) unknownTypeVar(name string, at diag.Span) {
 // ---------------------------------------------------------------------------
 // Values
 
-// methodOnValue explains "xs.map(f)" and "text.length()": a member name of a
-// value of type t that has none. call is the call around the selection, if any.
-func (c *checker) methodOnValue(d diag.Diagnostic, e *syntax.Select, call *syntax.Call, t types.Type) (diag.Diagnostic, bool) {
-	h, _ := types.Spine(types.Zonk(t))
-	con, ok := h.(*types.Con)
-	if !ok {
-		return d, false
-	}
-	module := strings.TrimPrefix(con.Name.Module, "Std.")
-	if con.Name.Module == types.PreludeModule {
-		module = con.Name.Name
-	}
-	q := &syntax.QualName{Loc: syntax.Loc{Range: e.NameSpan}, Qualifier: module, Name: e.Name, NameSpan: e.NameSpan}
-	full := ""
-	var edits []diag.TextEdit
-	if v := c.local.value(e.Name); v != nil && v.kind == valGlobal {
-		full = e.Name
-	} else if strings.HasPrefix(con.Name.Module, "Std.") {
-		h, ok := c.foreignMember(diag.Diagnostic{Span: e.NameSpan}, q)
-		if !ok {
-			return d, false
-		}
-		if h.Fix == nil {
-			d.Notes = append(d.Notes, h.Notes...)
-			return d, true
-		}
-		last := len(h.Fix.Edits) - 1
-		full, edits = h.Fix.Edits[last].NewText, h.Fix.Edits[:last]
-	} else {
-		return d, false
-	}
-	shape := full + "(value)"
-	if call != nil && len(call.Args) > 0 {
-		shape = full + "(value, ...)"
-	}
-	d = d.WithNote("values have no methods: a function takes the value first, %s", shape)
-	if len(edits) > 0 {
-		d.Notes[len(d.Notes)-1] += c.importNote(strings.Split(full, ".")[0])
-	}
-	from := e.X.Span()
-	edits = append(edits, c.insert(from.Start, full+"("))
-	switch {
-	case call == nil:
-		edits = append(edits, c.replace(from.End, e.Span().End, ")"))
-	case call.Spread != nil:
-		return d, true
-	case len(call.Args) == 0:
-		edits = append(edits, c.replace(from.End, call.Span().End, ")"))
-	default:
-		edits = append(edits, c.replace(from.End, call.Args[0].Span().Start, ", "))
-	}
-	return d.WithFix("write "+full+"(...)", edits...), true
-}
-
 // resultSwapped reports Ok or Err around a number where the expected Result
 // has the number on its other side: Rust and others write the value's type
 // first.

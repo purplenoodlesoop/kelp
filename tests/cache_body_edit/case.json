@@ -1,6 +1,6 @@
 {
   "command": "check",
-  "checked": ["Far", "Lib", "Main", "Std.Prelude"],
+  "checked": ["Far", "Lib", "Main", "Std.Array", "Std.Bytes", "Std.Char", "Std.Float", "Std.Float32", "Std.Int", "Std.Int16", "Std.Int32", "Std.Int8", "Std.Prelude", "Std.String", "Std.UInt16", "Std.UInt32", "Std.UInt64", "Std.UInt8"],
   "want": {
     "exit": 0,
     "diagnostics": []

@@ -196,6 +196,7 @@ const (
 	askType     = "type"     // module, name: the type, effect or class it declares, private or not
 	askInstance = "instance" // class module, class, type module, type
 	askForeign  = "foreign"  // the instances of Source.Foreign
+	askMethod   = "method"   // module, name: the visible classes that have a method of that name
 	askModule   = "module"   // module: everything in its interface
 )
 
@@ -269,6 +270,12 @@ func answer(src Source, question string) string {
 			return absent
 		}
 		return x.hashDecl(x.types[f[2]])
+	case f[0] == askMethod && len(f) == 3:
+		all := absent
+		for _, cl := range methods(src, f[1], f[2]) {
+			all += " " + cl.Name.Name + ":" + src.Index(f[1]).hashDecl(src.Index(f[1]).types[cl.Name.Name])
+		}
+		return all
 	case f[0] == askInstance && len(f) == 5:
 		x, in := instance(src, types.InstanceID{Class: types.QName{Module: f[1], Name: f[2]}, Head: types.QName{Module: f[3], Name: f[4]}})
 		if in == nil {
@@ -406,4 +413,29 @@ func (r *Reader) Module(module string) *Interface {
 		return x.Interface
 	}
 	return nil
+}
+
+// Methods returns the visible classes that a module declares that have a method of
+// this name.
+func (r *Reader) Methods(module, name string) []*types.ClassInfo {
+	if isShipped(module) {
+		r.note(askModule, module)
+	} else {
+		r.note(askMethod, module, name)
+	}
+	return methods(r.src, module, name)
+}
+
+func methods(src Source, module, name string) []*types.ClassInfo {
+	x := src.Index(module)
+	if x == nil {
+		return nil
+	}
+	var out []*types.ClassInfo
+	for _, cl := range x.Classes {
+		if !Hidden(cl.Name.Name) && slices.ContainsFunc(cl.Methods, func(m *types.MethodInfo) bool { return m.Name == name }) {
+			out = append(out, cl)
+		}
+	}
+	return out
 }

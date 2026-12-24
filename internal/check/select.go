@@ -122,18 +122,51 @@ func (c *checker) deferSelect(x *ctx, sel *syntax.Select, call *syntax.Call, rec
 	// The placeholder keeps the receiver and arguments in the tree; the
 	// resolution replaces it (finishExpr follows c.replaced).
 	d.place = &core.Select{Info: core.Info{Span: span, Type: d.result}, Record: recv, Label: sel.Name}
-	x.b.deferred = append(x.b.deferred, &deferral{t: rt, unknown: func() bool { return c.selectorUnknown(rt) }, resolve: func() { c.resolveSelect(d) }})
+	unknown := func() bool { return c.selectorUnknown(rt) }
+	if d.isDot() {
+		unknown = func() bool { return c.dotUnknown(rt, sel.Name) }
+	}
+	x.b.deferred = append(x.b.deferred, &deferral{t: rt, unknown: unknown, resolve: func() { c.resolveSelect(d) }})
 	return d.place, d.result
+}
+
+// isDot reports whether the selection is a call x.f(y), and not (x.f)(y).
+func (d *deferredSel) isDot() bool {
+	if d.call == nil {
+		return false
+	}
+	_, ok := d.call.Fn.(*syntax.Select)
+	return ok
+}
+
+// resolveDot is resolveSelect for a call of what is no field; ok is false for
+// one.
+func (c *checker) resolveDot(d *deferredSel) (core.Expr, types.Type, bool) {
+	if !d.isDot() {
+		return nil, nil, false
+	}
+	if c.dotUnknown(d.rt, d.sel.Name) {
+		if !types.ContainsError(d.rt) {
+			c.unknownSubject(&d.x, d.sel)
+			setErrors([]types.Type{d.rt}) // once for the value
+		}
+		return errExpr(d.call.Span()), types.ErrorType, true
+	}
+	args := make([]inferred, len(d.args))
+	for i, a := range d.args {
+		args[i] = inferred{a, d.argTypes[i]}
+	}
+	return c.dotCall(&d.x, d.call, d.sel, inferred{d.recv, d.rt}, args)
 }
 
 func (c *checker) resolveSelect(d *deferredSel) {
 	x := &d.x
-	var out core.Expr
-	var t types.Type
-	if gt, ok := c.goTypeOfValue(d.rt); ok {
+	out, t, ok := c.resolveDot(d)
+	if ok {
+		// It is an ordinary call.
+	} else if gt, ok := c.goTypeOfValue(d.rt); ok {
 		out, t = c.resolveGo(x, d, gt)
 	} else {
-		c.calling = d.call
 		fc, ft := c.fieldSelect(x, d.sel, d.recv, d.rt)
 		out, t = fc, ft
 		if d.call != nil {

@@ -1,0 +1,38 @@
+/// A type with its functions, which others call with a dot.
+
+type Item(String name, Int cents, Int fn(Int) discount)
+
+/// What something costs.
+class Priced<a> {
+  Int price(a value)
+}
+
+instance Priced<Item> {
+  price(item) { item.cents }
+}
+
+Item doubled(Item item) {
+  Item(...item, cents = item.cents * 2)
+}
+
+/// Gives its price to the action, which may have effects.
+a priced[r](Item item, a fn[r](Int) action) {
+  action(item.cents)
+}
+
+Array<Item> all() {
+  [_named("tea", 3), _named("pie", 4)]
+}
+
+Item _named(String name, Int cents) {
+  Item(name, cents, discount = (percent) -> cents - cents * percent / 100)
+}
+
+Item _renamed(Item item, String name) {
+  Item(...item, name)
+}
+
+/// Privately, for this module alone.
+Item loud(Item item) {
+  item._renamed(item.name.toUpper())
+}

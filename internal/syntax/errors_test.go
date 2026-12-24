@@ -149,6 +149,8 @@ var errCases = []errCase{
 		want: []string{"E0100 1:15-1:16"}, decls: 1},
 	{name: "external name of a type", src: "type T as \"t\"\n",
 		want: []string{"E0138 1:8-1:14"}, decls: 1, fix: `1:7-1:14 ""`},
+	{name: "negative number before a dot", src: "Int f() {\n  -5.abs()\n}\n",
+		want: []string{"E0100 2:3-2:5"}, decls: 1, fix: `2:3-2:3 "("; 2:5-2:5 ")"`},
 	{name: "keyword as a field name", src: "type T(String type, Int b)\n",
 		want: []string{"E0100 1:15-1:19"}, decls: 1},
 	{name: "missing parameter name with a body", src: "Int f(Int, Int y) {\n  y\n}\n",

@@ -1,0 +1,17 @@
+import Item (Item)
+
+/// The items are of a module that a caller of this one need not import.
+Option<Item> find(String name) {
+  Item.all().find((item) -> item.name == name)
+}
+
+/// A generic function, whose body the caller compiles.
+type Box<a>(a content)
+
+Box<b> changed[r](Box<a> box, b fn[r](a) change) {
+  Box(content = change(box.content))
+}
+
+Box<Item> boxed() {
+  Box(content = Item.all().get(0).getOr(Item(name = "", cents = 0, discount = (_) -> 0)))
+}

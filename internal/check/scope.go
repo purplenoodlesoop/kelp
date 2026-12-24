@@ -67,15 +67,18 @@ type checker struct {
 	replaced map[core.Expr]core.Expr
 
 	// fitted is the expression whose type is being compared with the expected
-	// one, and calling the call around the selection being checked; both are for
-	// messages.
-	fitted  syntax.Expr
-	calling *syntax.Call
-	lacked  map[string]bool // parts of types without an instance, by place
-	noted   map[string]bool // type variables explained as another language's type
+	// one, for messages.
+	fitted syntax.Expr
+	lacked map[string]bool // parts of types without an instance, by place
+	noted  map[string]bool // type variables explained as another language's type
 
 	// hint is the type expected of the call that is checked next (hinted).
 	hint types.Type
+
+	// ready holds what was checked before its place in a call written out from
+	// one with a dot, and homeScopes the names of the modules of types (dot.go).
+	ready      map[syntax.Expr]inferred
+	homeScopes map[string]*scope
 
 	// updates holds the record of a Go.update that is not written in place.
 	updates map[*core.GoBuild]*core.Let
@@ -830,6 +833,10 @@ func (c *checker) unknownQualifier(q *syntax.QualName) diag.Diagnostic {
 		if h, ok := c.foreignMember(d, q); ok {
 			return h
 		}
+	}
+	if v := c.valueNamed(q.Qualifier); !q.IsUpper() && v != nil && v.kind == valCtor && len(v.ctor.Fields) == 0 {
+		return d.WithNote("%s is a value, and a name with a capital before a dot is a module, an effect or a class: a value of one word has parentheses there, (%s).%s", q.Qualifier, q.Qualifier, q.Name).
+			WithFix("write ("+q.Qualifier+")", c.wrap(q.QualSpan, "(", ")")...)
 	}
 	d = c.suggest(d, q.QualSpan, q.Qualifier, cands)
 	if d.Fix != nil {

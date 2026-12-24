@@ -23,7 +23,7 @@ kind has the colour of `local`. All of them have a contrast of at least 4.5 to 1
 | `string` | Text, with its quotes | `"no order"` | `#b9e4a0` | `#3b7526` |  |
 | `escape` | An escape in text or a character | `\n`, `\u{20AC}` | `#e8f2a0` | `#646f00` |  |
 | `interpolation` | The signs around code in text; the code has its own kinds | `${`, `}` | `#f2fff8` | `#06242c` |  |
-| `external` | What something outside Kelp is called: the path of a Go package, the external name of a field | `as "user_id"` | `#9fd6b0` | `#25704c` |  |
+| `external` | What something outside Kelp is called: the path of a Go package, the external name of a field or variant | `as "user_id"` | `#9fd6b0` | `#25704c` |  |
 | `type` | A type, where it is declared and where it is used | `Order`, `Int` | `#7fccbd` | `#0b6b73` |  |
 | `typevar` | A type variable, also one that stands for effects | `a`, `r` | `#b5ded6` | `#35787a` | italic |
 | `effect` | An effect, or a name for a set of requirements | `Orders`, `Go`, `Fail` | `#ff9d78` | `#b03a1a` | bold |
@@ -32,7 +32,7 @@ kind has the colour of `local`. All of them have a contrast of at least 4.5 to 1
 | `variant` | A variant, and a type's name where it builds or matches a value | `Some`, `None`, `Order(...)` | `#eeb0d4` | `#a0357a` |  |
 | `literal` | `True` and `False` | `True` | `#f3c6a5` | `#8f5217` |  |
 | `declaration` | The name of a function, an operation or a method where it is declared | `another` in `Order another[Orders](...)` | `#f0c95a` | `#7a5a0a` | bold |
-| `function` | The same names where they are used; a method or a function in a field where it is called | `find` in `Orders.find(id)` | `#f0c95a` | `#7a5a0a` |  |
+| `function` | The same names where they are used; what is called after a point, `map` in `users.map(f)`, too | `find` in `Orders.find(id)` | `#f0c95a` | `#7a5a0a` |  |
 | `constant` | A constant outside functions, declared and used; a value of a Go package | `Http.StatusOK` | `#f3c6a5` | `#8f5217` |  |
 | `parameter` | A parameter of a function, a lambda or an operation arm, where it is declared and used | `id` | `#efe3c8` | `#5c4a1e` |  |
 | `local` | A name bound by a step, a pattern or `else` | `order = ...` | `#d6e8df` | `#06242c` |  |

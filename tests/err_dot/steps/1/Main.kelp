@@ -1,0 +1,29 @@
+/// What comes along from languages with methods, each mended by its fix.
+
+import Std.String
+
+type Order(String id, Array<Int> cents)
+
+Int parts(Order order) {
+  order.cents.length()
+}
+
+Int more(Order order) {
+  order.cents.length()
+}
+
+String shout(Order order) {
+  order.id.toUpperCase()
+}
+
+String joined(Order order) {
+  order.cents.map((one) -> one.show()).join(", ")
+}
+
+allOfIt[Test]() {
+  order = Order(id = "a", cents = [1, 2])
+  Test.assertEqual(
+    (2, 2, "A", "1, 2"),
+    (order.parts(), order.more(), order.shout(), order.joined())
+  )
+}

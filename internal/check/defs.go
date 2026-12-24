@@ -122,6 +122,7 @@ func (c *checker) checkFuncBody(b *body, tvs *tvScope, names []*syntax.Name, f *
 	}
 	x := &ctx{b: b, tvs: tvs, amb: row, origin: origin}
 	b.declared = row
+	b.gs = givensOf(dicts)
 	c.body = b
 	params, en := c.bindNames(nil, names, f.Params)
 	x.env = en
