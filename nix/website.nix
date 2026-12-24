@@ -48,8 +48,20 @@ let
     };
     npmBuildScript = "build";
     dontNpmInstall = true;
+    nativeBuildInputs = lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.patchelf;
     preBuild = ''
       export HOME="$TMPDIR"
+    ''
+    # The linter for types comes as a program that looks for the loader of an ordinary Linux.
+    + lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+      for program in node_modules/@oxlint-tsgolint/*/tsgolint; do
+        if patchelf --print-interpreter "$program" >/dev/null 2>&1; then
+          chmod u+w "$program"
+          patchelf --set-interpreter "$(cat "$NIX_CC/nix-support/dynamic-linker")" "$program"
+        fi
+      done
+    ''
+    + ''
       npm run check
       npm run lint
       npm run fmt:check
