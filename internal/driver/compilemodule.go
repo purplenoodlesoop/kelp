@@ -44,6 +44,8 @@ import (
 //	test         links the tests of one module in memory and runs them all
 //	link-tests   the test binary of one module, to run somewhere else
 //	run-tests    some of its tests
+//	known        what checking the modules of the compiler found out, for the
+//	             check step
 //	check        the errors of all modules of a project, without building any
 //	doc          what its modules and the shipped ones offer
 //	bench        a binary with the benchmarks of one module
@@ -64,7 +66,8 @@ const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   test        --name name --main module --runtime dir --godebug dir [--go-packages dir] [--expect name]... [--project dir] [--path dirs] [--timeout d] [--seed n] [--report] [<test>...]
   link-tests  --name name --main module --runtime dir --godebug dir [--go-packages dir] [--expect name]...
   run-tests   --tests dir [--project dir] [--except] [--timeout d] [--seed n] <test>...
-  check       --source file --project dir [--go-packages dir] [--report]
+  known       --project dir [--go-packages dir] <module of the compiler>...
+  check       --source file --project dir [--go-packages dir] [--known dir] [--report]
   doc         --source file
   bench       --source file --main module [--project dir]
   run-bench   --tests dir [--json] [--filter name] [--benchtime t]
@@ -97,6 +100,7 @@ type moduleStep struct {
 	noGoPackages               bool // the program has none
 	name, main, goMod, modules string
 	godebug                    string
+	known                      string
 	expect                     []string
 	pkg                        string
 	packageMods                []string
@@ -143,6 +147,7 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.StringVar(&st.name, "name", "", "")
 	fs.StringVar(&st.main, "main", "", "")
 	fs.StringVar(&st.goMod, "go-mod", "", "")
+	fs.StringVar(&st.known, "known", "", "")
 	fs.StringVar(&st.godebug, "godebug", "", "")
 	fs.Var((*listFlag)(&st.expect), "expect", "")
 	fs.StringVar(&st.tests, "tests", "", "")
@@ -170,7 +175,7 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 		"api": {"out", "archive", "runtime", "module"}, "generic": {"out", "archive", "api"}, "impl": {"out", "api"},
 		"link": {"out", "name", "main", "runtime", "godebug"}, "link-tests": {"out", "name", "main", "runtime", "godebug"},
 		"run-tests": {"out", "tests"}, "run-bench": {"tests"},
-		"check": {"out", "source", "project"}, "doc": {"out", "source"}, "bench": {"out", "source", "main"}, "test": {"out", "name", "main", "runtime", "godebug"},
+		"check": {"out", "source", "project"}, "known": {"out", "project"}, "doc": {"out", "source"}, "bench": {"out", "source", "main"}, "test": {"out", "name", "main", "runtime", "godebug"},
 	}[st.step]
 	if required == nil {
 		return nil, &usageError{fmt.Sprintf("compile-module has no step %q", st.step)}
@@ -234,6 +239,8 @@ func (st *moduleStep) run(ctx context.Context, opt *Options) int {
 			err = b.runTestsStep()
 		case "test":
 			err = b.testStep()
+		case "known":
+			err = b.knownStep()
 		case "check":
 			err = b.checkStep()
 		case "doc":

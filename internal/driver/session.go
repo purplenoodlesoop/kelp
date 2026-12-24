@@ -55,8 +55,11 @@ type session struct {
 	state    string // the directory of this compiler (shared.go)
 	noCache  bool
 	// modules are the project's modules when they do not lie in its directory. The
-	// run then has no output directory, and so no cache.
+	// run then has no output directory, and writes no cache; what it may take from
+	// one is in cache from the beginning. only names the modules to check, instead
+	// of all.
 	modules sourceFiles
+	only    []string
 	cache   *cacheIndex
 	goEnv   []string
 	goKey   string
@@ -252,6 +255,9 @@ func (s *session) compile(paths []string) error {
 		}
 	}
 	srcs, ds := proj.rootFiles(s.dir, paths)
+	if s.only != nil {
+		srcs, ds = proj.named(s.only)
+	}
 	s.diags.Add(ds...)
 	if len(srcs) == 0 {
 		s.tm.stop()
@@ -270,7 +276,8 @@ func (s *session) compile(paths []string) error {
 	s.roots = slices.Compact(s.roots)
 
 	if s.modules != nil {
-		s.noCache, s.cache = true, emptyCache("")
+		// The compiler is an input of the build system's steps.
+		s.compiler = Version
 	} else {
 		s.compiler = s.opt.exeFP
 		if s.compiler == "" {
@@ -281,6 +288,9 @@ func (s *session) compile(paths []string) error {
 		s.cache = loadCache(s.state, s.compiler)
 	}
 	s.goProgram()
+	if s.goImportCache != "" {
+		s.goKey = "checked" // the Go packages are an input too
+	}
 	s.emitOpt = emit.Options{GenImportPath: proj.genImportPath(), ProjectFromGen: proj.projectFromGen()}
 	if s.opt.Release {
 		s.emitOpt.LineRoot = buildRoot
@@ -337,6 +347,9 @@ func (s *session) compile(paths []string) error {
 		if err := s.writePhase(); err != nil {
 			return err
 		}
+	}
+	if s.modules != nil {
+		return nil
 	}
 	return s.saveCache()
 }
@@ -470,7 +483,7 @@ const importsDir = "_imports"
 // The directory belongs to one build of the compiler, and goes with it, so
 // nothing has to look for old entries.
 func (s *session) importCache() string {
-	if s.goImportCache != "" || s.compiler == "" || s.proj.out == "" {
+	if s.goImportCache != "" || s.modules != nil || s.compiler == "" || s.proj.out == "" {
 		return s.goImportCache // a module step has no output directory of a project
 	}
 	if dir := os.Getenv(importCacheEnv); dir != "" {

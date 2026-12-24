@@ -77,9 +77,9 @@ type verdict struct {
 	json, human string
 }
 
-// checkedWhole is what kelp check says of a directory from nothing, with the Go
-// packages of the program.
-func checkedWhole(t *testing.T, opt Options, dir string) (verdict, []string) {
+// checkedWhole is what a check from nothing says of a directory, with the Go
+// packages of the program and the modules of the compiler that it uses.
+func checkedWhole(t *testing.T, opt Options, dir string) (v verdict, goPaths, shipped []string) {
 	t.Helper()
 	opt.Dir, opt.NoCache = dir, true
 	s, err := newSession(context.Background(), &opt, modeCheck)
@@ -91,7 +91,6 @@ func checkedWhole(t *testing.T, opt Options, dir string) (verdict, []string) {
 	}
 	ds := s.finish()
 	noteUnknownToGit(ds)
-	v := verdict{}
 	switch {
 	case s.internal.Load():
 		v.code = 2
@@ -108,12 +107,20 @@ func checkedWhole(t *testing.T, opt Options, dir string) (verdict, []string) {
 		}
 	}
 	v.json, v.human = lines.String(), human.String()
-	return v, s.goPaths
+	if s.g == nil { // a project without modules
+		return v, nil, nil
+	}
+	for _, name := range s.g.order {
+		if isShipped(name) {
+			shipped = append(shipped, name)
+		}
+	}
+	return v, s.goPaths, shipped
 }
 
 // checkedByStep is what the check step says of the sources that Nix gives it.
 // goDir has the rest of the project.
-func checkedByStep(t *testing.T, opt Options, sources, goDir string, goPaths []string) verdict {
+func checkedByStep(t *testing.T, opt Options, sources, goDir string, goPaths, used []string) verdict {
 	t.Helper()
 	shipped, err := shippedOnce()
 	if err != nil {
@@ -123,8 +130,9 @@ func checkedByStep(t *testing.T, opt Options, sources, goDir string, goPaths []s
 	file := filepath.Join(dir, "sources")
 	writeFile(t, file, sources)
 	args := []string{"check", "--source", file, "--project", goDir}
+	known := []string{"known", "--project", goDir}
+	inputs := append([]string{"go-packages"}, goPaths...)
 	if len(goPaths) > 0 {
-		inputs := append([]string{"go-packages"}, goPaths...)
 		err := filepath.WalkDir(goDir, func(path string, e fs.DirEntry, err error) error {
 			if err != nil || e.IsDir() {
 				return err
@@ -143,8 +151,22 @@ func checkedByStep(t *testing.T, opt Options, sources, goDir string, goPaths []s
 		// Where the go command finds a package wrong, Nix gets no further.
 		if g.code == 0 {
 			args = append(args, "--go-packages", g.dir)
+			known = append(known, "--go-packages", g.dir)
 		}
 	}
+	k := &stepResult{dir: filepath.Join(dir, "known")}
+	knownArgs := func(out string) []string { return append(append(slices.Clone(known), "--out", out), used...) }
+	if opt.fe == nil {
+		k = runOnce(t, append(append(inputs, "known"), used...), "", "", knownArgs)
+	} else if st, err := parseModuleStep(knownArgs(k.dir)); err != nil {
+		t.Fatal(err)
+	} else {
+		k.code = st.run(context.Background(), &opt)
+	}
+	if k.code != 0 {
+		t.Fatal(k.text)
+	}
+	args = append(args, "--known", k.dir)
 	run := func(more ...string) (int, string, string) {
 		out := filepath.Join(dir, fmt.Sprint("out", len(more)))
 		st, err := parseModuleStep(append(append(slices.Clone(args), "--out", out), more...))
@@ -197,8 +219,8 @@ func goSideOf(t *testing.T, dir string) string {
 
 func compareChecks(t *testing.T, opt Options, what, dir, sources, goDir string) verdict {
 	t.Helper()
-	want, goPaths := checkedWhole(t, opt, dir)
-	got := checkedByStep(t, opt, sources, goDir, goPaths)
+	want, goPaths, used := checkedWhole(t, opt, dir)
+	got := checkedByStep(t, opt, sources, goDir, goPaths, used)
 	if got != want {
 		t.Errorf("%s: the step ends with %d and says\n%s%s\nkelp check ends with %d and says\n%s%s", what,
 			got.code, got.human, got.json, want.code, want.human, want.json)

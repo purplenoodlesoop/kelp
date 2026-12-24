@@ -422,7 +422,10 @@ let
     });
   # Only shipped modules can use Go.erasing, always by a qualified name.
   erases = lib.any (
-    m: shipped m.module && m.module != "Std.Go" && lib.hasInfix ".erasing" m.text
+    m:
+    shipped m.module
+    && m.module != "Std.Go"
+    && builtins.replaceStrings [ ".erasing" ] [ "" ] m.text != m.text
   ) reached;
   foreign = lib.any foreignGo goPaths;
   goProject = goProjectFor goPaths;
@@ -681,9 +684,27 @@ let
         "--go-packages"
         "${foundGoPackages}"
       ]
+      ++ [
+        "--known"
+        "${known}"
+      ]
       ++ more
     ) (ownStep // packageEnv)
   ) [ ];
+  # What the check finds out about the modules of the compiler. It is the same
+  # after every edit but one that imports another of them.
+  known = stepWith "kelp-known" (
+    [
+      "known"
+      "--project"
+      "${goProject}"
+    ]
+    ++ lib.optionals (goPaths != [ ]) [
+      "--go-packages"
+      "${foundGoPackages}"
+    ]
+    ++ lib.naturalSort (filter shipped (map (m: m.module) reached))
+  ) ownStep;
 
   kelpSources = toFile "kelp-sources" (import ./sources.nix { inherit lib; } src);
   packageEnv = lib.optionalAttrs (used != [ ]) { KELP_PACKAGES = packagePath; };

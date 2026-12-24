@@ -71,6 +71,68 @@ func linkMissing(from, to string) error {
 	return nil
 }
 
+// projectSession is a run that checks modules given as files and leaves nothing
+// behind. What the go command needs lies in the directory --project.
+func (b *moduleBuild) projectSession(files sourceFiles) (*session, error) {
+	opt := *b.opt
+	opt.Dir = b.project
+	s, err := newSession(b.ctx, &opt, modeCheck)
+	if err != nil {
+		return nil, err
+	}
+	s.modules, s.cache = files, emptyCache(Version)
+	if b.goPackages != "" {
+		s.goEnv = b.moduleGoEnv(b.goPackages)
+		s.goImportCache = filepath.Join(b.goPackages, goImportDir)
+		if s.factsErrors, err = readFactsErrors(b.goPackages); err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
+}
+
+// knownFile has the records of modules as the cache of kelp check has them.
+const knownFile = "known.json"
+
+// knownStep checks modules that ship with the compiler, which are named by the
+// arguments, once for all states of a project. The check step looks itself
+// whether a record holds, as kelp check does with those of its cache.
+func (b *moduleBuild) knownStep() error {
+	s, err := b.projectSession(sourceFiles{})
+	if err != nil {
+		return err
+	}
+	s.only = b.args
+	if err := s.compile(nil); err != nil {
+		return err
+	}
+	known := map[string]*cacheRecord{}
+	for _, name := range b.args {
+		if u := s.units[name]; u != nil && u.checked && !u.failed && !u.wrongBelow {
+			if r := s.recordOf(u); r != nil {
+				known[name] = r
+			}
+		}
+	}
+	data, err := json.Marshal(known)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(b.out, knownFile), data, 0o644)
+}
+
+func (b *moduleBuild) readKnown() (map[string]*cacheRecord, error) {
+	known := map[string]*cacheRecord{}
+	if b.known == "" {
+		return known, nil
+	}
+	data, err := os.ReadFile(filepath.Join(b.known, knownFile))
+	if err != nil {
+		return nil, err
+	}
+	return known, json.Unmarshal(data, &known)
+}
+
 // checkStep finds the errors of all modules at once, as one run that sees the
 // whole project: an effect that a function lacks can be missing on the way
 // through several modules (check.Way).
@@ -82,19 +144,12 @@ func (b *moduleBuild) checkStep() error {
 	if err != nil {
 		return err
 	}
-	opt := *b.opt
-	opt.Dir = b.project
-	s, err := newSession(b.ctx, &opt, modeCheck)
+	s, err := b.projectSession(files)
 	if err != nil {
 		return err
 	}
-	s.modules = files
-	if b.goPackages != "" {
-		s.goEnv = b.moduleGoEnv(b.goPackages)
-		s.goImportCache = filepath.Join(b.goPackages, goImportDir)
-		if s.factsErrors, err = readFactsErrors(b.goPackages); err != nil {
-			return err
-		}
+	if s.cache.Modules, err = b.readKnown(); err != nil {
+		return err
 	}
 	if err := s.compile([]string{"."}); err != nil {
 		return err
