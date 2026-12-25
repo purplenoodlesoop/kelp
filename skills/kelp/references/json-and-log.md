@@ -139,6 +139,44 @@ aWrongFieldLosesOnlyItself[Test]() {
 }
 ```
 
+## What is stored, or sent to another version
+
+The names of the fields and variants are then a format, and changing one, also with `as`, is a change
+of the format: the old files no longer read.
+
+- Give it a type of its own, `StoredOrder` beside `Order`, with one function each way. The types that
+  the program works with can then change freely.
+- A new field is an `Option`, or the function that reads gives its default: old values lack it.
+- A field that got another name is read under both for as long as old values exist: keep the old one
+  as an `Option`.
+- A test reads recorded values of each version before, as they were written, and stays for ever.
+
+```kelp
+import Std.Json (JsonError)
+
+type Order(String id, Int cents)
+
+/// Version 1 had `total`, in whole units. Version 2 has `cents`.
+type StoredOrder(String id, Option<Int> cents, Option<Int> total)
+
+Order fromStored[Fail<JsonError>](StoredOrder stored) {
+  cents = match (stored.cents, stored.total) {
+    (None, Some(total)) -> Some(total * 100),
+    (cents, _) -> cents
+  }
+  Order(id = stored.id, cents = cents.orFail(JsonMismatch(path = "cents", message = "is missing")))
+}
+
+Result<JsonError, Order> read(String text) {
+  try(() -> fromStored(Json.decode(text)))
+}
+
+everyVersionIsRead[Test]() {
+  Test.assertEqual(Ok(Order(id = "a", cents = 500)), read("{\"id\":\"a\",\"total\":5}"))
+  Test.assertEqual(Ok(Order(id = "b", cents = 250)), read("{\"id\":\"b\",\"cents\":250}"))
+}
+```
+
 ## Logging
 
 `Log` is an effect: logic calls `Log.info(message, values)` (also `debug`,

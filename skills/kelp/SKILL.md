@@ -157,8 +157,8 @@ them, and there is no `take`, `drop`, `flatten`, `toString` or `print`.
 | What is slow, or copies? How do I read a large file? | `costs.md` |
 | How do I run things at once, wait, repeat or time out? | `concurrency.md` |
 | How is a server, daemon or bot built? | `programs.md` |
-| JSON or logging? | `json-and-log.md` |
-| Is what I wrote good Kelp? | `style.md`, after more than a few lines |
+| JSON, stored values, logs? | `json-and-log.md` |
+| Is what I wrote good Kelp? | `style.md`, after a few lines |
 | The message does not help. | `errors.md`, by code |
 | How do I start or build a project, with Nix or without? | `project.md` |
 | How is Go called? | `go.md`, and the skill `kelp-wrappers` first: application code never calls Go itself |
