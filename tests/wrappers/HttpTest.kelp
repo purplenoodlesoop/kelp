@@ -745,6 +745,20 @@ connectionsWaitForEachOther[Test, Go, Async]() {
   Test.assertEqual(Ok(("held", "held")), result)
 }
 
+aConnectionThatIsNotAdmittedIsClosedUnread[Test, Go, Async]() {
+  limits = Limits(...Server.usual, admits = (_) -> False)
+  route = Server.on(Get, (_) -> text("no"))
+  result = tried(() -> served(limits, [route], (origin) -> {
+    // Nothing is said, and the other side closes the connection all the same.
+    read = try(() -> {
+      connection = Net.Dial("tcp", origin.format().split("/").get(2).getOr(""))
+      GoIo.ReadAll(connection).toBytes()
+    })
+    read.map(Bytes.length).toOption()
+  }))
+  Test.assertEqual(Ok(Some(0)), result)
+}
+
 // Bodies in parts
 
 /// Sends each part back as it comes, in capitals.

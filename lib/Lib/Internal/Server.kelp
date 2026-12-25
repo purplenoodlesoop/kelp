@@ -31,10 +31,27 @@ type Listen =
   /// A Unix socket. One left by an earlier run is replaced.
   | UnixSocket(String path, Callers callers)
 
-/// What a server limits, whatever it serves: bytes in the headers of a request, open connections,
-/// of which more wait until one closes, how long a connection may be idle, and how long requests
-/// may go on once the server is stopping.
-type Settings(Listen listen, Int headers, Int connections, Duration idle, Duration grace)
+/// Where a connection comes from.
+type Caller =
+  /// Over the network: its address and port.
+  | Remote(Endpoint)
+  /// Over a Unix socket.
+  | Local
+
+/// What a server limits, whatever it serves: whose connections it takes, bytes in the headers of
+/// a request, open connections, of which more wait until one closes, how long a connection may be
+/// idle, and how long requests may go on once the server is stopping.
+type Settings(
+  Listen listen,
+  Bool fn(Caller) admits,
+  Int headers,
+  Int connections,
+  Duration idle,
+  Duration grace
+)
+
+/// Answers every request that nothing else on the same port answers.
+type Rest<r>(fn[Go, Async, r](Http.ResponseWriter, Go.Ptr<Http.Request>) answer)
 
 /// Runs the action while the handler answers requests, each in a scope that ends with the request.
 /// The action gets where the server listens, with the port the system chose. When it ends or is
@@ -57,9 +74,7 @@ a serve[Go, Async, Fail<Go.Error>, r](
     () -> settings.listen._listener(),
     (listener) -> settings.listen._close(listener),
     (listener) -> Task.scope(() -> using(
-      () -> Task.spawn(() ->
-        settings.listen._accept(server, Netutil.LimitListener(listener, settings.connections))
-      ),
+      () -> Task.spawn(() -> settings.listen._accept(server, settings._admitting(listener))),
       (_) -> _stop(server, settings.grace, stopped, inProgress),
       (_) -> action(settings.listen._bound(listener))
     ))
@@ -98,13 +113,15 @@ endReading[Go](Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
   _ = try(() -> Http.NewResponseController(writer).SetReadDeadline(GoTime.Unix(1, 0)))
 }
 
-/// Where a request comes from, `None` over a Unix socket.
-Option<Endpoint> caller[Go](Go.Ptr<Http.Request> request) {
-  endpointOf(request.RemoteAddr)
+/// Who is at the address that Go gives for the other end of a connection.
+Caller callerAt[Go](String address) {
+  match _endpointOf(address) {
+    Some(endpoint) -> Remote(endpoint),
+    None -> Local
+  }
 }
 
-/// The endpoint that Go writes as a remote address.
-Option<Endpoint> endpointOf[Go](String address) {
+Option<Endpoint> _endpointOf[Go](String address) {
   match try(() -> Netip.ParseAddrPort(address)) {
     // Go adds the zone of a link-local address, and writes IPv4 as IPv6 when the server listens
     // on both.
@@ -155,6 +172,28 @@ Io.Writer _problems[Go]() {
     Log.run(Log.LogWarning, () -> Log.warning("a connection failed", [("message", message)]))
     bytes.bytesLength()
   })
+}
+
+// Takes the connections of those who are admitted, and closes any other before it is read. Only
+// those that are taken count as open.
+Net.Listener _admitting[Go](Settings settings, Net.Listener listener) {
+  admitting = Net.Listener(
+    Accept = () -> settings._nextOf(listener),
+    Close = () -> listener.Close(),
+    Addr = () -> listener.Addr()
+  )
+  Netutil.LimitListener(admitting, settings.connections)
+}
+
+Net.Conn _nextOf[Go, Fail<Go.Error>](Settings settings, Net.Listener listener) {
+  connection = listener.Accept()
+  admits = settings.admits
+  if admits(callerAt(connection.RemoteAddr().String())) {
+    connection
+  } else {
+    _ = try(() -> connection.Close())
+    settings._nextOf(listener)
+  }
 }
 
 Net.Listener _listener[Go, Fail<Go.Error>](Listen listen) {

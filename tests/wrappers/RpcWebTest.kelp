@@ -1,0 +1,55 @@
+// Routes of Lib.Http.Server on the port of Lib.Rpc.Server.
+
+import Lib.Http (Http, Method, NoAnswer, Patience, Status)
+import Lib.Http.Server as WebServer
+import Lib.Ip (Endpoint)
+import Lib.Rpc (Address, RpcError)
+import Lib.Rpc.Client as Client (Security)
+import Lib.Rpc.Server as Server (Listen)
+import Lib.Url (Url)
+import Std.String
+import Std.Time
+import Everything (Inner)
+
+aPageStandsBesideTheMethods[Test, Go, Async]() {
+  page = WebServer.at("health", [WebServer.on(Get, (_) -> Http.answer(Okay, Http.text("well")))])
+  double = Server.unary(Everything.talkFail, (_, asked) -> Inner(value = asked.value * 2))
+  Result<RpcError, ()> answered = try(() ->
+    Server.serve(Plain(_here()), Server.usual, [Server.web(page), double], (address) -> {
+      Test.assertEqual((Some(Okay), "well"), _get(address, "health"))
+      (missing, _) = _get(address, "other")
+      Test.assertEqual(Some(Http.NotFound), missing)
+      with connection = Client.Target(to = Client.At(address), security = Plaintext).connect()
+      Test.assertEqual(
+        Inner(value = 6),
+        connection.call(Everything.talkFail, Inner(value = 3), Client.usual)
+      )
+    })
+  )
+  Test.assertEqual(Ok(()), answered)
+}
+
+(Option<Status>, String) _get[Go, Async](Address address, String path) {
+  origin = match address {
+    Host(host, port) -> "http://${host}:${port}",
+    Socket(_) -> unreachable("it listens on a port")
+  }
+  url = match Url.parse("${origin}/${path}") {
+    Some(found) -> found,
+    None -> unreachable("the address is right")
+  }
+  Result<NoAnswer, Http.Response> asked =
+    try(() -> Http.usual.run(() -> Http.get(url).fetch(Within(Time.seconds(20)))))
+  match asked {
+    Ok(response) ->
+      (Some(response.status), String.fromBytes(Http.toBytes(response.content)).getOr("")),
+    Err(why) -> (None, Http.noAnswerMessage(why))
+  }
+}
+
+Endpoint _here() {
+  match Ip.parse("127.0.0.1") {
+    Some(ip) -> Endpoint(ip, port = 0),
+    None -> unreachable("the address is right")
+  }
+}

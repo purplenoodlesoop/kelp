@@ -227,6 +227,19 @@ aMethodWithoutARouteIsUnimplemented[Test, Go, Async]() {
   plainly((address) -> Test.assert(Peer.Missing(address).startsWith("Unimplemented: ")))
 }
 
+onlyTheAdmittedAreServed[Test, Go, Async]() {
+  echo = (Bool fn(Server.Caller) admits) ->
+    beside(Plain(here), Limits(...Server.usual, admits), Chan.make(1), (address) ->
+      Peer.Echo(address, False, "hello", "")
+    )
+  isHere = (Server.Caller caller) -> match caller {
+    Server.Remote(from) -> from.ip == here.ip,
+    Server.Local -> False
+  }
+  Test.assertEqual("hello", echo(isHere))
+  Test.assert(echo((caller) -> caller == Server.Local).startsWith("Unavailable: "))
+}
+
 callsEndWithTheirCallers[Test, Go, Async]() {
   left = Chan.make(2)
   beside(Plain(here), Server.usual, left, (address) -> {

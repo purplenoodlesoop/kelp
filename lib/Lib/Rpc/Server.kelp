@@ -2,10 +2,10 @@
 /// messages in binary or JSON.
 
 import Lib.Http as Web
+import Lib.Http.Server as WebServer
 import Lib.Internal.JsonForm (JsonForm)
 import Lib.Internal.Messages (Headers)
 import Lib.Internal.Rpc as Shared
-import Lib.Ip (Endpoint)
 import Lib.Protobuf (Described, Message, ProtobufError, Schema)
 import Lib.Rpc (Address, BidiStreaming, Calling, ClientStreaming, RpcError, Status, Streaming, Unary)
 import Std.Bytes (Bytes)
@@ -25,7 +25,7 @@ import go "net/http" as Http
 import go "sync" as Sync
 import go "time" as GoTime
 
-export import Lib.Internal.Server (Listen)
+export import Lib.Internal.Server (Caller, Listen)
 
 /// Who calls, and with which headers: `call.valueOf(header)` reads one.
 type Call(Caller caller, Headers headers)
@@ -35,14 +35,11 @@ instance Web.Message<Call> {
   changed(call, headers) { Call(...call, headers) }
 }
 
-type Caller =
-  /// Over the network: the address and port the connection comes from.
-  | Remote(Endpoint)
-  /// Over a Unix socket.
-  | Local
+/// One method and what answers it, or a route of the web (`web`). The parameter is what else the
+/// answers need, `r` in `serve`.
+opaque type Route<r> = _Called(_Method<r>) | _Web(WebServer.Route<r>)
 
-/// One method and what answers it. The parameter is what else the answers need, `r` in `serve`.
-opaque type Route<r>(
+type _Method<r>(
   String path,
   _Forms fn[Go]() forms,
   // What the caller gets for a message that cannot be read.
@@ -136,19 +133,31 @@ Route<r> bidiStreaming[Message<q>, Described<q>, Message<a>, Described<a>](
 }
 
 Route<r> _route(String path, Schema<q> asked, Schema<a> given, _Answer<r> answer) {
-  Route(
+  _Called(_Method(
     path,
     forms = () -> _Forms(request = asked.of(), response = given.of()),
     refusal = (error) -> RpcError(status = InvalidArgument, message = Protobuf.errorMessage(error)),
     answer
-  )
+  ))
+}
+
+/// A route of `Lib.Http.Server` on the same port, for what is no method: a page, a file, a question
+/// whether the server is well. It has the limits `usual` of that module on what it is asked and on
+/// the time of its answer:
+///
+/// `Server.web(WebServer.at("health", [WebServer.on(Get, (_) -> Http.answer(Okay, Http.nothing))]))`
+Route<r> web(WebServer.Route<r> route) {
+  _Web(route)
 }
 
 /// The route with its own answer to a message that cannot be read. Without it the caller gets
 /// `InvalidArgument` and the name of the field, which says too much where every refusal has to be
-/// the same: `Server.unary(joining, join).refusing((_) -> refused)`.
+/// the same: `Server.unary(joining, join).refusing((_) -> refused)`. One of the web stays as it is.
 Route<r> refusing(Route<r> route, RpcError fn(ProtobufError) refusal) {
-  Route(...route, refusal)
+  match route {
+    _Called(method) -> _Called(_Method(...method, refusal)),
+    _Web(_) -> route
+  }
 }
 
 /// Runs the action on each message until the caller has sent the last one. Fails when the caller
@@ -165,6 +174,8 @@ forEach[Calling, Message<a>, r](Incoming<a> incoming, fn[Fail<RpcError>, r](a) a
 
 /// What a server accepts at most. `usual` has the values named here.
 type Limits(
+  /// Whose connections it takes: everybody's. It closes any other before it reads from it.
+  Bool fn(Caller) admits,
   /// Bytes in one message, after decompression: 256 KiB.
   Int message,
   /// Bytes in the headers of a call: 16 KiB.
@@ -180,6 +191,7 @@ type Limits(
 )
 
 Limits usual = Limits(
+  admits = (_) -> True,
   message = 256 * 1024,
   headers = 16 * 1024,
   connections = 256,
@@ -200,13 +212,22 @@ b serve[Calling, r](
 ) {
   settings = Server.Settings(
     listen,
+    admits = limits.admits,
     headers = limits.headers,
     connections = limits.connections,
     idle = limits.idle,
     grace = limits.grace
   )
   mux = Http.NewServeMux()
-  routes.forEach((route) -> mux.Handle(route.path, limits._answered(route)))
+  routes.forEach((route) -> match route {
+    _Called(method) -> mux.Handle(method.path, limits._answered(method)),
+    _Web(_) -> ()
+  })
+  pages = routes.filterMap((route) -> match route {
+    _Called(_) -> None,
+    _Web(page) -> Some(page)
+  })
+  if !pages.isEmpty() { mux.HandleFunc("/", WebServer.resting(pages).answer) }
   Shared.failing(() -> settings.serve(
     (writer, request) -> mux.ServeHTTP(writer, request),
     (bound) -> action(_addressOf(bound))
@@ -230,7 +251,7 @@ type _Answering(
   Connect.HandlerOption options
 )
 
-Http.Handler _answered[Go, r](Limits limits, Route<r> route) {
+Http.Handler _answered[Go, r](Limits limits, _Method<r> route) {
   // Made at the first call in JSON: many servers never get one.
   forms = Sync.OnceValue(route.forms)
   options = Connect.WithHandlerOptions(
@@ -486,11 +507,10 @@ a _refuse[Go, Fail<Go.Error>](RpcError error) {
 
 Call _call[Go, Async]() {
   (info, _) = Connect.CallInfoForHandlerContext()
-  caller = match Server.endpointOf(info.Peer().Addr) {
-    Some(endpoint) -> Remote(endpoint),
-    None -> Local
-  }
-  Call(caller, headers = Messages.received(info.RequestHeader()))
+  Call(
+    caller = Server.callerAt(info.Peer().Addr),
+    headers = Messages.received(info.RequestHeader())
+  )
 }
 
 // The messages are bytes in the binary form on both sides of connect.

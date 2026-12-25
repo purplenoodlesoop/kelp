@@ -34,7 +34,7 @@ import go "net/http/httptest" as Httptest
 import go "sync/atomic" as Atomic
 import go "time" as GoTime
 
-export import Lib.Internal.Server (Listen)
+export import Lib.Internal.Server (Caller, Listen)
 
 // Routes
 
@@ -112,6 +112,8 @@ Streamed<r> with(Streamed<r> streamed, Header<a> header, a value) {
 
 /// What a server accepts at most. `usual` has the values named here.
 type Limits(
+  /// Whose connections it takes: everybody's. It closes any other before it reads from it.
+  Bool fn(Caller) admits,
   /// Bytes in the content of a request: 1 MiB. More is a 413.
   Int content,
   /// Bytes in the headers of a request: 16 KiB.
@@ -128,6 +130,7 @@ type Limits(
 )
 
 Limits usual = Limits(
+  admits = (_) -> True,
   content = 1024 * 1024,
   headers = 16 * 1024,
   connections = 1024,
@@ -152,6 +155,7 @@ a serve[Go, Async, Fail<CannotListen>, r](
 ) {
   settings = Server.Settings(
     listen,
+    admits = limits.admits,
     headers = limits.headers,
     connections = limits.connections,
     idle = limits.idle,
@@ -161,6 +165,11 @@ a serve[Go, Async, Fail<CannotListen>, r](
     (error) -> CannotListen(listen, message = error.errorMessage()),
     () -> settings.serve((writer, request) -> limits._handle(routes, writer, request), action)
   )
+}
+
+/// For `Lib.Rpc.Server`, whose `web` takes routes of this module.
+Server.Rest<r> resting(Array<Route<r>> routes) {
+  Server.Rest(answer = (writer, request) -> usual._handle(routes, writer, request))
 }
 
 /// The server's address for a client on this machine, with an empty path. The client of a Unix socket

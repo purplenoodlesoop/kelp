@@ -159,7 +159,7 @@ ce9a1c23f4019d2e lib/Lib/Flags.kelp
 7e60c8608fe8c1a5 lib/Lib/Hash.kelp
 081db226146c5862 lib/Lib/Hex.kelp
 f598bd4e831dc47b lib/Lib/Http.kelp
-044a916aea0e3452 lib/Lib/Http/Server.kelp
+a980a48d42b942df lib/Lib/Http/Server.kelp
 3b30b4f83c553679 lib/Lib/InterfaceName.kelp
 5f73e57f7b5634bc lib/Lib/Internal/Connections.kelp
 a73a1ad8bcf8278e lib/Lib/Internal/JsonForm.kelp
@@ -169,7 +169,7 @@ fd3bf7fbb17a62e4 lib/Lib/Internal/Names.kelp
 7b629f3e2e02bc0b lib/Lib/Internal/Packets.kelp
 b04eefe77f8c4cc7 lib/Lib/Internal/Processes.kelp
 6236039130e7d356 lib/Lib/Internal/Rpc.kelp
-9edc77120c96fb67 lib/Lib/Internal/Server.kelp
+abcf8b2bc2a4f231 lib/Lib/Internal/Server.kelp
 6ad6940401764fc1 lib/Lib/Internal/Sql.kelp
 cda42b9957f5c656 lib/Lib/Internal/SqliteFile.kelp
 e526106bcb9744fd lib/Lib/Internal/Trust.kelp
@@ -198,7 +198,7 @@ af5125842d9f5404 lib/Lib/Qr.kelp
 1b1d31570ae42037 lib/Lib/Query.kelp
 2a0a7eaf34fb61ba lib/Lib/Rpc.kelp
 5e5e046345dfce81 lib/Lib/Rpc/Client.kelp
-fcb24fc4b15a12e2 lib/Lib/Rpc/Server.kelp
+c85ee6bc64f12ec8 lib/Lib/Rpc/Server.kelp
 b7bd2290eb50efdf lib/Lib/Sealing.kelp
 d34082dd7e3d1909 lib/Lib/Sqlite.kelp
 0560a385057dbd34 lib/Lib/Ssh.kelp
@@ -521,14 +521,15 @@ de324052d574ccb8 tests/wrappers-refused/CommandLine.kelp
 775abb7f1e2ef406 tests/wrappers/CommandTest.kelp
 56243341ef6885ea tests/wrappers/Everything.kelp
 cc0982497d383205 tests/wrappers/FlagsTest.kelp
-4c3d0c0cc2123418 tests/wrappers/HttpTest.kelp
+a1fbe77ac26f73c3 tests/wrappers/HttpTest.kelp
 710f4dbf149b1063 tests/wrappers/Known.kelp
 08b89ab23fe5bbfc tests/wrappers/LocalSocketTest.kelp
 aab15dddad7088e1 tests/wrappers/Other/Shared.kelp
 8a82e2dd7ca49ab1 tests/wrappers/ProgramTest.kelp
 ed66c00c974a0e1e tests/wrappers/ProtobufTest.kelp
 7def5bd9a09f4a3b tests/wrappers/QrTest.kelp
-83178d2d2b8d81ba tests/wrappers/RpcTest.kelp
+64431da24ae5cb87 tests/wrappers/RpcTest.kelp
+425bd8a8ecef68d2 tests/wrappers/RpcWebTest.kelp
 5a6113223387ec3a tests/wrappers/Shared.kelp
 417d3e9b27c1288e tests/wrappers/SqliteFilesTest.kelp
 0cc2ab3f3b5affd6 tests/wrappers/SqliteTest.kelp
