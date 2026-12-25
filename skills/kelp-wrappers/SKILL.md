@@ -23,8 +23,8 @@ These exist and ship with the compiler, imported as `Lib.Name`; `nix build .#doc
 `result/Lib.Name.txt`:
 
 - Text and bytes: `Lib.Hex`, `Lib.Base64`.
-- Other programs: `Lib.Command`. The program's own command line: `Lib.Flags`,
-  and whoever types at it: `Lib.Terminal`, which also runs a program for that person to watch.
+- Other programs: `Lib.Command`, or `Lib.Program` to talk with one that runs, over pipes or a terminal.
+  Own command line: `Lib.Flags`, and who types there: `Lib.Terminal`.
 - Users, the modes and owners of files, and who may connect to a socket: `Lib.Unix`.
 - QR codes: `Lib.Qr`.
 - A database in a file: `Lib.Sqlite`.

@@ -1,0 +1,349 @@
+/// Programs that run beside this one and talk with it, over pipes or in a terminal of their own.
+/// Over Go's `os/exec`, `golang.org/x/sys` and `github.com/pkg/term/termios`.
+///
+/// A program that is run for what it prints is one of `Lib.Command`, and one that a person is to see
+/// at this program's own terminal is `Terminal.watched`.
+
+import Lib.Internal.Waiting
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.File
+import Std.Go
+import Std.Int
+import Std.Map (Map)
+import Std.String
+import Std.Task (Task)
+import Std.UInt16
+import go "github.com/pkg/term/termios" as Termios
+import go "golang.org/x/sys/unix" as Unix
+import go "os" as Os
+import go "os/exec" as Exec
+import go "path/filepath" as Filepath
+import go "sync" as Sync
+import go "syscall" as Syscall
+import go "time" as GoTime
+
+export import Lib.Internal.Processes (Signal, Unfinished)
+
+type Program(
+  /// A name to look for on the search path, or a path with a `/` in it.
+  String program,
+  Array<String> arguments,
+  Variables variables,
+  /// Where it runs, `None` for the folder of this program.
+  Option<String> folder
+)
+
+/// The environment of a program, by the names of the variables.
+type Variables =
+  /// Those of this program, and these besides or in their place.
+  | Besides(Map<String, String>)
+  /// These and no others.
+  | Only(Map<String, String>)
+
+/// How large a terminal is, in characters. A 0 counts as 1.
+type Size(UInt16 columns, UInt16 rows)
+
+/// A program that runs, and the way to talk with it: `Pipes` or `Screen`.
+opaque type Running<way>(
+  String program,
+  Go.Ptr<Exec.Cmd> process,
+  Go.Ptr<Os.File> input,
+  Go.Ptr<Os.File> output,
+  // The same as the output in a terminal.
+  Go.Ptr<Os.File> errors,
+  Task<Result<Unfinished, Int>> end
+)
+
+/// Standard input, output and error, each on its own.
+opaque type Pipes
+
+/// A terminal that only this program sees.
+opaque type Screen
+
+/// A process that leads a group of processes, by its number.
+type ProcessId(Int)
+
+/// Runs the action beside the program. When the action ends or is cancelled, the program and all that
+/// it started are asked to end, with SIGTERM, and killed when they still run after 5 seconds.
+a overPipes[Go, Async, Fail<Unfinished>, r](
+  Program program,
+  a fn[Go, Async, Fail<Unfinished>, r](Running<Pipes>) action
+) {
+  with (theirInput, input) = _ends(program)
+  with (output, theirOutput) = _ends(program)
+  with (errors, theirErrors) = _ends(program)
+  process = program._process()
+  Go.update(process, (
+    Stdin = theirInput,
+    Stdout = theirOutput,
+    Stderr = theirErrors,
+    // A group of its own, and no terminal where it could ask.
+    SysProcAttr = Go.ptr(Syscall.SysProcAttr(Setsid = True))
+  ))
+  program._beside(
+    process,
+    [input, output, errors],
+    [theirInput, theirOutput, theirErrors],
+    Syscall.SIGTERM,
+    (end) -> action(Running(program = program.program, process, input, output, errors, end))
+  )
+}
+
+/// Runs the action beside the program, which has a terminal of this size. When the action ends or is
+/// cancelled, the terminal hangs up, with SIGHUP to the program and what runs in its group, and what
+/// still runs there after 5 seconds is killed. `TERM` is for the caller to set.
+a inTerminal[Go, Async, Fail<Unfinished>, r](
+  Program program,
+  Size size,
+  a fn[Go, Async, Fail<Unfinished>, r](Running<Screen>) action
+) {
+  with (screen, theirs) = _terminal(program)
+  _setSize(screen, size)
+  process = program._process()
+  Go.update(process, (
+    Stdin = theirs,
+    Stdout = theirs,
+    Stderr = theirs,
+    SysProcAttr = Go.ptr(Syscall.SysProcAttr(Setsid = True, Setctty = True))
+  ))
+  program._beside(process, [screen], [theirs], Syscall.SIGHUP, (end) -> action(Running(
+    program = program.program,
+    process,
+    input = screen,
+    output = screen,
+    errors = screen,
+    end
+  )))
+}
+
+/// The next bytes that it wrote, as they come. `None` when it and all that has its output have
+/// closed it. When the task is cancelled while it waits, no bytes are lost.
+Option<Bytes> output[Go, Async](Running<way> running) {
+  _next(running.output)
+}
+
+/// The same for its standard error.
+Option<Bytes> errors[Go, Async](Running<Pipes> running) {
+  _next(running.errors)
+}
+
+/// Gives it these bytes, waiting while it takes none. Returns whether it has them: False when it no
+/// longer reads. When the task is cancelled meanwhile, it may have a part of them.
+Bool write[Go, Async](Running<way> running, Bytes bytes) {
+  file = running.input
+  written = try(() -> {
+    file.SetWriteDeadline(_never())
+    Waiting.endedBy(() -> file.SetWriteDeadline(_past()), () -> file.Write(Go.fromBytes(bytes)))
+  })
+  written.toOption() != None
+}
+
+/// Tells it that no more input comes, which many programs end by.
+closeInput[Go](Running<Pipes> running) {
+  _close(running.input)
+}
+
+/// Tells it that its terminal has another size.
+resize[Go](Running<Screen> running, Size size) {
+  _setSize(running.output, size)
+}
+
+/// Waits for the program to end, and gives its status, or what ended it. What it wrote before may
+/// still wait in `output`, and one in a terminal does not end on a Mac before somebody has read it.
+Int ended[Async, Fail<Unfinished>](Running<way> running) {
+  running.end.await().orRaise()
+}
+
+/// Sends the signal to the program and what runs in its group. Nothing happens when they are gone.
+signal[Go](Running<way> running, Signal signal) {
+  Processes.signal(running.process, Processes.numberOf(signal))
+}
+
+ProcessId process[Go](Running<way> running) {
+  match running.process.Process {
+    Some(process) -> ProcessId(process.Pid),
+    None -> unreachable("a program that runs has a process")
+  }
+}
+
+/// The process that leads what runs in the foreground of the terminal: the program itself, or what a
+/// shell was told to run. `None` when all have ended.
+Option<ProcessId> foreground[Go](Running<Screen> running) {
+  number = Num.fromInt(Unix.TIOCGPGRP)
+  _descriptor(running.output, (descriptor) -> Unix.IoctlGetInt(descriptor, number)).flatMap(
+    (group) -> if group > 0 { Some(ProcessId(group)) } else { None }
+  )
+}
+
+/// The name of the program that the process runs, without its folder. `None` when it is gone. A Mac
+/// tells it only through another program, `pgrep`, so ask no more often than needed.
+Option<String> nameOf[Go, Async](ProcessId process) {
+  ProcessId(number) = process
+  if try(() -> File.info("/proc/self")).toOption().flatMap((info) -> info) != None {
+    // The arguments, with a zero after each.
+    arguments = try(() -> _text(File.readBytes("/proc/${number}/cmdline"))).toOption()
+    arguments.flatMap((text) -> _nameIn(text.split("\0").get(0).getOr("")))
+  } else {
+    prepare = Exec.CommandContext
+    looking = prepare("/usr/bin/pgrep", Go.arrayToSlice(["-l", "-g", "${number}"]))
+    // One line for each process of the group that this one leads, `123 vim`.
+    lines = try(() -> _text(looking.Output().toBytes())).toOption().getOr("").lines()
+    lines.filterMap((line) -> line.stripPrefix("${number} ")).get(0).flatMap(_nameIn)
+  }
+}
+
+Option<String> _nameIn(String path) {
+  if path == "" { None } else { Some(Filepath.Base(path)) }
+}
+
+String _text[Go](Bytes bytes) {
+  Go.fromBytes(bytes).bytesToString()
+}
+
+Go.Ptr<Exec.Cmd> _process[Go](Program program) {
+  prepare = Exec.Command
+  process = prepare(program.program, Go.arrayToSlice(program.arguments))
+  (inherited, own) = match program.variables {
+    Besides(own) -> (Os.Environ().sliceToArray(), own),
+    Only(own) -> ([], own)
+  }
+  // The last of two with one name counts.
+  all = inherited ++ own.toArray().map(((name, value)) -> "${name}=${value}")
+  Go.update(process, (Dir = program.folder.getOr(""), Env = Go.arrayToSlice(all)))
+  process
+}
+
+// Starts the program, runs the action, and ends the program.
+a _beside[Go, Async, Fail<Unfinished>, r](
+  Program program,
+  Go.Ptr<Exec.Cmd> process,
+  Array<Go.Ptr<Os.File>> ours,
+  Array<Go.Ptr<Os.File>> theirs,
+  Syscall.Signal asking,
+  a fn[Fail<Unfinished>, r](Task<Result<Unfinished, Int>>) action
+) {
+  name = program.program
+  Processes.requireFolder(name, process.Dir)
+  match try(() -> process.Start()) {
+    Ok(_) -> theirs.forEach(_close),
+    Err(error) -> fail(Processes.unstarted(name, error))
+  }
+  // Asked by the task and once more at the end, since a task that is cancelled before its first step
+  // does nothing, and a program that nobody asks about stays in the system's list.
+  wait = Sync.OnceValue(() -> try(() -> match try(() -> process.Wait()) {
+    Ok(_) -> 0,
+    Err(error) -> Processes.statusOf(name, error)
+  }))
+  finally(
+    () -> { _ = wait() },
+    () -> Task.scope(() -> {
+      end = Task.spawn(() -> wait())
+      finally(() -> _end(process, ours, asking), () -> action(end))
+    })
+  )
+}
+
+// Closes the ends of this program before it waits: on a Mac a program that wrote more to a terminal
+// than anybody read does not end until then.
+_end[Go](Go.Ptr<Exec.Cmd> process, Array<Go.Ptr<Os.File>> ours, Syscall.Signal asking) {
+  Processes.signal(process, asking)
+  ours.forEach(_close)
+  Processes.killLate(process)
+}
+
+// A pipe, for reading and for writing. Closing an end twice does no harm.
+a _ends[Go, Fail<Unfinished>, r](
+  Program program,
+  a fn[Go, Fail<Unfinished>, r]((Go.Ptr<Os.File>, Go.Ptr<Os.File>)) action
+) {
+  _both(program, () -> Os.Pipe(), action)
+}
+
+// The end that this program keeps, and the terminal itself.
+a _terminal[Go, Fail<Unfinished>, r](
+  Program program,
+  a fn[Go, Fail<Unfinished>, r]((Go.Ptr<Os.File>, Go.Ptr<Os.File>)) action
+) {
+  _both(
+    program,
+    () -> {
+      (held, theirs) = Termios.Pty()
+      // A read has to end when its task is cancelled, which Go can do only with a file that does not
+      // block, and it looks at that when it is given the file.
+      descriptor = _numberOf(held.Fd())
+      Unix.SetNonblock(descriptor, True)
+      again = Unix.FcntlInt(held.Fd(), Unix.F_DUPFD_CLOEXEC, 0)
+      _close(held)
+      (Os.NewFile(Num.fromInt(again), "terminal"), theirs)
+    },
+    action
+  )
+}
+
+a _both[Go, Fail<Unfinished>, r](
+  Program program,
+  (Go.Ptr<Os.File>, Go.Ptr<Os.File>) fn[Go, Fail<Go.Error>]() open,
+  a fn[Go, Fail<Unfinished>, r]((Go.Ptr<Os.File>, Go.Ptr<Os.File>)) action
+) {
+  using(
+    () -> mapError(
+      (error) -> CommandNotStarted(program = program.program, message = error.errorMessage()),
+      open
+    ),
+    ((one, other)) -> {
+      _close(one)
+      _close(other)
+    },
+    action
+  )
+}
+
+Option<Bytes> _next[Go, Async](Go.Ptr<Os.File> file) {
+  buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, _part)))
+  read = try(() -> {
+    // An earlier task may have been cancelled here.
+    file.SetReadDeadline(_never())
+    Waiting.endedBy(() -> file.SetReadDeadline(_past()), () -> file.Read(buffer))
+  })
+  read.toOption().map((size) -> buffer.toBytes().slice(0, size))
+}
+
+Int _part = 64 * 1024
+
+_setSize[Go](Go.Ptr<Os.File> screen, Size size) {
+  shown = Unix.Winsize(Col = size.columns.max(1), Row = size.rows.max(1))
+  request = Num.fromInt(Unix.TIOCSWINSZ)
+  _ = _descriptor(screen, (descriptor) -> Unix.IoctlSetWinsize(descriptor, request, Go.ptr(shown)))
+}
+
+// What the call gives with the file's descriptor. `None` when it fails or the file is closed.
+Option<a> _descriptor[Go](Go.Ptr<Os.File> file, a fn[Go, Fail<Go.Error>](Int) call) {
+  (_, given) = runState(None, () -> try(() ->
+    file
+      .SyscallConn()
+      .Control((descriptor) -> {
+        result = try(() -> call(_numberOf(descriptor)))
+        State.update((_) -> result.toOption())
+      })
+  ))
+  given
+}
+
+Int _numberOf(UInt64 descriptor) {
+  Int.fromUInt64(descriptor).getOr(-1)
+}
+
+// A deadline that is over ends a call that waits.
+GoTime.Time _past[Go]() {
+  GoTime.Unix(1, 0)
+}
+
+GoTime.Time _never[Go]() {
+  GoTime.Time()
+}
+
+_close[Go](Go.Ptr<Os.File> file) {
+  // One that is closed already says so.
+  _ = try(() -> file.Close())
+}

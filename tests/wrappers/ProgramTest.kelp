@@ -1,0 +1,252 @@
+// Programs that run beside this one, over pipes and in terminals of their own.
+
+import Lib.Program (Pipes, Program, Running, Screen, Signal, Size, Unfinished, Variables)
+import Std.Bytes (Bytes)
+import Std.File
+import Std.Go
+import Std.Int
+import Std.Map (Map)
+import Std.Process
+import Std.String
+import Std.Task
+import Std.Time (Clock)
+import go "example.org/wrappers/peer" as Peer
+
+// The checks of Nix have no search path, and bring `sleep`.
+Map<String, String> _variables[Go]() {
+  path = Process.variable("PATH").getOr("")
+  files = Process.variable("KELP_TEST_FILES").getOr("")
+  Map.fromArray([("PATH", "${files}:${path}"), ("TERM", "dumb"), ("PS1", "$ ")])
+}
+
+Program _shell[Go](String script) {
+  Program(
+    program = "/bin/sh",
+    arguments = ["-c", script],
+    variables = Only(_variables()),
+    folder = None
+  )
+}
+
+Size _size = Size(columns = 100, rows = 30)
+
+String _text(Bytes bytes) {
+  String.fromBytes(bytes).getOr("not a text")
+}
+
+// All that it writes until it has written this, or until the end, or for ten seconds.
+String _until[Go, Async](Running<way> running, String wanted, String before) {
+  if wanted != "" && before.contains(wanted) {
+    before
+  } else {
+    match Task.timeout(Time.seconds(10), () -> running.output()) {
+      Some(Some(bytes)) -> _until(running, wanted, before ++ _text(bytes)),
+      Some(None) -> before,
+      None -> unreachable("only this was written: ${before.show()}")
+    }
+  }
+}
+
+aProgramAnswersOverPipes[Test, Go, Async]() {
+  answer = try(() -> {
+    with running =
+      _shell("read name; echo hello $name; echo oops >&2; read more; echo bye; exit 3").overPipes()
+    Test.assert(running.write(Bytes.fromString("ann\n")))
+    first = _until(running, "ann\n", "")
+    running.closeInput()
+    rest = _until(running, "", "")
+    (first, rest, running.errors().map(_text), running.errors(), running.ended())
+  })
+  Test.assertEqual(Ok(("hello ann\n", "bye\n", Some("oops\n"), None, 3)), answer)
+}
+
+aProgramHasTheVariablesItIsGiven[Test, Go, Async]() {
+  given = Program(
+    program = "/bin/sh",
+    arguments = ["-c", "echo \"$A-$HOME-$PWD\""],
+    variables = Only(Map.fromArray([("A", "1")])),
+    folder = Some("/")
+  )
+  Test.assertEqual(
+    Ok("1--/\n"),
+    try(() -> {
+      with running = given.overPipes()
+      _until(running, "", "")
+    })
+  )
+}
+
+whatCannotStartSaysWhy[Test, Go, Async]() {
+  missing = Program(..._shell(""), program = "/no/such")
+  nowhere = Program(..._shell(""), folder = Some("/no/such"))
+  Test.assertEqual(
+    Err(Program.CommandNotFound(program = "/no/such")),
+    try(() -> missing.overPipes((_) -> ()))
+  )
+  Test.assertEqual(
+    Err(Program.CommandNotFound(program = "/no/such")),
+    try(() -> missing.inTerminal(_size, (_) -> ()))
+  )
+  Test.assertEqual(
+    Err(Program.CommandNotStarted(program = "/bin/sh", message = "there is no folder /no/such")),
+    try(() -> nowhere.overPipes((_) -> ()))
+  )
+}
+
+aProgramHasATerminalOfItsSize[Test, Go, Async]() {
+  shown = try(() -> {
+    with running = _shell(
+      "[ -t 0 ] && [ -t 1 ] && [ -t 2 ] && echo terminal; stty size; read x; stty size"
+    ).inTerminal(_size)
+    before = _until(running, "30 100", "")
+    running.resize(Size(columns = 80, rows = 24))
+    Test.assert(running.write(Bytes.fromString("\n")))
+    after = _until(running, "24 80", "")
+    Test.assertEqual(0, running.ended())
+    (before.contains("terminal"), before.contains("30 100"), after.contains("24 80"))
+  })
+  Test.assertEqual(Ok((True, True, True)), shown)
+}
+
+theOutputOfATerminalEndsWithItsProgram[Test, Go, Async]() {
+  Test.assertEqual(
+    Ok(("last\r\n", 7)),
+    try(() -> {
+      with running = _shell("echo last; exit 7").inTerminal(_size)
+      shown = _until(running, "", "")
+      (shown, running.ended())
+    })
+  )
+}
+
+theProgramInTheForegroundIsNamed[Test, Go, Async]() {
+  names = try(() -> {
+    with running = Program(..._shell(""), arguments = ["-i"]).inTerminal(_size)
+    _ = _until(running, "$ ", "")
+    before = running.foreground()
+    Test.assertEqual(Some(running.process()), before)
+    _ = running.write(Bytes.fromString("sleep 30\n"))
+    _awaitName(running, "sleep")
+  })
+  Test.assertEqual(Ok(True), names)
+}
+
+Bool _awaitName[Go, Async](Running<Screen> running, String name) {
+  Task.timeout(Time.seconds(10), () -> _named(running, name)) != None
+}
+
+_named[Go, Async](Running<Screen> running, String name) {
+  // On a Mac the program behind Nix's `sleep` is named, which is several in one.
+  found = running.foreground().flatMap(Program.nameOf)
+  if found != Some(name) && found != Some("coreutils") {
+    Task.sleep(Time.milliseconds(20))
+    _named(running, name)
+  }
+}
+
+aProgramThatIsGoneHasNoName[Test, Go, Async]() {
+  Test.assertEqual(
+    Ok(None),
+    try(() -> {
+      with running = _shell("exit 0").overPipes()
+      _ = running.ended()
+      Program.nameOf(running.process())
+    })
+  )
+}
+
+ctrlCReachesTheForeground[Test, Go, Async]() {
+  Test.assertEqual(
+    Err(Program.CommandKilled(program = "/bin/sh", signal = Interrupted)),
+    try(() -> {
+      with running = _shell("echo ready; exec sleep 30").inTerminal(_size)
+      _ = _until(running, "ready", "")
+      _ = running.write(Bytes.fromString("\u{3}"))
+      _ = _until(running, "", "")
+      running.ended()
+    })
+  )
+}
+
+aSignalReachesTheProgram[Test, Go, Async]() {
+  Test.assertEqual(
+    Err(Program.CommandKilled(program = "/bin/sh", signal = Terminated)),
+    try(() -> {
+      with running = _shell("echo ready; exec sleep 30").overPipes()
+      _ = _until(running, "ready", "")
+      running.signal(Terminated)
+      running.ended()
+    })
+  )
+}
+
+theEndOfTheActionEndsAllThatItStarted[Test, Go, Async]() {
+  child = try(() -> {
+    with running = _shell("sleep 300 & echo $!; wait").overPipes()
+    _until(running, "\n", "")
+  })
+  Test.assertEqual(Ok(False), child.map(_isRunning))
+  inTerminal = try(() -> {
+    with running = _shell("sleep 300 & echo $!; wait").inTerminal(_size)
+    _until(running, "\n", "")
+  })
+  Test.assertEqual(Ok(False), inTerminal.map(_isRunning))
+}
+
+Bool _isRunning[Go](String number) {
+  Int.parse(number.trim()).any((process) -> Peer.IsRunning(process))
+}
+
+whatIgnoresTheHangUpIsKilled[Test, Go, Async]() {
+  process = try(() -> {
+    with running = _shell("trap '' HUP; echo $$; while :; do sleep 0.1; done").inTerminal(_size)
+    _until(running, "\n", "")
+  })
+  Test.assertEqual(Ok(False), process.map(_isRunning))
+}
+
+waitingForOutputLosesNone[Test, Go, Async]() {
+  Test.assertEqual(
+    Ok((None, "late")),
+    try(() -> {
+      with running = _shell("read x; echo late").overPipes()
+      early = Task.timeout(Time.milliseconds(50), () -> running.output())
+      _ = running.write(Bytes.fromString("\n"))
+      (early, _until(running, "", "").trim())
+    })
+  )
+}
+
+aCancelledActionEndsTheProgram[Test, Go, Async]() {
+  with Time.runClock()
+  start = Clock.now()
+  waited = Task.timeout(Time.milliseconds(100), () -> try(() -> {
+    with running = _shell("sleep 300").inTerminal(_size)
+    running.output()
+  }))
+  Test.assertEqual(None, waited)
+  Test.assert(start.elapsed(Clock.now()) < Time.seconds(4))
+}
+
+muchOfBothGoesThrough[Test, Go, Async]() {
+  size = 3_000_000
+  many = Bytes.fromString("0123456789".repeat(size / 10))
+  Test.assertEqual(
+    Ok(size),
+    try(() -> {
+      with running = Program(..._shell(""), arguments = ["-c", "cat"]).overPipes()
+      Task.start(() -> {
+        _ = running.write(many)
+        running.closeInput()
+      })
+      _counted(running, 0)
+    })
+  )
+}
+
+Int _counted[Go, Async](Running<Pipes> running, Int before) {
+  match running.output() {
+    Some(bytes) -> _counted(running, before + bytes.length()),
+    None -> before
+  }
+}

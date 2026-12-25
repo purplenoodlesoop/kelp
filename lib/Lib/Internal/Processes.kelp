@@ -1,4 +1,5 @@
-/// Programs that end together with all that they started, for `Lib.Command` and `Lib.Terminal`.
+/// Programs that end together with all that they started, for `Lib.Command`, `Lib.Terminal` and
+/// `Lib.Program`.
 
 import Std.Bytes (Bytes)
 import Std.File
@@ -69,7 +70,7 @@ GoTime.Duration _patience = 5 * GoTime.Second
 /// program started ends in the same way when a signal ended the program, and goes on when the program
 /// ended by itself.
 Int run[Go, Async, Fail<Unfinished>](String program, Go.Ptr<Exec.Cmd> process) {
-  _requireFolder(program, process.Dir)
+  requireFolder(program, process.Dir)
   (ended, _) = runState(None, () -> {
     Go.update(process, (
       Cancel = () -> {
@@ -88,13 +89,13 @@ Int run[Go, Async, Fail<Unfinished>](String program, Go.Ptr<Exec.Cmd> process) {
     Ok(_) -> 0,
     Err(error) -> {
       if _wasKilled(error) { endRest(process) }
-      _statusOf(program, error)
+      statusOf(program, error)
     }
   }
 }
 
-// The system's own error for a folder that is missing is the one for a program that is.
-_requireFolder[Go, Fail<Unfinished>](String program, String folder) {
+/// Fails when the folder is not there. The system's own error for that is the one for a missing program.
+requireFolder[Go, Fail<Unfinished>](String program, String folder) {
   if folder != "" {
     match try(() -> File.info(folder)) {
       Ok(Some(info)) if info.isFolder -> (),
@@ -115,6 +116,11 @@ Bool _wasKilled[Go](Go.Error error) {
 /// Ends what is left of the program's group, once the program itself is gone.
 endRest[Go](Go.Ptr<Exec.Cmd> process) {
   signal(process, Syscall.SIGTERM)
+  killLate(process)
+}
+
+/// Waits for the group, which was asked to end, and kills what still runs after `_patience`.
+killLate[Go](Go.Ptr<Exec.Cmd> process) {
   _awaitEnd(process, GoTime.Now().Add(_patience))
 }
 
@@ -178,8 +184,9 @@ Option<(String, String)> _stateAndGroup[Go](Bytes stat) {
   }
 }
 
-// The status of a program that ran, and why there is none otherwise.
-Int _statusOf[Go, Fail<Unfinished>](String program, Go.Error error) {
+/// The status of a program that ran, by the error that waiting for it gave, and why there is none
+/// otherwise.
+Int statusOf[Go, Fail<Unfinished>](String program, Go.Error error) {
   match error {
     Go.Ptr<Exec.ExitError> ended -> match ended.Sys() {
       Syscall.WaitStatus status if status.Signaled() ->
@@ -187,27 +194,40 @@ Int _statusOf[Go, Fail<Unfinished>](String program, Go.Error error) {
       else -> ended.ExitCode()
     },
     // It ended well, and one that it started still has its output open.
-    else -> if Errors.Is(error, Exec.ErrWaitDelay) {
-      0
-    } else if _isMissing(error) {
-      fail(CommandNotFound(program))
-    } else {
-      fail(CommandNotStarted(program, message = error.errorMessage()))
-    }
+    else -> if Errors.Is(error, Exec.ErrWaitDelay) { 0 } else { fail(unstarted(program, error)) }
+  }
+}
+
+/// Why a program did not start, by the error of starting it.
+Unfinished unstarted[Go](String program, Go.Error error) {
+  if _isMissing(error) {
+    CommandNotFound(program)
+  } else {
+    CommandNotStarted(program, message = error.errorMessage())
+  }
+}
+
+Array<(Syscall.Signal, Signal)> _known = [
+  (Syscall.SIGHUP, HungUp),
+  (Syscall.SIGINT, Interrupted),
+  (Syscall.SIGTERM, Terminated),
+  (Syscall.SIGKILL, Killed),
+  (Syscall.SIGABRT, Aborted),
+  (Syscall.SIGSEGV, SegmentationFault),
+  (Syscall.SIGPIPE, BrokenPipe)
+]
+
+/// The system's number for it.
+Syscall.Signal numberOf(Signal signal) {
+  match (signal, _known.find(((_, named)) -> named == signal)) {
+    (OtherSignal(number), _) -> Syscall.Signal(number),
+    (_, Some((number, _))) -> number,
+    (_, None) -> unreachable("every signal with a name has its number")
   }
 }
 
 Signal _signalOf(Syscall.Signal signal) {
-  known = [
-    (Syscall.SIGHUP, HungUp),
-    (Syscall.SIGINT, Interrupted),
-    (Syscall.SIGTERM, Terminated),
-    (Syscall.SIGKILL, Killed),
-    (Syscall.SIGABRT, Aborted),
-    (Syscall.SIGSEGV, SegmentationFault),
-    (Syscall.SIGPIPE, BrokenPipe)
-  ]
-  match known.find(((number, _)) -> number == signal) {
+  match _known.find(((number, _)) -> number == signal) {
     Some((_, named)) -> named,
     None -> OtherSignal(Go.underlying(signal))
   }

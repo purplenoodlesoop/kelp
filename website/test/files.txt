@@ -167,7 +167,7 @@ deb7631271ee1650 lib/Lib/Internal/Messages.kelp
 fd3bf7fbb17a62e4 lib/Lib/Internal/Names.kelp
 60bdc2863553ce9f lib/Lib/Internal/PacketConditions.kelp
 7b629f3e2e02bc0b lib/Lib/Internal/Packets.kelp
-57b00cd6d4418ba1 lib/Lib/Internal/Processes.kelp
+9947769c1502d2cc lib/Lib/Internal/Processes.kelp
 6236039130e7d356 lib/Lib/Internal/Rpc.kelp
 9edc77120c96fb67 lib/Lib/Internal/Server.kelp
 6ad6940401764fc1 lib/Lib/Internal/Sql.kelp
@@ -181,6 +181,7 @@ c66ed3dcf1565bfe lib/Lib/MlDsa.kelp
 05fb753534106362 lib/Lib/MlKem.kelp
 cbb6a221e464742c lib/Lib/Network.kelp
 30c7c6458eed797c lib/Lib/PacketRules.kelp
+a612db631f212133 lib/Lib/Program.kelp
 7f9c06b6d1580991 lib/Lib/Protobuf.kelp
 d997409ae82ed244 lib/Lib/Protobuf/Any.kelp
 7e09621a0cc2ccc1 lib/Lib/Protobuf/Api.kelp
@@ -524,6 +525,7 @@ cc0982497d383205 tests/wrappers/FlagsTest.kelp
 710f4dbf149b1063 tests/wrappers/Known.kelp
 08b89ab23fe5bbfc tests/wrappers/LocalSocketTest.kelp
 aab15dddad7088e1 tests/wrappers/Other/Shared.kelp
+8a82e2dd7ca49ab1 tests/wrappers/ProgramTest.kelp
 ed66c00c974a0e1e tests/wrappers/ProtobufTest.kelp
 7def5bd9a09f4a3b tests/wrappers/QrTest.kelp
 83178d2d2b8d81ba tests/wrappers/RpcTest.kelp
