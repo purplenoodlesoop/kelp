@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"golang.org/x/mod/modfile"
 
@@ -497,7 +498,7 @@ func (b *moduleBuild) linkTestsStep() error {
 			return fmt.Errorf("module %s has no pure test %s, though the scan of its source found one", b.main, name)
 		}
 	}
-	list, err := json.MarshalIndent(impls[i], "", "  ")
+	list, err := json.MarshalIndent([]*implFile{impls[i]}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -533,75 +534,68 @@ func (b *moduleBuild) testStep() error {
 
 // runTestsStep runs the tests named by the arguments, or with --except all
 // others, and writes their results to the output.
+//
+// The binary may have the tests of several modules. Each module gets a process
+// and a directory of its own, as it has when its tests are a step of their own, so
+// that a crash takes no results of another along. As inside of one module, what
+// has effects runs one after another, and beside it what is pure.
 func (b *moduleBuild) runTestsStep() error {
 	data, err := os.ReadFile(filepath.Join(b.tests, testsFile))
 	if err != nil {
 		return err
 	}
-	var list implFile
+	var list []implFile
 	if err := json.Unmarshal(data, &list); err != nil {
 		return err
 	}
-	var tests []testInfo
-	var todo [][2]string
-	for _, t := range list.Tests {
-		if slices.Contains(b.args, t.Name) != b.except {
-			tests = append(tests, t)
-			todo = append(todo, [2]string{list.Module, t.Name})
+	runs := make([]*testsRun, len(list))
+	var pure, other []*testsRun
+	for i, m := range list {
+		r := &testsRun{module: m.Module, dir: filepath.Join(b.tmp, strconv.Itoa(i))}
+		runs[i] = r
+		for _, t := range m.Tests {
+			if slices.Contains(b.args, t.Name) != b.except {
+				r.todo = append(r.todo, t)
+				r.effects = r.effects || !t.Pure
+			}
+		}
+		if r.effects {
+			other = append(other, r)
+		} else {
+			pure = append(pure, r)
 		}
 	}
-	s, err := newSession(b.ctx, b.opt, modeTest)
-	if err != nil {
-		return err
-	}
-	s.opt.Timeout, s.opt.Seed = b.timeout, b.seed
-	if b.timeout == 0 {
-		s.opt.Timeout = -1 // no limit
-	}
-	// Tests with effects may use the project's files, and write next to them.
-	s.dir = filepath.Join(b.tmp, "project")
-	s.testPath = b.path
-	if s.scratch, err = shortDir(filepath.Dir(b.tmp)); err != nil {
-		return err
-	}
-	defer os.RemoveAll(s.scratch)
-	if b.project == "" {
-		err = os.Mkdir(s.dir, 0o755)
-	} else {
-		err = os.CopyFS(s.dir, os.DirFS(b.project))
-	}
-	if err != nil {
-		return err
-	}
-	s.units = map[string]*unit{list.Module: {module: &module{source: &source{module: list.Module, file: core.PackageDir(list.Module) + ".kelp"}}}}
-	// The driver keeps its files next to the binary.
-	bin := filepath.Join(b.tmp, testsBinary)
-	if err := os.Symlink(filepath.Join(b.tests, testsBinary), bin); err != nil {
-		return err
-	}
-	done := map[[2]string]TestResult{}
-	if len(todo) > 0 {
-		if err := s.runTests(bin, todo, done); err != nil {
-			return err
+	var lane sync.WaitGroup
+	lane.Add(1)
+	go func() {
+		defer lane.Done()
+		for _, r := range other {
+			r.err = b.runModuleTests(r)
 		}
-	}
+	}()
+	parallel(len(pure), runtime.GOMAXPROCS(0), func(i int) { pure[i].err = b.runModuleTests(pure[i]) })
+	lane.Wait()
+
 	var results []TestResult
+	var ds []diag.Diagnostic
 	var lines bytes.Buffer
-	for i, t := range tests {
-		r, ok := done[todo[i]]
-		if !ok {
-			// Whoever reads the results alone has to learn of it too.
-			r = TestResult{Module: list.Module, Test: t.Name, Pure: t.Pure, Status: "fail", Message: "the test binary ended before this test did", Span: t.Span}
+	for _, r := range runs {
+		if r.err != nil {
+			return r.err
 		}
-		if r.Status != "pass" && b.project != "" && missesSource(r.Message) {
-			r.Message += "\nnote: under Nix the sources of the project's modules are not among the files of a test, so that a change of one runs no test that does not use it. A test that reads one gets it through testFiles of kelp.lib.project, from the directory that KELP_TEST_FILES names"
+		b.opt.Stderr.Write(r.said.Bytes())
+		ds = append(ds, r.ds...)
+		for _, t := range r.results {
+			if t.Status != "pass" && b.project != "" && missesSource(t.Message) {
+				t.Message += "\nnote: under Nix the sources of the project's modules are not among the files of a test, so that a change of one runs no test that does not use it. A test that reads one gets it through testFiles of kelp.lib.project, from the directory that KELP_TEST_FILES names"
+			}
+			results = append(results, t)
+			line, err := json.Marshal(t)
+			if err != nil {
+				return err
+			}
+			lines.Write(append(line, '\n'))
 		}
-		results = append(results, r)
-		line, err := json.Marshal(r)
-		if err != nil {
-			return err
-		}
-		lines.Write(append(line, '\n'))
 	}
 	if err := os.WriteFile(filepath.Join(b.out, "results.jsonl"), lines.Bytes(), 0o644); err != nil {
 		return err
@@ -618,10 +612,10 @@ func (b *moduleBuild) runTestsStep() error {
 		return -1
 	})
 	WriteTestResults(b.opt.Stderr, results)
-	if len(results) == 0 && len(b.args) > 0 {
-		return fmt.Errorf("module %s has no test %s", list.Module, strings.Join(b.args, ", "))
+	if len(results) == 0 && len(ds) == 0 && len(b.args) > 0 {
+		return fmt.Errorf("no test is called %s", strings.Join(b.args, ", "))
 	}
-	if ds := s.diags.Sorted(); (wrong || len(ds) > 0) && !b.report {
+	if (wrong || len(ds) > 0) && !b.report {
 		return &moduleFailed{diags: ds, source: func(string) []byte { return nil }}
 	}
 	return nil
@@ -637,6 +631,75 @@ func shortDir(base string) (string, error) {
 			return dir, err
 		}
 	}
+}
+
+// testsRun is one run of the tests of a module.
+type testsRun struct {
+	module  string
+	dir     string
+	todo    []testInfo
+	effects bool
+
+	results []TestResult
+	ds      []diag.Diagnostic
+	said    bytes.Buffer
+	err     error
+}
+
+func (b *moduleBuild) runModuleTests(r *testsRun) error {
+	if len(r.todo) == 0 {
+		return nil
+	}
+	opt := *b.opt
+	opt.Stderr, opt.Timeout, opt.Seed = &r.said, b.timeout, b.seed
+	if b.timeout == 0 {
+		opt.Timeout = -1 // no limit
+	}
+	s, err := newSession(b.ctx, &opt, modeTest)
+	if err != nil {
+		return err
+	}
+	// Tests with effects may use the project's files, and write next to them.
+	s.dir = filepath.Join(r.dir, "project")
+	s.testPath = b.path
+	if err := os.Mkdir(r.dir, 0o755); err != nil {
+		return err
+	}
+	if s.scratch, err = shortDir(filepath.Dir(b.tmp)); err != nil {
+		return err
+	}
+	defer os.RemoveAll(s.scratch)
+	if r.effects && b.project != "" {
+		err = os.CopyFS(s.dir, os.DirFS(b.project))
+	} else {
+		err = os.Mkdir(s.dir, 0o755)
+	}
+	if err != nil {
+		return err
+	}
+	s.units = map[string]*unit{r.module: {module: &module{source: &source{module: r.module, file: core.PackageDir(r.module) + ".kelp"}}}}
+	// The driver keeps its files next to the binary.
+	bin := filepath.Join(r.dir, testsBinary)
+	if err := os.Symlink(filepath.Join(b.tests, testsBinary), bin); err != nil {
+		return err
+	}
+	todo, done := make([][2]string, len(r.todo)), map[[2]string]TestResult{}
+	for i, t := range r.todo {
+		todo[i] = [2]string{r.module, t.Name}
+	}
+	if err := s.runTests(bin, todo, done); err != nil {
+		return err
+	}
+	for i, t := range r.todo {
+		result, ok := done[todo[i]]
+		if !ok {
+			// Whoever reads the results alone has to learn of it too.
+			result = TestResult{Module: r.module, Test: t.Name, Pure: t.Pure, Status: "fail", Message: "the test binary ended before this test did", Span: t.Span}
+		}
+		r.results = append(r.results, result)
+	}
+	r.ds = s.diags.Sorted()
+	return os.RemoveAll(r.dir)
 }
 
 // missesSource reports whether a test says that a Kelp file was not there.

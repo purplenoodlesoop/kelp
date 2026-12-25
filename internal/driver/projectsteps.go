@@ -254,7 +254,7 @@ func (b *moduleBuild) docStep() error {
 // releaseStep builds a program through the optimizer, which takes all its modules
 // at once.
 func (b *moduleBuild) releaseStep() error {
-	s, err := b.releaseSession(modeBuild)
+	s, err := b.releaseSession(modeBuild, core.PackageDir(b.main)+".kelp")
 	if err != nil {
 		return err
 	}
@@ -266,8 +266,9 @@ func (b *moduleBuild) releaseStep() error {
 	return b.finished(s)
 }
 
-// releaseSession compiles the module --main of the project for a release build.
-func (b *moduleBuild) releaseSession(m mode) (*session, error) {
+// releaseSession compiles a file of the project, or all modules of ".", for a
+// release build.
+func (b *moduleBuild) releaseSession(m mode, root string) (*session, error) {
 	opt, err := b.projectOptions()
 	if err != nil {
 		return nil, err
@@ -277,7 +278,7 @@ func (b *moduleBuild) releaseSession(m mode) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s, s.compile([]string{core.PackageDir(b.main) + ".kelp"})
+	return s, s.compile([]string{root})
 }
 
 // finished ends a session, and is the error of one that found something wrong.
@@ -340,40 +341,74 @@ func (b *moduleBuild) libraryStep() error {
 	return os.CopyFS(b.out, os.DirFS(dir))
 }
 
-// runnerStep builds the benchmarks or the tests of a module as a release build,
-// which is what a program is measured as, with a list of them. Nix finds tests by
-// the text of a module and may take another function for one, so there may be none.
-func (b *moduleBuild) runnerStep(m mode, dir, binary, listFile string) error {
-	s, err := b.releaseSession(m)
+// benchStep builds the benchmarks of a module as a release build, which is what a
+// program is measured as, with a list of them.
+func (b *moduleBuild) benchStep() error {
+	s, err := b.releaseSession(modeBench, core.PackageDir(b.main)+".kelp")
 	if err != nil {
 		return err
 	}
-	var todo []selected
-	if s.ok() {
-		todo = s.selectTests()
-		if len(todo) > 0 {
-			if err := s.goBuild(dir, filepath.Join(b.out, binary)); err != nil {
-				return err
-			}
-		} else if m == modeBench {
-			return fmt.Errorf("module %s has no benchmarks", b.main)
-		}
+	list := s.implFiles()
+	if s.ok() && len(list) == 0 {
+		return fmt.Errorf("module %s has no benchmarks", b.main)
 	}
-	if err := b.finished(s); err != nil {
+	if err := b.releaseBinary(s, benchDir, "bench"); err != nil {
 		return err
 	}
-	list := implFile{Module: b.main}
-	for _, t := range todo {
-		list.Tests = append(list.Tests, t.testInfo)
-	}
-	data, err := json.Marshal(list)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(b.out, listFile), data, 0o644)
+	return writeJSON(filepath.Join(b.out, benchFile), list[0])
 }
 
-// runBenchStep runs benchmarks that runnerStep built, in the directory that it
+// releaseTestsStep builds the tests of a module, or of every module of the
+// project, as one release build, with a list of them. Nix finds tests by the text
+// of a module and may take another function for one, so there may be none.
+func (b *moduleBuild) releaseTestsStep() error {
+	root := "."
+	if b.main != "" {
+		root = core.PackageDir(b.main) + ".kelp"
+	}
+	s, err := b.releaseSession(modeTest, root)
+	if err != nil {
+		return err
+	}
+	list := s.implFiles()
+	if len(list) > 0 {
+		err = b.releaseBinary(s, testDir, testsBinary)
+	} else {
+		err = b.finished(s)
+	}
+	if err != nil {
+		return err
+	}
+	return writeJSON(filepath.Join(b.out, testsFile), list)
+}
+
+// implFiles lists the tests or benchmarks by module.
+func (s *session) implFiles() []implFile {
+	list := []implFile{}
+	for _, m := range s.testModules() {
+		list = append(list, implFile{Module: m, Tests: s.runnable(s.units[m])})
+	}
+	return list
+}
+
+func (b *moduleBuild) releaseBinary(s *session, dir, binary string) error {
+	if s.ok() {
+		if err := s.goBuild(dir, filepath.Join(b.out, binary)); err != nil {
+			return err
+		}
+	}
+	return b.finished(s)
+}
+
+func writeJSON(name string, x any) error {
+	data, err := json.Marshal(x)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(name, data, 0o644)
+}
+
+// runBenchStep runs benchmarks that benchStep built, in the directory that it
 // is started in.
 func (b *moduleBuild) runBenchStep() error {
 	data, err := os.ReadFile(filepath.Join(b.tests, benchFile))

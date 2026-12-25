@@ -624,10 +624,11 @@ let
         path: _: baseNameOf path != ".git" && !hasAttr (lib.removePrefix "${toString src}/" path) own;
     };
 
-  # What holds for the tests of a module however they were built. Those with
+  # What holds for the tests of modules however they were built. Those with
   # effects run in a copy of the project's files.
+  mayTest = lib.any (module: modules.${module}.otherTests != [ ]);
   testFlags =
-    module:
+    tested:
     [
       # Of the build's tools a test sees Go alone, whatever the link needs.
       "--path"
@@ -636,14 +637,14 @@ let
       "--seed"
       (toString testSeed)
     ]
-    ++ lib.optionals (modules.${module}.otherTests != [ ]) [
+    ++ lib.optionals (mayTest tested) [
       "--project"
       "${testProject}"
     ]
     ++ timeout;
   testEnv =
-    module:
-    lib.optionalAttrs (modules.${module}.otherTests != [ ] && testFiles != { }) {
+    tested:
+    lib.optionalAttrs (mayTest tested && testFiles != { }) {
       KELP_TEST_FILES = "${testFilesDir}";
     };
 
@@ -659,30 +660,33 @@ let
         module
       ]
       ++ flags "--expect" modules.${module}.pureTests
-      ++ testFlags module
+      ++ testFlags [ module ]
       ++ more
-    ) (testEnv module);
+    ) (testEnv [ module ]);
 
   # The same for a release build, which the go command makes of the whole program
-  # and so of another derivation.
+  # and so of another derivation: of the tests of one module, or of all at once.
   releaseTestBinary =
-    module: whole "kelp-release-tests-${module}" (projectStep "release-tests" module [ ]);
-  releaseTestRun =
-    module: more:
-    stepWith "kelp-release-test-${module}" (
+    module: whole "kelp-release-tests-${module}" (projectStep "release-tests" [ module ] [ ]);
+  releaseTestRunOf =
+    label: binary: tested: more:
+    stepWith "kelp-release-test-${label}" (
       [
         "run-tests"
         "--tests"
-        "${releaseTestBinary module}"
+        "${binary}"
       ]
-      ++ testFlags module
+      ++ testFlags tested
       # Without a name, all but none.
       ++ lib.optional (filter (word: !lib.hasPrefix "--" word) more == [ ]) "--except"
       ++ more
-    ) (ownStep // testEnv module);
-
-  # The tests of all modules are the steps that there are, with their results
-  # together.
+    ) (ownStep // testEnv tested);
+  releaseTestRun = module: releaseTestRunOf module (releaseTestBinary module) [ module ];
+  allReleaseTests = releaseTestRunOf name (whole "kelp-release-tests-${name}" (
+    projectStep "release-tests" [ ] [ ]
+  )) testModules;
+  # The tests of all modules in development are the steps that there are, with
+  # their results together.
   allTests =
     more:
     pkgs.runCommandLocal "kelp-tests-${name}"
@@ -735,9 +739,12 @@ let
     // testsBy testRun
     // {
       results = allTests [ "--report" ] // testsBy (reporting testRun);
-      release = testsBy releaseTestRun // {
-        results = testsBy (reporting releaseTestRun);
-      };
+      release =
+        allReleaseTests [ ]
+        // testsBy releaseTestRun
+        // {
+          results = allReleaseTests [ "--report" ] // testsBy (reporting releaseTestRun);
+        };
     };
 
   # Everything that is wrong in the project, whichever program uses it.
@@ -794,7 +801,7 @@ let
     module:
     pkgs.writeShellScriptBin "bench-${module}" ''
       exec ${lib.getExe kelp} compile-module run-bench --tests ${
-        whole "kelp-bench-${module}" (projectStep "bench" module [ ])
+        whole "kelp-bench-${module}" (projectStep "bench" [ module ] [ ])
       } "$@"
     ''
   ) (filter (m: modules.${m}.hasBenches) (attrNames modules));
@@ -835,10 +842,12 @@ let
   release =
     name: main:
     whole name (
-      projectStep "release" main [
-        "--name"
-        name
-      ]
+      projectStep "release"
+        [ main ]
+        [
+          "--name"
+          name
+        ]
     );
   # The same for another system, with the Go compiler of this one. There is no C
   # compiler for that system here, so the step refuses a program that needs C.
@@ -875,7 +884,7 @@ let
       throw "kelp: there is no file ${fileOf module} for the library ${name}"
     else
       whole name (
-        projectStep "library" module (
+        projectStep "library" [ module ] (
           [
             "--name"
             name
@@ -891,10 +900,12 @@ let
           ++ more
         )
       );
-  # The command of a step that takes the project and one module of it.
+  # The command of a step that takes the project and a module of it, or all.
   projectStep =
-    step: module: more:
-    "kelp compile-module ${step} --source ${kelpSources} --project . --main ${module} ${lib.escapeShellArgs more} --out \"$out\"";
+    step: roots: more:
+    "kelp compile-module ${step} --source ${kelpSources} --project . ${
+      lib.escapeShellArgs (flags "--main" roots ++ more)
+    } --out \"$out\"";
   whole =
     name: command:
     pkgs.stdenv.mkDerivation {
