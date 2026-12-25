@@ -53,11 +53,17 @@ opaque type Pipes
 /// A terminal that only this program sees.
 opaque type Screen
 
+/// One line for people: `/bin/no is not on this machine`.
+String errorMessage(Unfinished why) {
+  why.describe()
+}
+
 /// A process that leads a group of processes, by its number.
 type ProcessId(Int)
 
 /// Runs the action beside the program. When the action ends or is cancelled, the program and all that
-/// it started are asked to end, with SIGTERM, and killed when they still run after 5 seconds.
+/// it started are asked to end, with SIGTERM, and killed when they still run after 5 seconds. What a
+/// program left behind that has ended by itself goes on.
 a overPipes[Go, Async, Fail<Unfinished>, r](
   Program program,
   a fn[Go, Async, Fail<Unfinished>, r](Running<Pipes>) action
@@ -205,6 +211,20 @@ String _text[Go](Bytes bytes) {
   Go.fromBytes(bytes).bytesToString()
 }
 
+/// Starts a program that goes on when this one ends, in a session of its own. It has no input, and the
+/// output of this program. Nobody hears how it ends.
+startApart[Go, Fail<Unfinished>](Program program) {
+  process = program._process()
+  Go.update(process, (
+    Stdout = Os.Stdout,
+    Stderr = Os.Stderr,
+    SysProcAttr = Go.ptr(Syscall.SysProcAttr(Setsid = True))
+  ))
+  _start(program, process)
+  // Asked beside all tasks, since a program that nobody asks about stays in the system's list.
+  _ = GoTime.AfterFunc(0, () -> { _ = try(() -> process.Wait()) })
+}
+
 Go.Ptr<Exec.Cmd> _process[Go, Fail<Unfinished>](Program program) {
   prepare = Exec.Command
   process = prepare(program.program, Go.arrayToSlice(program.arguments))
@@ -222,25 +242,37 @@ a _beside[Go, Async, Fail<Unfinished>, r](
   Syscall.Signal asking,
   a fn[Fail<Unfinished>, r](Task<Result<Unfinished, Int>>) action
 ) {
-  name = program.program
-  Processes.requireFolder(name, process.Dir)
-  match try(() -> process.Start()) {
-    Ok(_) -> theirs.forEach(_close),
-    Err(error) -> fail(Processes.unstarted(name, error))
-  }
+  _start(program, process)
+  theirs.forEach(_close)
   // Asked by the task and once more at the end, since a task that is cancelled before its first step
   // does nothing, and a program that nobody asks about stays in the system's list.
   wait = Sync.OnceValue(() -> try(() -> match try(() -> process.Wait()) {
     Ok(_) -> 0,
-    Err(error) -> Processes.statusOf(name, error)
+    Err(error) -> Processes.statusOf(program.program, error)
   }))
-  finally(
+  (result, _) = runState(False, () -> finally(
     () -> { _ = wait() },
     () -> Task.scope(() -> {
-      end = Task.spawn(() -> wait())
-      finally(() -> _end(process, ours, asking), () -> action(end))
+      end = Task.spawn(() -> {
+        end = wait()
+        if end.toOption() != None { State.update((_) -> True) }
+        end
+      })
+      finally(
+        () -> if State.get() { ours.forEach(_close) } else { _end(process, ours, asking) },
+        () -> action(end)
+      )
     })
-  )
+  ))
+  result
+}
+
+_start[Go, Fail<Unfinished>](Program program, Go.Ptr<Exec.Cmd> process) {
+  Processes.requireFolder(program.program, process.Dir)
+  match try(() -> process.Start()) {
+    Ok(_) -> (),
+    Err(error) -> fail(Processes.unstarted(program.program, error))
+  }
 }
 
 // Closes the ends of this program before it waits: on a Mac a program that wrote more to a terminal

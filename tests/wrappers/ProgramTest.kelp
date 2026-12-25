@@ -207,6 +207,38 @@ theEndOfTheActionEndsAllThatItStarted[Test, Go, Async]() {
   Test.assertEqual(Ok(False), inTerminal.map(_isRunning))
 }
 
+whatAProgramLeftBehindGoesOn[Test, Go, Async]() {
+  child = try(() -> {
+    with running = _shell("sleep 300 >&- 2>&- <&- & echo $!").overPipes()
+    number = _until(running, "", "")
+    _ = running.ended()
+    number
+  })
+  Test.assertEqual(Ok(True), child.map(_isRunning))
+  child.toOption().flatMap((number) -> Int.parse(number.trim())).forEach(Peer.Kill)
+}
+
+aProgramStartedApartGoesOn[Test, Go, Async]() {
+  number = try(() -> {
+    with folder = File.temporary()
+    result = try(() -> _shell("echo $$ > ${folder}/number; exec sleep 300").startApart())
+    Test.assertEqual(Ok(()), result)
+    _awaitFile("${folder}/number")
+  })
+  Test.assertEqual(Ok(True), number.map(_isRunning))
+  number.toOption().flatMap((text) -> Int.parse(text.trim())).forEach(Peer.Kill)
+}
+
+String _awaitFile[Go, Async, Fail<File.FileError>](String path) {
+  match File.info(path) {
+    Some(info) if info.size > 0 -> File.read(path),
+    else -> {
+      Task.sleep(Time.milliseconds(5))
+      _awaitFile(path)
+    }
+  }
+}
+
 Bool _isRunning[Go](String number) {
   Int.parse(number.trim()).any((process) -> Peer.IsRunning(process))
 }

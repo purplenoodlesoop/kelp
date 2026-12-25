@@ -118,3 +118,8 @@ func EndedUnasked() (int, func(), error) {
 	}
 	return c.Process.Pid, func() { c.Wait() }, nil
 }
+
+// Kill ends a process that a test left behind.
+func Kill(process int) {
+	_ = syscall.Kill(process, syscall.SIGKILL)
+}
