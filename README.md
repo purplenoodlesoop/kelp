@@ -2,8 +2,18 @@
 
 # Kelp
 
-A pure, strict, statically typed functional language that compiles to Go,
-designed for AI agents to write and to read.
+**Kelp** is a general-purpose, statically typed, purely functional programming
+language with type inference and strict evaluation. It compiles to Go and is
+designed for AI agents to write and to read. A function's signature lists every
+effect that the function may have, such as reading files or using the network, and
+the compiler checks that list. Kelp combines algebraic effects and handlers with type
+classes, algebraic data types and pattern matching, and imports Go packages without
+hand-written bindings.
+
+Its semantics are based on those of Haskell, with two main differences: evaluation is
+strict instead of lazy, and side effects are algebraic effects instead of monadic
+input and output. The syntax follows the C family, with braces and the type before the
+name. Programs are built, checked and tested through Nix.
 
 **[kelp.love](https://kelp.love)** explains it from the start.
 

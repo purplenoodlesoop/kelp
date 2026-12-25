@@ -216,8 +216,8 @@ const Speed = () => (
       </tbody>
     </table>
     <p>
-      You don’t wait for it either. Change a line in a small project, and Kelp needs 4 milliseconds
-      to check it again. With Go’s part it runs in a fifth of a second.{" "}
+      You don’t wait long for it either. Change a line in a project of 8,000 lines, and you see
+      every error in about a third of a second, and have the new program in under one.{" "}
       <a href={`${repository}/blob/main/doc/measurements.md`}>All the numbers</a>, the bad ones too.
     </p>
   </section>
@@ -233,7 +233,7 @@ const Agents = () => (
     </p>
     <p>
       There is one way to write a thing and one way to lay it out, and thirteen words to know. When
-      the AI guesses wrong, it hears so in milliseconds, with the place, the reason and often the
+      the AI guesses wrong, it hears so in about a second, with the place, the reason and often the
       fix. So the mistakes are gone before you’re asked to look.
     </p>
   </section>
