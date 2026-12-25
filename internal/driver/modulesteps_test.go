@@ -491,3 +491,88 @@ String report() {
   ], ", ")
 }
 `
+
+// A module whose class every type gets by itself compares values of a type of its own in
+// the instances for the parts. Their bodies are written out in the modules whose types
+// get the class, with the instance that the compiler derived for that comparison, which
+// is in no interface.
+func TestStepsShareTheInstancesOfDerivedCode(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	const lists = `
+type Style = Short | Long(Int width)
+
+type Plain = Loud | Quiet
+
+type Options(Style style, Plain plain)
+
+class Listed<a> {
+  String list(a value, Options options)
+}
+
+instance Listed<Int> {
+  list(value, options) { if options.plain == Loud { "${value}!" } else { "${value}" } }
+}
+
+instance Listed<Record<label, fields>>[Listed<fields>] {
+  list(value, options) { value.fields.list(options) }
+}
+
+instance Listed<NoFields> {
+  list(_, options) { if options.style == Short { "" } else { "." } }
+}
+
+instance Listed<Field<label, t, rest>>[Known<label>, Listed<t>, Listed<rest>] {
+  list(value, options) {
+    Label<label> label = Known.label()
+    before = if options.style.max(Short) == Short || options.plain.show() == "Loud" { "" } else { "${options.style} ${label.name}=" }
+    before ++ value.value.list(options) ++ " " ++ value.rest.list(options)
+  }
+}
+
+instance Listed<Variants<label, cases>>[Listed<cases>] {
+  list(value, options) {
+    same = (style = options.style, by = 1) == (style = Short, by = 1) || [options.style] == [Short] || _isShort(Some(options), 1)
+    if same { value.cases.list(options) } else { value.cases.list(options) ++ "long" }
+  }
+}
+
+Bool _isShort(Option<Options> options, a other) {
+  options.map((one) -> (one.plain, one.style)) == Some((Quiet, Short))
+}
+
+instance Listed<Case<label, fields, rest>>[Known<label>, Listed<fields>, Listed<rest>] {
+  list(value, options) {
+    match value {
+      IsCase(fields) -> if options == Options(style = Short, plain = Quiet) { "" } else { fields.list(options) },
+      OtherCase(rest) -> rest.list(options)
+    }
+  }
+}
+
+instance Listed<NoCases> {
+  list(_, _) { "" }
+}
+`
+	got := sameInSteps(t, map[string]string{
+		"Lists.kelp": lists[1:],
+		"Main.kelp": `import Lists (Listed, Options)
+import Std.Process
+
+type Point(Int x, Int y)
+
+type Shape = Dot(Point at) | Line(Point from, Point to)
+
+main[Go]() {
+  long = Options(style = Lists.Long(width = 3), plain = Lists.Quiet)
+  Process.print(Point(x = 1, y = 2).list(long))
+  Process.print(Dot(at = Point(x = 1, y = 2)).list(Options(style = Lists.Short, plain = Lists.Loud)))
+  Process.print(Dot(at = Point(x = 1, y = 2)).list(long))
+}
+`,
+	})
+	if want := "Long(width = 3) x=1 Long(width = 3) y=2 .\n1! 2!  \nLong(width = 3) at=Long(width = 3) x=1 Long(width = 3) y=2 . .long\n"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}

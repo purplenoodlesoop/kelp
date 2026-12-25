@@ -9,7 +9,7 @@ import (
 // Views returns what other modules need of the bodies of m to write derived
 // instances out (internal/derive): the instances of its classes for the view
 // types, the defaults of these classes, and the functions of m that those
-// call. It is a part of what Check returns, for a module that another step
+// call. Named has the instances of m that this code names. It is a part of what Check returns, for a module that another step
 // of the build checks, and costs little.
 func Views(cfg *Config, m *syntax.Module) *core.Module {
 	c := newChecker(cfg, m)
@@ -58,6 +58,6 @@ func Views(cfg *Config, m *syntax.Module) *core.Module {
 		}
 		mod.Classes = append(mod.Classes, cl)
 	}
-	c.collectForeign(mod)
+	mod.Named = c.collectForeign(mod)
 	return mod
 }

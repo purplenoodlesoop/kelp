@@ -708,6 +708,15 @@ func (c *compiled) lostImport(red *syntax.Module, reduced []byte) string {
 
 var nameWords = regexp.MustCompile(`[A-Za-z0-9_]+`)
 
+// named are the instances of the module that the bodies which other modules take
+// (viewsOf) name.
+func (c *compiled) named() map[types.InstanceID]bool {
+	if views := c.s.fe.Views(c.s.config(c.u, c.s.reader(c.u)), c.u.ast); views != nil {
+		return views.Named
+	}
+	return nil
+}
+
 // lostViews names a body that red lacks though other modules take it
 // (viewsOf), or "".
 func (c *compiled) lostViews(red *syntax.Module) string {
@@ -862,7 +871,7 @@ func (b *moduleBuild) apiStep() error {
 	if err != nil {
 		return err
 	}
-	goSrc, err := splitAPI(c.goSrc, core.PackagePath(moduleGen, b.module), names, generics, hidden(c.u.ifc))
+	goSrc, err := splitAPI(c.goSrc, core.PackagePath(moduleGen, b.module), names, generics, hidden(c.u.ifc, c.named()))
 	if err != nil {
 		return leftOut(src.file, "the module's interface: %v", err)
 	}

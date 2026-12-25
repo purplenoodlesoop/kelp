@@ -18,11 +18,13 @@ type foreign struct {
 	effects map[types.QName]*types.EffectInfo
 	classes map[types.QName]*types.ClassInfo
 	seen    map[types.QName]bool
+	own     map[types.InstanceID]bool // the instances of this module that its code names
 }
 
-func (c *checker) collectForeign(m *core.Module) {
+// collectForeign returns the instances of m itself that its code names.
+func (c *checker) collectForeign(m *core.Module) map[types.InstanceID]bool {
 	f := &foreign{c: c, data: map[types.QName]*types.DataInfo{}, effects: map[types.QName]*types.EffectInfo{},
-		classes: map[types.QName]*types.ClassInfo{}, seen: map[types.QName]bool{}}
+		classes: map[types.QName]*types.ClassInfo{}, seen: map[types.QName]bool{}, own: map[types.InstanceID]bool{}}
 	for _, d := range m.Data {
 		for _, ct := range d.Ctors {
 			f.types(ct.Fields)
@@ -81,6 +83,7 @@ func (c *checker) collectForeign(m *core.Module) {
 	sort.Slice(m.ForeignData, func(i, j int) bool { return m.ForeignData[i].Name.Less(m.ForeignData[j].Name) })
 	sort.Slice(m.ForeignEffects, func(i, j int) bool { return m.ForeignEffects[i].Name.Less(m.ForeignEffects[j].Name) })
 	sort.Slice(m.ForeignClasses, func(i, j int) bool { return m.ForeignClasses[i].Name.Less(m.ForeignClasses[j].Name) })
+	return f.own
 }
 
 func (f *foreign) local(q types.QName) bool { return q.Module == f.c.name }
@@ -212,6 +215,9 @@ func (f *foreign) def(d *core.Def) {
 func (f *foreign) dict(d core.Dict) {
 	switch d := d.(type) {
 	case *core.DictInst:
+		if d.Module == f.c.name {
+			f.own[d.ID] = true
+		}
 		f.class(d.ID.Class)
 		f.con(d.ID.Head)
 		f.types(d.TypeArgs)

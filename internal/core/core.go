@@ -70,6 +70,11 @@ type Module struct {
 	// library. LibraryStart is then among the Defs.
 	Library []*LibraryFunc
 
+	// Named are the instances of the module that the code in it names, set by
+	// check.Views: that code is written out in other modules, which then need
+	// these too, also the derived ones, which are in no interface.
+	Named map[types.InstanceID]bool
+
 	// Fields tells the fields of declared types to the Each types in the core
 	// (types.Each); KnowFields sets what it knows.
 	Fields *types.Fields

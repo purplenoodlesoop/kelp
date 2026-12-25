@@ -13,6 +13,7 @@ import (
 
 	"kelp/internal/core"
 	"kelp/internal/iface"
+	"kelp/internal/types"
 )
 
 // The Go package of a module is compiled in two parts by compile-module, so
@@ -503,9 +504,13 @@ func (g *goFile) needed(bodies map[string]bool, hidden func(string) bool) map[*g
 
 // hidden tells the instances that the compiler wrote for a body of the module,
 // for the comparison of an unnamed record for instance: they are not in its
-// interface, and another module that needs one has its own.
-func hidden(ifc *iface.Interface) func(string) bool {
+// interface, and another module that needs one has its own. Those of named are not
+// hidden: other modules take the bodies that name them, and with them these names.
+func hidden(ifc *iface.Interface, named map[types.InstanceID]bool) func(string) bool {
 	var shown []string
+	for id := range named {
+		shown = append(shown, core.InstanceIdent(id))
+	}
 	if ifc != nil {
 		for _, in := range ifc.Instances {
 			shown = append(shown, core.InstanceIdent(in.ID))
