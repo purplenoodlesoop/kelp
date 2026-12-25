@@ -1,0 +1,16 @@
+import go "net" as Net
+import go "os" as Os
+
+// macOS takes 103 bytes for the path of a socket. The temporary folder is so short that a
+// folder and a name nobody can guess fit after it, 55 characters.
+fitsIntoTheTemporaryFolder[Go, Test]() {
+  path = "${Os.TempDir()}/a-folder-of-the-test-0123456789/a-socket-0123456789012"
+  Test.assertEqual(Ok(55), Ok(path.length() - Os.TempDir().length()))
+  Test.assertEqual(
+    Ok(()),
+    try(() -> {
+      Os.Mkdir("${Os.TempDir()}/a-folder-of-the-test-0123456789", 448)
+      Net.Listen("unix", path).Close()
+    })
+  )
+}

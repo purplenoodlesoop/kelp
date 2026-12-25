@@ -561,10 +561,10 @@ func (b *moduleBuild) runTestsStep() error {
 	// Tests with effects may use the project's files, and write next to them.
 	s.dir = filepath.Join(b.tmp, "project")
 	s.testPath = b.path
-	s.scratch = filepath.Join(b.tmp, "tmp")
-	if err := os.Mkdir(s.scratch, 0o700); err != nil {
+	if s.scratch, err = shortDir(filepath.Dir(b.tmp)); err != nil {
 		return err
 	}
+	defer os.RemoveAll(s.scratch)
 	if b.project == "" {
 		err = os.Mkdir(s.dir, 0o755)
 	} else {
@@ -625,6 +625,18 @@ func (b *moduleBuild) runTestsStep() error {
 		return &moduleFailed{diags: ds, source: func(string) []byte { return nil }}
 	}
 	return nil
+}
+
+// shortDir makes a directory in base with the shortest name that is free there. The
+// temporary directory of tests is one: macOS takes 103 bytes for the path of a
+// socket, and the directory of a build by Nix is 40 of them already.
+func shortDir(base string) (string, error) {
+	for i := int64(0); ; i++ {
+		dir := filepath.Join(base, "t"+strings.TrimPrefix(strconv.FormatInt(i, 36), "0"))
+		if err := os.Mkdir(dir, 0o700); !errors.Is(err, fs.ErrExist) {
+			return dir, err
+		}
+	}
 }
 
 // missesSource reports whether a test says that a Kelp file was not there.

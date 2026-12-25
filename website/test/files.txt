@@ -441,6 +441,7 @@ b80aec421a211dde tests/nix_tests/Crash.kelp
 9a7205179f98af41 tests/nix_tests/Hangs.kelp
 e4827fd62bb06f6c tests/nix_tests/Numbers.kelp
 a388baeb98f086f9 tests/nix_tests/SecondWriter.kelp
+1b780e40ea65ee03 tests/nix_tests/Socket.kelp
 ef71a3a5497a83aa tests/property_failure/Main.kelp
 9a91f0517673a887 tests/row_handlers/Main.kelp
 d6dc327b969b0ebf tests/run_cgo/Main.kelp

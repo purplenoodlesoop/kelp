@@ -7,3 +7,4 @@ Hangs.afterIt pass
 Numbers.adds pass
 Numbers.isSmall fail
 SecondWriter.findsItToo pass
+Socket.fitsIntoTheTemporaryFolder pass
