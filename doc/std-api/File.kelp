@@ -25,6 +25,10 @@ String read[Go, Fail<FileError>](String path)
 /// The whole file as bytes.
 Bytes readBytes[Go, Fail<FileError>](String path)
 
+/// The bytes from `start` on, at most `length` of them; none where the file has ended. The rest of the
+/// file is not read, so that the beginning or the end of a large one costs little.
+Bytes readPart[Go, Fail<FileError>](String path, Int start, Int length)
+
 /// Makes the text the whole content of the file, creating it when it is missing. Its folder must
 /// exist.
 write[Go, Fail<FileError>](String path, String text)

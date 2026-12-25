@@ -91,7 +91,7 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
   besides `Go`: `main[Go, Async]()`.
 - `Std.File` (`File.read` is for UTF-8 text, `File.readBytes` and
   `File.writeBytes` for the rest; `File.info` follows links, and `File.resolved` says where they lead), needs `Go` and
-  `Fail<FileError>`: `File.readBytes`, `File.writeBytes`, `File.read`, `File.write`,
+  `Fail<FileError>`: `File.readBytes`, `File.readPart`, `File.writeBytes`, `File.read`, `File.write`,
   `File.replace` (never half written: for state that must not be lost),
   `File.writePrivate` and `File.createPrivateFolder` (only the owner can read: for
   keys), `File.append`, `File.list`, `File.info`, `File.createFolder`,

@@ -33,6 +33,14 @@ Bytes readBytes[Go, Fail<FileError>](String path) {
   Bytes.fromArray(items)
 }
 
+/// The bytes from `start` on, at most `length` of them; none where the file has ended. The rest of the
+/// file is not read, so that the beginning or the end of a large one costs little.
+Bytes readPart[Go, Fail<FileError>](String path, Int start, Int length) {
+  (status, message, items) = _readPart(path, start.max(0), length.max(0))
+  _check(path, status, message)
+  Bytes.fromArray(items)
+}
+
 /// Makes the text the whole content of the file, creating it when it is missing. Its folder must
 /// exist.
 write[Go, Fail<FileError>](String path, String text) {
@@ -166,6 +174,8 @@ _removeFolder[Go, Fail<FileError>](String folder) {
 (Int, String) _write[Go](String path, String text)
 
 (Int, String, Array<Byte>) _readBytes[Go](String path)
+
+(Int, String, Array<Byte>) _readPart[Go](String path, Int start, Int length)
 
 (Int, String) _writeBytes[Go](String path, Array<Byte> bytes)
 

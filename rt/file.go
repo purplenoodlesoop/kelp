@@ -2,6 +2,7 @@ package rt
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"math/rand/v2"
 	"os"
@@ -69,6 +70,26 @@ func N_Std_File__readBytes(path string) struct {
 		F1 string
 		F2 []uint8
 	}{s.F0, s.F1, data}
+}
+
+func N_Std_File__readPart(path string, start, length int64) struct {
+	F0 int64
+	F1 string
+	F2 []uint8
+} {
+	var part []byte
+	file, err := os.Open(path)
+	if err == nil {
+		// Only as much as is there is taken from memory, whatever length was asked for.
+		part, err = io.ReadAll(io.NewSectionReader(file, start, length))
+		file.Close()
+	}
+	s := statusOf(err)
+	return struct {
+		F0 int64
+		F1 string
+		F2 []uint8
+	}{s.F0, s.F1, part}
 }
 
 func N_Std_File__writeBytes(path string, data []uint8) fileStatus {

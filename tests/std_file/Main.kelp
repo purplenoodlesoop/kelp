@@ -5,6 +5,7 @@ import Std.Array
 import Std.Bytes (Bytes)
 import Std.File (FileError, FileInfo)
 import Std.Go
+import Std.String
 import Std.Time (Clock)
 
 import go "os" as Os
@@ -238,6 +239,23 @@ aPathLeadsThroughItsLinks[Test, Go]() {
       FileNotFound(path = folder ++ name),
       errorOf(() -> File.resolved(folder ++ name))
     ))
+  })
+}
+
+aPartOfAFileIsReadAlone[Test, Go]() {
+  inFolder((folder) -> {
+    path = folder ++ "/file"
+    File.write(path, "0123456789")
+    part = (Int start, Int length) -> String.fromBytes(File.readPart(path, start, length))
+    Test.assertEqual(Some("345"), part(3, 3))
+    Test.assertEqual(Some("89"), part(8, 100))
+    Test.assertEqual(Some("0123456789"), part(0, Bounded.maximum()))
+    Test.assertEqual([Some(""), Some("")], [part(10, 5), part(50, 5)])
+    Test.assertEqual([Some("01"), Some("")], [part(-5, 2), part(2, -1)])
+    Test.assertEqual(
+      FileNotFound(path = folder ++ "/none"),
+      errorOf(() -> File.readPart(folder ++ "/none", 0, 1))
+    )
   })
 }
 

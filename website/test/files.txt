@@ -4,7 +4,7 @@
 9561181a55a9311e doc/std-api/Chan.kelp
 b0f932fb054b812e doc/std-api/Char.kelp
 c9566e72481fa5bf doc/std-api/Debug.kelp
-08069cd2f200a287 doc/std-api/File.kelp
+bf86632059cdf83e doc/std-api/File.kelp
 ec4ef2924c82679d doc/std-api/Float.kelp
 2ea86c95ab739b6e doc/std-api/Float32.kelp
 193975ef58dff1c0 doc/std-api/Go.kelp
@@ -214,7 +214,7 @@ cfbc998079b53567 std/Std/Bits.kelp
 25556ebcc7fbad64 std/Std/Chan.kelp
 65c902047c2132e1 std/Std/Char.kelp
 dde6f0b4d1fcc137 std/Std/Debug.kelp
-4e6deeb6d1a7c090 std/Std/File.kelp
+2e1615d6962b3294 std/Std/File.kelp
 bef633e205bbf18a std/Std/Float.kelp
 aa79cbf38dcc19ae std/Std/Float32.kelp
 18f7655f8d72c41a std/Std/Go.kelp
@@ -476,7 +476,7 @@ d9a5c08ee4e50d1a tests/std_collections/Maps.kelp
 6df5830864a562e9 tests/std_collections/SortedSets.kelp
 3626d7f9f90befa0 tests/std_date/Main.kelp
 64240f79699df8e5 tests/std_debug/Main.kelp
-69e2caab02f30ec4 tests/std_file/Main.kelp
+93bb5c0a74893774 tests/std_file/Main.kelp
 2077783d72e8dd12 tests/std_file_crash/Main.kelp
 b55b134f103053c8 tests/std_float/Main.kelp
 aba78b4ae7bd368b tests/std_float32/Main.kelp
