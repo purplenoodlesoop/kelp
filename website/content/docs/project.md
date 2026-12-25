@@ -32,14 +32,14 @@ When something is wrong, Nix shows the last 25 lines of what was said, and with 
 
 ## Tests of the release
 
-The checks run your tests in a development build, which behaves the same as a release. If you want to see it for yourself, `nix build .#test.release.Shop` runs those of the module `Shop` in a release build. To have them among the checks, add them to the project’s:
+The checks run your tests in a development build, which behaves the same as a release. If you want to see it for yourself, `nix build .#test.release` runs them all in a release build, and `.#test.release.Shop` those of the module `Shop`. To have them among the checks, add them to the project’s:
 
 ```nix
 project
 // {
   checks = builtins.mapAttrs (
     system: checks:
-    checks // { shop-release = project.legacyPackages.${system}.test.release.Shop; }
+    checks // { release-tests = project.legacyPackages.${system}.test.release; }
   ) project.checks;
 };
 ```

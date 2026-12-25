@@ -7,7 +7,7 @@ other effect is handled inside it. `nix build .#test.CartTests` runs a module's 
 uses changed. Properties always get the same values: `testSeed = 1;` in the project's flake
 gives others, and `testTimeout = "2m";` more than 30 seconds for a test. A test runs in a
 sandbox without a network, with the project's files but not its `.kelp` sources.
-`.#test.release.CartTests` runs them in a release build, and `.#test.results.CartTests` writes
+`.#test.release` runs them in a release build, and `.#test.results.CartTests` writes
 JSON lines to `result/results.jsonl` and does not fail.
 
 ```kelp

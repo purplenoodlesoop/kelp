@@ -681,13 +681,14 @@ let
       ++ more
     ) (ownStep // testEnv module);
 
-  # The tests of all modules are the steps that there are, with their results
-  # together.
+  # The tests of all modules are the steps that run makes of each, with their
+  # results together. Not one build of them all: in a release build that is a
+  # program of many times the size, which Go does not get done in a large project.
   allTests =
-    more:
+    run: more:
     pkgs.runCommandLocal "kelp-tests-${name}"
       {
-        steps = map (module: testRun module more) testModules;
+        steps = map (module: run module more) testModules;
         passAsFile = [ "steps" ];
       }
       ''
@@ -731,13 +732,16 @@ let
     run: module: more:
     run module ([ "--report" ] ++ more);
   test =
-    allTests [ ]
+    allTests testRun [ ]
     // testsBy testRun
     // {
-      results = allTests [ "--report" ] // testsBy (reporting testRun);
-      release = testsBy releaseTestRun // {
-        results = testsBy (reporting releaseTestRun);
-      };
+      results = allTests testRun [ "--report" ] // testsBy (reporting testRun);
+      release =
+        allTests releaseTestRun [ ]
+        // testsBy releaseTestRun
+        // {
+          results = allTests releaseTestRun [ "--report" ] // testsBy (reporting releaseTestRun);
+        };
     };
 
   # Everything that is wrong in the project, whichever program uses it.

@@ -289,16 +289,16 @@ pkgs.runCommand "per-module"
     go version -m ${init.releaseTestBinaries.HashesTest}/tests | grep -q "trimpath=true" || fail go_init "no release"
     ! go version -m ${init.testBinaries.HashesTest}/tests | grep -q "trimpath=true" || fail go_init "a release"
     # All modules together, and one in which Nix takes another function for a test.
-    for ran in ${init.test} ${init.test.results}; do
+    for ran in ${init.test} ${init.test.release} ${init.test.results} ${init.test.release.results}; do
       [ "$(jq -r .status "$ran/results.jsonl" | sort | uniq -c | xargs)" = "4 pass" ] || fail go_init "$ran"
     done
     for ran in ${init.test.Ask} ${init.test.release.Ask} ${init.test.release.results.Ask}; do
       [ -e "$ran/results.jsonl" ] && [ ! -s "$ran/results.jsonl" ] || fail go_init "$ran"
     done
-    # The end of a process and a time limit cost no other module a result, and a
-    # release build says the same.
-    diff ${wrongTests.results.Crash}/results.jsonl ${wrongTests.release.results.Crash}/results.jsonl || fail nix_tests "the builds differ"
-    jq -r '"\(.module).\(.test) \(.status)"' ${wrongTests.results}/results.jsonl >said
+    # The end of a process and a time limit cost no other module a result, and both
+    # builds say the same of everything, in the same order.
+    diff ${wrongTests.results}/results.jsonl ${wrongTests.release.results}/results.jsonl || fail nix_tests "the builds differ"
+    jq -r '"\(.module).\(.test) \(.status)"' ${wrongTests.release.results}/results.jsonl >said
     diff ${../tests/nix_tests}/results said || fail nix_tests "other results"
 
     # Nothing is wrong in them, also with the Go packages that http uses
