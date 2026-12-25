@@ -499,6 +499,7 @@ ca0fe1d1e565f32a tests/std_uint32/Main.kelp
 1b5974d6110f8105 tests/test_fusion/Main.kelp
 972b49c9c5c4cfe3 tests/test_timeout/Slow.kelp
 c5c1b131a59f7874 tests/test_timeout/Waits.kelp
+2eee79e1c25ebd71 tests/unused_handlers/Main.kelp
 370d86c9d2627802 tests/variant_names/Main.kelp
 a98d81c5fe7a281b tests/with_step/Main.kelp
 751c461986d89537 tests/with_step/Scope.kelp

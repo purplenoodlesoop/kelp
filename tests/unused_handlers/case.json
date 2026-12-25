@@ -1,0 +1,39 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 0,
+    "tests": [
+      {
+        "module": "Main",
+        "test": "theActionPerformsNothing",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aValueWithoutAnAction",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aHandlerInAnArm",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "anArmThatAborts",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aFunctionThatOnlyTheArmCalls",
+        "pure": true,
+        "status": "pass"
+      }
+    ],
+    "diagnostics": []
+  }
+}

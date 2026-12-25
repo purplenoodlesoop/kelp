@@ -1,0 +1,62 @@
+/// Handlers that nothing performs, and what only their arms use.
+
+import Std.Array
+import Std.Test
+
+effect Ask {
+  Int ask(Int n)
+}
+
+theActionPerformsNothing[Test]() {
+  Test.assertEqual((1, 16), (_answering(3, () -> 1), _answering(3, () -> Ask.ask(10))))
+}
+
+aValueWithoutAnAction[Test]() {
+  known = _count(3)
+  value = match 1 {
+    Ask.ask(n) -> known + n
+  }
+  Test.assertEqual(1, value)
+}
+
+aHandlerInAnArm[Test]() {
+  known = _count(3)
+  value = match 1 {
+    Ask.ask(n) -> match 2 {
+      Ask.ask(m) -> known + n + m
+    }
+  }
+  Test.assertEqual(1, value)
+}
+
+anArmThatAborts[Test]() {
+  known = _count(3)
+  value = match 1 {
+    Ask.ask(n) -> abort known + n,
+    else done -> done + 1
+  }
+  Test.assertEqual(2, value)
+}
+
+aFunctionThatOnlyTheArmCalls[Test]() {
+  Test.assertEqual(4, _turns(4, 3))
+}
+
+a _answering[r](Int seed, a fn[Ask, r]() action) {
+  known = Array.range(0, seed).map((n) -> n * 2)
+  match action() {
+    Ask.ask(n) -> known.fold(n, (sum, x) -> sum + x)
+  }
+}
+
+Int _turns(Int n, Int seed) {
+  known = _count(seed)
+  go = (Int k) -> if k == 0 { _turns(n - 1, known) } else { go(k - 1) }
+  match n {
+    Ask.ask(k) -> go(k)
+  }
+}
+
+Int _count(Int n) {
+  Array.range(0, n).length()
+}

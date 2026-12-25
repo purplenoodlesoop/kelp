@@ -582,8 +582,9 @@ func (f *tfn) handle(b *block, h *core.Handle, k cont) {
 			}
 		}
 		name := e.temp()
-		// A handler the computation never uses is not declared.
-		z := &lazy{name: name}
+		// A handler the computation never uses is not declared. Go still wants a
+		// use of the variables that only its arms have.
+		z := &lazy{name: name, without: f.mention(hd.Clauses)}
 		z.decide = func() string {
 			live.use()
 			return f.makeHandler(name, e.handlerType(f.env, label), live.name, cl, outer, fr)
@@ -661,6 +662,29 @@ func (f *tfn) handle(b *block, h *core.Handle, k cont) {
 	default:
 		f.add(b, "if "+ok+" {\n"+rb.String()+"\n} else {\n"+ab.String()+"\n}")
 	}
+}
+
+// mention uses the variables from outside that arms have, and does nothing else.
+func (f *tfn) mention(arms []*core.Clause) string {
+	var vars []*core.Var
+	for _, c := range arms {
+		for _, v := range freeLocals(&core.Lambda{Params: c.Params, Body: c.Body}) {
+			if l := f.e.lifted[v]; l != nil {
+				vars = append(vars, l.captures...)
+			} else {
+				vars = append(vars, v)
+			}
+		}
+	}
+	var out []string
+	seen := map[*core.Var]bool{}
+	for _, v := range vars {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, "_ = "+f.e.local(v))
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 // outerUse is a handler, or the context, that the arms of a handler use

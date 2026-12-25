@@ -42,6 +42,8 @@ type lazy struct {
 	// decide, when set, gives the text at the first use: what the
 	// declaration itself needs is then used too.
 	decide func() string
+	// without is written instead when nothing uses the declaration.
+	without string
 }
 
 func (l *lazy) use() {
@@ -81,6 +83,8 @@ func (b *block) String() string {
 			out = append(out, s.text)
 		case s.lazy.used:
 			out = append(out, s.lazy.text)
+		case s.lazy.without != "":
+			out = append(out, s.lazy.without)
 		}
 	}
 	return strings.Join(out, "\n")
