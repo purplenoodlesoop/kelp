@@ -2073,7 +2073,9 @@ underneath where the Go function is pure.
   not a slice of the room for it.
 - `Json.decode` and `Json.encode` work on any type through derivation.
   Decoding fails with `Fail<JsonError>`; encoding is pure and writes NaN and
-  the infinities as `null`. Derived instances read and write the text directly: decoding to a type with a few
+  the infinities as `null`. A field that is `None` is `null`, or with the option `nones = LeftOut` not
+  written, in records declared or anonymous and in variants, however deep; `null` stays for an item of an array,
+  a value of a `Map` and what a field without a name holds. Derived instances read and write the text directly: decoding to a type with a few
   fields checks the whole text and builds only those. Every recursive decoder, JSON first, has a
   depth limit with a default and a way to set it, because a stack overflow
   cannot be contained.

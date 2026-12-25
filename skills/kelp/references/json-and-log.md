@@ -11,11 +11,12 @@ the JSON name of a field, and `type Risk = Low as "low" | High as "high"` that o
 A tuple has no JSON form: write a record with its names, `Json.encode((id = id, total = total))`;
 `(id, total)` is a tuple. The fields of such a record come in the order of their names, however
 they are written, since it has no declaration; those of a declared type come as declared. Options: `Json.encodeWith(value, JsonOptions(...Json.defaults, naming =
-Json.snakeCase))`. A shape not known in advance decodes to the `Json` tree.
+Json.snakeCase))`. With `nones = Json.LeftOut` a field that is `None` is not written, where it is `null` else; a `null` in
+an array or a map stays. A shape not known in advance decodes to the `Json` tree.
 To read two fields of a large text, decode to a type with those two: the rest is checked and
 not built. Of `Bytes`, `String.fromBytes(line)` makes the text without a copy.
 A field cannot be called `type`: `String kind as "type"`. Where `type` names the variant,
-`{"type": "circle", "radius": 1.0}`, the option `variants = VariantAsField(name = "type")` reads and
+`{"type": "circle", "radius": 1.0}`, the option `variants = Json.VariantAsField(name = "type")` reads and
 writes it. A variant whose field has no name holds it directly, `{"Running": 5}`. `Instant`,
 `Date`, `Set` and `Map` have their forms already; a map is an object when its
 keys are text or numbers, or a type with an instance of `Textual`. A type whose variants
@@ -83,6 +84,8 @@ json[Test]() {
     "{\"order_id\":\"a\",\"total_cents\":5,\"note\":null}",
     Json.encodeWith(order, snake)
   )
+  short = Json.encodeWith(order, JsonOptions(...Json.defaults, nones = Json.LeftOut))
+  Test.assertEqual("{\"order_id\":\"a\",\"totalCents\":5}", short)
 }
 ```
 

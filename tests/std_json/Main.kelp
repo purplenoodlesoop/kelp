@@ -2,9 +2,10 @@
 // options, and that whatever was encoded decodes to the same value.
 
 import Std.Array
+import Std.Float
 import Std.Int
 import Std.Int8
-import Std.Json (FromJson, Json, JsonError, JsonOptions, JsonVariants, ToJson)
+import Std.Json (FromJson, Json, JsonError, JsonNones, JsonOptions, JsonVariants, ToJson)
 import Std.Map (Map)
 import Std.Set (Set)
 import Std.SortedMap (SortedMap)
@@ -401,4 +402,101 @@ instance ToJson<Twice> {
 writersAreValues[Test]() {
   Test.assertEqual("[1,2]", Json.encode([Twice(1), Twice(2)]))
   Test.assertEqual(JsonArray([JsonInt(1), JsonInt(2)]), [Twice(1), Twice(2)].toJson(Json.defaults))
+}
+
+type Inner(Option<Int> a, Option<Option<Int>> b, String c)
+
+type Named(Option<Int>)
+
+type Outer(
+  Option<Int> first,
+  Option<Inner> inner,
+  Array<Option<Int>> items,
+  Map<String, Option<Int>> entries,
+  Named named,
+  Json tree,
+  Float number,
+  Option<String> last as "end"
+)
+
+type Event = Started | Moved(Option<Int> x, Option<Int> y) | Held(Option<Int>)
+
+String withoutNones[ToJson<a>](a value) {
+  Json.encodeWith(value, JsonOptions(...Json.defaults, nones = LeftOut))
+}
+
+noneIsLeftOutOfFieldsAlone[Test]() {
+  empty = Outer(
+    first = None,
+    inner = Some(Inner(a = None, b = None, c = "")),
+    items = [None, Some(1)],
+    entries = Map.fromArray([("a", None), ("b", Some(1))]),
+    named = Named(None),
+    tree = JsonNull,
+    number = Float.nan,
+    last = None
+  )
+  text = withoutNones(empty)
+  Test.assertEqual(
+    "{\"inner\":{\"c\":\"\"},\"items\":[null,1],\"entries\":{\"a\":null,\"b\":1},\"named\":null," ++
+      "\"tree\":null,\"number\":null}",
+    text
+  )
+  Test.assertEqual(
+    "{\"first\":1,\"inner\":{\"a\":2,\"b\":null,\"c\":\"\"},\"items\":[],\"entries\":{},\"named\":3," ++
+      "\"tree\":null,\"number\":1.0,\"end\":\"z\"}",
+    withoutNones(Outer(
+      first = Some(1),
+      inner = Some(Inner(a = Some(2), b = Some(None), c = "")),
+      items = [],
+      entries = Empty.empty(),
+      named = Named(Some(3)),
+      tree = JsonNull,
+      number = 1.0,
+      last = Some("z")
+    ))
+  )
+  // The tree has the same fields as the text, and by itself a None is null.
+  options = JsonOptions(...Json.defaults, nones = LeftOut)
+  Test.assertEqual(text, Json.encode(empty.toJson(options)))
+  Option<Int> none = None
+  Test.assertEqual("null", withoutNones(none))
+}
+
+noneIsLeftOutOfRecordsAndVariants[Test]() {
+  Option<Int> none = None
+  Test.assertEqual("{\"b\":1}", withoutNones((a = none, b = 1)))
+  Test.assertEqual("{}", withoutNones((a = none)))
+  events = [Started, Moved(x = None, y = Some(1)), Moved(x = None, y = None), Held(None)]
+  Test.assertEqual(
+    "[\"Started\",{\"Moved\":{\"y\":1}},{\"Moved\":{}},{\"Held\":null}]",
+    withoutNones(events)
+  )
+  tagged = JsonOptions(
+    ...Json.defaults,
+    nones = LeftOut,
+    variants = VariantAsField(name = "type"),
+    indent = 1
+  )
+  Test.assertEqual(
+    "[\n {\n  \"type\": \"Started\"\n },\n {\n  \"type\": \"Moved\"\n },\n {\n  \"type\": \"Held\",\n  \"value\": null\n }\n]",
+    Json.encodeWith([Started, Moved(x = None, y = None), Held(None)], tagged)
+  )
+}
+
+whatIsLeftOutReadsBack[Test]() {
+  Test.forAll((Array<Event> events) -> [VariantAsKey, VariantAsField(name = "type")].forEach(
+    (variants) -> {
+      options = JsonOptions(...Json.defaults, nones = LeftOut, variants)
+      Test.assertEqual(
+        Ok(events),
+        try(() -> Json.decodeWith(Json.encodeWith(events, options), options))
+      )
+    }
+  ))
+  Test.forAll((Array<Inner> all) -> {
+    // Some(None) is null, which reads as None: so it was before.
+    inner = all.map((one) -> Inner(...one, b = None))
+    Test.assertEqual(Ok(inner), try(() -> Json.decode(withoutNones(inner))))
+  })
 }

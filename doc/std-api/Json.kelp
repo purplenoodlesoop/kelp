@@ -46,18 +46,28 @@ type JsonVariants =
   /// `value`.
   | VariantAsField(String name)
 
+/// How a field that is `None` is written.
+type JsonNones =
+  /// As `null`.
+  | AsNull
+  /// Not at all. Reading gives `None` for a missing field too, so nothing is lost. A `None` that is
+  /// no field stays `null`: an item of an array, a value of a `Map`, and what a variant or a type
+  /// whose field has no name holds.
+  | LeftOut
+
 /// The choices of one call. Change some with `JsonOptions(...Json.defaults, indent = 2)`.
 type JsonOptions(
   /// Turns the name of a field or variant into its JSON name. An external name is used as it is.
   String fn(String) naming,
   JsonVariants variants,
+  JsonNones nones,
   /// Spaces per level when encoding; 0 writes one line.
   Int indent,
   /// How deep the text may be nested when decoding.
   Int maxDepth
 )
 
-/// Names as written, variants as keys, one line, at most 512 levels.
+/// Names as written, variants as keys, `None` as `null`, one line, at most 512 levels.
 JsonOptions defaults
 
 /// A naming for `JsonOptions`: `createdAt` becomes `created_at`.
@@ -88,7 +98,10 @@ class ToJson<a> {
   Json toJson(a value, JsonOptions options),
   /// Writes the value after what was written before. Leave it out: it then writes what `toJson`
   /// gives. Derived instances have one that makes no `Json` value first.
-  JsonWriter write(a value, JsonWriter to, JsonOptions options)
+  JsonWriter write(a value, JsonWriter to, JsonOptions options),
+  /// Whether `LeftOut` leaves out a field with this value, `False` when it is always written, which
+  /// is the default. It goes with `whenMissing`, which gives the value back.
+  Bool isLeftOut(a value)
 }
 
 /// Types that can be read from JSON. A written instance may fail with a `JsonMismatch` whose path

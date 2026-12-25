@@ -116,6 +116,24 @@
         "test": "writersAreValues",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "noneIsLeftOutOfFieldsAlone",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "noneIsLeftOutOfRecordsAndVariants",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "whatIsLeftOutReadsBack",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

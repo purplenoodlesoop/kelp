@@ -108,7 +108,10 @@ a small runtime function where neither Kelp nor a wrapper can do it.
     beyond the largest `Int` is text, half a surrogate pair reads as U+FFFD, and of two fields of
     one name the last counts. An error quotes what it found, except inside a `Secret`.
 22. `Secret` has only `Show`, and decoding from JSON for configuration.
-23. `FromJson.whenMissing` is what lets a missing field be `None`: only `Option` defines it.
+23. `FromJson.whenMissing` is what lets a missing field be `None`: only `Option` defines it. Its
+    counterpart is `ToJson.isLeftOut`, for the option `nones = LeftOut`. That is for fields alone,
+    where a missing one reads as the same value: an entry of a `Map` or an item of an array would be
+    lost, and what a nameless field holds would be missing.
 24. The parts derivation is written with (`Record`, `Field`, `Variants`, `Known` and so on) are in
     `Prelude.kelp`; SPEC.md section 8 shows how they are used.
 25. `File` functions require `Go`, not an effect of their own. An operation cannot require `Fail`, so

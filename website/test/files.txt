@@ -12,7 +12,7 @@ ec4ef2924c82679d doc/std-api/Float.kelp
 6c387e01e2837900 doc/std-api/Int16.kelp
 6c666a0e5f8d5d3b doc/std-api/Int32.kelp
 d165d5ac13ca5bff doc/std-api/Int8.kelp
-0fd7abd8d7e4727f doc/std-api/Json.kelp
+d1dcb8bd2d87ca54 doc/std-api/Json.kelp
 cdf57d9862dfa860 doc/std-api/Log.kelp
 5c924a30845f9df5 doc/std-api/Map.kelp
 f23af4d9900d9b08 doc/std-api/Prelude.kelp
@@ -223,7 +223,7 @@ aa79cbf38dcc19ae std/Std/Float32.kelp
 82053f8f3f1671af std/Std/Int16.kelp
 bf6bfc7d03207cd0 std/Std/Int32.kelp
 358837972953f8bb std/Std/Int8.kelp
-03a0b9c1d9350c27 std/Std/Json.kelp
+4699a83a8a0cf083 std/Std/Json.kelp
 dc0bcaab6ebe80bc std/Std/Log.kelp
 dc902acf128391d7 std/Std/Map.kelp
 cead4ef45eb1959a std/Std/Prelude.kelp
@@ -487,7 +487,7 @@ f0338e90646fafc6 tests/std_go/Main.kelp
 4a20427c68a2570c tests/std_int16/Main.kelp
 92057aa0fba5d284 tests/std_int32/Main.kelp
 ed6b1d75128cac75 tests/std_int8/Main.kelp
-d15e72d5f223fba7 tests/std_json/Main.kelp
+2fea68749359cf42 tests/std_json/Main.kelp
 cc163bd3ce5b4fa3 tests/std_log/Main.kelp
 51974d58f434cd25 tests/std_log_run/Main.kelp
 948818b45b7e778f tests/std_prelude/Laws.kelp

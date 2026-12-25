@@ -59,20 +59,35 @@ type JsonVariants =
   /// `value`.
   | VariantAsField(String name)
 
+/// How a field that is `None` is written.
+type JsonNones =
+  /// As `null`.
+  | AsNull
+  /// Not at all. Reading gives `None` for a missing field too, so nothing is lost. A `None` that is
+  /// no field stays `null`: an item of an array, a value of a `Map`, and what a variant or a type
+  /// whose field has no name holds.
+  | LeftOut
+
 /// The choices of one call. Change some with `JsonOptions(...Json.defaults, indent = 2)`.
 type JsonOptions(
   /// Turns the name of a field or variant into its JSON name. An external name is used as it is.
   String fn(String) naming,
   JsonVariants variants,
+  JsonNones nones,
   /// Spaces per level when encoding; 0 writes one line.
   Int indent,
   /// How deep the text may be nested when decoding.
   Int maxDepth
 )
 
-/// Names as written, variants as keys, one line, at most 512 levels.
-JsonOptions defaults =
-  JsonOptions(naming = (name) -> name, variants = VariantAsKey, indent = 0, maxDepth = 512)
+/// Names as written, variants as keys, `None` as `null`, one line, at most 512 levels.
+JsonOptions defaults = JsonOptions(
+  naming = (name) -> name,
+  variants = VariantAsKey,
+  nones = AsNull,
+  indent = 0,
+  maxDepth = 512
+)
 
 /// A naming for `JsonOptions`: `createdAt` becomes `created_at`.
 String snakeCase(String name) {
@@ -137,6 +152,11 @@ class ToJson<a> {
   /// gives. Derived instances have one that makes no `Json` value first.
   JsonWriter write(a value, JsonWriter to, JsonOptions options) {
     to._writeTree(value.toJson(options), _parts)
+  },
+  /// Whether `LeftOut` leaves out a field with this value, `False` when it is always written, which
+  /// is the default. It goes with `whenMissing`, which gives the value back.
+  Bool isLeftOut(a value) {
+    False
   }
 }
 
@@ -551,6 +571,12 @@ instance ToJson<Option<a>>[ToJson<a>] {
       Some(content) -> content.write(to, options),
       None -> to._writeNull()
     }
+  },
+  isLeftOut(value) {
+    match value {
+      None -> True,
+      Some(_) -> False
+    }
   }
 }
 
@@ -703,8 +729,12 @@ instance _ToFields<NoFields> {
 instance _ToFields<Field<label, t, rest>>[Known<label>, ToJson<t>, _ToFields<rest>] {
   named(fields, to, options) {
     Label<label> label = Known.label()
-    begun = to._writeName(_nameTo(label, to, options))
-    fields.rest.named(fields.value.write(begun, options), options)
+    written = if options.nones == LeftOut && fields.value.isLeftOut() {
+      to
+    } else {
+      fields.value.write(to._writeName(_nameTo(label, to, options)), options)
+    }
+    fields.rest.named(written, options)
   },
   unnamed(fields, to, options) { fields.rest.unnamed(fields.value.write(to, options), options) }
 }
