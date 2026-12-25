@@ -4,6 +4,7 @@
 import Std.Bytes (Bytes)
 import Std.File
 import Std.Go
+import Std.Map (Map)
 import Std.String
 import go "errors" as Errors
 import go "io/fs" as Fs
@@ -11,6 +12,13 @@ import go "os" as Os
 import go "os/exec" as Exec
 import go "syscall" as Syscall
 import go "time" as GoTime
+
+/// The environment of a program, by the names of the variables.
+type Variables =
+  /// Those of this program, and these besides or in their place.
+  | Besides(Map<String, String>)
+  /// These and no others.
+  | Only(Map<String, String>)
 
 /// Why a program did not come to an end of its own.
 type Unfinished =
@@ -60,6 +68,23 @@ String describe(Unfinished why) {
     CommandNotStarted(program, message) -> "${program} did not start: ${message}",
     CommandKilled(program, signal) -> "${program} was ended by a signal: ${signal}"
   }
+}
+
+/// The variables as Go takes them. The system has them as `name=value`, where some names would become
+/// others: with such a one the program does not start.
+Go.Slice<String> environment[Go, Fail<Unfinished>](String program, Variables variables) {
+  (inherited, own) = match variables {
+    Besides(own) -> (Os.Environ().sliceToArray(), own),
+    Only(own) -> ([], own)
+  }
+  own
+    .keys()
+    .find((name) -> name == "" || name.contains("="))
+    .forEach((name) ->
+      fail(CommandNotStarted(program, message = "no variable can have the name ${name.show()}"))
+    )
+  // The last of two with one name counts.
+  Go.arrayToSlice(inherited ++ own.toArray().map(((name, value)) -> "${name}=${value}"))
 }
 
 /// How long a program that was asked to end may take.

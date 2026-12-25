@@ -29,6 +29,12 @@
       },
       {
         "module": "Main",
+        "test": "aProgramSeesThoseOfThisOneOnlyWhenItMay",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "whatCannotRunSaysWhy",
         "pure": false,
         "status": "pass"

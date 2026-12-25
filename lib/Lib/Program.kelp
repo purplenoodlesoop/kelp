@@ -10,7 +10,6 @@ import Std.Bytes (Bytes)
 import Std.File
 import Std.Go
 import Std.Int
-import Std.Map (Map)
 import Std.String
 import Std.Task (Task)
 import Std.UInt16
@@ -23,7 +22,7 @@ import go "sync" as Sync
 import go "syscall" as Syscall
 import go "time" as GoTime
 
-export import Lib.Internal.Processes (Signal, Unfinished)
+export import Lib.Internal.Processes (Signal, Unfinished, Variables)
 
 type Program(
   /// A name to look for on the search path, or a path with a `/` in it.
@@ -33,13 +32,6 @@ type Program(
   /// Where it runs, `None` for the folder of this program.
   Option<String> folder
 )
-
-/// The environment of a program, by the names of the variables.
-type Variables =
-  /// Those of this program, and these besides or in their place.
-  | Besides(Map<String, String>)
-  /// These and no others.
-  | Only(Map<String, String>)
 
 /// How large a terminal is, in characters. A 0 counts as 1.
 type Size(UInt16 columns, UInt16 rows)
@@ -201,16 +193,11 @@ String _text[Go](Bytes bytes) {
   Go.fromBytes(bytes).bytesToString()
 }
 
-Go.Ptr<Exec.Cmd> _process[Go](Program program) {
+Go.Ptr<Exec.Cmd> _process[Go, Fail<Unfinished>](Program program) {
   prepare = Exec.Command
   process = prepare(program.program, Go.arrayToSlice(program.arguments))
-  (inherited, own) = match program.variables {
-    Besides(own) -> (Os.Environ().sliceToArray(), own),
-    Only(own) -> ([], own)
-  }
-  // The last of two with one name counts.
-  all = inherited ++ own.toArray().map(((name, value)) -> "${name}=${value}")
-  Go.update(process, (Dir = program.folder.getOr(""), Env = Go.arrayToSlice(all)))
+  environment = Processes.environment(program.program, program.variables)
+  Go.update(process, (Dir = program.folder.getOr(""), Env = environment))
   process
 }
 

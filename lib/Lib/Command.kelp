@@ -9,15 +9,13 @@
 
 import Std.Bytes (Bytes)
 import Std.Go
-import Std.Map (Map)
 import Std.String
 import go "bytes" as GoBytes
 import go "io" as Io
-import go "os" as Os
 import go "os/exec" as Exec
 import go "syscall" as Syscall
 
-export import Lib.Internal.Processes (Signal, Unfinished)
+export import Lib.Internal.Processes (Signal, Unfinished, Variables)
 
 /// What to run. `of` is the usual way to make one, and `Command(...Command.of("cat", []), input)`
 /// says more about it.
@@ -27,8 +25,7 @@ type Command(
   Array<String> arguments,
   /// All of its standard input.
   Bytes input,
-  /// Variables by their names, besides those of this program or in their place.
-  Map<String, String> environment,
+  Variables variables,
   /// Where it runs, `None` for the folder of this program.
   Option<String> folder,
   /// The most bytes of standard output that it may write.
@@ -72,7 +69,7 @@ Command of(String program, Array<String> arguments) {
     program,
     arguments,
     input = Empty.empty(),
-    environment = Empty.empty(),
+    variables = Besides(Empty.empty()),
     folder = None,
     limit = 1024 * 1024
   )
@@ -128,10 +125,8 @@ type _Written(Go.Ptr<GoBytes.Buffer> output, Go.Ptr<GoBytes.Buffer> errors)
 Output _run[Go, Async, Fail<NoOutput>](Command command) {
   Command(program, limit, ...) = command
   written = _Written(output = Go.ptr(GoBytes.Buffer()), errors = Go.ptr(GoBytes.Buffer()))
-  (ended, isTooLong) = runState(False, () -> try(() -> {
-    command._requireNames()
-    Processes.run(program, command._process(written))
-  }))
+  (ended, isTooLong) =
+    runState(False, () -> try(() -> Processes.run(program, command._process(written))))
   if isTooLong { fail(CommandTooLong(program, limit)) }
   status = mapError(CommandUnfinished, () -> ended.orRaise())
   Output(
@@ -141,22 +136,13 @@ Output _run[Go, Async, Fail<NoOutput>](Command command) {
   )
 }
 
-// The system takes variables as `name=value`, where such a name would become another one.
-_requireNames[Fail<Unfinished>](Command command) {
-  match command.environment.keys().find((name) -> name == "" || name.contains("=")) {
-    Some(name) -> fail(CommandNotStarted(
-      program = command.program,
-      message = "no variable can have the name ${name.show()}"
-    )),
-    None -> ()
-  }
-}
-
-Go.Ptr<Exec.Cmd> _process[Go, Async, State<Bool>](Command command, _Written written) {
-  Command(program, arguments, input, environment, folder, limit) = command
+Go.Ptr<Exec.Cmd> _process[Go, Async, Fail<Unfinished>, State<Bool>](
+  Command command,
+  _Written written
+) {
+  Command(program, arguments, input, variables, folder, limit) = command
   prepare = Exec.CommandContext
   process = prepare(program, Go.arrayToSlice(arguments))
-  variables = environment.toArray().map(((name, value)) -> "${name}=${value}")
   Go.update(process, (
     Stdin = GoBytes.NewReader(Go.fromBytes(input)),
     // A program that writes too much is ended, and what comes until then is dropped.
@@ -176,8 +162,7 @@ Go.Ptr<Exec.Cmd> _process[Go, Async, State<Bool>](Command command, _Written writ
       length
     }),
     Dir = folder.getOr(""),
-    // The last of two with one name counts.
-    Env = Go.arrayToSlice(Os.Environ().sliceToArray() ++ variables),
+    Env = Processes.environment(program, variables),
     // A session of its own is a group of its own, and has no terminal where it could ask.
     SysProcAttr = Go.ptr(Syscall.SysProcAttr(Setsid = True))
   ))

@@ -151,7 +151,7 @@ decb560a477e18b3 internal/syntax/testdata/parse/match.kelp
 e9cb36dd9f5a5689 lib/Lib/Base64.kelp
 4976343e317bb871 lib/Lib/Bip39.kelp
 302460e80995f419 lib/Lib/Certificate.kelp
-0719bec57ffca01c lib/Lib/Command.kelp
+8959eb2a0b48da19 lib/Lib/Command.kelp
 e39827bafc169f95 lib/Lib/DBus.kelp
 12c8ade1e1886285 lib/Lib/Ed25519.kelp
 9a2c1e0c8981851a lib/Lib/Firewall.kelp
@@ -167,7 +167,7 @@ deb7631271ee1650 lib/Lib/Internal/Messages.kelp
 fd3bf7fbb17a62e4 lib/Lib/Internal/Names.kelp
 60bdc2863553ce9f lib/Lib/Internal/PacketConditions.kelp
 7b629f3e2e02bc0b lib/Lib/Internal/Packets.kelp
-9947769c1502d2cc lib/Lib/Internal/Processes.kelp
+b04eefe77f8c4cc7 lib/Lib/Internal/Processes.kelp
 6236039130e7d356 lib/Lib/Internal/Rpc.kelp
 9edc77120c96fb67 lib/Lib/Internal/Server.kelp
 6ad6940401764fc1 lib/Lib/Internal/Sql.kelp
@@ -181,7 +181,7 @@ c66ed3dcf1565bfe lib/Lib/MlDsa.kelp
 05fb753534106362 lib/Lib/MlKem.kelp
 cbb6a221e464742c lib/Lib/Network.kelp
 30c7c6458eed797c lib/Lib/PacketRules.kelp
-a612db631f212133 lib/Lib/Program.kelp
+d322cefeee0d5956 lib/Lib/Program.kelp
 7f9c06b6d1580991 lib/Lib/Protobuf.kelp
 d997409ae82ed244 lib/Lib/Protobuf/Any.kelp
 7e09621a0cc2ccc1 lib/Lib/Protobuf/Api.kelp
@@ -389,7 +389,7 @@ b8ac67ff5d64722f tests/go_pure/Main.kelp
 1fc5b77a362e9dd3 tests/go_slices/Main.kelp
 aa7e763c58338dc8 tests/go_text/Main.kelp
 eebe40e7a71f9520 tests/go_values/Main.kelp
-d0c62a97695b6d17 tests/lib_command/Main.kelp
+6f15ce1f4ae57423 tests/lib_command/Main.kelp
 9e9db3fd766861b9 tests/lib_go_type/Main.kelp
 d8d859642c239150 tests/lib_go_type/lib/Lib/Raw.kelp
 5605819861a7d887 tests/lib_hash/Main.kelp

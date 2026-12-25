@@ -1,10 +1,11 @@
 // Lib.Command with the programs that every system has.
 
-import Lib.Command (Command, CommandError, Commands, NoOutput, Output, Signal, Unfinished)
+import Lib.Command (Command, CommandError, Commands, NoOutput, Output, Signal, Unfinished, Variables)
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.File (FileError)
 import Std.Map
+import Std.Process
 import Std.String
 import Std.Task
 import Std.Time
@@ -23,9 +24,19 @@ anotherStatusIsAnAnswer[Test, Go, Async]() {
 }
 
 theEnvironmentAndTheFolderAreSet[Test, Go, Async]() {
-  environment = Map.fromArray([("GREETING", "hello")])
-  asked = Command(...shell("echo $GREETING; pwd"), environment, folder = Some("/"))
+  variables = Besides(Map.fromArray([("GREETING", "hello")]))
+  asked = Command(...shell("echo $GREETING; pwd"), variables, folder = Some("/"))
   Test.assertEqual(Ok(output(0, "hello\n/\n", "")), run(asked))
+}
+
+aProgramSeesThoseOfThisOneOnlyWhenItMay[Test, Go, Async]() {
+  asked = (Variables variables) ->
+    run(Command(...shell("echo \"$GREETING $HOME\""), variables)).map((ended) -> ended.output)
+  greeting = Map.fromArray([("GREETING", "hello")])
+  home = Process.variable("HOME").getOr("")
+  Test.assertNotEqual("", home)
+  Test.assertEqual(Ok(Bytes.fromString("hello ${home}\n")), asked(Besides(greeting)))
+  Test.assertEqual(Ok(Bytes.fromString("hello \n")), asked(Only(greeting)))
 }
 
 whatCannotRunSaysWhy[Test, Go, Async]() {
@@ -53,7 +64,7 @@ whatCannotRunSaysWhy[Test, Go, Async]() {
     Err(CommandUnfinished(
       CommandNotStarted(program = "cat", message = "no variable can have the name \"A=B\"")
     )),
-    run(Command(...Command.of("cat", []), environment = Map.fromArray([("A=B", "c")])))
+    run(Command(...Command.of("cat", []), variables = Besides(Map.fromArray([("A=B", "c")]))))
   )
 }
 
