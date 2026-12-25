@@ -1,0 +1,14 @@
+{
+  "extraKnownMarketplaces": {
+    "kelp": {
+      "source": {
+        "source": "github",
+        "repo": "purplenoodlesoop/kelp"
+      },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "kelp@kelp": true
+  }
+}

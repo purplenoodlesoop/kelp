@@ -1,0 +1,10 @@
+{
+  "name": "kelp",
+  "description": "Kelp for coding agents: how to write, test and fix it, how to wrap a Go library, and how to come from Go or Haskell.",
+  "author": {
+    "name": "The Kelp authors"
+  },
+  "homepage": "https://kelp.love",
+  "repository": "https://github.com/purplenoodlesoop/kelp",
+  "license": "MIT"
+}

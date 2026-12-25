@@ -79,6 +79,18 @@ People gain from the same: whoever says yes to a change can look at the
 signatures first. Measuring what agents gain in mistakes, time and tokens is
 [issue 5](https://github.com/purplenoodlesoop/kelp/issues/5).
 
+## Have an agent write it
+
+Kelp's skills teach a coding agent the language, its style and its libraries, and every
+example in them is compiled on every change. In Claude Code:
+
+```
+/plugin install kelp --marketplace purplenoodlesoop/kelp
+```
+
+A project made from the template asks for them by itself. Other agents find the way
+through its `AGENTS.md`, or read [`skills/kelp/SKILL.md`](skills/kelp/SKILL.md).
+
 ## Where it stands
 
 The first commit is from 2026-12-19, and this is **0.1**: it is used for real, and it

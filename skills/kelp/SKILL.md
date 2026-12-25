@@ -29,6 +29,12 @@ A project's own check script, if there is one, is what has to pass. An error nam
 that a note asks for before you check again. Fix the first error first. `nix fmt` writes the
 one layout; it is needed only where the project's check asks for it.
 
+**Code that compiles is half of it.** What you write is to be good enough to be shown as an
+example. So before you begin with more than a function, read `style.md`, and a module of the
+project that does something alike. When all is green, read what you wrote once more against
+`style.md`, as its reviewer: what is plumbing, what is said twice, what would a reader not
+need? Mend that before you call it done.
+
 ## A whole program
 
 ```kelp
