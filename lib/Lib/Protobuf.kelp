@@ -62,7 +62,7 @@ a decode[Message<a>, Fail<ProtobufError>](Bytes bytes) {
 String toJson[Message<a>, Described<a>, Fail<ProtobufError>](a message) {
   bytes = encode(message)
   Go.pure("made from copies of immutable values, and copied out", () ->
-    _schemaFor(message).of().write(bytes)
+    _schemaFor(message).of().writeCompactly(bytes)
   )
 }
 

@@ -1,5 +1,6 @@
 /// A server of Protocol Buffers' services. It answers gRPC, gRPC-Web and Connect on one port, with
-/// messages in binary or JSON.
+/// messages in binary or JSON. Where the spaces in the JSON of an answer stand differs between builds of
+/// a program, so a test reads it and does not compare its text.
 
 import Lib.Http as Web
 import Lib.Http.Server as WebServer
@@ -540,7 +541,7 @@ Bytes _unmarked[Go, Fail<RpcError>](_Forms fn[Go]() forms, _Refusal refusal, Byt
 Connect.Codec _json[Go](String name, _Forms fn[Go]() forms) {
   Shared.codec(
     name,
-    (bytes) -> _orError(() -> Go.stringToBytes(forms().response.write(bytes.toBytes()))),
+    (bytes) -> _orError(() -> forms().response.write(bytes)),
     // Read by the answer, so that the route decides what a wrong one gets.
     (text) -> _marked(_jsonMark, text)
   )

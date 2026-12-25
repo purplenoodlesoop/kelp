@@ -163,7 +163,7 @@ f598bd4e831dc47b lib/Lib/Http.kelp
 a980a48d42b942df lib/Lib/Http/Server.kelp
 3b30b4f83c553679 lib/Lib/InterfaceName.kelp
 5f73e57f7b5634bc lib/Lib/Internal/Connections.kelp
-a73a1ad8bcf8278e lib/Lib/Internal/JsonForm.kelp
+a409144132ec3bb3 lib/Lib/Internal/JsonForm.kelp
 deb7631271ee1650 lib/Lib/Internal/Messages.kelp
 fd3bf7fbb17a62e4 lib/Lib/Internal/Names.kelp
 60bdc2863553ce9f lib/Lib/Internal/PacketConditions.kelp
@@ -183,7 +183,7 @@ c66ed3dcf1565bfe lib/Lib/MlDsa.kelp
 cbb6a221e464742c lib/Lib/Network.kelp
 30c7c6458eed797c lib/Lib/PacketRules.kelp
 7333147455b92d8c lib/Lib/Program.kelp
-8c97fdbd626cdb09 lib/Lib/Protobuf.kelp
+7e67ef1fd686394a lib/Lib/Protobuf.kelp
 d997409ae82ed244 lib/Lib/Protobuf/Any.kelp
 7e09621a0cc2ccc1 lib/Lib/Protobuf/Api.kelp
 c2114bb430659b9a lib/Lib/Protobuf/Duration.kelp
@@ -199,7 +199,7 @@ af5125842d9f5404 lib/Lib/Qr.kelp
 1b1d31570ae42037 lib/Lib/Query.kelp
 2a0a7eaf34fb61ba lib/Lib/Rpc.kelp
 5e5e046345dfce81 lib/Lib/Rpc/Client.kelp
-c85ee6bc64f12ec8 lib/Lib/Rpc/Server.kelp
+9f00e82d62462981 lib/Lib/Rpc/Server.kelp
 b7bd2290eb50efdf lib/Lib/Sealing.kelp
 d34082dd7e3d1909 lib/Lib/Sqlite.kelp
 0560a385057dbd34 lib/Lib/Ssh.kelp
@@ -530,7 +530,7 @@ aab15dddad7088e1 tests/wrappers/Other/Shared.kelp
 ebadfe36e69eb175 tests/wrappers/ProgramTest.kelp
 d3dfbb1adda30927 tests/wrappers/ProtobufTest.kelp
 7def5bd9a09f4a3b tests/wrappers/QrTest.kelp
-64431da24ae5cb87 tests/wrappers/RpcTest.kelp
+701206bb3ac73d31 tests/wrappers/RpcTest.kelp
 425bd8a8ecef68d2 tests/wrappers/RpcWebTest.kelp
 5a6113223387ec3a tests/wrappers/Shared.kelp
 417d3e9b27c1288e tests/wrappers/SqliteFilesTest.kelp

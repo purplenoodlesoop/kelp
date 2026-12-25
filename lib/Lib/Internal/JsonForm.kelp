@@ -46,13 +46,20 @@ JsonForm of[Go](Schema<a> schema) {
   })
 }
 
-/// The bytes of a message as JSON.
-String write[Go, Fail<ProtobufError>](JsonForm form, Bytes bytes) {
+/// The bytes of a message as JSON to send. protojson puts spaces into it, at places that differ
+/// between builds of a program: to remove them takes a third as long as all the rest.
+Go.Bytes write[Go, Fail<ProtobufError>](JsonForm form, Go.Bytes bytes) {
   _orMalformed(() -> {
     message = DynamicPb.NewMessage(form.message)
-    Proto.Unmarshal(Go.fromBytes(bytes), message)
-    text = ProtoJson.MarshalOptions(Resolver = form.types).Marshal(message)
-    // protojson puts spaces at places that differ between builds of a program.
+    Proto.Unmarshal(bytes, message)
+    ProtoJson.MarshalOptions(Resolver = form.types).Marshal(message)
+  })
+}
+
+/// The same without these spaces, for a text that is always the same.
+String writeCompactly[Go, Fail<ProtobufError>](JsonForm form, Bytes bytes) {
+  text = form.write(Go.fromBytes(bytes))
+  _orMalformed(() -> {
     out = Go.ptr(GoBytes.Buffer())
     GoJson.Compact(out, text)
     out.String()

@@ -12,6 +12,7 @@ import Std.Array
 import Std.Bytes (Bytes)
 import Std.Chan (Chan)
 import Std.Go
+import Std.Json (Json, JsonError)
 import Std.Map (Map)
 import Std.String
 import Std.Task
@@ -357,21 +358,29 @@ aBareGrpcWebRequestIsAnswered[Test, Go, Async]() {
 
 jsonIsAnsweredInJson[Test, Go, Async]() {
   plainly((address) -> {
-    json = (String path, String text) -> sure(() -> Peer.Json(address, path, text))
+    // Where spaces stand in an answer is not promised, so it is read and written again.
+    json = (String path, String text) -> {
+      (code, answer) = sure(() -> Peer.Json(address, path, text))
+      Result<JsonError, Json> read = try(() -> Json.decode(answer))
+      (code, read.map(Json.encode))
+    }
     Test.assertEqual(
-      (200, "{\"int64\":\"7\",\"string\":\"hi\",\"color\":\"COLOR_RED\",\"byName\":{\"a\":1}}"),
+      (200, Ok("{\"int64\":\"7\",\"string\":\"hi\",\"color\":\"COLOR_RED\",\"byName\":{\"a\":1}}")),
       json(
         "Echo",
         "{\"int64\": 7, \"string\": \"hi\", \"color\": 1, \"by_name\": {\"a\": 1}, \"new\": []}"
       )
     )
-    Test.assertEqual((200, "{}"), json("Echo", "{}"))
+    Test.assertEqual((200, Ok("{}")), json("Echo", "{}"))
     Test.assertEqual(
-      (404, "{\"code\":\"not_found\",\"message\":\"as asked\"}"),
+      (404, Ok("{\"code\":\"not_found\",\"message\":\"as asked\"}")),
       json("Fail", "{\"value\": 5}")
     )
     (code, answer) = json("Echo", "{\"int64\": \"x\"}")
-    Test.assertEqual((400, True), (code, answer.contains("invalid_argument")))
+    Test.assertEqual(
+      (400, True),
+      (code, answer.toOption().any((text) -> text.contains("invalid_argument")))
+    )
     Test.assertEqual("6, not_found: as asked", Peer.ConnectGoJson(address))
   })
 }
