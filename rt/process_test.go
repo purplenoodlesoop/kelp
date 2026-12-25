@@ -58,14 +58,18 @@ func TestInterruptedInput(t *testing.T) {
 		if got := impatient(line); got != "gave up" {
 			t.Fatalf("read %q", got)
 		}
-		w.Write([]byte("fir"))
-		if got := impatient(in.rest); got != "gave up" {
-			t.Fatalf("read %q", got)
-		}
+		// Nobody reads yet where the time was over before the reading began, so a write waits.
+		more := make(chan struct{})
 		go func() {
+			w.Write([]byte("fir"))
+			<-more
 			w.Write([]byte("st\nsecond\nrest"))
 			w.Close()
 		}()
+		if got := impatient(in.rest); got != "gave up" {
+			t.Fatalf("read %q", got)
+		}
+		close(more)
 		if got := line(a); got != "first" {
 			t.Errorf("read %q", got)
 		}
