@@ -167,6 +167,12 @@
       },
       {
         "module": "Main",
+        "test": "appendPrivateAddsAndClosesTheFile",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "createPrivateFolderClosesTheFolder",
         "pure": false,
         "status": "pass"

@@ -468,6 +468,26 @@ writePrivateClosesTheFile[Test, Go]() {
   })
 }
 
+appendPrivateAddsAndClosesTheFile[Test, Go]() {
+  inFolder((folder) -> {
+    path = "${folder}/parts"
+    File.appendPrivate(path, Bytes.fromArray([0, 255]))
+    File.appendPrivate(path, Empty.empty())
+    File.appendPrivate(path, Bytes.fromArray([1]))
+    Test.assertEqual(Bytes.fromArray([0, 255, 1]), File.readBytes(path))
+    Test.assertEqual("-rw-------", modeOf(path))
+    // One that was open to others is closed to them.
+    File.write("${folder}/open", "a")
+    File.appendPrivate("${folder}/open", Bytes.fromString("b"))
+    Test.assertEqual("ab", File.read("${folder}/open"))
+    Test.assertEqual("-rw-------", modeOf("${folder}/open"))
+    Test.assertEqual(
+      FileNotFound(path = "${folder}/no/parts"),
+      errorOf(() -> File.appendPrivate("${folder}/no/parts", Empty.empty()))
+    )
+  })
+}
+
 createPrivateFolderClosesTheFolder[Test, Go]() {
   inFolder((folder) -> {
     path = "${folder}/a/b"

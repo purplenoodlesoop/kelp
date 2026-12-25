@@ -93,8 +93,8 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
   `File.writeBytes` for the rest; `File.info` follows links, and `File.resolved` says where they lead), needs `Go` and
   `Fail<FileError>`: `File.readBytes`, `File.readPart`, `File.writeBytes`, `File.read`, `File.write`,
   `File.replace` (never half written: for state that must not be lost),
-  `File.writePrivate` and `File.createPrivateFolder` (only the owner can read: for
-  keys), `File.append`, `File.list`, `File.info`, `File.createFolder`,
+  `File.writePrivate`, `File.appendPrivate` and `File.createPrivateFolder` (only the owner can read:
+  for keys), `File.append`, `File.list`, `File.info`, `File.createFolder`,
   `File.remove`, `File.temporary`, `File.errorMessage`. Other new files have the
   usual permissions; setting others, renaming, streaming and walking a tree are
   for a wrapper over Go's `os`.

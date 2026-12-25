@@ -50,6 +50,11 @@ writePrivate[Go, Fail<FileError>](String path, Bytes bytes)
 /// Adds the text at the end of the file, creating it when it is missing.
 append[Go, Fail<FileError>](String path, String text)
 
+/// Adds the bytes at the end of a file that only its owner can read and write (mode 0600), creating it
+/// when it is missing. One that was open to others is closed to them before the bytes go in. For what
+/// arrives in parts; after a crash it may end in the middle of one.
+appendPrivate[Go, Fail<FileError>](String path, Bytes bytes)
+
 /// The names in a folder, sorted, without the folder's own path. A name that is not UTF-8 has
 /// U+FFFD for each invalid byte, and cannot be opened by what is listed.
 Array<String> list[Go, Fail<FileError>](String path)

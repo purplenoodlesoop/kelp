@@ -77,6 +77,14 @@ append[Go, Fail<FileError>](String path, String text) {
   _check(path, status, message)
 }
 
+/// Adds the bytes at the end of a file that only its owner can read and write (mode 0600), creating it
+/// when it is missing. One that was open to others is closed to them before the bytes go in. For what
+/// arrives in parts; after a crash it may end in the middle of one.
+appendPrivate[Go, Fail<FileError>](String path, Bytes bytes) {
+  (status, message) = _appendPrivate(path, bytes.toArray())
+  _check(path, status, message)
+}
+
 /// The names in a folder, sorted, without the folder's own path. A name that is not UTF-8 has
 /// U+FFFD for each invalid byte, and cannot be opened by what is listed.
 Array<String> list[Go, Fail<FileError>](String path) {
@@ -184,6 +192,8 @@ _removeFolder[Go, Fail<FileError>](String folder) {
 (Int, String) _writePrivate[Go](String path, Array<Byte> bytes)
 
 (Int, String) _append[Go](String path, String text)
+
+(Int, String) _appendPrivate[Go](String path, Array<Byte> bytes)
 
 (Int, String, Array<String>) _list[Go](String path)
 

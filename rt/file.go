@@ -184,6 +184,18 @@ func N_Std_File__append(path, text string) fileStatus {
 	return statusOf(errors.Join(err, f.Close()))
 }
 
+func N_Std_File__appendPrivate(path string, data []uint8) fileStatus {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	if err != nil {
+		return statusOf(err)
+	}
+	// It may have been there, open to others.
+	if err = f.Chmod(0o600); err == nil {
+		_, err = f.Write(data)
+	}
+	return statusOf(errors.Join(err, f.Close()))
+}
+
 // N_Std_File__list gives the names in os.ReadDir's order, that of their bytes,
 // which for UTF-8 is that of Kelp's strings.
 func N_Std_File__list(path string) struct {
