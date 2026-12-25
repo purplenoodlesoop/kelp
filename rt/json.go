@@ -1031,27 +1031,39 @@ func N_Std_Json__madeName(w JSONWriter, name string, naming func(string) string)
 
 func appendJSONString(b []byte, s string) []byte {
 	b = append(b, '"')
+	// In a long text the next character to escape is looked for, eight bytes at once. Names
+	// and most values are short, and faster byte by byte.
+	for len(s) >= 32 {
+		i := plainEnd(s, 0)
+		b = append(b, s[:i]...)
+		if i == len(s) {
+			return append(b, '"')
+		}
+		b = appendEscape(b, s[i])
+		s = s[i+1:]
+	}
 	from := 0
 	for i := range len(s) {
 		c := s[i]
 		if c >= ' ' && c != '"' && c != '\\' {
 			continue
 		}
-		b = append(b, s[from:i]...)
+		b = appendEscape(append(b, s[from:i]...), c)
 		from = i + 1
-		switch c {
-		case '"', '\\':
-			b = append(b, '\\', c)
-		case '\n':
-			b = append(b, `\n`...)
-		case '\t':
-			b = append(b, `\t`...)
-		case '\r':
-			b = append(b, `\r`...)
-		default:
-			b = append(b, `\u00`...)
-			b = append(b, "0123456789abcdef"[c>>4], "0123456789abcdef"[c&15])
-		}
 	}
 	return append(append(b, s[from:]...), '"')
+}
+
+func appendEscape(b []byte, c byte) []byte {
+	switch c {
+	case '"', '\\':
+		return append(b, '\\', c)
+	case '\n':
+		return append(b, `\n`...)
+	case '\t':
+		return append(b, `\t`...)
+	case '\r':
+		return append(b, `\r`...)
+	}
+	return append(append(b, `\u00`...), "0123456789abcdef"[c>>4], "0123456789abcdef"[c&15])
 }

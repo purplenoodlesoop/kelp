@@ -242,6 +242,9 @@ To `Json` it takes 346 ms, 296 MB and 3 million. The 1,000 records of the first 
 150 KB, took 1.04 ms and take 0.66. The texts in the result are copies, which is 2% of the time for
 two fields and 3% for a tree.
 
+Writing looks at eight bytes at once for what has to be escaped: 116 MB of texts of 1 to 180 KB
+in records take 80 ms, where byte by byte took 104.
+
 ### What concurrency costs code without `Async`
 
 The same programs, emitted before and after stage 5 and run in turn as short

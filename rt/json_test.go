@@ -242,3 +242,67 @@ func TestWhatIsNotAskedForIsNotBuilt(t *testing.T) {
 		t.Errorf("%d bytes for a line of %d, want at most %d", result.AllocedBytesPerOp(), len(line), most)
 	}
 }
+
+// byteByByte is the plain way to write a string, which appendJSONString has to agree with.
+func byteByByte(b []byte, s string) []byte {
+	b = append(b, '"')
+	from := 0
+	for i := range len(s) {
+		c := s[i]
+		if c >= ' ' && c != '"' && c != '\\' {
+			continue
+		}
+		b = append(b, s[from:i]...)
+		from = i + 1
+		switch c {
+		case '"', '\\':
+			b = append(b, '\\', c)
+		case '\n':
+			b = append(b, `\n`...)
+		case '\t':
+			b = append(b, `\t`...)
+		case '\r':
+			b = append(b, `\r`...)
+		default:
+			b = append(b, `\u00`...)
+			b = append(b, "0123456789abcdef"[c>>4], "0123456789abcdef"[c&15])
+		}
+	}
+	return append(append(b, s[from:]...), '"')
+}
+
+func TestStringsAreEscapedAsByteByByte(t *testing.T) {
+	same := func(s string) {
+		if got, want := string(appendJSONString(nil, s)), string(byteByByte(nil, s)); got != want {
+			t.Fatalf("%q: %s, want %s", s, got, want)
+		}
+	}
+	// Every character, at every place of eight bytes and at the end.
+	for r := rune(0); r <= utf8.MaxRune; r++ {
+		if utf8.ValidRune(r) {
+			at := strings.Repeat("a", int(r%8))
+			same(at + string(r))
+			same(at + string(r) + "a text that is long enough for eight at once")
+		}
+	}
+	// What is escaped, and its neighbours, at all places of several times eight,
+	// and around the length from which on eight bytes are looked at.
+	for _, c := range []byte{0, 1, 0x1f, ' ', '!', '"', '#', '[', '\\', ']', 0x7f} {
+		for before := range 42 {
+			for after := range 42 {
+				same(strings.Repeat("x", before) + string(rune(c)) + strings.Repeat("y", after))
+			}
+		}
+	}
+	random := rand.New(rand.NewPCG(3, 4))
+	some := []rune("ab \"\\\n\t\r\x00\x1f\x7f\u0080жé\u2028\uffff😀")
+	for range 100_000 {
+		s := make([]rune, random.IntN(120))
+		for i := range s {
+			if s[i] = some[random.IntN(len(some))]; random.IntN(4) > 0 {
+				s[i] = 'a' + rune(random.IntN(26))
+			}
+		}
+		same(string(s))
+	}
+}
