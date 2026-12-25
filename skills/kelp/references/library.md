@@ -36,7 +36,7 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
 ## Collections and text
 
 - `Std.Array`, immutable: `Array.length`, `Array.isEmpty`, `Array.get`,
-  `Array.last`, `Array.set`, `Array.slice`, `Array.contains`, `Array.count`,
+  `Array.last`, `Array.set`, `Array.slice`, `Array.copy`, `Array.contains`, `Array.count`,
   `Array.findIndex`, `Array.filter`, `Array.filterMap`, `Array.reverse`,
   `Array.sort` (by a key, smallest first: `users.sort((u) ->
   (Descending(u.age), u.name))` puts the oldest first, after
@@ -44,7 +44,7 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
   `Array.maximum`, `Array.zip`, `Array.indexed`, `Array.chunk`, `Array.range`
   (end left out), `Array.repeat`. Join with `++`, map with `xs.map(f)`.
 - `Std.String`, counts characters: `String.length`, `String.isEmpty`,
-  `String.get`, `String.slice`, `String.toArray`, `String.fromArray`,
+  `String.get`, `String.slice`, `String.copy`, `String.toArray`, `String.fromArray`,
   `String.fromBytes`, `String.contains`, `String.startsWith`,
   `String.endsWith`, `String.stripPrefix`, `String.stripSuffix`,
   `String.split`, `String.splitOnce`, `String.lines`, `String.words`,
@@ -53,7 +53,7 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
 - `Std.Char`: `Char.fromInt`, `Char.isLetter`, `Char.isDigit`, `Char.isSpace`,
   `Char.isUpper`, `Char.isLower`, `Char.toUpper`, `Char.toLower`.
 - `Std.Bytes`: `Bytes.fromString`, `Bytes.fromArray`, `Bytes.toArray`,
-  `Bytes.length`, `Bytes.isEmpty`, `Bytes.get`, `Bytes.slice`, `Bytes.lines`, `Bytes.contains`,
+  `Bytes.length`, `Bytes.isEmpty`, `Bytes.get`, `Bytes.slice`, `Bytes.copy`, `Bytes.lines`, `Bytes.contains`,
   `Bytes.startsWith`, `Bytes.findIndex` (of a part, from a position on), `Bytes.findLastIndex`.
 
 - `Std.Map` (insertion order, hashed) and `Std.SortedMap` (key order):

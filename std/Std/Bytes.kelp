@@ -49,9 +49,15 @@ Option<Byte> get(Bytes bytes, Int index) {
 }
 
 /// The bytes from `start` up to but not including `end`. Positions out of range are cut to the
-/// bytes. Constant time: a slice shares the bytes, and keeps all of them in memory.
+/// bytes. Constant time: a slice shares the bytes, and keeps all of them in memory (see `copy`).
 Bytes slice(Bytes bytes, Int start, Int end) {
   fromArray(bytes.toArray().slice(start, end))
+}
+
+/// The same bytes in memory of their own. A slice or a line shares the bytes it is cut from and
+/// keeps all of them in memory: copy a small part that is kept for long.
+Bytes copy(Bytes bytes) {
+  fromArray(bytes.toArray().copy())
 }
 
 /// The position of the first occurrence of the part that begins at `start` or after it, `None` when
@@ -76,7 +82,7 @@ Bool startsWith(Bytes bytes, Bytes prefix) {
 }
 
 /// The lines, without their line breaks, as `String.lines` has them. They are slices: no line is
-/// copied.
+/// copied, and one alone keeps all the bytes in memory (see `copy`).
 Array<Bytes> lines(Bytes bytes) {
   _lines(bytes.toArray(), fromArray)
 }

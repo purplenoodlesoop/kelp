@@ -2066,7 +2066,10 @@ underneath where the Go function is pure.
 - Loops go through the class `Foldable`, `items.fold(0, ...)`, and an empty
   collection is `Empty.empty()`.
 - `Bytes` is immutable and `Go.Bytes` mutable; converting between them copies.
-  A slice, a line, `String.fromBytes` and `Bytes.fromString` share the bytes and copy nothing.
+  A slice, a line, `String.fromBytes` and `Bytes.fromString` share the bytes and copy nothing,
+  so a small part keeps the whole in memory. `copy`, of `Bytes`, `String` and `Array`, gives a part
+  memory of its own; nothing does so by itself. A library that reads in parts gives what was read, and
+  not a slice of the room for it.
 - `Json.decode` and `Json.encode` work on any type through derivation.
   Decoding fails with `Fail<JsonError>`; encoding is pure and writes NaN and
   the infinities as `null`. Derived instances read and write the text directly: decoding to a type with a few

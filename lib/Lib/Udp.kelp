@@ -5,6 +5,7 @@ import Std.Array
 import Std.Bytes (Bytes)
 import Std.Go
 import Std.UInt16
+import go "bytes" as GoBytes
 import go "net" as Net
 import go "net/netip" as Netip
 
@@ -42,13 +43,14 @@ Bytes ask[Go, Async, Fail<UdpError>](Address server, Bytes question) {
 
 Bytes _asked[Go, Fail<Go.Error>](Net.Conn connection, Bytes question) {
   _ = connection.Write(Go.fromBytes(question))
-  buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, _longest)))
+  buffer = Go.fromBytes(_room)
   size = connection.Read(buffer)
-  buffer.toBytes().slice(0, size)
+  // Only what was read: a slice of the whole room would keep all of it in memory.
+  GoBytes.NewBuffer(buffer).Next(size).toBytes()
 }
 
 // No datagram is longer.
-Int _longest = 65535
+Bytes _room = Bytes.fromArray(Array.repeat(0, 65535))
 
 _close[Go](Net.Conn connection) {
   // One that is closed already says so.

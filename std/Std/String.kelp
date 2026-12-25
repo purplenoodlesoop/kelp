@@ -18,8 +18,13 @@ Option<Char> get(String text, Int index) {
 }
 
 /// The characters from `start` up to but not including `end`. Positions out of range are cut to
-/// the text.
+/// the text. It shares the text (see `copy`).
 String slice(String text, Int start, Int end)
+
+/// The same text in memory of its own. What is cut from a text shares it and keeps all of it in
+/// memory, as do the pieces of `split`, the texts that `Json.decode` finds, and `fromBytes` with
+/// its bytes. Copy a small part that is kept for long.
+String copy(String text)
 
 /// The characters.
 Array<Char> toArray(String text)
@@ -28,7 +33,7 @@ Array<Char> toArray(String text)
 String fromArray(Array<Char> characters)
 
 /// The text held in UTF-8 bytes, `None` when they are not valid UTF-8. It checks the bytes and
-/// copies none of them.
+/// copies none of them: the text shares them (see `copy`).
 Option<String> fromBytes(Bytes bytes) {
   (text, valid) = _fromUtf8(bytes.toArray())
   if valid { Some(text) } else { None }
@@ -67,7 +72,8 @@ Option<(String, String)> splitOnce(String text, String separator) {
 }
 
 /// The lines, without their line breaks. A line break at the end does not start another line.
-/// `\n` and `\r\n` break a line; a `\r` on its own stays in its line.
+/// `\n` and `\r\n` break a line; a `\r` on its own stays in its line. A line shares the text (see
+/// `copy`).
 Array<String> lines(String text)
 
 /// The pieces between runs of white space, none of them empty.

@@ -1,8 +1,10 @@
-import Lib.Udp
+import Lib.Udp (Address)
+import Std.Array
 import Std.Bytes (Bytes)
 import Std.Go
 import Std.Task
 import Std.Time
+import go "example.org/e2e/lib_udp/memory" as Memory
 import go "example.org/e2e/lib_udp/server" as Server
 
 addressesAreReadInAnySpelling[Test]() {
@@ -28,6 +30,23 @@ silenceEndsWithTheTimeLimit[Go, Async, Test]() {
 
 nobodyListening[Go, Async, Test]() {
   Test.assertEqual(Some(Bytes.fromString("refused")), answerOf(Server.Nobody))
+}
+
+// A small answer keeps no room for the longest one: 200 of these would be 13 MB.
+answersAreAsLargeAsTheyAre[Go, Async, Test]() {
+  server = Udp.address("127.0.0.1", port(Server.Shouting))
+  before = Memory.Held()
+  answers = Array.range(0, 200).filterMap((_) -> server.flatMap(askedBriefly))
+  held = Memory.Held() - before
+  // The network of this machine may lose one.
+  Test.assert(answers.length() > 100)
+  Test.assert(held < 2_000_000)
+  Test.assert(answers.all((answer) -> answer == Bytes.fromString("a!")))
+}
+
+Option<Bytes> askedBriefly[Go, Async](Address server) {
+  asked = Task.timeout(Time.seconds(1), () -> try(() -> server.ask(Bytes.fromString("a"))))
+  asked.flatMap(toOption)
 }
 
 Option<Bytes> answerOf[Go, Async](UInt16 fn[Go, Fail<Go.Error>]() start) {

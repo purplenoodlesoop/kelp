@@ -12,8 +12,15 @@ the length of what is asked. The times are of a release build on a laptop, to co
 | `Bytes` | `length`, `get`, `slice`, `toArray` | `findIndex`, `contains`, `==` | `++`; `lines`: an array, but no bytes |
 
 A constant step takes 2 to 10 ns, an insertion that keeps the old map 0.4 µs. Of 100,000
-items `Array.set` takes 0.05 ms, `sort` 11 ms. Search is fast: 1 MB of `Bytes` or text in 0.35 ms. A slice or a
-line keeps the whole in memory as long as it lives.
+items `Array.set` takes 0.05 ms, `sort` 11 ms. Search is fast: 1 MB of `Bytes` or text in 0.35 ms.
+
+## What you keep for long
+
+A slice, a line, a piece of `split`, `String.fromBytes` and a text that `Json.decode` found share the
+whole they come from, and the whole stays in memory as long as one of them lives. That is right for
+what is used and forgotten. The sign to look for is a small part of something large that goes
+**into a `State`, a `Map` or an array that lives on**: give it memory of its own, `line.copy()`,
+`name.copy()`, `items.copy()`. Copy the part, never the whole.
 
 ## A step that is not constant, in a loop
 

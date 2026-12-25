@@ -13,6 +13,7 @@ import Std.Int
 import Std.String
 import Std.Task (Task)
 import Std.UInt16
+import go "bytes" as GoBytes
 import go "github.com/pkg/term/termios" as Termios
 import go "golang.org/x/sys/unix" as Unix
 import go "os" as Os
@@ -331,16 +332,18 @@ a _both[Go, Fail<Unfinished>, r](
 }
 
 Option<Bytes> _next[Go, Async](Go.Ptr<Os.File> file) {
-  buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, _part)))
+  buffer = Go.fromBytes(_room)
   read = try(() -> {
     // An earlier task may have been cancelled here.
     file.SetReadDeadline(_never())
     Waiting.endedBy(() -> file.SetReadDeadline(_past()), () -> file.Read(buffer))
   })
-  read.toOption().map((size) -> buffer.toBytes().slice(0, size))
+  // Only what was read: a slice of the whole room would keep all of it in memory.
+  read.toOption().map((size) -> GoBytes.NewBuffer(buffer).Next(size).toBytes())
 }
 
-Int _part = 64 * 1024
+// For the most that one read gives.
+Bytes _room = Bytes.fromArray(Array.repeat(0, 64 * 1024))
 
 _setSize[Go](Go.Ptr<Os.File> screen, Size size) {
   shown = Unix.Winsize(Col = size.columns.max(1), Row = size.rows.max(1))

@@ -31,6 +31,8 @@ func N_Std_String_slice(s string, start, end int64) string {
 	return s[from:to]
 }
 
+func N_Std_String_copy(s string) string { return strings.Clone(s) }
+
 func N_Std_String_contains(s, part string) bool     { return strings.Contains(s, part) }
 func N_Std_String_startsWith(s, prefix string) bool { return strings.HasPrefix(s, prefix) }
 func N_Std_String_endsWith(s, suffix string) bool   { return strings.HasSuffix(s, suffix) }

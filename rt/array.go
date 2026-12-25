@@ -26,6 +26,13 @@ func N_Std_Array_slice[A any](xs []A, start, end int64) []A {
 	return xs[start:end:end]
 }
 
+// N_Std_Array_copy has room for its items alone.
+func N_Std_Array_copy[A any](xs []A) []A {
+	out := make([]A, len(xs))
+	copy(out, xs)
+	return out
+}
+
 func N_Std_Array_filter[A any](ctx *Ctx, xs []A, keep func(*Ctx, A) bool) []A {
 	var out []A
 	for i, x := range xs {

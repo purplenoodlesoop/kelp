@@ -893,6 +893,7 @@ var natives = map[string]*nativeFacts{
 	"Std.Array._at":                 {reads: true},
 	"Std.Array._replace":            {fresh: true, keeps: []int{2}, owned: preludeName("_arraySet")},
 	"Std.Array.slice":               {shares: []int{0}},
+	"Std.Array.copy":                {fresh: true},
 	"Std.Array.filter":              {fresh: true},
 	"Std.Array._filterMap":          {fresh: true},
 	"Std.Array._build":              {fresh: true},

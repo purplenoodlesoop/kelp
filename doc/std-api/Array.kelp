@@ -19,7 +19,12 @@ Option<Array<a>> set(Array<a> items, Int index, a value)
 
 /// The items from `start` up to but not including `end`. Positions out of range are cut to the
 /// array, so `slice(items, 0, 10)` is at most the first ten.
+/// It shares the array (see `copy`).
 Array<a> slice(Array<a> items, Int start, Int end)
+
+/// The same items in memory of their own. A slice shares the array it is cut from and keeps all of
+/// it in memory: copy a small part that is kept for long. What the items share is not copied.
+Array<a> copy(Array<a> items)
 
 /// Whether an item equals the value. Looks at every item; use a `Set` for repeated lookups.
 Bool contains[Eq<a>](Array<a> items, a value)

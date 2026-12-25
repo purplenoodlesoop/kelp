@@ -1,0 +1,49 @@
+// `copy` of Array, Bytes and String: the same value, which does not keep in memory what it was cut from.
+
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.String
+import go "example.org/e2e/std_copy/memory" as Memory
+
+aCopyIsTheSame[Test]() {
+  Test.assertEqual([2, 3], [1, 2, 3].slice(1, 3).copy())
+  Array<Int> none = []
+  Test.assertEqual(none, none.copy())
+  Test.assertEqual(Bytes.fromString("жу"), Bytes.fromString("жук").slice(0, 4).copy())
+  Test.assertEqual(Bytes.fromArray([]), Bytes.fromArray([]).copy())
+  Test.assertEqual("ук", "жук".slice(1, 3).copy())
+  Test.assertEqual("", "".copy())
+  // What is made from one of them does not reach the other.
+  items = [1, 2]
+  copy = items.copy()
+  Test.assertEqual((Some([9, 2]), [1, 2, 3], [1, 2]), (copy.set(0, 9), copy ++ [3], items))
+}
+
+// How many bytes stay in memory for a hundred small parts of large values.
+Int heldBy[Go](Int fn(Int) wholeOf, a fn(Int) part, Int fn(a) lengthOf) {
+  before = Memory.Held()
+  parts = Array.range(0, 100).map((number) -> part(wholeOf(number)))
+  held = Memory.Held() - before
+  // They are used after it, or they would be gone.
+  if parts.map(lengthOf).sum() > 0 { held } else { 0 }
+}
+
+aSliceKeepsTheWholeAndACopyDoesNot[Test, Go]() {
+  size = (number) -> 100_000 + number
+  // Sorted, as a release build makes no more of a plain range than the part that is asked for.
+  array = (Int length) -> Array.range(0, length / 8).sort((number) -> number).slice(3, 8)
+  bytes = (Int length) -> Bytes.fromString("x\n".repeat(length / 2)).slice(3, 8)
+  text = (Int length) -> "x\n".repeat(length / 2).slice(3, 8)
+  shared = [
+    heldBy(size, array, Array.length),
+    heldBy(size, bytes, Bytes.length),
+    heldBy(size, text, String.length)
+  ]
+  copied = [
+    heldBy(size, (length) -> array(length).copy(), Array.length),
+    heldBy(size, (length) -> bytes(length).copy(), Bytes.length),
+    heldBy(size, (length) -> text(length).copy(), String.length)
+  ]
+  Test.assertEqual([True, True, True], shared.map((held) -> held > 8_000_000))
+  Test.assertEqual([True, True, True], copied.map((held) -> held < 2_000_000))
+}

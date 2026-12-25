@@ -26,6 +26,12 @@
         "test": "nobodyListening",
         "pure": false,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "answersAreAsLargeAsTheyAre",
+        "pure": false,
+        "status": "pass"
       }
     ],
     "diagnostics": []

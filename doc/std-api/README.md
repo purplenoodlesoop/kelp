@@ -13,14 +13,14 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 | Module | Count | What it holds | Made of |
 |---|---|---|---|
 | `Prelude` | 13 | Effects, `Option`, `Result`, `Lazy`, `Secret`, `Bench`, 15 classes, the few bare functions | Kelp. Native: `State`, `using`, what `lazy` remembers, `unreachable`, the operations of built-in types, `Fractional` included |
-| `Array` | 19 | Immutable sequences | Kelp on natives for length, reading, slicing, building; the sort is a native that takes a comparing function |
+| `Array` | 20 | Immutable sequences | Kelp on natives for length, reading, slicing, building; the sort is a native that takes a comparing function |
 | `Map` | 13 | Hash map in insertion order | Kelp on one native array primitive |
 | `SortedMap` | 15 | Map ordered by key | Kelp |
 | `Set` | 11 | Hash set in insertion order | Kelp, on `Map` |
 | `SortedSet` | 14 | Set ordered by item | Kelp, on `SortedMap` |
-| `String` | 24 | Text, counted in characters | Go: `strings`, `unicode/utf8`. Native where Go returns a slice (`split`, `toArray`). Kelp: the rest |
+| `String` | 25 | Text, counted in characters | Go: `strings`, `unicode/utf8`. Native where Go returns a slice (`split`, `toArray`). Kelp: the rest |
 | `Char` | 8 | Single characters | Go: `unicode` |
-| `Bytes` | 12 | Immutable bytes, searched and cut without copying | Go: `bytes` |
+| `Bytes` | 13 | Immutable bytes, searched and cut without copying | Go: `bytes` |
 | `Int` | 11 | Parsing, safe division, conversions to `Int` | Go: `strconv`. Native: conversions. Kelp: division |
 | `Int8` `Int16` `Int32` `UInt8` `UInt16` `UInt32` | 3 each | Conversion from `Int`, safe division | As `Int` |
 | `UInt64` | 4 | The same, and parsing | As `Int` |
