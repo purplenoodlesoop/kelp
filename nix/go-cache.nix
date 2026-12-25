@@ -45,7 +45,7 @@ let
   corpusModules =
     (pkgs.buildGoModule {
       pname = "kelp-corpus";
-      version = "0.1.0";
+      version = "0.2.0";
       src = fileset.toSource {
         root = ../tests/corpus/modules;
         fileset = fileset.unions [

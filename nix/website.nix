@@ -37,14 +37,14 @@ let
   nodejs = pkgs.nodejs_24;
   website = pkgs.buildNpmPackage {
     pname = "kelp-website";
-    version = "0.1.0";
+    version = "0.2.0";
     inherit nodejs;
     src = tested;
     sourceRoot = "source/website";
     npmDeps = pkgs.fetchNpmDeps {
       inherit src;
       name = "kelp-website-npm-deps";
-      hash = "sha256-ICFDYudYsWp87vMfVnetvS9mMVdFunD3D8wNTvkjV+o=";
+      hash = "sha256-o3gQmtwfPS4JD7tnru4ROx5zSvsKRnGrBqsnT4+tfVM=";
     };
     npmBuildScript = "build";
     dontNpmInstall = true;

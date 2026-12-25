@@ -96,7 +96,7 @@ through its `AGENTS.md`, or read [`skills/kelp/SKILL.md`](skills/kelp/SKILL.md).
 The first commit is from 2026-12-19, and this is **0.1**: it is used for real, and it
 still changes. A new version may ask you to change a program, and the
 [release notes](https://github.com/purplenoodlesoop/kelp/releases) say what and how. To stay
-on a version, name it in your flake: `github:purplenoodlesoop/kelp/v0.1.0`.
+on a version, name it in your flake: `github:purplenoodlesoop/kelp/v0.2.0`.
 
 [`island`](https://github.com/purplenoodlesoop/island) runs on Kelp: a private mesh
 network whose servers, agents and command line are in Kelp, with 409 tests and

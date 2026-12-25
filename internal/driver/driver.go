@@ -38,7 +38,7 @@ import (
 )
 
 // Version is the compiler's version, printed by "kelp version".
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 // Options are shared by all commands and by what makes a program as a whole.
 type Options struct {
