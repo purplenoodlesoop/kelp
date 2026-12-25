@@ -681,6 +681,20 @@ let
       ++ more
     ) (ownStep // testEnv module);
 
+  # The tests of all modules are the steps that there are, with their results
+  # together.
+  allTests =
+    more:
+    pkgs.runCommandLocal "kelp-tests-${name}"
+      {
+        steps = map (module: testRun module more) testModules;
+        passAsFile = [ "steps" ];
+      }
+      ''
+        mkdir "$out"
+        for step in $(cat "$stepsPath"); do cat "$step/results.jsonl"; done >"$out/results.jsonl"
+      '';
+
   # By the parts of their modules' names, what of makes of each.
   tree =
     of:
@@ -710,18 +724,21 @@ let
       }
     ) testModules;
 
-  # What of makes with some flags, with the same that says what it finds and does
-  # not fail in results. Modules have capital letters, so the words before them are
-  # never taken for one, and no test's name is taken for a word.
+  # Without a module, all of them. What is wanted stands before the module: these
+  # words have small letters and modules capital ones, so none is taken for another,
+  # and no test's name for a word.
   reporting =
     run: module: more:
     run module ([ "--report" ] ++ more);
-  test = testsBy testRun // {
-    results = testsBy (reporting testRun);
-    release = testsBy releaseTestRun // {
-      results = testsBy (reporting releaseTestRun);
+  test =
+    allTests [ ]
+    // testsBy testRun
+    // {
+      results = allTests [ "--report" ] // testsBy (reporting testRun);
+      release = testsBy releaseTestRun // {
+        results = testsBy (reporting releaseTestRun);
+      };
     };
-  };
 
   # Everything that is wrong in the project, whichever program uses it.
   checkWith =

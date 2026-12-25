@@ -1,0 +1,9 @@
+import Std.Test
+
+adds[Test]() {
+  Test.assertEqual(2, 1 + 1)
+}
+
+isSmall[Test]() {
+  Test.forAll((Int n) -> Test.assert(n < 20))
+}

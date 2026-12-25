@@ -224,8 +224,8 @@ in
   checks = lib.mapAttrs (_: s: s.checks) each;
   # nix build .#check, .#check.results, .#test.<Module>, .#test.<Module>.<test>, and
   # .#test.results, .#test.release and .#test.release.results before a module
-  # likewise; .#doc, nix run .#bench.<Module>, and
-  # .#cross.<system>.<program>, a release for another system.
+  # likewise; .#test and .#test.results alone are of all modules; .#doc,
+  # nix run .#bench.<Module>, and .#cross.<system>.<program>, a release for another system.
   legacyPackages = lib.mapAttrs (_: s: s.legacyPackages) each;
   devShells = lib.mapAttrs (_: s: s.devShells) each;
   formatter = lib.mapAttrs (_: s: s.formatter) each;

@@ -2252,8 +2252,9 @@ These are for work on the project, beside the programs (`nix run . -- a b`) and 
 |---|---|
 | `nix build .#check` | the errors of all modules at once |
 | `nix build .#test.<Module>` | the tests of one module; `.#test.<Module>.<test>` runs one |
+| `nix build .#test` | the tests of all modules |
 | `nix build .#test.release.<Module>` | the same tests in a release build, which `nix flake check` does not run |
-| `nix build .#check.results`, `.#test.results.<Module>`, `.#test.release.results.<Module>` | the same as JSON lines in `errors.jsonl` and `results.jsonl`, without failing |
+| `nix build .#check.results`, `.#test.results`, `.#test.results.<Module>`, `.#test.release.results.<Module>` | the same as JSON lines in `errors.jsonl` and `results.jsonl`, without failing |
 | `nix build .#doc` | the documentation of every module, those of the packages and of Kelp too, `<Module>.txt` and `<Module>.jsonl`, and the uses of `Go.pure` in `trusted.txt` |
 | `nix build .#cross.<system>.<program>` | a release of a program for another of the project's systems |
 | `nix run .#bench.<Module>` | runs the benchmarks of a module, in a release build; takes `--json`, `--filter` and `--benchtime` |

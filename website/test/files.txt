@@ -377,6 +377,7 @@ e5960325ed218fb5 tests/functor_two_instances/Functors.kelp
 cd97fa35bd29d6f7 tests/go_facts/Main.kelp
 5f41488d085e29c4 tests/go_functions/Main.kelp
 6e39079ca4db0895 tests/go_generics/Main.kelp
+f00a42d3b2443724 tests/go_init/Ask.kelp
 157ba4b31b06b730 tests/go_init/Hashes.kelp
 2321c5e020ad57be tests/go_init/HashesTest.kelp
 b074df521a533ed5 tests/go_init/Main.kelp
@@ -434,6 +435,12 @@ e0cc9adf6537da0b tests/nix_modules/Private.kelp
 9c43c9297d44260b tests/nix_modules/Shapes/Area.kelp
 7a2b4769a4072af2 tests/nix_modules/Shapes/Shape.kelp
 b071b637a42a7c8f tests/nix_modules/Sizes.kelp
+f00a42d3b2443724 tests/nix_tests/Ask.kelp
+b80aec421a211dde tests/nix_tests/Crash.kelp
+507aab91c2ea7d74 tests/nix_tests/FirstWriter.kelp
+9a7205179f98af41 tests/nix_tests/Hangs.kelp
+e4827fd62bb06f6c tests/nix_tests/Numbers.kelp
+a388baeb98f086f9 tests/nix_tests/SecondWriter.kelp
 ef71a3a5497a83aa tests/property_failure/Main.kelp
 9a91f0517673a887 tests/row_handlers/Main.kelp
 d6dc327b969b0ebf tests/run_cgo/Main.kelp

@@ -1,0 +1,10 @@
+// Has no test, though Nix takes `confirm` for a possible one: it sees no more than a
+// function without parameters and result that requires something.
+
+effect Ask {
+  Bool ask()
+}
+
+confirm[Ask]() {
+  _ = Ask.ask()
+}

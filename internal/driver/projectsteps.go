@@ -341,7 +341,8 @@ func (b *moduleBuild) libraryStep() error {
 }
 
 // runnerStep builds the benchmarks or the tests of a module as a release build,
-// which is what a program is measured as, with a list of them.
+// which is what a program is measured as, with a list of them. Nix finds tests by
+// the text of a module and may take another function for one, so there may be none.
 func (b *moduleBuild) runnerStep(m mode, dir, binary, listFile string) error {
 	s, err := b.releaseSession(m)
 	if err != nil {
@@ -349,11 +350,13 @@ func (b *moduleBuild) runnerStep(m mode, dir, binary, listFile string) error {
 	}
 	var todo []selected
 	if s.ok() {
-		if todo = s.selectTests(); len(todo) == 0 {
-			return fmt.Errorf("module %s has nothing to run", b.main)
-		}
-		if err := s.goBuild(dir, filepath.Join(b.out, binary)); err != nil {
-			return err
+		todo = s.selectTests()
+		if len(todo) > 0 {
+			if err := s.goBuild(dir, filepath.Join(b.out, binary)); err != nil {
+				return err
+			}
+		} else if m == modeBench {
+			return fmt.Errorf("module %s has no benchmarks", b.main)
 		}
 	}
 	if err := b.finished(s); err != nil {

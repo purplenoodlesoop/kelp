@@ -542,9 +542,11 @@ func (b *moduleBuild) runTestsStep() error {
 	if err := json.Unmarshal(data, &list); err != nil {
 		return err
 	}
+	var tests []testInfo
 	var todo [][2]string
 	for _, t := range list.Tests {
 		if slices.Contains(b.args, t.Name) != b.except {
+			tests = append(tests, t)
 			todo = append(todo, [2]string{list.Module, t.Name})
 		}
 	}
@@ -578,22 +580,23 @@ func (b *moduleBuild) runTestsStep() error {
 		return err
 	}
 	done := map[[2]string]TestResult{}
-	if err := s.runTests(bin, todo, done); err != nil {
-		return err
+	if len(todo) > 0 {
+		if err := s.runTests(bin, todo, done); err != nil {
+			return err
+		}
 	}
 	var results []TestResult
-	failed := false
 	var lines bytes.Buffer
-	for _, t := range todo {
-		r, ok := done[t]
+	for i, t := range tests {
+		r, ok := done[todo[i]]
 		if !ok {
-			continue
+			// Whoever reads the results alone has to learn of it too.
+			r = TestResult{Module: list.Module, Test: t.Name, Pure: t.Pure, Status: "fail", Message: "the test binary ended before this test did", Span: t.Span}
 		}
 		if r.Status != "pass" && b.project != "" && missesSource(r.Message) {
 			r.Message += "\nnote: under Nix the sources of the project's modules are not among the files of a test, so that a change of one runs no test that does not use it. A test that reads one gets it through testFiles of kelp.lib.project, from the directory that KELP_TEST_FILES names"
 		}
 		results = append(results, r)
-		failed = failed || r.Status != "pass"
 		line, err := json.Marshal(r)
 		if err != nil {
 			return err
@@ -603,11 +606,22 @@ func (b *moduleBuild) runTestsStep() error {
 	if err := os.WriteFile(filepath.Join(b.out, "results.jsonl"), lines.Bytes(), 0o644); err != nil {
 		return err
 	}
+	// Of a step that fails Nix shows the end of what it said.
+	failed := func(t TestResult) bool { return t.Status != "pass" }
+	wrong := slices.ContainsFunc(results, failed)
+	slices.SortStableFunc(results, func(x, y TestResult) int {
+		if failed(x) == failed(y) {
+			return 0
+		} else if failed(x) {
+			return 1
+		}
+		return -1
+	})
 	WriteTestResults(b.opt.Stderr, results)
 	if len(results) == 0 && len(b.args) > 0 {
 		return fmt.Errorf("module %s has no test %s", list.Module, strings.Join(b.args, ", "))
 	}
-	if ds := s.diags.Sorted(); (failed || len(ds) > 0) && !b.report {
+	if ds := s.diags.Sorted(); (wrong || len(ds) > 0) && !b.report {
 		return &moduleFailed{diags: ds, source: func(string) []byte { return nil }}
 	}
 	return nil

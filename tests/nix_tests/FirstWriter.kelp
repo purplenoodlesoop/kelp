@@ -1,0 +1,7 @@
+import Std.File
+
+// Every module has the project's files for itself.
+findsTheWordAndChangesIt[Go, Test]() {
+  Test.assertEqual(Ok("first"), try(() -> File.read("word.txt")))
+  Test.assertEqual(Ok(()), try(() -> File.write("word.txt", "changed")))
+}

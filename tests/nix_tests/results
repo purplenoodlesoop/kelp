@@ -1,0 +1,9 @@
+Crash.before pass
+Crash.endsTheProcess fail
+Crash.neverRuns fail
+FirstWriter.findsTheWordAndChangesIt pass
+Hangs.hangs fail
+Hangs.afterIt pass
+Numbers.adds pass
+Numbers.isSmall fail
+SecondWriter.findsItToo pass

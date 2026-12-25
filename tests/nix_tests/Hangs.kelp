@@ -1,0 +1,10 @@
+import Std.Task
+import Std.Time
+
+hangs[Async, Go, Test]() {
+  Task.sleep(Time.minutes(10))
+}
+
+afterIt[Go, Test]() {
+  Test.assert(True)
+}

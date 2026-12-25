@@ -65,7 +65,7 @@ addsAgain[Go, Test]() {
 		{"adds addsAgain", 0, []string{"PASS Sums.adds (pure)", "PASS Sums.addsAgain"}},
 		{"subtracts", 1, []string{"FAIL Sums.subtracts (pure)"}},
 		{"--except subtracts", 0, []string{"PASS Sums.adds (pure)", "PASS Sums.addsAgain"}},
-		{"--except --timeout 0", 1, []string{"PASS Sums.adds (pure)", "FAIL Sums.subtracts (pure)", "PASS Sums.addsAgain"}},
+		{"--except --timeout 0", 1, []string{"PASS Sums.adds (pure)", "PASS Sums.addsAgain", "FAIL Sums.subtracts (pure)"}},
 		{"nothing", 2, nil},
 	} {
 		st, err := parseModuleStep(append([]string{"run-tests", "--tests", tests, "--out", t.TempDir()}, strings.Fields(c.args)...))

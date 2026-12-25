@@ -25,7 +25,8 @@ const usage = `Kelp compiles Kelp programs to Go. A project is built, run and te
   nix build                          build it; .#release builds it for speed
   nix build -L .#check               show the errors of all modules
   nix build -L .#test.Shop           run the tests of the module Shop;
-                                     .#test.Shop.sellsTea runs one of them
+                                     .#test.Shop.sellsTea runs one of them,
+                                     and .#test those of all modules
   nix run .#bench.Speed              run the benchmarks of the module Speed
   nix build .#doc                    write down what each module offers
   nix flake check                    run every check of the project
@@ -57,7 +58,7 @@ var gone = map[string]string{
 	"check": `kelp check is gone: "nix build -L .#check" shows the errors of all modules`,
 	"build": `kelp build is gone: "nix build" builds the program, "nix build .#release" one for speed, and "nix build .#<name>" a library of the project`,
 	"run":   `kelp run is gone: "nix run . -- <arguments>" runs the program`,
-	"test":  `kelp test is gone: "nix build -L .#test.<Module>" runs the tests of a module, and "nix flake check" those of all`,
+	"test":  `kelp test is gone: "nix build -L .#test.<Module>" runs the tests of a module, and "nix build -L .#test" those of all`,
 	"bench": `kelp bench is gone: "nix run .#bench.<Module>" runs the benchmarks of a module`,
 	"emit":  `kelp emit is gone: "nix build" builds the program, and keeps no Go code of it as a whole`,
 	"doc":   `kelp doc is gone: "nix build .#doc" writes down what each module offers, in result/<Module>.txt`,

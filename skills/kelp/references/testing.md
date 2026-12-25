@@ -3,7 +3,7 @@
 A test is a top-level function with no parameters that requires `Test`, in the
 module or in `CartTests.kelp` beside it. It may also require `Go` and `Async`; every
 other effect is handled inside it. `nix build .#test.CartTests` runs a module's tests,
-`.#test.CartTests.name` one, and `nix flake check` all; none runs again until something it
+`.#test.CartTests.name` one, and `.#test` all; none runs again until something it
 uses changed. Properties always get the same values: `testSeed = 1;` in the project's flake
 gives others, and `testTimeout = "2m";` more than 30 seconds for a test. A test runs in a
 sandbox without a network, with the project's files but not its `.kelp` sources.

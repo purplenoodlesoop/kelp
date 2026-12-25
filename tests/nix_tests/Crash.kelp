@@ -1,0 +1,15 @@
+import go "os" as Os
+
+// The end of the process costs the tests of this module alone their results.
+
+before[Go, Test]() {
+  Test.assert(True)
+}
+
+endsTheProcess[Go, Test]() {
+  Os.Exit(2)
+}
+
+neverRuns[Go, Test]() {
+  Test.assert(True)
+}
