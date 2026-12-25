@@ -203,6 +203,20 @@ func N_Std_Chan_select[B any](a *H_Async, cases []Case[B]) B {
 		}
 	}
 	i, v, ok := selectCases(a, cs)
+	if cases[i].C.timed {
+		// Time counts only when nothing else can go ahead, and Go chooses at random.
+		var others []reflect.SelectCase
+		var at []int
+		for j, c := range cases {
+			if !c.C.timed {
+				others, at = append(others, cs[j]), append(at, j)
+			}
+		}
+		others = append(others, reflect.SelectCase{Dir: reflect.SelectDefault})
+		if j, w, sent := selectCases(a, others); j < len(at) {
+			i, v, ok = at[j], w, sent
+		}
+	}
 	return Unbox[B](cases[i].C.result(v, ok))
 }
 

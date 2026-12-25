@@ -1,7 +1,7 @@
 0080af569d024dd8 doc/std-api/Array.kelp
 64bbb1a433bd31d6 doc/std-api/Bits.kelp
 36dbabbfeb79b51b doc/std-api/Bytes.kelp
-d4ff3b4c42e1a61e doc/std-api/Chan.kelp
+9561181a55a9311e doc/std-api/Chan.kelp
 b0f932fb054b812e doc/std-api/Char.kelp
 c9566e72481fa5bf doc/std-api/Debug.kelp
 08069cd2f200a287 doc/std-api/File.kelp
@@ -88,7 +88,7 @@ dc2349291e7ad461 internal/emit/testdata/bench/Service.kelp
 4b11c0992a1d3677 internal/emit/testdata/concurrent/aborts.kelp
 5c234c7c29c3b45b internal/emit/testdata/concurrent/callbacks.kelp
 696c8d3361f8ec15 internal/emit/testdata/concurrent/cancel.kelp
-c952aa9168c4da2a internal/emit/testdata/concurrent/channels.kelp
+4bc6f3031e0664aa internal/emit/testdata/concurrent/channels.kelp
 daf2a4d9e5d03667 internal/emit/testdata/concurrent/deeper.kelp
 66375aa097724342 internal/emit/testdata/concurrent/interop.kelp
 539ccb4817cb929e internal/emit/testdata/concurrent/programs.kelp
@@ -211,7 +211,7 @@ d2c27a880982a755 lib/Lib/X25519.kelp
 976f8c7e6c786708 std/Std/Array.kelp
 cfbc998079b53567 std/Std/Bits.kelp
 77b41c363da6c797 std/Std/Bytes.kelp
-ac4a90ba4be63180 std/Std/Chan.kelp
+25556ebcc7fbad64 std/Std/Chan.kelp
 65c902047c2132e1 std/Std/Char.kelp
 dde6f0b4d1fcc137 std/Std/Debug.kelp
 4e6deeb6d1a7c090 std/Std/File.kelp

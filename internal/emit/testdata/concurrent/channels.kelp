@@ -152,6 +152,22 @@ selectWithATimeout[Async, Test]() {
   })
 }
 
+// The time counts only when nothing else can go ahead, even when it is up at once.
+selectTriesWithoutWaiting[Async, Test]() {
+  tried = numbers(2000).map((_) -> {
+    channel = Chan.make(1)
+    none = () -> False
+    now = (case) -> Chan.select([case, Chan.onTimeout(Time.seconds(0), none)])
+    (
+      now(channel.onReceive((_) -> True)),
+      now(channel.onSend(1, (ok) -> ok)),
+      now(channel.onSend(2, (ok) -> ok)),
+      now(channel.onReceive((got) -> got == Some(1)))
+    )
+  })
+  Test.assert(tried.all((one) -> one == (False, True, False, True)))
+}
+
 // A select that waits to send notices that its channel is closed.
 selectAndClose[Async, Test]() {
   results = Task.all(numbers(100), 8, (_) -> {
