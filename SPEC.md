@@ -502,6 +502,10 @@ users.map(f)                             // same as Functor.map(users, f): "Call
 - Lambda parameters are all typed or all untyped, and a lambda has no result
   annotation. Typed lambda parameters, `(Int x) -> x + 1`, and typed
   bindings, `User admin = ...`, write the type first. A lambda's body extends as far right as possible.
+- A lambda has an arrow and is not written `(x) { ... }`, since a brace after parentheses means
+  something else already: `f(x) { ... }` defines a function, and in `match (a, b) { ... }` and
+  `if (a) { ... }` the parentheses hold a value. The arrow says at once that names are bound, the body
+  needs no braces, and it reads as in `match`, where what is on the left becomes what is on the right.
 - A lambda's parameter may be a pattern that always matches, as in a binding:
   `((name, count)) -> ...` takes a tuple apart, `(User(id, ...)) -> ...` a type
   with one variant. `(a, b) -> ...` has two parameters, `((a, b)) -> ...` one.
@@ -1866,8 +1870,8 @@ Approved for now:
 - An unnamed Go struct whose fields have tags works where its type is inferred,
   but the type cannot be written in Kelp.
 - `kelp` never downloads Go modules; Nix provides them.
-- No language server, REPL or debugger; agents use `nix build .#check.results` and
-  `nix build .#doc`.
+- No language server: agents ask the compiler, `nix build .#check.results`, which answers in
+  about a second, and read `nix build .#doc`. No REPL or debugger.
 - Building, running and testing goes through Nix alone. So a new file has to be known to
   git; only programs that the project names can be run; `.#check` is of the whole project
   and not of one module; tests run in Nix's sandbox, without the network or the files of
