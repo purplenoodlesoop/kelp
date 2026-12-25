@@ -71,6 +71,12 @@
       },
       {
         "module": "Main",
+        "test": "aPathLeadsThroughItsLinks",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "listingIsSorted",
         "pure": false,
         "status": "pass"

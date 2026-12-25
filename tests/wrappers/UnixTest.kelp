@@ -25,6 +25,21 @@ aFileHasTheModeItWasGiven[Test, Go]() {
   Test.assertEqual(Ok((shared, Unix.executable, Unix.private, "two", ["x"])), modes)
 }
 
+whatMayBeDoneWithAFileIsKnown[Test, Go]() {
+  allowed = try(() -> File.temporary((folder) -> {
+    path = "${folder}/x"
+    File.write(path, "")
+    modes = [Unix.executable, Unix.private, Mode(owner = Read, group = Nothing, others = Nothing)]
+    asked = modes.map((mode) -> {
+      Unix.setMode(path, mode)
+      (Unix.mayExecute(path), Unix.mayWrite(path))
+    })
+    missing = "${folder}/none"
+    (asked, Unix.mayExecute(folder), Unix.mayExecute(missing), Unix.mayWrite(missing))
+  }))
+  Test.assertEqual(Ok(([(True, True), (False, True), (False, False)], True, False, False)), allowed)
+}
+
 // Its owner has to read it, or the mode does not read either.
 everyModeIsReadAsItWasSet[Test, Go]() {
   accesses = [Nothing, Execute, Write, WriteExecute, Read, ReadExecute, ReadWrite, Everything]

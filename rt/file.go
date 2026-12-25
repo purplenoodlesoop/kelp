@@ -218,6 +218,26 @@ func N_Std_File__info(path string) fileInfo {
 	return r
 }
 
+func N_Std_File__resolved(path string) struct {
+	F0 int64
+	F1 string
+	F2 string
+} {
+	found, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		found, err = filepath.Abs(found)
+	}
+	s := statusOf(err)
+	if errors.Is(err, syscall.ENOTDIR) {
+		s = fileStatus{fileNotFound, ""}
+	}
+	return struct {
+		F0 int64
+		F1 string
+		F2 string
+	}{s.F0, s.F1, kelpText(found)}
+}
+
 func N_Std_File__createFolder(path string) fileStatus { return statusOf(os.MkdirAll(path, 0o777)) }
 
 // N_Std_File__createPrivateFolder makes every folder that is missing private,

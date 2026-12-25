@@ -222,6 +222,25 @@ aRelativePathStartsFromTheWorkingDirectory[Test, Go]() {
   }
 }
 
+aPathLeadsThroughItsLinks[Test, Go]() {
+  inFolder((folder) -> {
+    // The folder of tests may be behind a link itself.
+    real = File.resolved(folder)
+    File.createFolder(folder ++ "/a/b")
+    File.write(folder ++ "/a/b/file", "")
+    link(folder ++ "/a", folder ++ "/first")
+    link("first/b", folder ++ "/second")
+    link("none", folder ++ "/broken")
+    Test.assertEqual(real ++ "/a/b/file", File.resolved(folder ++ "/second/file"))
+    Test.assertEqual(real ++ "/a", File.resolved(folder ++ "/a/b/../"))
+    Test.assert(File.resolved(".").startsWith("/"))
+    ["/none", "/broken", "/second/file/below"].forEach((name) -> Test.assertEqual(
+      FileNotFound(path = folder ++ name),
+      errorOf(() -> File.resolved(folder ++ name))
+    ))
+  })
+}
+
 listingIsSorted[Test, Go]() {
   inFolder((folder) -> {
     Test.assertEqual([], File.list(folder))

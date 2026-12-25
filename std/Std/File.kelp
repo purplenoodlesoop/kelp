@@ -91,6 +91,14 @@ Option<FileInfo> info[Go, Fail<FileError>](String path) {
   }
 }
 
+/// Where the path leads through all links, from the root on: two paths to one file give the same.
+/// Fails when nothing is there.
+String resolved[Go, Fail<FileError>](String path) {
+  (status, message, found) = _resolved(path)
+  _check(path, status, message)
+  found
+}
+
 /// Creates the folder and those above it. Nothing happens when it exists.
 createFolder[Go, Fail<FileError>](String path) {
   (status, message) = _createFolder(path)
@@ -172,6 +180,8 @@ _removeFolder[Go, Fail<FileError>](String folder) {
 // Whether something is there, then (folder, size) and the time of the last
 // change, as seconds since 1970 and as text.
 (Int, String, Bool, (Bool, Int), (Int, String)) _info[Go](String path)
+
+(Int, String, String) _resolved[Go](String path)
 
 (Int, String) _createFolder[Go](String path)
 

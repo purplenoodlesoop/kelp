@@ -15,6 +15,7 @@ import go "io/fs" as Fs
 import go "os" as Os
 import go "os/user" as GoUser
 import go "path/filepath" as Filepath
+import go "syscall" as Syscall
 
 /// The number by which the system knows a user.
 type UserId(UInt32)
@@ -89,6 +90,21 @@ Mode mode[Go, Fail<FileError>](String path) {
 
 setMode[Go, Fail<FileError>](String path, Mode mode) {
   _about(path, () -> Os.Chmod(path, mode._goMode()))
+}
+
+/// Whether the user of this program may run the file, or enter the folder. False when nothing is there.
+Bool mayExecute[Go](String path) {
+  _allows(path, 1)
+}
+
+/// Whether the user of this program may write to it. False when nothing is there.
+Bool mayWrite[Go](String path) {
+  _allows(path, 2)
+}
+
+// By the system's numbers for the question. Whether something may be done can change before it is.
+Bool _allows[Go](String path, Int what) {
+  try(() -> Syscall.Access(path, Num.fromInt(what))).toOption() != None
 }
 
 /// Gives the file to the user and its first group. Only root may. A link itself is given, not what

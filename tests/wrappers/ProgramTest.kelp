@@ -1,6 +1,6 @@
 // Programs that run beside this one, over pipes and in terminals of their own.
 
-import Lib.Program (Pipes, Program, Running, Screen, Signal, Size, Unfinished, Variables)
+import Lib.Program (Pipes, ProcessId, Program, Running, Screen, Signal, Size, Unfinished, Variables)
 import Std.Bytes (Bytes)
 import Std.File
 import Std.Go
@@ -151,6 +151,20 @@ aProgramThatIsGoneHasNoName[Test, Go, Async]() {
       with running = _shell("exit 0").overPipes()
       _ = running.ended()
       Program.nameOf(running.process())
+    })
+  )
+}
+
+aProcessIsAskedToEndByItsNumber[Test, Go, Async]() {
+  Test.assertEqual(
+    Err(Program.CommandKilled(program = "/bin/sh", signal = Terminated)),
+    try(() -> {
+      with running = _shell("echo ready; exec sleep 30").overPipes()
+      _ = _until(running, "ready", "")
+      // None of these is a process, and this program is not in what they would name.
+      [0, -1].forEach((number) -> Program.terminate(ProcessId(number)))
+      Program.terminate(running.process())
+      running.ended()
     })
   )
 }

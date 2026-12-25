@@ -185,6 +185,18 @@ Option<String> nameOf[Go, Async](ProcessId process) {
   }
 }
 
+/// Asks the process to end, with SIGTERM, and only this one. Nothing happens when it is gone or is
+/// not this user's.
+///
+/// A number says little: when the process has ended, the system may give its number to another one,
+/// of anybody's. So look right before whether it is still the one that is meant. For a program that
+/// this one runs there is `signal`, which cannot reach another.
+terminate[Go](ProcessId process) {
+  ProcessId(number) = process
+  // 0 and less are groups of processes, that of this program among them.
+  if number > 0 { _ = try(() -> Syscall.Kill(number, Syscall.SIGTERM)) }
+}
+
 Option<String> _nameIn(String path) {
   if path == "" { None } else { Some(Filepath.Base(path)) }
 }

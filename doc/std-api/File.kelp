@@ -53,6 +53,10 @@ Array<String> list[Go, Fail<FileError>](String path)
 /// What is at the path, `None` when nothing is. Links are followed.
 Option<FileInfo> info[Go, Fail<FileError>](String path)
 
+/// Where the path leads through all links, from the root on: two paths to one file give the same.
+/// Fails when nothing is there.
+String resolved[Go, Fail<FileError>](String path)
+
 /// Creates the folder and those above it. Nothing happens when it exists.
 createFolder[Go, Fail<FileError>](String path)
 

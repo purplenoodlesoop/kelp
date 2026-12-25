@@ -4,7 +4,7 @@
 d4ff3b4c42e1a61e doc/std-api/Chan.kelp
 b0f932fb054b812e doc/std-api/Char.kelp
 c9566e72481fa5bf doc/std-api/Debug.kelp
-cb98fe558cb313d1 doc/std-api/File.kelp
+08069cd2f200a287 doc/std-api/File.kelp
 ec4ef2924c82679d doc/std-api/Float.kelp
 2ea86c95ab739b6e doc/std-api/Float32.kelp
 193975ef58dff1c0 doc/std-api/Go.kelp
@@ -181,7 +181,7 @@ c66ed3dcf1565bfe lib/Lib/MlDsa.kelp
 05fb753534106362 lib/Lib/MlKem.kelp
 cbb6a221e464742c lib/Lib/Network.kelp
 30c7c6458eed797c lib/Lib/PacketRules.kelp
-d322cefeee0d5956 lib/Lib/Program.kelp
+e8fcb43e731387bf lib/Lib/Program.kelp
 7f9c06b6d1580991 lib/Lib/Protobuf.kelp
 d997409ae82ed244 lib/Lib/Protobuf/Any.kelp
 7e09621a0cc2ccc1 lib/Lib/Protobuf/Api.kelp
@@ -204,7 +204,7 @@ d34082dd7e3d1909 lib/Lib/Sqlite.kelp
 0560a385057dbd34 lib/Lib/Ssh.kelp
 f6629975c758e8f9 lib/Lib/Terminal.kelp
 2563e0082bb1f2c3 lib/Lib/Udp.kelp
-a8a5c798c26f434c lib/Lib/Unix.kelp
+b79013385dce7f9f lib/Lib/Unix.kelp
 eca4360a2122ae14 lib/Lib/Url.kelp
 72c6c176a6a18551 lib/Lib/WireGuard.kelp
 d2c27a880982a755 lib/Lib/X25519.kelp
@@ -214,7 +214,7 @@ cfbc998079b53567 std/Std/Bits.kelp
 ac4a90ba4be63180 std/Std/Chan.kelp
 65c902047c2132e1 std/Std/Char.kelp
 dde6f0b4d1fcc137 std/Std/Debug.kelp
-80cb089ccf9d8f2b std/Std/File.kelp
+4e6deeb6d1a7c090 std/Std/File.kelp
 bef633e205bbf18a std/Std/Float.kelp
 aa79cbf38dcc19ae std/Std/Float32.kelp
 18f7655f8d72c41a std/Std/Go.kelp
@@ -476,7 +476,7 @@ d9a5c08ee4e50d1a tests/std_collections/Maps.kelp
 6df5830864a562e9 tests/std_collections/SortedSets.kelp
 3626d7f9f90befa0 tests/std_date/Main.kelp
 64240f79699df8e5 tests/std_debug/Main.kelp
-9499e070bfb0ba8c tests/std_file/Main.kelp
+69e2caab02f30ec4 tests/std_file/Main.kelp
 2077783d72e8dd12 tests/std_file_crash/Main.kelp
 b55b134f103053c8 tests/std_float/Main.kelp
 aba78b4ae7bd368b tests/std_float32/Main.kelp
@@ -525,7 +525,7 @@ a1fbe77ac26f73c3 tests/wrappers/HttpTest.kelp
 710f4dbf149b1063 tests/wrappers/Known.kelp
 08b89ab23fe5bbfc tests/wrappers/LocalSocketTest.kelp
 aab15dddad7088e1 tests/wrappers/Other/Shared.kelp
-8a82e2dd7ca49ab1 tests/wrappers/ProgramTest.kelp
+9c40c535680e0557 tests/wrappers/ProgramTest.kelp
 ed66c00c974a0e1e tests/wrappers/ProtobufTest.kelp
 7def5bd9a09f4a3b tests/wrappers/QrTest.kelp
 64431da24ae5cb87 tests/wrappers/RpcTest.kelp
@@ -537,7 +537,7 @@ af6f915efd122613 tests/wrappers/TerminalTest.kelp
 c30d3549f3a85d14 tests/wrappers/TextualTest.kelp
 f66eedcd60c422be tests/wrappers/Typed.kelp
 7abd1c280dd7011b tests/wrappers/TypedTest.kelp
-a79e127d33ec7428 tests/wrappers/UnixTest.kelp
+e4e4ce7fd936333e tests/wrappers/UnixTest.kelp
 c77f3555fc533408 tests/wrappers/UploadTest.kelp
 e4e47ce9d956aee2 tests/wrappers/UrlTest.kelp
 c98613907bac9fc4 tests/wrappers/WaitingTest.kelp
