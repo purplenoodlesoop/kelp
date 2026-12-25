@@ -160,6 +160,70 @@ work. Arms that do the same are one arm with `|`.
 
 `type Deciding = [State<Edge>, Secrets, Random, Log]`, then `[Deciding]`.
 
+## What makes a program long
+
+Not its lines but its parts that say nothing. Look for these when it works.
+
+### A type reads JSON, not functions that look into it
+
+Functions for a field of a `Json`, each with its case for the wrong kind, grow into a module.
+A type with the fields that are needed does all of it, and faster (`costs.md`).
+
+```text
+match field(row, "message").flatMap((message) -> text(message, "id")) { ... }
+```
+
+```kelp
+import Std.Json (JsonError)
+
+type Message(String id)
+
+type Row(String kind as "type", Option<Message> message)
+
+Option<Row> parse(String line) {
+  Result<JsonError, Row> read = try(() -> Json.decode(line))
+  read.toOption()
+}
+
+aRowIsRead[Test]() {
+  row = parse("{\"type\":\"said\",\"message\":{\"id\":\"a\"},\"more\":[1,2]}")
+  Test.assertEqual(Some(Row(kind = "said", message = Some(Message(id = "a")))), row)
+}
+```
+
+### One thing has one name
+
+An order `Reconnect(server)` for the caller, an operation `reconnect` that carries it out and an
+input `Reconnected(server, result)` that comes back are one thing with three names and three
+matches. Perform the operation where it is decided and use its result in the next line; a test
+handles the effect. What takes long and must not be waited for is a `Task.start` there, and only
+its result comes back as an input. Orders as data are for what is kept, sent or undone.
+
+```text
+Reconnect(server) -> wishes ++ [AskToReconnect(server)]        // here
+AskToReconnect(server) -> Reconnected(server, reconnect(server))  // in the loop
+Reconnected(server, Err(error)) -> note(error)                 // and here again
+```
+
+```text
+Reconnect(server) -> match Servers.reconnect(server) {
+  Ok(_) -> (),
+  Err(error) -> note(error)
+}
+```
+
+### No second type that is nearly the first
+
+`Listed`, `ListedRow` and `ListedOnWire` with the same five fields need two functions that copy
+fields, and each new field is added five times. Keep one, with `as` for the names in JSON. If one
+has a field more, hold the first in it: `Found(Listed listed, Int size)`. A type of its own is
+for what a protocol fixes, and is turned into yours in one place.
+
+### No function that only calls another
+
+`_news(news)` for `_do(Tell(news))`, a getter for each field of a type, `now()` for `State.get()`:
+call the thing itself. A function earns its name with a rule, a decision or a second step.
+
 ## The shape of a module
 
 1. **A module is one idea**, and its first lines say it in the words of the domain. Then

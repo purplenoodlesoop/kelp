@@ -29,11 +29,11 @@ A project's own check script, if there is one, is what has to pass. An error nam
 that a note asks for before you check again. Fix the first error first. `nix fmt` writes the
 one layout; it is needed only where the project's check asks for it.
 
-**Code that compiles is half of it.** What you write is to be good enough to be shown as an
-example. So before you begin with more than a function, read `style.md`, and a module of the
-project that does something alike. When all is green, read what you wrote once more against
-`style.md`, as its reviewer: what is plumbing, what is said twice, what would a reader not
-need? Mend that before you call it done.
+**Code that compiles is half of it.** Before you begin with more than a function, read
+`style.md`, and a module of the project that does something alike. The last step, when all is
+green: **make it shorter**. Read it as its reviewer: what is plumbing, what is said twice, what
+only passes on? And when the input can be large, **measure** (`testing.md`); `costs.md` has
+what is quadratic.
 
 ## A whole program
 
@@ -154,6 +154,7 @@ them, and there is no `take`, `drop`, `flatten`, `toString` or `print`.
 | How do I write a class or an instance? | `classes.md` |
 | ... a class that every type gets by itself? | `derivation.md` |
 | How do I fake time, test a property, measure? | `testing.md` |
+| What is slow, or copies? How do I read a large file? | `costs.md` |
 | How do I run things at once, wait, repeat or time out? | `concurrency.md` |
 | How is a server, daemon or bot built? | `programs.md` |
 | JSON or logging? | `json-and-log.md` |
