@@ -33,8 +33,8 @@ Bytes readBytes[Go, Fail<FileError>](String path) {
   Bytes.fromArray(items)
 }
 
-/// The bytes from `start` on, at most `length` of them; none where the file has ended. The rest of the
-/// file is not read, so that the beginning or the end of a large one costs little.
+/// The bytes from `start` on, at most `length` of them; none where the file has ended. The rest of
+/// the file is not read, so that the beginning or the end of a large one costs little.
 Bytes readPart[Go, Fail<FileError>](String path, Int start, Int length) {
   (status, message, items) = _readPart(path, start.max(0), length.max(0))
   _check(path, status, message)
@@ -77,9 +77,9 @@ append[Go, Fail<FileError>](String path, String text) {
   _check(path, status, message)
 }
 
-/// Adds the bytes at the end of a file that only its owner can read and write (mode 0600), creating it
-/// when it is missing. One that was open to others is closed to them before the bytes go in. For what
-/// arrives in parts; after a crash it may end in the middle of one.
+/// Adds the bytes at the end of a file that only its owner can read and write (mode 0600), creating
+/// it when it is missing. One that was open to others is closed to them before the bytes go in. For
+/// what arrives in parts; after a crash it may end in the middle of one.
 appendPrivate[Go, Fail<FileError>](String path, Bytes bytes) {
   (status, message) = _appendPrivate(path, bytes.toArray())
   _check(path, status, message)

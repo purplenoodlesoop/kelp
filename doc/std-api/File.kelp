@@ -25,8 +25,8 @@ String read[Go, Fail<FileError>](String path)
 /// The whole file as bytes.
 Bytes readBytes[Go, Fail<FileError>](String path)
 
-/// The bytes from `start` on, at most `length` of them; none where the file has ended. The rest of the
-/// file is not read, so that the beginning or the end of a large one costs little.
+/// The bytes from `start` on, at most `length` of them; none where the file has ended. The rest of
+/// the file is not read, so that the beginning or the end of a large one costs little.
 Bytes readPart[Go, Fail<FileError>](String path, Int start, Int length)
 
 /// Makes the text the whole content of the file, creating it when it is missing. Its folder must
@@ -50,9 +50,9 @@ writePrivate[Go, Fail<FileError>](String path, Bytes bytes)
 /// Adds the text at the end of the file, creating it when it is missing.
 append[Go, Fail<FileError>](String path, String text)
 
-/// Adds the bytes at the end of a file that only its owner can read and write (mode 0600), creating it
-/// when it is missing. One that was open to others is closed to them before the bytes go in. For what
-/// arrives in parts; after a crash it may end in the middle of one.
+/// Adds the bytes at the end of a file that only its owner can read and write (mode 0600), creating
+/// it when it is missing. One that was open to others is closed to them before the bytes go in. For
+/// what arrives in parts; after a crash it may end in the middle of one.
 appendPrivate[Go, Fail<FileError>](String path, Bytes bytes)
 
 /// The names in a folder, sorted, without the folder's own path. A name that is not UTF-8 has

@@ -1,10 +1,10 @@
 0080af569d024dd8 doc/std-api/Array.kelp
 64bbb1a433bd31d6 doc/std-api/Bits.kelp
 36dbabbfeb79b51b doc/std-api/Bytes.kelp
-9561181a55a9311e doc/std-api/Chan.kelp
+ecb3b692a2419024 doc/std-api/Chan.kelp
 b0f932fb054b812e doc/std-api/Char.kelp
 c9566e72481fa5bf doc/std-api/Debug.kelp
-617adebcbd9e90ad doc/std-api/File.kelp
+b6e80cf8e9e50d3d doc/std-api/File.kelp
 ec4ef2924c82679d doc/std-api/Float.kelp
 2ea86c95ab739b6e doc/std-api/Float32.kelp
 193975ef58dff1c0 doc/std-api/Go.kelp
@@ -211,10 +211,10 @@ d2c27a880982a755 lib/Lib/X25519.kelp
 976f8c7e6c786708 std/Std/Array.kelp
 cfbc998079b53567 std/Std/Bits.kelp
 77b41c363da6c797 std/Std/Bytes.kelp
-25556ebcc7fbad64 std/Std/Chan.kelp
+29c48edcb3970f75 std/Std/Chan.kelp
 65c902047c2132e1 std/Std/Char.kelp
 dde6f0b4d1fcc137 std/Std/Debug.kelp
-8df1bfc4b39f1458 std/Std/File.kelp
+7d6fcc53d210e4c3 std/Std/File.kelp
 bef633e205bbf18a std/Std/Float.kelp
 aa79cbf38dcc19ae std/Std/Float32.kelp
 18f7655f8d72c41a std/Std/Go.kelp

@@ -58,10 +58,10 @@ Case<b> onReceive[Source<c>](c<a> channel, b fn(Option<a>) result)
 Case<b> onSend[Sink<c>](c<a> channel, a value, b fn(Bool) result)
 
 /// The case of this much time going by since the `select` began: a task that waits for a message or
-/// for the next thing it has to do. It is chosen only when no other case can go ahead: with no time at
-/// all a `select` tries the others and does not wait. `Task.timeout` around a `receive` is no
-/// substitute, since the time can be up just after a value was taken from the channel, and then the
-/// value is lost.
+/// for the next thing it has to do. It is chosen only when no other case can go ahead: with no time
+/// at all a `select` tries the others and does not wait. `Task.timeout` around a `receive` is no
+/// substitute, since the time can be up just after a value was taken from the channel, and then
+/// the value is lost.
 Case<b> onTimeout(Duration duration, b fn() result)
 
 // Instances.
