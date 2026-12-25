@@ -8,11 +8,15 @@ without fields is its name, one with fields is `{"Circle": {"radius": 1.0}}`.
 `decode` needs the type to be known and fails with `Fail<JsonError>`;
 `Json.errorMessage` says where. Fields the type does not have are ignored. `String id as "user_id"` sets
 the JSON name of a field, and `type Risk = Low as "low" | High as "high"` that of a variant.
-A tuple has no JSON form: write a record, `Json.encode((id = id, total = total))`. Options: `Json.encodeWith(value, JsonOptions(...Json.defaults, naming =
+A tuple has no JSON form: write a record with its names, `Json.encode((id = id, total = total))`;
+`(id, total)` is a tuple. The fields of such a record come in the order of their names, however
+they are written, since it has no declaration; those of a declared type come as declared. Options: `Json.encodeWith(value, JsonOptions(...Json.defaults, naming =
 Json.snakeCase))`. A shape not known in advance decodes to the `Json` tree.
 To read two fields of a large text, decode to a type with those two: the rest is checked and
 not built. Of `Bytes`, `String.fromBytes(line)` makes the text without a copy.
-A variant whose field has no name holds it directly, `{"Running": 5}`. `Instant`,
+A field cannot be called `type`: `String kind as "type"`. Where `type` names the variant,
+`{"type": "circle", "radius": 1.0}`, the option `variants = VariantAsField(name = "type")` reads and
+writes it. A variant whose field has no name holds it directly, `{"Running": 5}`. `Instant`,
 `Date`, `Set` and `Map` have their forms already; a map is an object when its
 keys are text or numbers, or a type with an instance of `Textual`. A type whose variants
 all have no fields has that by itself: its text is the name, the one after `as` if there is one.
@@ -79,6 +83,56 @@ json[Test]() {
     "{\"order_id\":\"a\",\"total_cents\":5,\"note\":null}",
     Json.encodeWith(order, snake)
   )
+}
+```
+
+## A `Json` already in hand
+
+A part of a message whose shape depends on another part is a `Json` field, and is read when that is
+known: `FromJson.fromJson(json, Json.defaults)` is `decode` for a `Json`, and
+`value.toJson(Json.defaults)` is `encode`. The import lists the classes, `FromJson` and `ToJson`.
+
+A type refuses the whole message for one field that does not fit, also where the field is an
+`Option`. That is right for your own files. Where others write the message and one odd field must not
+lose the rest, read the fields one by one, with two helpers:
+
+```kelp
+import Std.Array
+import Std.Json (FromJson, Json, JsonError, ToJson)
+import Std.Map
+
+type Call(String method, Json params)
+
+type Tool(String id, Option<String> title, Option<Int> line)
+
+/// A field that has to be there.
+a given[FromJson<a>, Fail<JsonError>](Json json, String name) {
+  field = match json {
+    JsonObject(fields) -> fields.get(name),
+    else -> None
+  }
+  FromJson.fromJson(field.orFail(JsonMismatch(path = name, message = "is missing")), Json.defaults)
+}
+
+/// One that may be there: `None` also when it is something else.
+Option<a> maybe[FromJson<a>](Json json, String name) {
+  try(() -> given(json, name)).toOption()
+}
+
+Tool tool[Fail<JsonError>](Json json) {
+  Tool(id = given(json, "id"), title = maybe(json, "title"), line = maybe(json, "line"))
+}
+
+aWrongFieldLosesOnlyItself[Test]() {
+  Result<JsonError, Tool> read = try(() -> {
+    Call(method, params) = Json.decode(
+      "{\"method\":\"tool\",\"params\":{\"id\":\"a\",\"title\":\"Read\",\"line\":\"x\"}}"
+    )
+    Test.assertEqual("tool", method)
+    tool(params)
+  })
+  Test.assertEqual(Ok(Tool(id = "a", title = Some("Read"), line = None)), read)
+  Test.assertEqual(JsonObject(Map.fromArray([("a", JsonInt(1))])), (a = 1).toJson(Json.defaults))
 }
 ```
 

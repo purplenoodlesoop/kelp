@@ -27,7 +27,7 @@ nix build .#doc                      # then read result/Std.String.txt: a module
 A project's own check script, if there is one, is what has to pass. An error names the cause;
 **a `fix:` has been tried and works, so make that edit**, in every file it names, and do all
 that a note asks for before you check again. Fix the first error first. `nix fmt` writes the
-one layout; it is needed only where the project's check asks for it.
+one layout, where the project's check asks for it (`project.md`).
 
 **Code that compiles is half of it.** Before you begin with more than a function, read
 `style.md`, and a module of the project that does something alike. The last step, when all is
@@ -115,10 +115,10 @@ bookings[Test]() {
 
 ## Rules that bite
 
-- **Fields.** `User(id = "1", age = 30)`: named fields are given by name, also a single one.
-  A bare `id` means `id = id`, in patterns too. `User(...old, age = 31)` copies. In a
-  pattern, `User(id, ...)` skips the others and `Circle(...)` all of them, never `Circle(_)`. Only a field declared without a
-  name goes by position: `type Email(String)`, `Email("a@b.c")`.
+- **Fields.** `User(id = "1", age = 30)`: named fields go by name, also a single one. There
+  a bare `id` means `id = id`, in patterns too; `(id, age)`, with no type, is a tuple.
+  `User(...old, age = 31)` copies. In a pattern, `User(id, ...)` skips the others and
+  `Circle(...)` all, never `Circle(_)`. A field declared without a name goes by position: `type Email(String)`, `Email("a@b.c")`.
 - **`x.f(y)`** is `f(x, y)`, where `f` is of the module that declares `x`'s type, or a method of a
   class: `users.filter(isNew).map((user) -> user.name)`. No import is needed for it. What takes the
   value elsewhere, or is of another module, is called with its module: `String.join(parts, ", ")`.

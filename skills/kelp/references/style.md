@@ -167,7 +167,9 @@ Not its lines but its parts that say nothing. Look for these when it works.
 ### A type reads JSON, not functions that look into it
 
 Functions for a field of a `Json`, each with its case for the wrong kind, grow into a module.
-A type with the fields that are needed does all of it, and faster (`costs.md`).
+A type with the fields that are needed does all of it, and faster (`costs.md`). Only where others
+write the message and a wrong field must not lose the rest are two helpers better
+(`json-and-log.md`).
 
 ```text
 match field(row, "message").flatMap((message) -> text(message, "id")) { ... }

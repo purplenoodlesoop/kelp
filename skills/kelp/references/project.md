@@ -31,5 +31,10 @@ nix run .#deps                    # after importing a new Go package, or a wrapp
 nix flake check                   # every test, the types and the layout: before you finish
 ```
 
+A project may have a `nix fmt` of its own that leaves Kelp alone. After it,
+`nix develop -c kelp fmt --check .` lists the `.kelp` files that are not in the one layout, and
+without `--check` writes them. Where the project's shell has no `kelp`, it is
+`nix run github:purplenoodlesoop/kelp -- fmt --check .`.
+
 Without `-L` Nix shows only the last 25 lines. A command that says nothing found nothing wrong. What did not change is not built or tested
 again. E0012 names a Go module that a wrapper needs and `go.mod` lacks: run `nix run .#deps`.

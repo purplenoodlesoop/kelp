@@ -56,6 +56,9 @@ Rules that bite:
 
 - A product has named fields or one unnamed field. `type Pair(Int, Int)` is an
   error; name them.
+- A bare name stands for a field only after a type's name, whose declaration says which fields there
+  are: `User(id, age)`. `(id, age)` is a tuple, and the record `(id = id, age = age)`. The order in
+  which a record's fields are written means nothing: shown and in JSON they come by name.
 - `User("1", 30)` is an error: `User(id = "1", age = 30)`. This holds for one
   named field too: `type Money(Int cents)` is built `Money(cents = 5)`, while
   `type Email(String)` is built `Email("a@b.c")`.
