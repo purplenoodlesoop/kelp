@@ -181,7 +181,7 @@ c66ed3dcf1565bfe lib/Lib/MlDsa.kelp
 05fb753534106362 lib/Lib/MlKem.kelp
 cbb6a221e464742c lib/Lib/Network.kelp
 30c7c6458eed797c lib/Lib/PacketRules.kelp
-e8fcb43e731387bf lib/Lib/Program.kelp
+c6ed1c3d08f68f91 lib/Lib/Program.kelp
 7f9c06b6d1580991 lib/Lib/Protobuf.kelp
 d997409ae82ed244 lib/Lib/Protobuf/Any.kelp
 7e09621a0cc2ccc1 lib/Lib/Protobuf/Api.kelp
@@ -525,7 +525,7 @@ a1fbe77ac26f73c3 tests/wrappers/HttpTest.kelp
 710f4dbf149b1063 tests/wrappers/Known.kelp
 08b89ab23fe5bbfc tests/wrappers/LocalSocketTest.kelp
 aab15dddad7088e1 tests/wrappers/Other/Shared.kelp
-9c40c535680e0557 tests/wrappers/ProgramTest.kelp
+a83d822323326630 tests/wrappers/ProgramTest.kelp
 ed66c00c974a0e1e tests/wrappers/ProtobufTest.kelp
 7def5bd9a09f4a3b tests/wrappers/QrTest.kelp
 64431da24ae5cb87 tests/wrappers/RpcTest.kelp
