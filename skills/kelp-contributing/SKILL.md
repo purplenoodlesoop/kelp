@@ -53,6 +53,8 @@ nix flake check                           # the gate: build, tests, formatting
 
 After a change to any `.kelp` file, `go test ./internal/highlight -update` writes what
 the website's highlighter is tested with (`doc/highlighting.md`).
+No line of `std` is longer than 100 characters, comments too, which `kelp fmt` leaves as they
+are: `go test ./internal/syntax` finds those that are.
 
 One end-to-end case is `go test ./tests -run 'TestEndToEnd/<name>$'`. The library is
 embedded in the compiler: after a change in `std/` or `lib/`, build `kelp` again
