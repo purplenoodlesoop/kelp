@@ -95,3 +95,41 @@ func TestAScopeIsOneAllocation(t *testing.T) {
 		t.Errorf("%v allocations", n)
 	}
 }
+
+// A context that Go derives from that of a scope ends with it, and Go tells of no cause
+// but its own. A scope that hears of the end from that context first has to know the
+// cause all the same: a time limit takes only its own for the end of its action.
+func TestCauseThroughAContextOfGo(t *testing.T) {
+	type key struct{}
+	derived := map[string]func(context.Context) context.Context{
+		"a value": func(c context.Context) context.Context { return context.WithValue(c, key{}, 1) },
+		"a cancel": func(c context.Context) context.Context {
+			d, cancel := context.WithCancel(c)
+			t.Cleanup(cancel)
+			return d
+		},
+	}
+	root, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	for name, derive := range derived {
+		over := open(root)
+		over.cancel(errLost)
+		if got := causeOf(derive(over)); got != errLost {
+			t.Errorf("%s, already over: %v", name, got)
+		}
+		outer := open(root)
+		// It hears of the end from Go's context alone.
+		got := N_Std_Task__timeout(outer.async, nil, nanos(int(time.Millisecond)), func(c *Ctx) string {
+			return run(open(derive(c.async().ctx)), c, func(c *Ctx) string { return N_Std_Task_forever[string](c.async()) })
+		}, func(s string) string { return s }, func() string { return "time is up" })
+		if got != "time is up" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	// What Go cancels itself keeps its own cause.
+	alone, stop := context.WithCancelCause(open(root))
+	stop(errEnded)
+	if got := causeOf(alone); got != errEnded {
+		t.Error("cancelled by Go:", got)
+	}
+}

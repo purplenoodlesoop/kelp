@@ -70,13 +70,25 @@ func (l *life) follow(c context.Context) {
 	}
 }
 
-// causeOf is context.Cause, which knows only the contexts of its own package.
+// causeOf is context.Cause, which knows only the contexts of its own package. A context
+// that Go made from that of a scope ends with the scope, and may be the first to say so:
+// its watchers wake when done is closed. Go gives no cause for that end but its own error,
+// and then it is the scope's.
 func causeOf(c context.Context) error {
-	if l, ok := c.(*life); ok && l.over.Load() {
+	l, _ := c.Value(lifeKey{}).(*life)
+	over := l != nil && l.over.Load()
+	if over && c == context.Context(l) {
 		return l.cause
 	}
-	return context.Cause(c)
+	cause := context.Cause(c)
+	if over && (cause == nil || cause == c.Err()) {
+		return l.cause
+	}
+	return cause
 }
+
+// lifeKey is the key under which a context has the innermost life that it was made from.
+type lifeKey struct{}
 
 // with adds e to what ends with l, and reports false when l is over.
 func (l *life) with(e *ending) bool {
@@ -187,6 +199,9 @@ func (l *life) Deadline() (time.Time, bool) {
 }
 
 func (l *life) Value(key any) any {
+	if key == (lifeKey{}) {
+		return l
+	}
 	if l.also != nil {
 		if v := l.also.Value(key); v != nil {
 			return v
