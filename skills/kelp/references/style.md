@@ -56,6 +56,43 @@ match try(action) {
 Check first and go on flat: `if !isOpen(task) { fail(AlreadyDone(id)) }` is a step, and
 the rest needs no `else`.
 
+### Several checks in a row, each with its own answer: `with require`, `with ... orEnd`
+
+Where the answer is a value and no failure, two steps end the block early. `require` goes on when the
+condition holds, `option.orEnd` with the value; otherwise the block is what the function gives.
+
+```text
+if name == "" {
+  Refused("no name")
+} else {
+  match Int.parse(count) {
+    None -> Refused("${count} is no number"),
+    Some(seats) -> if seats > free { Refused("only ${free} are left") } else { Booked(name, seats) }
+  }
+}
+```
+
+```kelp
+import Std.Int
+
+type Answer = Booked(String name, Int seats) | Refused(String)
+
+Answer book(String name, String count, Int free) {
+  with require(name != "", () -> Refused("no name"))
+  with seats = Int.parse(count).orEnd(() -> Refused("${count} is no number"))
+  with require(seats <= free, () -> Refused("only ${free} are left"))
+  Booked(name, seats)
+}
+
+booking[Test]() {
+  Test.assertEqual(Refused("only 2 are left"), book("Ann", "3", 2))
+  Test.assertEqual(Booked(name = "Ann", seats = 3), book("Ann", "3", 4))
+}
+```
+
+One check alone stays an `if` or a `match`, and conditions alone an `else if` chain. Where every
+answer is a refusal, `Fail` is shorter still. Not in a function that calls itself for each item.
+
 ### Take a value apart where it arrives
 
 ```text

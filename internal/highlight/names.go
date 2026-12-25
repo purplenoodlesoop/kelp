@@ -54,7 +54,7 @@ var members = map[string][]string{
 
 // preludeFunctions are written without a module everywhere.
 var preludeFunctions = []string{
-	"expose", "fail", "finally", "force", "getOr", "lazy", "mapError", "orFail", "orRaise", "runState", "secret",
+	"expose", "fail", "finally", "force", "getOr", "lazy", "mapError", "orEnd", "orFail", "orRaise", "require", "runState", "secret",
 	"toOption", "try", "unreachable", "using",
 }
 

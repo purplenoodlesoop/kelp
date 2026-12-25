@@ -1,6 +1,7 @@
 // The functions of the prelude, and methods where a law does not say it all.
 
 import Std.Array
+import Std.Int
 
 type Tree<a>(a value, Array<Tree<a>> children)
 
@@ -204,4 +205,47 @@ toOptionForgetsTheError[Test]() {
   Result<String, Int> good = Ok(1)
   Result<String, Int> bad = Err("no")
   Test.assertEqual((Some(1), None), (good.toOption(), bad.toOption()))
+}
+
+type Booking = Booked(String name, Int seats) | Refused(String)
+
+Booking book[State<Array<String>>](String name, String count, Int free) {
+  note = (String what) -> State.update((all) -> all ++ [what])
+  with require(name != "", () -> Refused("no name"))
+  note("name")
+  with seats = Int.parse(count).orEnd(() -> {
+    note("no number")
+    Refused(count)
+  })
+  with require(seats <= free, () -> Refused("full"))
+  note("booked")
+  Booked(name, seats)
+}
+
+aBlockEndsAtTheFirstCheckThatDoesNotHold[Test]() {
+  asked = (String name, String count) -> runState([], () -> book(name, count, 3))
+  Test.assertEqual((Refused("no name"), []), asked("", "x"))
+  Test.assertEqual((Refused("x"), ["name", "no number"]), asked("Ann", "x"))
+  Test.assertEqual((Refused("full"), ["name"]), asked("Ann", "4"))
+  Test.assertEqual((Booked(name = "Ann", seats = 3), ["name", "booked"]), asked("Ann", "3"))
+}
+
+// Only the block that they stand in ends, and a failure goes on out of the rest.
+onlyItsBlockEnds[Test]() {
+  half = (Int number) -> {
+    part = if number > 0 {
+      with require(number % 2 == 0, () -> 0)
+      number / 2
+    } else {
+      -1
+    }
+    part + 100
+  }
+  Test.assertEqual([102, 100, 99], [4, 3, 0].map(half))
+  Result<String, Int> failed = try(() -> {
+    with value = Some(1).orEnd(() -> 0)
+    if value == 1 { fail("one") }
+    value
+  })
+  Test.assertEqual(Err("one"), failed)
 }

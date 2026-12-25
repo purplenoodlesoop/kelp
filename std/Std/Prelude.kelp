@@ -128,6 +128,23 @@ Option<a> toOption(Result<e, a> result) {
   }
 }
 
+/// Goes on with the value, or gives what `instead` gives when there is none. A step `with` hands it
+/// the rest of the block, which then ends there:
+/// `with seats = Int.parse(text).orEnd(() -> Refused("no number"))`. For several checks in a row,
+/// with `require`; one alone is a `match`.
+b orEnd[r](Option<a> option, b fn[r]() instead, b fn[r](a) rest) {
+  match option {
+    Some(value) -> rest(value),
+    None -> instead()
+  }
+}
+
+/// Goes on when the condition holds, or gives what `instead` gives. A step `with` hands it the rest
+/// of the block, which then ends there: `with require(seats <= free, () -> Refused("too many"))`.
+a require[r](Bool holds, a fn[r]() instead, a fn[r]() rest) {
+  if holds { rest() } else { instead() }
+}
+
 /// The value of the option, or the fallback when it is `None`. The fallback is evaluated either
 /// way.
 a getOr(Option<a> option, a fallback) {

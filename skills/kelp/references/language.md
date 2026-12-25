@@ -130,7 +130,8 @@ tour[Test]() {
   the line before the second, whose indentation is taken off every line.
 - `"${value}"` uses `Show`, except that a `String` goes in as it is. A `Char`
   therefore appears in quotes; `String.fromArray([c])` is its text.
-- `if` without `else` only when it returns nothing.
+- `if` without `else` only when it returns nothing. There is no `return`: two steps end a block
+  early, `with require(holds, () -> other)` and `with value = option.orEnd(() -> other)` (`style.md`).
 - The last arm is `else -> ...`, or `else name -> ...` to use the value. `_` and
   `else _` are errors, in a handler too.
 - `match` must cover every case. Guards (`if`) work on pattern arms; they are

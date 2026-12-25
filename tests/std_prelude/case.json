@@ -170,6 +170,18 @@
         "test": "toOptionForgetsTheError",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "aBlockEndsAtTheFirstCheckThatDoesNotHold",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "onlyItsBlockEnds",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

@@ -593,6 +593,11 @@ Log.run(LogInfo, () -> File.temporary((folder) -> { File.write("${folder}/notes.
   `(request) -> {`, and the `with` on the next line.
 - Something has to follow it in the block.
 - What follows is inside the function, so `abort` cannot stand there, as in any lambda.
+- Two functions of the prelude end a block early, as `return` does elsewhere: `with require(holds, ()
+  -> other)` goes on when the condition holds, and `with value = option.orEnd(() -> other)` when there
+  is a value; otherwise the block has the other value. They end the block that they stand in and
+  no other. A release build makes the nested `if` and `match` of them. In a development build a function
+  that calls itself below such a step is no loop, since the call is in a lambda.
 - `with` is no keyword. It is read so only where a step begins and a name, a pattern or a
   type follows it on the line; a function `with(x)` and a value `with` stay possible. Only a
   typed binding cannot begin with a type variable called `with`.

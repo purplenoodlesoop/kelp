@@ -27,7 +27,7 @@ Main.kelp:2:3: error[E0123]: Kelp has no return: the value of a function is the 
 Main.kelp:3:5: error[E0123]: Kelp has no return: the value of a function is the last expression of its block
 3 |     return 0
   |     ^~~~~~
-    note: nothing leaves a function early: put what comes after into an else branch, `if done { early } else { rest }`, or stop with fail(error)
+    note: put what comes after into an else branch, `if done { early } else { rest }`, or stop with fail(error); before several steps, `with require(!done, () -> early)` ends the block early
 == arrow type
 Main.kelp:1:10: error[E0123]: the result type is written before the name: Type f(...); nothing is written when nothing is returned
 1 | f(Int x) -> Int {
@@ -861,7 +861,7 @@ Main.kelp:2:3: error[E0123]: several names are bound by the pattern of a tuple: 
 Main.kelp:3:18: error[E0123]: Kelp has no return: the value of a function is the last expression of its block
 3 |     Some(x) -> { return x },
   |                  ^~~~~~
-    note: nothing leaves a function early: put what comes after into an else branch, `if done { early } else { rest }`, or stop with fail(error)
+    note: put what comes after into an else branch, `if done { early } else { rest }`, or stop with fail(error); before several steps, `with require(!done, () -> early)` ends the block early
 == return in both branches
 Main.kelp:3:5: error[E0123]: Kelp has no return: the value of a function is the last expression of its block
 3 |     return 1

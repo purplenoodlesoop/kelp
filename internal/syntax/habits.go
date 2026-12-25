@@ -387,7 +387,7 @@ func (p *parser) foreignExpr(t Token) Expr {
 		if p.inTail() {
 			d = d.WithFix("remove return", p.replace(t.Span.Start, n.Span.Start, ""))
 		} else {
-			d = d.WithNote("nothing leaves a function early: put what comes after into an else branch, `if done { early } else { rest }`, or stop with fail(error)")
+			d = d.WithNote("put what comes after into an else branch, `if done { early } else { rest }`, or stop with fail(error); before several steps, `with require(!done, () -> early)` ends the block early")
 		}
 		p.lesson(d, t.Span.Start, t.Span.End)
 		return x

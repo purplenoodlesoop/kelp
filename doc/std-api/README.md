@@ -12,7 +12,7 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 
 | Module | Count | What it holds | Made of |
 |---|---|---|---|
-| `Prelude` | 13 | Effects, `Option`, `Result`, `Lazy`, `Secret`, `Bench`, 15 classes, the few bare functions | Kelp. Native: `State`, `using`, what `lazy` remembers, `unreachable`, the operations of built-in types, `Fractional` included |
+| `Prelude` | 15 | Effects, `Option`, `Result`, `Lazy`, `Secret`, `Bench`, 15 classes, the few bare functions | Kelp. Native: `State`, `using`, what `lazy` remembers, `unreachable`, the operations of built-in types, `Fractional` included |
 | `Array` | 20 | Immutable sequences | Kelp on natives for length, reading, slicing, building; the sort is a native that takes a comparing function |
 | `Map` | 13 | Hash map in insertion order | Kelp on one native array primitive |
 | `SortedMap` | 15 | Map ordered by key | Kelp |

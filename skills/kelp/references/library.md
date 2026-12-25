@@ -16,7 +16,7 @@ functions.
 - `Option<a> = None | Some(a)`, `Result<e, a> = Err(e) | Ok(a)`,
   `Ordering = Less | Equal | Greater`, `Byte = UInt8`.
 - `fail`, `try`, `mapError`, `orFail`, `orRaise` (a `Result` back into a failure),
-  `toOption` (a `Result` without its error), `getOr`, `unreachable`, `runState`,
+  `toOption` (a `Result` without its error), `getOr`, `require` and `orEnd` (`style.md`), `unreachable`, `runState`,
   `using`, `finally`, `lazy`, `force`, `secret`, `expose` (a `Secret<a>` shows as `***`).
 - Effects `Go`, `Async`, `Fail<e>`, `State<s>`, `Test`, `Bench`.
 - Classes, whose methods are called after a dot, `xs.map(f)`: `Functor.map`, `Monad.flatMap`,
