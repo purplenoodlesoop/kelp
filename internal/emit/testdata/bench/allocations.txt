@@ -30,3 +30,5 @@ SortedMap/grow 1643310
 SortedMap/atonce 100005
 Json/decode 3009
 Json/encode 2025
+ChatLog/fields 3094
+ChatLog/search 0

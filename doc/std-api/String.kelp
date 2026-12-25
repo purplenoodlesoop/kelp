@@ -22,7 +22,8 @@ Array<Char> toArray(String text)
 /// A string of the characters.
 String fromArray(Array<Char> characters)
 
-/// The text held in UTF-8 bytes, `None` when they are not valid UTF-8.
+/// The text held in UTF-8 bytes, `None` when they are not valid UTF-8. It checks the bytes and
+/// copies none of them.
 Option<String> fromBytes(Bytes bytes)
 
 /// Whether the part occurs in the text. An empty part always does.

@@ -5,13 +5,19 @@ package harness
 // (bench/*) of the measurement prototype. See internal/emit/bench_test.go.
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
+	"os"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	LArrays "example.org/t/_kelp/gen/Arrays"
+	LChatLog "example.org/t/_kelp/gen/ChatLog"
 	LEffects "example.org/t/_kelp/gen/Effects"
 	rt "example.org/t/_kelp/gen/rt"
 	LJson "example.org/t/_kelp/gen/JsonUsers"
@@ -640,6 +646,94 @@ func BenchmarkJson(b *testing.B) {
 		for i := 0; i < b.N; i++ {
 			out, _ := json.Marshal(goUsers)
 			sinkA = out
+		}
+	})
+}
+
+// chatLog is as many megabytes of lines from 1 KB to 1 MB, as much of short ones as of long: what a tool said, as a text and
+// as an array of its lines, between short fields. 10 unless KELP_BENCH_LOG says otherwise.
+func chatLog() []byte {
+	size, err := strconv.Atoi(os.Getenv("KELP_BENCH_LOG"))
+	if err != nil {
+		size = 10
+	}
+	r := rand.New(rand.NewPCG(1, 2))
+	words := strings.Fields(`the build of module fails with func return value := range ctx { if err != nil } "fmt" file.go:12 // comment`)
+	lines := func(n int) (out []string) {
+		for n > 0 {
+			l := strings.Repeat("\t", r.IntN(4))
+			for range 2 + r.IntN(9) {
+				l += words[r.IntN(len(words))] + " "
+			}
+			out = append(out, l)
+			n -= len(l)
+		}
+		return out
+	}
+	var b bytes.Buffer
+	var written [11]int // of lines of 1 KB, 2 KB and so on, each about as many bytes
+	for i := 0; b.Len() < size<<20; i++ {
+		class := slices.Index(written[:], slices.Min(written[:]))
+		written[class] += 1 << 10 << class
+		half := (1<<10<<class - 500) / 2
+		row, _ := json.Marshal(map[string]any{
+			"parentUuid": fmt.Sprintf("%032d", i), "isSidechain": false, "type": "user",
+			"message":       map[string]any{"role": "user", "content": []any{map[string]any{"type": "tool_result", "content": strings.Join(lines(half), "\n")}}},
+			"toolUseResult": map[string]any{"structuredPatch": []any{map[string]any{"oldStart": i, "newLines": 9, "lines": lines(half)}}},
+			"uuid":          fmt.Sprintf("%032d", i+1),
+		})
+		b.Write(row)
+		b.WriteByte('\n')
+	}
+	return b.Bytes()
+}
+
+func goChatLog(file []byte, kind string) (count, length int64) {
+	for len(file) > 0 {
+		line, rest, _ := bytes.Cut(file, []byte{'\n'})
+		file = rest
+		var row struct {
+			Kind string `json:"type"`
+			UUID string `json:"uuid"`
+		}
+		if json.Unmarshal(line, &row) == nil && row.Kind == kind {
+			count, length = count+1, length+int64(len(row.UUID))
+		}
+	}
+	return count, length
+}
+
+func BenchmarkChatLog(b *testing.B) {
+	file, part := chatLog(), []byte(`"type":"user"`)
+	got := LChatLog.V_read(file, "user")
+	if count, length := goChatLog(file, "user"); count == 0 || got.F0 != count || got.F1 != length {
+		b.Fatal("not the same rows", got, count, length)
+	}
+	if n := LChatLog.V_occurrences(file, part); n != int64(bytes.Count(file, part)) {
+		b.Fatal(n)
+	}
+	b.Run("fields/emitted", func(b *testing.B) {
+		b.SetBytes(int64(len(file)))
+		for i := 0; i < b.N; i++ {
+			sinkA = LChatLog.V_read(file, "user")
+		}
+	})
+	b.Run("fields/go", func(b *testing.B) {
+		b.SetBytes(int64(len(file)))
+		for i := 0; i < b.N; i++ {
+			sinkI64, _ = goChatLog(file, "user")
+		}
+	})
+	b.Run("search/emitted", func(b *testing.B) {
+		b.SetBytes(int64(len(file)))
+		for i := 0; i < b.N; i++ {
+			sinkI64 = LChatLog.V_occurrences(file, part)
+		}
+	})
+	b.Run("search/go", func(b *testing.B) {
+		b.SetBytes(int64(len(file)))
+		for i := 0; i < b.N; i++ {
+			sinkI64 = int64(bytes.Count(file, part))
 		}
 	})
 }

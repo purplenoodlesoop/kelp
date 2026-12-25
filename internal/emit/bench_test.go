@@ -40,7 +40,8 @@ func benchGoMod(t testing.TB) string {
 //
 // The emitted form is a release build, or with KELP_BENCH_DEV=1 a development
 // build. KELP_BENCH selects some of the benchmarks, as -bench does, and
-// KELP_BENCH_ROUNDS is how often each runs. KELP_BENCH_HASKELL is the program of
+// KELP_BENCH_ROUNDS is how often each runs, and KELP_BENCH_LOG how many megabytes
+// ChatLog reads. KELP_BENCH_HASKELL is the program of
 // bench/haskell, which then takes its turn too; `nix run .#bench` builds it.
 func TestEmittedBenchmarks(t *testing.T) {
 	if !*emitBench {

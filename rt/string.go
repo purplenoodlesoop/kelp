@@ -3,6 +3,7 @@ package rt
 import (
 	"strings"
 	"unicode/utf8"
+	"unsafe"
 )
 
 // Natives of Std.String (std/Std/String.kelp). Positions count characters; an
@@ -150,6 +151,8 @@ func N_Std_Prelude__charText(c Char) string     { return string(rune(c)) }
 
 func N_Std_String_fromArray(cs []Char) string { return string(Cast[[]rune](cs)) }
 
+// N_Std_String__fromUtf8 shares the bytes, as _utf8 of Std.Bytes does the other way: neither
+// ever changes.
 func N_Std_String__fromUtf8(b []byte) struct {
 	F0 string
 	F1 bool
@@ -157,7 +160,7 @@ func N_Std_String__fromUtf8(b []byte) struct {
 	var s string
 	ok := utf8.Valid(b)
 	if ok {
-		s = string(b)
+		s = unsafe.String(unsafe.SliceData(b), len(b))
 	}
 	return struct {
 		F0 string

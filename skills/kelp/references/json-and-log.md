@@ -10,6 +10,8 @@ without fields is its name, one with fields is `{"Circle": {"radius": 1.0}}`.
 the JSON name of a field, and `type Risk = Low as "low" | High as "high"` that of a variant.
 A tuple has no JSON form: write a record, `Json.encode((id = id, total = total))`. Options: `Json.encodeWith(value, JsonOptions(...Json.defaults, naming =
 Json.snakeCase))`. A shape not known in advance decodes to the `Json` tree.
+To read two fields of a large text, decode to a type with those two: the rest is checked and
+not built. Of `Bytes`, `String.fromBytes(line)` makes the text without a copy.
 A variant whose field has no name holds it directly, `{"Running": 5}`. `Instant`,
 `Date`, `Set` and `Map` have their forms already; a map is an object when its
 keys are text or numbers, or a type with an instance of `Textual`. A type whose variants

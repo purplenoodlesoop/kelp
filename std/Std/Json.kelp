@@ -92,6 +92,10 @@ String snakeCase(String name) {
 
 /// The value a JSON text holds. Unknown fields are ignored. A missing one is `None` for an
 /// `Option` and an error for any other type.
+///
+/// To read a few fields of a large text, decode to a type that has only those. The whole text is
+/// still checked, but of the rest nothing is built and no string copied, where `Json` builds a
+/// value for everything.
 a decode[FromJson<a>, Fail<JsonError>](String text) {
   decodeWith(text, defaults)
 }

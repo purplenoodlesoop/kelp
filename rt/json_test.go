@@ -223,3 +223,22 @@ func TestATextFromAnEarlierWriter(t *testing.T) {
 		t.Errorf("%s, then %s", got, again)
 	}
 }
+
+// What nobody asks for takes a token of 16 bytes for each value and nothing for its text,
+// escapes or not.
+func TestWhatIsNotAskedForIsNotBuilt(t *testing.T) {
+	line := `{"type":"user","text":"` + strings.Repeat(`a line of a text\n\t`, 50_000) + `","lines":[` +
+		strings.Repeat(`"one \"line\" of many that are not asked for either",`, 10_000) + `0.5],"uuid":"\u0061b"}`
+	result := testing.Benchmark(func(b *testing.B) {
+		b.ReportAllocs()
+		for range b.N {
+			r := N_Std_Json__parse(line, 512).F0
+			if at := N_Std_Json__member(r, "uuid", 1); N_Std_Json__text(N_Std_Json__at(r, at)) != "ab" {
+				b.Fatal("not read")
+			}
+		}
+	})
+	if most := int64(len(line)) / 2; result.AllocedBytesPerOp() > most {
+		t.Errorf("%d bytes for a line of %d, want at most %d", result.AllocedBytesPerOp(), len(line), most)
+	}
+}

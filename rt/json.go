@@ -1,7 +1,10 @@
 package rt
 
 import (
+	"encoding/binary"
 	"math"
+	"math/bits"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,54 +34,127 @@ const (
 	jsonKey
 )
 
-// jsonToken is a value on the tape. The items of an array, and the names and
+// jsonToken is a value on the tape, in 16 bytes, since there is one for every value of the
+// text and most are never asked for. The items of an array, and the names and
 // values of an object, follow it.
 type jsonToken struct {
-	kind uint8
-	// twice is set for an object that has a name more than once.
-	twice bool
-	// next is where the value after this one begins, from this one on.
-	next int
-	// n is the number, a bool as 0 or 1, the bits of a float, or the number of
-	// items or members.
+	// meta has the kind, the flags and a size: where the value after an array or
+	// object begins, from this one on, or how long the text of a name, a string or
+	// a jsonLater number is.
+	meta uint64
+	// n is the number, a bool as 0 or 1, the bits of a float, the number of items
+	// or members, or where the text begins.
 	n int64
-	s string
+}
+
+const (
+	jsonKinds = 0xf
+	// jsonTwice is set for an object that has a name more than once.
+	jsonTwice = 1 << 4
+	// jsonEscaped is set for a text that is written with escapes. They are read
+	// when the text is asked for.
+	jsonEscaped = 1 << 5
+	// jsonHeld is set for a text that a writer was given: n is its place in held.
+	jsonHeld = 1 << 6
+	// jsonLater is set for a float that is read when it is asked for.
+	jsonLater = 1 << 7
+	jsonSize  = 8 // where the size begins
+)
+
+func (t *jsonToken) kind() uint8 { return uint8(t.meta & jsonKinds) }
+func (t *jsonToken) size() int   { return int(t.meta >> jsonSize) }
+
+// next is where the value after this one begins, from this one on. It is 0 for an
+// array or object that a writer has not closed.
+func (t *jsonToken) next() int {
+	if k := t.kind(); k == jsonArray || k == jsonObject {
+		return t.size()
+	}
+	return 1
 }
 
 type jsonTape struct {
 	tokens []jsonToken
+	text   string   // what was parsed
+	held   []string // the texts a writer was given
+	wide   map[string]struct{}
 }
 
-func (t *jsonTape) scalar(kind uint8, n int64, s string) {
-	t.tokens = append(t.tokens, jsonToken{kind: kind, next: 1, n: n, s: s})
+// str is the text of a name or a string.
+func (t *jsonTape) str(at int) string {
+	k := &t.tokens[at]
+	switch {
+	case k.meta&jsonHeld != 0:
+		return t.held[k.n]
+	case k.meta&jsonEscaped != 0:
+		return unescape(t.text[k.n : int(k.n)+k.size()])
+	}
+	return t.text[k.n : int(k.n)+k.size()]
+}
+
+func (t *jsonTape) is(at int, name string) bool {
+	k := &t.tokens[at]
+	if k.meta&(jsonHeld|jsonEscaped) == 0 {
+		return k.size() == len(name) && t.text[k.n:int(k.n)+len(name)] == name
+	}
+	return t.str(at) == name
+}
+
+// heldBy is how many of the held texts the first n tokens have.
+func (t *jsonTape) heldBy(n int) int {
+	for n--; n >= 0; n-- {
+		if k := &t.tokens[n]; k.meta&jsonHeld != 0 {
+			return int(k.n) + 1
+		}
+	}
+	return 0
+}
+
+func (t *jsonTape) scalar(kind uint8, n int64) {
+	t.tokens = append(t.tokens, jsonToken{uint64(kind), n})
 }
 
 func (t *jsonTape) open(kind uint8) int {
-	t.tokens = append(t.tokens, jsonToken{kind: kind})
+	t.scalar(kind, 0)
 	return len(t.tokens) - 1
 }
 
 func (t *jsonTape) close(at int, count int) {
 	o := &t.tokens[at]
-	o.next, o.n = len(t.tokens)-at, int64(count)
-	if o.kind == jsonObject && count > 1 {
-		o.twice = t.hasTwins(at)
+	o.meta, o.n = uint64(o.kind())|uint64(len(t.tokens)-at)<<jsonSize, int64(count)
+	if o.kind() == jsonObject && count > 1 && t.hasTwins(at) {
+		o.meta |= jsonTwice
 	}
 }
 
 // hasTwins reports whether an object has a name twice.
 func (t *jsonTape) hasTwins(at int) bool {
-	end := at + t.tokens[at].next
-	if t.tokens[at].n > 16 {
-		seen := make(map[string]struct{}, t.tokens[at].n)
-		for i := at + 1; i < end; i += 1 + t.tokens[i+1].next {
-			seen[t.tokens[i].s] = struct{}{}
+	end, n := at+t.tokens[at].next(), int(t.tokens[at].n)
+	if n > 16 {
+		// The map is used again for objects that are not much smaller: to clear it
+		// takes as long as the largest one did.
+		seen := t.wide
+		if seen == nil || n > 1024 {
+			seen = make(map[string]struct{}, n)
 		}
-		return len(seen) < int(t.tokens[at].n)
+		for i := at + 1; i < end; i += 1 + t.tokens[i+1].next() {
+			seen[t.str(i)] = struct{}{}
+		}
+		twins := len(seen) < n
+		if n <= 1024 {
+			clear(seen)
+			t.wide = seen
+		}
+		return twins
 	}
-	for i := at + 1; i < end; i += 1 + t.tokens[i+1].next {
-		for j := at + 1; j < i; j += 1 + t.tokens[j+1].next {
-			if t.tokens[i].s == t.tokens[j].s {
+	for i := at + 1; i < end; i += 1 + t.tokens[i+1].next() {
+		k := &t.tokens[i]
+		for j := at + 1; j < i; j += 1 + t.tokens[j+1].next() {
+			o := &t.tokens[j]
+			if (k.meta|o.meta)&(jsonHeld|jsonEscaped) == 0 && k.meta != o.meta {
+				continue // of different lengths
+			}
+			if t.is(j, t.str(i)) {
 				return true
 			}
 		}
@@ -101,6 +177,12 @@ const (
 	jsonTooDeep
 )
 
+// The tape grows in a buffer that is used again, and is copied out of it at its size. A
+// buffer that a very long text needed, more than 4 MB, becomes its tape.
+var jsonTokens = sync.Pool{New: func() any { return new([]jsonToken) }}
+
+const maxJSONTokens = 4 << 20 / 16
+
 type jsonParser struct {
 	s, message string
 	at         int
@@ -119,8 +201,15 @@ func N_Std_Json__parse(s string, maxDepth int64) struct {
 	F3 int64
 	F4 string
 } {
-	p := &jsonParser{s: s, max: maxDepth, tape: &jsonTape{tokens: make([]jsonToken, 0, 4+len(s)/12)}}
+	buffer := jsonTokens.Get().(*[]jsonToken)
+	p := &jsonParser{s: s, max: maxDepth, tape: &jsonTape{tokens: (*buffer)[:0], text: s}}
 	p.value()
+	p.tape.wide = nil
+	if ts := p.tape.tokens; cap(ts) <= maxJSONTokens {
+		p.tape.tokens = append(make([]jsonToken, 0, len(ts)), ts...)
+		*buffer = ts[:0]
+		jsonTokens.Put(buffer)
+	}
 	if p.status == jsonOk {
 		if p.skip(); p.at < len(s) {
 			p.fail("expected the end of the text")
@@ -186,7 +275,7 @@ func (p *jsonParser) value() {
 			return
 		}
 		p.at += len(w)
-		p.tape.scalar(kind, n, "")
+		p.tape.scalar(kind, n)
 	}
 	switch c := p.next(); {
 	case c == '{':
@@ -194,7 +283,7 @@ func (p *jsonParser) value() {
 	case c == '[':
 		p.array()
 	case c == '"':
-		p.tape.scalar(jsonString, 0, p.str())
+		p.str(jsonString)
 	case c == '-' || '0' <= c && c <= '9':
 		p.number()
 	case c == 't':
@@ -246,7 +335,7 @@ func (p *jsonParser) object() {
 				p.expected("a name in quotes")
 				break
 			}
-			p.tape.scalar(jsonKey, 0, p.str())
+			p.str(jsonKey)
 			if p.status == jsonOk && p.next() != ':' {
 				p.expected("\":\"")
 			}
@@ -324,120 +413,186 @@ func (p *jsonParser) number() {
 	text := p.s[from:p.at]
 	if whole {
 		if n, err := strconv.ParseInt(text, 10, 64); err == nil {
-			p.tape.scalar(jsonInt, n, "")
+			p.tape.scalar(jsonInt, n)
 			return
 		}
+	}
+	// Only a number with an exponent or very many digits can be too large.
+	if len(text) < 300 && !strings.ContainsAny(text, "eE") {
+		p.tape.tokens = append(p.tape.tokens, jsonToken{jsonFloat | jsonLater | uint64(len(text))<<jsonSize, int64(from)})
+		return
 	}
 	f, err := strconv.ParseFloat(text, 64)
 	if err != nil {
 		p.at = from
 		p.fail("the number is too large")
 	}
-	p.tape.scalar(jsonFloat, int64(math.Float64bits(f)), "")
+	p.tape.scalar(jsonFloat, int64(math.Float64bits(f)))
 }
 
-// str reads a string from its opening quote.
-func (p *jsonParser) str() string {
+// str reads a string from its opening quote. What its escapes stand for is left to
+// unescape.
+func (p *jsonParser) str(kind uint8) {
 	p.at++
-	from := p.at
-	for p.at < len(p.s) && p.s[p.at] != '"' && p.s[p.at] != '\\' && p.s[p.at] >= ' ' {
-		p.at++
-	}
-	if p.at < len(p.s) && p.s[p.at] == '"' {
-		p.at++
-		return p.s[from : p.at-1]
-	}
-	b := []byte(p.s[from:p.at])
-	for p.at < len(p.s) {
-		switch c := p.s[p.at]; {
-		case c == '"':
+	from, flags := p.at, uint64(kind)
+	for {
+		p.at = plainEnd(p.s, p.at)
+		if p.at == len(p.s) {
+			p.expected("the closing quote")
+			return
+		}
+		switch p.s[p.at] {
+		case '"':
+			p.tape.tokens = append(p.tape.tokens, jsonToken{flags | uint64(p.at-from)<<jsonSize, int64(from)})
 			p.at++
-			return string(b)
-		case c < ' ':
-			p.fail("a control character in a string is written with \\")
-			return ""
-		case c == '\\':
-			r, ok := p.escape()
-			if !ok {
-				return ""
+			return
+		case '\\':
+			flags |= jsonEscaped
+			if p.at+1 < len(p.s) && jsonMeaning[p.s[p.at+1]] != 0 {
+				p.at += 2
+			} else if !p.escape() {
+				return
 			}
-			b = utf8.AppendRune(b, r)
 		default:
-			b = append(b, c)
-			p.at++
+			p.fail("a control character in a string is written with \\")
+			return
 		}
 	}
-	p.expected("the closing quote")
-	return ""
 }
 
-func (p *jsonParser) escape() (rune, bool) {
-	if p.at++; p.at < len(p.s) {
-		c := p.s[p.at]
-		if i := strings.IndexByte(`"\/bfnrt`, c); i >= 0 {
-			p.at++
-			return rune("\"\\/\b\f\n\r\t"[i]), true
+// plainEnd is the place of the first quote, backslash or control character from
+// at on. It looks at eight bytes at once.
+func plainEnd(s string, at int) int {
+	const ones, tops = 0x0101010101010101, 0x8080808080808080
+	b := unsafe.Slice(unsafe.StringData(s), len(s))
+	for ; at+8 <= len(b); at += 8 {
+		w := binary.LittleEndian.Uint64(b[at:])
+		quote, slash := w^ones*'"', w^ones*'\\'
+		// The top bit is set for each byte that is one of them, and above the first
+		// perhaps for others.
+		if found := ((quote-ones)&^quote | (slash-ones)&^slash | (w-ones*' ')&^w) & tops; found != 0 {
+			return at + bits.TrailingZeros64(found)/8
 		}
-		if c == 'u' {
+	}
+	for ; at < len(b) && b[at] != '"' && b[at] != '\\' && b[at] >= ' '; at++ {
+	}
+	return at
+}
+
+// jsonMeaning is what the letter after a backslash stands for, 0 for none.
+var jsonMeaning = [256]byte{'"': '"', '\\': '\\', '/': '/', 'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t'}
+
+// escape goes over an escape of four digits and reports whether it is one.
+func (p *jsonParser) escape() bool {
+	if p.at++; p.at < len(p.s) {
+		if p.s[p.at] == 'u' {
 			p.at++
-			r, ok := p.hex()
-			if !ok || !utf16.IsSurrogate(r) {
-				return r, ok
+			if _, ok := hex4(p.s[p.at:]); !ok {
+				p.fail(`expected four hexadecimal digits after \u`)
+				return false
 			}
-			// Half of a character outside the first 65536: the other half must
-			// follow. One on its own is no character and becomes U+FFFD.
-			if back := p.at; strings.HasPrefix(p.s[p.at:], `\u`) {
-				p.at += 2
-				low, ok := p.hex()
-				if !ok {
-					return 0, false
-				}
-				if both := utf16.DecodeRune(r, low); both != utf8.RuneError {
-					return both, true
-				}
-				p.at = back
-			}
-			return utf8.RuneError, true
+			p.at += 4
+			return true
 		}
 	}
 	p.expected(`one of " \ / b f n r t u after \`)
-	return 0, false
+	return false
 }
 
-func (p *jsonParser) hex() (rune, bool) {
-	if p.at+4 <= len(p.s) {
-		if n, err := strconv.ParseUint(p.s[p.at:p.at+4], 16, 32); err == nil && !strings.ContainsAny(p.s[p.at:p.at+4], "_+") {
-			p.at += 4
-			return rune(n), true
+// hex4 is the number of the four hexadecimal digits that s begins with.
+func hex4(s string) (rune, bool) {
+	if len(s) < 4 {
+		return 0, false
+	}
+	var r rune
+	for i := range 4 {
+		switch c := s[i]; {
+		case '0' <= c && c <= '9':
+			r = r<<4 | rune(c-'0')
+		case 'a' <= c|' ' && c|' ' <= 'f':
+			r = r<<4 | rune(c|' '-'a'+10)
+		default:
+			return 0, false
 		}
 	}
-	p.fail(`expected four hexadecimal digits after \u`)
-	return 0, false
+	return r, true
+}
+
+// unescape is the text that a string with escapes stands for, which p.str has read.
+func unescape(s string) string {
+	b, n := make([]byte, len(s)), 0
+	for i, plain := 0, 0; i < len(s); {
+		c := s[i]
+		if c != '\\' {
+			b[n] = c
+			i, n = i+1, n+1
+			// Escapes often stand close together. Where they do not, look for the next.
+			if plain++; plain == 16 {
+				rest := s[i:]
+				if j := strings.IndexByte(rest, '\\'); j >= 0 {
+					rest = rest[:j]
+				}
+				i, n, plain = i+len(rest), n+copy(b[n:], rest), 0
+			}
+			continue
+		}
+		plain = 0
+		if c = s[i+1]; c != 'u' {
+			b[n] = jsonMeaning[c]
+			i, n = i+2, n+1
+			continue
+		}
+		r, _ := hex4(s[i+2:])
+		i += 6
+		if utf16.IsSurrogate(r) {
+			// Half of a character outside the first 65536: the other half must
+			// follow. One on its own is no character and becomes U+FFFD.
+			both := rune(utf8.RuneError)
+			if strings.HasPrefix(s[i:], `\u`) {
+				low, _ := hex4(s[i+2:])
+				if both = utf16.DecodeRune(r, low); both != utf8.RuneError {
+					i += 6
+				}
+			}
+			r = both
+		}
+		n += utf8.EncodeRune(b[n:], r)
+	}
+	return unsafe.String(unsafe.SliceData(b), n) // nobody else has b
 }
 
 // ---------------------------------------------------------------------------
 // Reading a value on a tape
 
-func N_Std_Json__kind(r JSONReader) int64 { return int64(r.token().kind) }
+func N_Std_Json__kind(r JSONReader) int64 { return int64(r.token().kind()) }
 
 // N_Std_Json__number is the number of an Int, 1 for True, and the number of items or
 // members.
-func N_Std_Json__number(r JSONReader) int64  { return r.token().n }
-func N_Std_Json__float(r JSONReader) float64 { return math.Float64frombits(uint64(r.token().n)) }
-func N_Std_Json__text(r JSONReader) string   { return r.token().s }
+func N_Std_Json__number(r JSONReader) int64 { return r.token().n }
+func N_Std_Json__float(r JSONReader) float64 {
+	t := r.token()
+	if t.meta&jsonLater != 0 {
+		f, _ := strconv.ParseFloat(r.tape.text[t.n:int(t.n)+t.size()], 64)
+		return f
+	}
+	return math.Float64frombits(uint64(t.n))
+}
+func N_Std_Json__text(r JSONReader) string { return r.tape.str(r.at) }
 
 // N_Std_Json__member finds the value of a member, looking first where the
 // member after the last one found is. It returns 0 for none. Of two members of
 // one name the last counts.
 func N_Std_Json__member(r JSONReader, name string, first int64) int64 {
-	ts := r.tape.tokens[r.at : r.at+r.token().next]
-	if i := int(first); !ts[0].twice && i < len(ts) && ts[i].s == name {
-		return int64(i + 1)
+	t, o := r.tape, r.token()
+	end := r.at + o.next()
+	twice := o.meta&jsonTwice != 0
+	if i := r.at + int(first); !twice && i < end && t.tokens[i].kind() == jsonKey && t.is(i, name) {
+		return first + 1
 	}
 	found := 0
-	for i := 1; i < len(ts); i += 1 + ts[i+1].next {
-		if ts[i].s == name {
-			if found = i + 1; !ts[0].twice {
+	for i := r.at + 1; i < end; i += 1 + t.tokens[i+1].next() {
+		if t.is(i, name) {
+			if found = i + 1 - r.at; !twice {
 				break
 			}
 		}
@@ -448,18 +603,17 @@ func N_Std_Json__member(r JSONReader, name string, first int64) int64 {
 // N_Std_Json__only is the place of the value of the only member, 0 when there
 // are members of other names.
 func N_Std_Json__only(r JSONReader) int64 {
-	ts := r.tape.tokens[r.at : r.at+r.token().next]
-	last := 0
-	for i := 1; i < len(ts); i += 1 + ts[i+1].next {
-		if ts[i].s != ts[1].s {
+	t, end, last := r.tape, r.at+r.token().next(), 0
+	for i := r.at + 1; i < end; i += 1 + t.tokens[i+1].next() {
+		if last > 0 && t.str(i) != t.str(r.at+1) {
 			return 0
 		}
-		last = i + 1
+		last = i + 1 - r.at
 	}
 	return int64(last)
 }
 
-func N_Std_Json__nameAt(r JSONReader, place int64) string { return r.tape.tokens[r.at+int(place)-1].s }
+func N_Std_Json__nameAt(r JSONReader, place int64) string { return r.tape.str(r.at + int(place) - 1) }
 
 // N_Std_Json__at is the part of r that begins at a place in it, and _after the
 // place of what follows that part.
@@ -468,7 +622,7 @@ func N_Std_Json__at(r JSONReader, place int64) JSONReader {
 }
 
 func N_Std_Json__after(r JSONReader, place int64) int64 {
-	return place + int64(r.tape.tokens[r.at+int(place)].next)
+	return place + int64(r.tape.tokens[r.at+int(place)].next())
 }
 
 func N_Std_Json__items[A any](ctx *Ctx, r JSONReader, read func(*Ctx, JSONReader) A) []A {
@@ -476,7 +630,7 @@ func N_Std_Json__items[A any](ctx *Ctx, r JSONReader, read func(*Ctx, JSONReader
 	at := r.at + 1
 	for i := range out {
 		out[i] = read(ctx, JSONReader{r.tape, at})
-		at += r.tape.tokens[at].next
+		at += r.tape.tokens[at].next()
 	}
 	return out
 }
@@ -485,8 +639,8 @@ func N_Std_Json__members[A any](ctx *Ctx, r JSONReader, read func(*Ctx, string, 
 	out := make([]A, r.token().n)
 	at := r.at + 1
 	for i := range out {
-		out[i] = read(ctx, r.tape.tokens[at].s, JSONReader{r.tape, at + 1})
-		at += 1 + r.tape.tokens[at+1].next
+		out[i] = read(ctx, r.tape.str(at), JSONReader{r.tape, at + 1})
+		at += 1 + r.tape.tokens[at+1].next()
 	}
 	return out
 }
@@ -498,16 +652,16 @@ func N_Std_Json__path(r JSONReader) string {
 	for at := 0; at != r.at; {
 		t := &r.tape.tokens[at]
 		i := at + 1
-		if t.kind == jsonObject {
-			for i+1+r.tape.tokens[i+1].next <= r.at {
-				i += 1 + r.tape.tokens[i+1].next
+		if t.kind() == jsonObject {
+			for i+1+r.tape.tokens[i+1].next() <= r.at {
+				i += 1 + r.tape.tokens[i+1].next()
 			}
-			b.WriteString(joinPath(b.Len() > 0, r.tape.tokens[i].s))
+			b.WriteString(joinPath(b.Len() > 0, r.tape.str(i)))
 			i++
 		} else {
 			n := 0
-			for ; i+r.tape.tokens[i].next <= r.at; n++ {
-				i += r.tape.tokens[i].next
+			for ; i+r.tape.tokens[i].next() <= r.at; n++ {
+				i += r.tape.tokens[i].next()
 			}
 			b.WriteString("[" + strconv.Itoa(n) + "]")
 		}
@@ -538,7 +692,7 @@ func N_Std_Json__tree[J any](r JSONReader, null J, ofBool func(bool) J, ofInt fu
 	}
 	var tree func(_ *Ctx, r JSONReader) J
 	tree = func(_ *Ctx, r JSONReader) J {
-		switch r.token().kind {
+		switch r.token().kind() {
 		case jsonBool:
 			return ofBool(r.token().n != 0)
 		case jsonInt:
@@ -546,7 +700,7 @@ func N_Std_Json__tree[J any](r JSONReader, null J, ofBool func(bool) J, ofInt fu
 		case jsonFloat:
 			return ofFloat(N_Std_Json__float(r))
 		case jsonString:
-			return ofString(r.token().s)
+			return ofString(N_Std_Json__text(r))
 		case jsonArray:
 			return ofArray(N_Std_Json__items(nil, r, tree))
 		case jsonObject:
@@ -618,21 +772,21 @@ func (w *JSONWriter) own() *jsonOutput {
 // fork copies the first n tokens of a tape as they were when depth values were
 // open. What was written later may have closed those.
 func (o *jsonOutput) fork(n, depth int) *jsonOutput {
-	f := &jsonOutput{tape: &jsonTape{tokens: append([]jsonToken(nil), o.tape.tokens[:n]...)}}
+	f := &jsonOutput{tape: &jsonTape{tokens: slices.Clone(o.tape.tokens[:n]), held: slices.Clone(o.tape.held[:o.tape.heldBy(n)])}}
 	at := 0
 	for range depth {
 		t := &f.tape.tokens[at]
-		*t = jsonToken{kind: t.kind}
+		*t = jsonToken{meta: uint64(t.kind())}
 		count, last := 0, 0
 		for i := at + 1; i < n; {
-			if f.tape.tokens[i].kind == jsonKey {
+			if f.tape.tokens[i].kind() == jsonKey {
 				if i++; i == n { // a name whose value comes next
 					count++
 					break
 				}
 			}
 			count, last = count+1, i
-			if next := f.tape.tokens[i].next; next > 0 {
+			if next := f.tape.tokens[i].next(); next > 0 {
 				i += next
 			} else {
 				break
@@ -682,7 +836,7 @@ func (o *jsonOutput) member(depth int) {
 }
 
 func (o *jsonOutput) counted() {
-	if n := len(o.open); n > 0 && (len(o.tape.tokens) == 0 || o.tape.tokens[len(o.tape.tokens)-1].kind != jsonKey) {
+	if n := len(o.open); n > 0 && (len(o.tape.tokens) == 0 || o.tape.tokens[len(o.tape.tokens)-1].kind() != jsonKey) {
 		o.open[n-1].count++
 	}
 }
@@ -691,7 +845,12 @@ func (w JSONWriter) scalar(kind uint8, n int64, s string) JSONWriter {
 	o := w.own()
 	if o.tape != nil {
 		o.counted()
-		o.tape.scalar(kind, n, s)
+		if kind == jsonString || kind == jsonKey {
+			o.tape.held = append(o.tape.held, s)
+			o.tape.tokens = append(o.tape.tokens, jsonToken{uint64(kind) | jsonHeld, int64(len(o.tape.held) - 1)})
+		} else {
+			o.tape.scalar(kind, n)
+		}
 		return w.done()
 	}
 	o.member(w.depth)

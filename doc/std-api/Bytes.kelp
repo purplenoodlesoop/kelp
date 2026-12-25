@@ -33,8 +33,25 @@ Bool isEmpty(Bytes bytes)
 Option<Byte> get(Bytes bytes, Int index)
 
 /// The bytes from `start` up to but not including `end`. Positions out of range are cut to the
-/// bytes.
+/// bytes. Constant time: a slice shares the bytes, and keeps all of them in memory.
 Bytes slice(Bytes bytes, Int start, Int end)
+
+/// The position of the first occurrence of the part that begins at `start` or after it, `None` when
+/// there is none. An empty part is found at once.
+Option<Int> findIndex(Bytes bytes, Bytes part, Int start)
+
+/// The position of the last occurrence of the part. To look before a position, slice first.
+Option<Int> findLastIndex(Bytes bytes, Bytes part)
+
+/// Whether the part occurs in the bytes. An empty part always does.
+Bool contains(Bytes bytes, Bytes part)
+
+/// Whether the bytes begin with the prefix.
+Bool startsWith(Bytes bytes, Bytes prefix)
+
+/// The lines, without their line breaks, as `String.lines` has them. They are slices: no line is
+/// copied.
+Array<Bytes> lines(Bytes bytes)
 
 // Instances.
 //

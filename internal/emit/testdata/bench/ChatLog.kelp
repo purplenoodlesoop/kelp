@@ -1,0 +1,36 @@
+// A log with a JSON object in each line, most of them long, of which two fields are asked for.
+
+import Std.Bytes (Bytes)
+import Std.Json (JsonError)
+import Std.String
+
+type Row(String kind as "type", String uuid)
+
+Option<Row> row(Bytes line) {
+  String.fromBytes(line).flatMap((text) -> {
+    Result<JsonError, Row> read = try(() -> Json.decode(text))
+    read.toOption()
+  })
+}
+
+/// How many rows are of the kind, and the length of their names.
+(Int, Int) read(Array<Byte> file, String kind) {
+  Bytes.fromArray(file)
+    .lines()
+    .fold((0, 0), ((count, length), line) -> match row(line) {
+      Some(row) if row.kind == kind -> (count + 1, length + row.uuid.length()),
+      else -> (count, length)
+    })
+}
+
+/// How often the part occurs.
+Int occurrences(Array<Byte> file, Array<Byte> part) {
+  _occurrences(Bytes.fromArray(file), Bytes.fromArray(part), 0, 0)
+}
+
+Int _occurrences(Bytes file, Bytes part, Int start, Int count) {
+  match file.findIndex(part, start) {
+    Some(at) -> _occurrences(file, part, at + part.length(), count + 1),
+    None -> count
+  }
+}

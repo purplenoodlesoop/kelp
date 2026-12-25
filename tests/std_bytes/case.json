@@ -74,6 +74,42 @@
         "test": "noTextFromInvalidBytes",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "theFirstOccurrenceFromAPosition",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "anEmptyPartIsFoundAtOnce",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "theLastOccurrence",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "containsAndStartsWith",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "linesAreThoseOfTheText",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "whatIsSharedStaysAsItWas",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

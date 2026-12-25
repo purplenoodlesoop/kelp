@@ -53,7 +53,8 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
 - `Std.Char`: `Char.fromInt`, `Char.isLetter`, `Char.isDigit`, `Char.isSpace`,
   `Char.isUpper`, `Char.isLower`, `Char.toUpper`, `Char.toLower`.
 - `Std.Bytes`: `Bytes.fromString`, `Bytes.fromArray`, `Bytes.toArray`,
-  `Bytes.length`, `Bytes.isEmpty`, `Bytes.get`, `Bytes.slice`.
+  `Bytes.length`, `Bytes.isEmpty`, `Bytes.get`, `Bytes.slice`, `Bytes.lines`, `Bytes.contains`,
+  `Bytes.startsWith`, `Bytes.findIndex` (of a part, from a position on), `Bytes.findLastIndex`.
 
 - `Std.Map` (insertion order, hashed) and `Std.SortedMap` (key order):
   `Map.fromArray`, `Map.groupBy`, `Map.toArray`, `Map.keys`, `Map.values`,

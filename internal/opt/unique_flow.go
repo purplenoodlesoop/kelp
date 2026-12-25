@@ -897,6 +897,8 @@ var natives = map[string]*nativeFacts{
 	"Std.Array._filterMap":          {fresh: true},
 	"Std.Array._build":              {fresh: true},
 	"Std.Array._sort":               {fresh: true},
+	"Std.Bytes._index":              {reads: true},
+	"Std.Bytes._lastIndex":          {reads: true},
 	"Std.Map._none":                 {fresh: true},
 	"Std.Map._capacity":             {reads: true},
 	"Std.Map._get":                  {reads: true},

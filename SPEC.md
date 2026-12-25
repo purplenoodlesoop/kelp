@@ -2066,9 +2066,11 @@ underneath where the Go function is pure.
 - Loops go through the class `Foldable`, `items.fold(0, ...)`, and an empty
   collection is `Empty.empty()`.
 - `Bytes` is immutable and `Go.Bytes` mutable; converting between them copies.
+  A slice, a line, `String.fromBytes` and `Bytes.fromString` share the bytes and copy nothing.
 - `Json.decode` and `Json.encode` work on any type through derivation.
   Decoding fails with `Fail<JsonError>`; encoding is pure and writes NaN and
-  the infinities as `null`. Derived instances read and write the text directly. Every recursive decoder, JSON first, has a
+  the infinities as `null`. Derived instances read and write the text directly: decoding to a type with a few
+  fields checks the whole text and builds only those. Every recursive decoder, JSON first, has a
   depth limit with a default and a way to set it, because a stack overflow
   cannot be contained.
 - Strings: length and indexing count characters, ordering is by character,

@@ -49,9 +49,41 @@ Option<Byte> get(Bytes bytes, Int index) {
 }
 
 /// The bytes from `start` up to but not including `end`. Positions out of range are cut to the
-/// bytes.
+/// bytes. Constant time: a slice shares the bytes, and keeps all of them in memory.
 Bytes slice(Bytes bytes, Int start, Int end) {
   fromArray(bytes.toArray().slice(start, end))
+}
+
+/// The position of the first occurrence of the part that begins at `start` or after it, `None` when
+/// there is none. An empty part is found at once.
+Option<Int> findIndex(Bytes bytes, Bytes part, Int start) {
+  _found(_index(bytes.toArray(), part.toArray(), start))
+}
+
+/// The position of the last occurrence of the part. To look before a position, slice first.
+Option<Int> findLastIndex(Bytes bytes, Bytes part) {
+  _found(_lastIndex(bytes.toArray(), part.toArray()))
+}
+
+/// Whether the part occurs in the bytes. An empty part always does.
+Bool contains(Bytes bytes, Bytes part) {
+  bytes.findIndex(part, 0) != None
+}
+
+/// Whether the bytes begin with the prefix.
+Bool startsWith(Bytes bytes, Bytes prefix) {
+  bytes.slice(0, prefix.length()) == prefix
+}
+
+/// The lines, without their line breaks, as `String.lines` has them. They are slices: no line is
+/// copied.
+Array<Bytes> lines(Bytes bytes) {
+  _lines(bytes.toArray(), fromArray)
+}
+
+// From -1 for none.
+Option<Int> _found(Int index) {
+  if index < 0 { None } else { Some(index) }
 }
 
 instance Eq<Bytes> {
@@ -94,3 +126,11 @@ Bool _equal(Array<Byte>, Array<Byte>)
 Int _compare(Array<Byte>, Array<Byte>)
 
 Int _hash(Array<Byte>, Int seed)
+
+// The positions are -1 for none.
+Int _index(Array<Byte>, Array<Byte> part, Int start)
+
+Int _lastIndex(Array<Byte>, Array<Byte> part)
+
+// `of` makes each line.
+Array<a> _lines(Array<Byte>, a fn(Array<Byte>) of)

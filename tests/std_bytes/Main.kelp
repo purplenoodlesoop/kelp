@@ -2,7 +2,9 @@
 
 import Std.Array
 import Std.Bytes (Bytes)
+import Std.Int
 import Std.String
+import Std.Test
 
 Bytes of(Array<Byte> items) {
   Bytes.fromArray(items)
@@ -103,4 +105,69 @@ noTextFromInvalidBytes[Test]() {
   ]
   bad.forEach((items) -> Test.assertEqual(None, String.fromBytes(of(items))))
   Test.assertEqual(None, String.fromBytes(Bytes.fromString("ж").slice(0, 1)))
+}
+
+theFirstOccurrenceFromAPosition[Test]() {
+  bytes = Bytes.fromString("one, two, two")
+  part = Bytes.fromString("two")
+  Test.assertEqual(
+    [Some(5), Some(5), Some(10), None],
+    [0, 5, 6, 11].map((at) -> bytes.findIndex(part, at))
+  )
+  Test.assertEqual(Some(5), bytes.findIndex(part, Bounded.minimum()))
+  Test.assertEqual(None, bytes.findIndex(part, Bounded.maximum()))
+  Test.assertEqual(Some(3), bytes.findIndex(Bytes.fromString(","), 1))
+  Test.assertEqual(None, part.findIndex(bytes, 0))
+  Test.assertEqual(None, of([]).findIndex(part, 0))
+}
+
+anEmptyPartIsFoundAtOnce[Test]() {
+  bytes = of([1, 2])
+  found = [-1, 0, 2, 3].map((at) -> bytes.findIndex(of([]), at))
+  Test.assertEqual([Some(0), Some(0), Some(2), None], found)
+  Test.assertEqual(Some(2), bytes.findLastIndex(of([])))
+  Test.assert(of([]).contains(of([])))
+  Test.assert(bytes.startsWith(of([])))
+}
+
+theLastOccurrence[Test]() {
+  bytes = of([7, 1, 7, 1, 0])
+  Test.assertEqual(Some(2), bytes.findLastIndex(of([7, 1])))
+  Test.assertEqual(Some(0), bytes.slice(0, 3).findLastIndex(of([7, 1])))
+  Test.assertEqual(None, bytes.findLastIndex(of([9])))
+  // A part that overlaps itself.
+  Test.assertEqual(Some(2), of([5, 5, 5, 5]).findLastIndex(of([5, 5])))
+}
+
+containsAndStartsWith[Test]() {
+  bytes = Bytes.fromString("жук")
+  Test.assert(bytes.contains(Bytes.fromString("ук")))
+  Test.assert(!bytes.contains(Bytes.fromString("ку")))
+  Test.assert(bytes.startsWith(Bytes.fromString("ж")))
+  Test.assert(!bytes.startsWith(Bytes.fromString("у")))
+  Test.assert(!bytes.slice(0, 1).startsWith(bytes))
+}
+
+linesAreThoseOfTheText[Test]() {
+  texts = ["", "\n", "a", "a\n", "a\nb", "a\r\nb\r\n", "\n\na\n\n", "a\r", "\r\n", "a\rb\n\r"]
+  texts.forEach((text) ->
+    Test.assertEqual(text.lines().map(Bytes.fromString), Bytes.fromString(text).lines())
+  )
+  Test.forAll((Array<Int> numbers) -> {
+    letters =
+      numbers.map((number) -> ["a", "\n", "\r"].get(Int.remainder(number, 3).getOr(0)).getOr("ж"))
+    text = String.join(letters, "")
+    Test.assertEqual(text.lines().map(Bytes.fromString), Bytes.fromString(text).lines())
+  })
+}
+
+// Lines, slices and texts share the bytes; what is joined to one of them must not reach the others.
+whatIsSharedStaysAsItWas[Test]() {
+  bytes = of([97, 10, 98, 10, 99])
+  text = String.fromBytes(bytes)
+  longer = bytes.lines().map((line) -> line ++ of([33]))
+  changed = bytes.toArray().set(0, 120).map(of)
+  Test.assertEqual(["a!", "b!", "c!"].map(Bytes.fromString), longer)
+  Test.assertEqual(Some(Bytes.fromString("x\nb\nc")), changed)
+  Test.assertEqual(Some("a\nb\nc"), text)
 }
