@@ -2,6 +2,8 @@
 
 import Std.Array
 import Std.Bytes (Bytes)
+import Std.Json (Json, JsonError)
+import Std.Map (Map)
 import Std.String
 import go "example.org/e2e/std_copy/memory" as Memory
 
@@ -46,4 +48,41 @@ aSliceKeepsTheWholeAndACopyDoesNot[Test, Go]() {
   ]
   Test.assertEqual([True, True, True], shared.map((held) -> held > 8_000_000))
   Test.assertEqual([True, True, True], copied.map((held) -> held < 2_000_000))
+}
+
+type Message(String id, Array<String> tags, Map<String, Int> counts)
+
+type Name(String text)
+
+instance Textual<Name> {
+  parse(text) { Some(Name(text)) },
+  toText(name) { name.text }
+}
+
+// What a decoder builds does not keep the text it was read from, in any place of the value.
+whatIsDecodedIsItsOwn[Test, Go]() {
+  text = (Int length) -> "{\"id\":\"a1b2\",\"tags\":[\"x1y2\"],\"counts\":{\"key1\":1},\"rest\":\"${"z".repeat(length)}\"}"
+  size = (number) -> 100_000 + number
+  message = (Int length) -> {
+    Result<JsonError, Message> read = try(() -> Json.decode(text(length)))
+    read.toOption()
+  }
+  names = (Int length) -> {
+    Result<JsonError, (Name id)> read = try(() -> Json.decode(text(length)))
+    read.toOption()
+  }
+  // Of a tree only a part is kept, as its own text would fill the memory.
+  tree = (Int length) -> {
+    Result<JsonError, Json> read = try(() -> Json.decode(text(length)))
+    match read {
+      Ok(JsonObject(fields)) -> fields.remove("rest").toArray(),
+      else -> []
+    }
+  }
+  held = [
+    heldBy(size, message, (one) -> one.fold(0, (_, read) -> read.id.length())),
+    heldBy(size, names, (one) -> one.fold(0, (_, read) -> read.id.text.length())),
+    heldBy(size, tree, Array.length)
+  ]
+  Test.assertEqual([True, True, True], held.map((bytes) -> bytes > 0 && bytes < 2_000_000))
 }

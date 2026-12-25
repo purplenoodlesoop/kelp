@@ -14,6 +14,12 @@
         "test": "aSliceKeepsTheWholeAndACopyDoesNot",
         "pure": false,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "whatIsDecodedIsItsOwn",
+        "pure": false,
+        "status": "pass"
       }
     ],
     "diagnostics": []

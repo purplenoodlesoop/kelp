@@ -28,7 +28,7 @@ MapLookUp/100000-atonce 0
 MapCount 45
 SortedMap/grow 1643310
 SortedMap/atonce 100005
-Json/decode 3009
+Json/decode 6512
 Json/encode 2025
-ChatLog/fields 3094
+ChatLog/fields 6184
 ChatLog/search 0

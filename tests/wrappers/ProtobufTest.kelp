@@ -9,6 +9,7 @@ import Std.Map (Map)
 import Std.Test
 import go "bytes" as GoBytes
 import go "example.org/wrappers/compare" as Compare
+import go "example.org/wrappers/memory" as Memory
 import Everything (Everything, EverythingInner, Level)
 import Known (Known)
 
@@ -214,4 +215,23 @@ whatHasNoJsonFormFails[Test]() {
     },
     Err(error) -> Test.assertEqual("", Protobuf.errorMessage(error))
   }
+}
+
+// A small part of a message that is kept does not keep the message: 100 of these are 10 MB.
+aPartDoesNotKeepItsMessage[Test, Go]() {
+  empty = read(Empty.empty()).toOption()
+  before = Memory.Held()
+  kept = Array.range(0, 100).filterMap((number) -> {
+    large = empty.map((none) -> Everything(
+      ...none,
+      string = "a text",
+      strings = ["x".repeat(100_000 + number), "another"],
+      bytes = Bytes.fromArray([1, 2])
+    ))
+    decoded = large.flatMap((message) -> read(Protobuf.encode(message)).toOption())
+    decoded.map((message) -> (message.string, message.strings.get(1), message.bytes))
+  })
+  held = Memory.Held() - before
+  Test.assert(held < 2_000_000)
+  Test.assertEqual(Array.repeat(("a text", Some("another"), Bytes.fromArray([1, 2])), 100), kept)
 }

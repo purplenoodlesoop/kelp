@@ -95,7 +95,7 @@ String snakeCase(String name) {
 ///
 /// To read a few fields of a large text, decode to a type that has only those. The whole text is
 /// still checked, but of the rest nothing is built and no string copied, where `Json` builds a
-/// value for everything.
+/// value for everything. The strings in the result are copies: they do not keep the text in memory.
 a decode[FromJson<a>, Fail<JsonError>](String text) {
   decodeWith(text, defaults)
 }
@@ -269,7 +269,7 @@ a _whole[Fail<JsonError>](JsonReader from, Option<a> fn(Int) narrow, String name
 }
 
 String _string[Fail<JsonError>](JsonReader from) {
-  if from._kind() == 4 { from._text() } else { _expected("a string", from) }
+  if from._kind() == 4 { from._ownText() } else { _expected("a string", from) }
 }
 
 // The number of the variant, and what it holds in the place of its type.
@@ -300,7 +300,11 @@ Int _number(JsonReader)
 
 Float _float(JsonReader)
 
+// For what is looked at and forgotten: it may share the whole text.
 String _text(JsonReader)
+
+// For what is given to the program, which may keep it: it shares nothing.
+String _ownText(JsonReader)
 
 // The place of a member's value, 0 when there is none. It looks at the place
 // `first` first.

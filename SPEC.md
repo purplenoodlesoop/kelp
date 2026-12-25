@@ -2068,7 +2068,8 @@ underneath where the Go function is pure.
 - `Bytes` is immutable and `Go.Bytes` mutable; converting between them copies.
   A slice, a line, `String.fromBytes` and `Bytes.fromString` share the bytes and copy nothing,
   so a small part keeps the whole in memory. `copy`, of `Bytes`, `String` and `Array`, gives a part
-  memory of its own; nothing does so by itself. A library that reads in parts gives what was read, and
+  memory of its own; none of these does so by itself. What a decoder builds, of JSON or Protocol Buffers,
+  shares nothing with what it was read from. A library that reads in parts gives what was read, and
   not a slice of the room for it.
 - `Json.decode` and `Json.encode` work on any type through derivation.
   Decoding fails with `Fail<JsonError>`; encoding is pure and writes NaN and

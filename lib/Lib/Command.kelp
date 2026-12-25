@@ -147,7 +147,7 @@ Go.Ptr<Exec.Cmd> _process[Go, Async, Fail<Unfinished>, State<Bool>](
     Stdin = GoBytes.NewReader(Go.fromBytes(input)),
     // A program that writes too much is ended, and what comes until then is dropped.
     Stdout = Io.Writer(Write = (bytes) -> {
-      size = bytes.toBytes().length()
+      size = bytes.bytesLength()
       if written.output.Len() + size > limit {
         State.update((_) -> True)
         Processes.signal(process, Syscall.SIGKILL)

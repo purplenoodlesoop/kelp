@@ -16,8 +16,9 @@ items `Array.set` takes 0.05 ms, `sort` 11 ms. Search is fast: 1 MB of `Bytes` o
 
 ## What you keep for long
 
-A slice, a line, a piece of `split`, `String.fromBytes` and a text that `Json.decode` found share the
-whole they come from, and the whole stays in memory as long as one of them lives. That is right for
+A slice, a line, a piece of `split` and `String.fromBytes` share the whole they come from, and the
+whole stays in memory as long as one of them lives. What a decoder builds, of JSON or Protocol
+Buffers, is its own. Sharing is right for
 what is used and forgotten. The sign to look for is a small part of something large that goes
 **into a `State`, a `Map` or an array that lives on**: give it memory of its own, `line.copy()`,
 `name.copy()`, `items.copy()`. Copy the part, never the whole.
@@ -51,7 +52,7 @@ anything is decoded, and `String.fromBytes` only checks.
 
 **Decode to a type with the fields that you need, not to `Json`.** All of the text is checked, but the
 rest is not built: two fields of 100 MB of JSON lines take 0.16 s and 25 MB of memory so, and
-0.33 s and 290 MB as a tree of `Json`.
+0.35 s and 300 MB as a tree of `Json`.
 
 ```kelp
 import Std.Array

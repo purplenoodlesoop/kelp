@@ -78,7 +78,7 @@ ones: pipeline, service, maps and JSON.
 | Map: look up 100,000 of 100,000 | 1.48 ms, 0 allocs | 1.13 ms, 0 allocs | 1.31 | 5.48 ms | 0.27 |
 | Map: count 100,000 words with `Map.update` | 2.75 ms, 45 allocs | 1.66 ms, 48 allocs | 1.66, a miss | 14.8 ms | 0.19 |
 | SortedMap: 100,000 insertions and lookups | 56.1 ms, 1643310 allocs |  |  | 55.4 ms | 1.01 |
-| `Json.decode`, 1,000 records (150 KB) | 0.64 ms, 3009 allocs | 1.14 ms, 5017 allocs | 0.56 | 3.03 ms | 0.21 |
+| `Json.decode`, 1,000 records (150 KB) | 0.66 ms, 6509 allocs | 1.14 ms, 5017 allocs | 0.58 | 3.03 ms | 0.22 |
 | `Json.encode`, the same | 507 µs, 2025 allocs | 500 µs, 4 allocs | 1.01 | 3.75 ms | 0.14 |
 
 Four of 25 miss the target against Go:
@@ -232,14 +232,15 @@ Apple M1 Pro, medians of nine.
 
 | | Kelp | Go |
 |---|---|---|
-| `file.lines()`, then `String.fromBytes` and `Json.decode` to a type of two fields | 145 ms, 36 MB, 33256 allocs | 287 ms, 1.1 MB, 33292 allocs |
+| `file.lines()`, then `String.fromBytes` and `Json.decode` to a type of two fields | 147 ms, 36 MB, 66486 allocs | 287 ms, 1.1 MB, 33292 allocs |
 | Every place of a part with `Bytes.findIndex` | 37 ms, 0 allocs | 37 ms, 0 allocs |
 
 `Json.decode` keeps 16 bytes for every value of the text while it reads, which is the 36 MB.
 Until 2026-12-25 it kept 48, with a copy of every string that had an escape: another such log of
-106 MB took 283 ms, 824 MB and 1.8 million allocations, and now takes 156 ms, 25 MB and 1,363.
-To `Json` it takes 330 ms, 286 MB and 2.7 million. The 1,000 records of the first table,
-150 KB, took 1.04 ms and take 0.64.
+106 MB took 283 ms, 824 MB and 1.8 million allocations, and now takes 159 ms, 25 MB and 2,716.
+To `Json` it takes 346 ms, 296 MB and 3 million. The 1,000 records of the first table,
+150 KB, took 1.04 ms and take 0.66. The texts in the result are copies, which is 2% of the time for
+two fields and 3% for a tree.
 
 ### What concurrency costs code without `Async`
 

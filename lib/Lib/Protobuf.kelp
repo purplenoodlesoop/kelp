@@ -50,6 +50,7 @@ Bytes encode[Message<a>](a message) {
 
 /// The message in the bytes. Fields it does not know are skipped, and a missing one has its
 /// default, so `encode(decode(bytes)) == bytes` holds only for bytes that `encode` could have written.
+/// The texts and bytes in the result are copies: they do not keep the message in memory.
 a decode[Message<a>, Fail<ProtobufError>](Bytes bytes) {
   Message.fromBytes(bytes)
 }
@@ -514,14 +515,16 @@ instance Value<Float32> {
 instance Value<String> {
   toWire(value, _) { WireBytes(Bytes.fromString(value)) },
   fromWire(wire, _, _) {
-    String.fromBytes(wire._bytesIn()).orFail(ProtobufMalformed(message = "a text is not UTF-8"))
+    // A copy, for the program may keep it: as a part of the message it would keep all of that.
+    text = String.fromBytes(wire._bytesIn())
+    text.map(String.copy).orFail(ProtobufMalformed(message = "a text is not UTF-8"))
   },
   missing() { "" }
 }
 
 instance Value<Bytes> {
   toWire(value, _) { WireBytes(value) },
-  fromWire(wire, _, _) { wire._bytesIn() },
+  fromWire(wire, _, _) { wire._bytesIn().copy() },
   missing() { Empty.empty() }
 }
 

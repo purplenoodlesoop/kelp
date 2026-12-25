@@ -92,6 +92,15 @@ func (t *jsonTape) str(at int) string {
 	return t.text[k.n : int(k.n)+k.size()]
 }
 
+// own is str in memory of its own.
+func (t *jsonTape) own(at int) string {
+	s := t.str(at)
+	if t.tokens[at].meta&(jsonHeld|jsonEscaped) == 0 {
+		return strings.Clone(s)
+	}
+	return s
+}
+
 func (t *jsonTape) is(at int, name string) bool {
 	k := &t.tokens[at]
 	if k.meta&(jsonHeld|jsonEscaped) == 0 {
@@ -558,6 +567,9 @@ func unescape(s string) string {
 		}
 		n += utf8.EncodeRune(b[n:], r)
 	}
+	if n < len(b)/2 {
+		return string(b[:n]) // it may be kept, and an escape is up to six times as long
+	}
 	return unsafe.String(unsafe.SliceData(b), n) // nobody else has b
 }
 
@@ -578,6 +590,11 @@ func N_Std_Json__float(r JSONReader) float64 {
 	return math.Float64frombits(uint64(t.n))
 }
 func N_Std_Json__text(r JSONReader) string { return r.tape.str(r.at) }
+
+// N_Std_Json__ownText is what a decoded value is made of. It may live long after the
+// text it was read from, and would keep all of that in memory if it were a part of it. That it
+// is most of the text is no reason to share: the text itself may be a line of a large file.
+func N_Std_Json__ownText(r JSONReader) string { return r.tape.own(r.at) }
 
 // N_Std_Json__member finds the value of a member, looking first where the
 // member after the last one found is. It returns 0 for none. Of two members of
@@ -639,7 +656,7 @@ func N_Std_Json__members[A any](ctx *Ctx, r JSONReader, read func(*Ctx, string, 
 	out := make([]A, r.token().n)
 	at := r.at + 1
 	for i := range out {
-		out[i] = read(ctx, r.tape.str(at), JSONReader{r.tape, at + 1})
+		out[i] = read(ctx, r.tape.own(at), JSONReader{r.tape, at + 1})
 		at += 1 + r.tape.tokens[at+1].next()
 	}
 	return out
@@ -700,7 +717,7 @@ func N_Std_Json__tree[J any](r JSONReader, null J, ofBool func(bool) J, ofInt fu
 		case jsonFloat:
 			return ofFloat(N_Std_Json__float(r))
 		case jsonString:
-			return ofString(N_Std_Json__text(r))
+			return ofString(N_Std_Json__ownText(r))
 		case jsonArray:
 			return ofArray(N_Std_Json__items(nil, r, tree))
 		case jsonObject:

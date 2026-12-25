@@ -22,8 +22,8 @@ Option<Char> get(String text, Int index) {
 String slice(String text, Int start, Int end)
 
 /// The same text in memory of its own. What is cut from a text shares it and keeps all of it in
-/// memory, as do the pieces of `split`, the texts that `Json.decode` finds, and `fromBytes` with
-/// its bytes. Copy a small part that is kept for long.
+/// memory, as do the pieces of `split`, and `fromBytes` with its bytes. Copy a small part that is
+/// kept for long. What a decoder such as `Json.decode` builds is copied already.
 String copy(String text)
 
 /// The characters.

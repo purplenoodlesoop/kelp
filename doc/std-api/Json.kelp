@@ -68,7 +68,7 @@ String snakeCase(String name)
 ///
 /// To read a few fields of a large text, decode to a type that has only those. The whole text is
 /// still checked, but of the rest nothing is built and no string copied, where `Json` builds a
-/// value for everything.
+/// value for everything. The strings in the result are copies: they do not keep the text in memory.
 a decode[FromJson<a>, Fail<JsonError>](String text)
 
 /// `decode` with options.
