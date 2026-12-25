@@ -71,8 +71,12 @@ signatures first. Measuring what agents gain in mistakes, time and tokens is
 
 ## Where it stands
 
-The first commit is from 2026-12-19. Four days later the language is frozen, and
-[`island`](https://github.com/purplenoodlesoop/island) is live: a private mesh
+The first commit is from 2026-12-19, and this is **0.1**: it is used for real, and it
+still changes. A new version may ask you to change a program, and the
+[release notes](https://github.com/purplenoodlesoop/kelp/releases) say what and how. To stay
+on a version, name it in your flake: `github:purplenoodlesoop/kelp/v0.1.0`.
+
+[`island`](https://github.com/purplenoodlesoop/island) runs on Kelp: a private mesh
 network whose servers, agents and command line are in Kelp, with 409 tests and
 machine tests that put it on virtual machines which sleep, wake and lose their
 network.
@@ -94,7 +98,7 @@ network.
 | | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |
 | **Release builds** | `nix build .#release`: the whole program optimized, and compared with development builds on random programs | Works |
 | **Skills** | The language's documentation, for agents | Works |
-| **In use** | [`examples/todo`](examples/todo), a small tool; [`island`](https://github.com/purplenoodlesoop/island), a mesh network whose servers and command line are in Kelp: it runs a real network | Works |
+| **In use** | [`examples/todo`](examples/todo), a small tool; [`island`](https://github.com/purplenoodlesoop/island), a mesh network whose servers and command line are in Kelp: it runs a real network; [`loop`](https://github.com/purplenoodlesoop/loop), which gives tickets on a board to coding agents | Works |
 
 The [roadmap](https://github.com/purplenoodlesoop/kelp/milestones) says what is
 being worked on now, what comes next and what later. What is labelled
