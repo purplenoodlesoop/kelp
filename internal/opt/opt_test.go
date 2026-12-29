@@ -74,6 +74,24 @@ func TestTidyKeepsWhatRuns(t *testing.T) {
 	}
 }
 
+// TestTidyLeavesOnce: a value that itself leaves for an outer catch never comes to
+// the inner one, which then has no value to give and must go.
+func TestTidyLeavesOnce(t *testing.T) {
+	i := core.Info{Type: types.Int}
+	m := program(nil, &core.Catch{Info: i, ID: 1, Body: &core.Block{Info: i, Stmts: []core.Stmt{
+		&core.Do{X: &core.Catch{Info: i, ID: 2, Body: &core.Exit{Info: i, ID: 2, Value: &core.Exit{Info: i, ID: 1, Value: intLit(1)}}}},
+	}, Result: intLit(2)}})
+	tidy(m)
+	core.Walk(m.Defs[0].Body, func(x core.Expr) {
+		if c, ok := x.(*core.Catch); ok && c.ID == 2 {
+			t.Error("the inner catch is still there")
+		}
+	})
+	if err := Verify(m); err != nil {
+		t.Error(err)
+	}
+}
+
 // TestInPlaceLongFunction: the analysis for in-place updates notes for each step
 // which variables are used later. In a long function with many arrays that was
 // most of the time of a release build, and gigabytes.

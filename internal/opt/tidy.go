@@ -131,9 +131,15 @@ func (t *tidier) expr(x core.Expr) core.Expr {
 			return x.Body
 		}
 	case *core.Exit:
-		t.exits[x.ID]++
 		want := core.TypeOf(x.Value)
 		x.Value = t.expr(x.Value)
+		if !returns(x.Value) {
+			// Every way through the value leaves for another place, so nothing
+			// comes to this catch, which would otherwise stay with no value.
+			t.settle(x.Value, core.TypeOf(x))
+			return x.Value
+		}
+		t.exits[x.ID]++
 		t.settle(x.Value, want)
 	case *core.Block:
 		return t.block(x)
