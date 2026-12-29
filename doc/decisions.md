@@ -7,7 +7,7 @@ remove it so this file describes the current design only.
 ## Build and layout
 
 - `go.mod` declares module `kelp`, says `go 1.23` and pins `golang.org/x/tools v0.36.0`, the newest release that still supports Go 1.23, to honour SPEC.md's floor.
-- The flake uses core-flake `evalFlake` with `nix/go.nix` and `nix/tasks.nix`, as the repository's Nix conventions prescribe.
+- The flake is plain Nix with nixpkgs as its only input: core-flake takes Kelp as an input, so that Kelp cannot take core-flake without every project locking two copies of it.
 - Go dependencies are fetched by `buildGoModule`'s fixed-output `vendorHash` rather than a committed `vendor/`: it is checked offline once fetched and keeps the tree small.
 - The package's `checkPhase` runs `go vet ./...` and `go test ./...` over every package, so one derivation is both the build and the test gate; `fmt-check` runs `nixfmt --check` and `gofmt -l`.
 - Tasks find the root by walking up to `flake.nix`, so they work outside a git checkout too.

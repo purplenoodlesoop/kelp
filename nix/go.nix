@@ -2,7 +2,6 @@
   pkgs,
   lib,
   nixpkgs,
-  ...
 }:
 let
   inherit (lib) fileset;
@@ -387,32 +386,30 @@ let
   };
 in
 {
-  flake = {
-    packages = {
-      inherit
-        kelp
-        prebuilt
-        protoc-gen-kelp
-        doc
-        ;
-      default = kelp;
-    };
-    shell = [
-      pkgs.go
-      pkgs.gopls
-      pkgs.nixfmt
-    ];
-    output.checks = checks;
-    output.ciParts = ciParts // {
-      rest = lib.subtractLists (lib.concatLists (lib.attrValues ciParts)) (lib.attrNames checks);
-    };
-    # What CI keeps between runs besides the checks (nix/ci.sh).
-    output.ciKeeps = {
-      inherit (goCache) cache;
-      inherit corpusModules corpusCache;
-      inherit (kelp) goModules;
-      goStd = import ./go-std.nix { inherit pkgs; };
-      goStdCache = import ./go-std-cache.nix { inherit pkgs; };
-    };
+  inherit checks;
+  packages = {
+    inherit
+      kelp
+      prebuilt
+      protoc-gen-kelp
+      doc
+      ;
+    default = kelp;
+  };
+  shell = [
+    pkgs.go
+    pkgs.gopls
+    pkgs.nixfmt
+  ];
+  ciParts = ciParts // {
+    rest = lib.subtractLists (lib.concatLists (lib.attrValues ciParts)) (lib.attrNames checks);
+  };
+  # What CI keeps between runs besides the checks (nix/ci.sh).
+  ciKeeps = {
+    inherit (goCache) cache;
+    inherit corpusModules corpusCache;
+    inherit (kelp) goModules;
+    goStd = import ./go-std.nix { inherit pkgs; };
+    goStdCache = import ./go-std-cache.nix { inherit pkgs; };
   };
 }
