@@ -152,6 +152,36 @@ func bodiless(api []byte) ([]string, error) {
 	return out, nil
 }
 
+// mentionedNames are the names that the declarations of a Go file mention, but for
+// those that they declare themselves and what they take from other packages by name.
+func mentionedNames(src []byte) (map[string]bool, error) {
+	g, err := parseGo(src)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, d := range g.decls {
+		ast.Inspect(d.node, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.SelectorExpr:
+				ast.Inspect(n.X, func(n ast.Node) bool {
+					if id, ok := n.(*ast.Ident); ok {
+						out[id.Name] = true
+					}
+					return true
+				})
+				return false
+			case *ast.Ident:
+				if d.fn == nil || n != d.fn.Name {
+					out[n.Name] = true
+				}
+			}
+			return true
+		})
+	}
+	return out, nil
+}
+
 // assigned lists the variables whose fields a body assigns to: an instance's
 // dictionary is a variable that an init function fills.
 func assigned(body *ast.BlockStmt) []string {

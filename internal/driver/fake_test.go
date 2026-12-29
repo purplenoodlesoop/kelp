@@ -212,6 +212,10 @@ func (f *fakeFrontend) Views(cfg *check.Config, m *syntax.Module) *core.Module {
 	return &core.Module{Name: cfg.Module}
 }
 
+func (f *fakeFrontend) Optimize(m *core.Module, below []*core.Module, cfg opt.Config) (*core.Module, error) {
+	return m, nil
+}
+
 func (f *fakeFrontend) EmitModule(m *core.Module, opt emit.Options) ([]emit.File, error) {
 	f.record("emit", m.Name)
 	return []emit.File{{Path: core.PackageDir(m.Name) + "/module.go", Content: []byte("package " + core.PackageName(m.Name) + "\n// " + fmt.Sprint(len(m.Tests)) + "\n")}}, nil

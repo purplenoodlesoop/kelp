@@ -39,6 +39,13 @@ func optimize(t testing.TB, mods []*core.Module, entry string) []*core.Module {
 // oneBuild optimizes every module by itself, with what those below it publish.
 func oneBuild(t testing.TB, mods []*core.Module) []*core.Module {
 	t.Helper()
+	return oneBuildWith(t, mods, func(user, m int) bool { return true })
+}
+
+// oneBuildWith gives each module what those of the modules below it publish that
+// takes says: a build by modules gives only what is mentioned.
+func oneBuildWith(t testing.TB, mods []*core.Module, takes func(user, m int) bool) []*core.Module {
+	t.Helper()
 	core.KnowAllFields(mods)
 	cfg := opt.Config{Large: LargeTypes(mods), Verify: true}
 	pub := make([]*core.Module, len(mods))
@@ -54,8 +61,14 @@ func oneBuild(t testing.TB, mods []*core.Module) []*core.Module {
 	core.KnowAllFields(append(slices.Clone(pub), mods...))
 	out := make([]*core.Module, len(mods))
 	for i, m := range mods {
+		var below []*core.Module
+		for j, p := range pub[:i] {
+			if takes(i, j) {
+				below = append(below, p)
+			}
+		}
 		var err error
-		if out[i], err = opt.Module(m, pub[:i], cfg); err != nil {
+		if out[i], err = opt.Module(m, below, cfg); err != nil {
 			t.Fatal(err)
 		}
 	}

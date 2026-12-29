@@ -28,6 +28,8 @@ type frontend interface {
 	Check(cfg *check.Config, m *syntax.Module) (*check.Result, []diag.Diagnostic)
 	Views(cfg *check.Config, m *syntax.Module) *core.Module
 	NewImporter(cfg goimport.Config) goimport.Importer
+	// Optimize makes a module faster with what those below it publish.
+	Optimize(m *core.Module, below []*core.Module, cfg opt.Config) (*core.Module, error)
 	EmitModule(m *core.Module, opt emit.Options) ([]emit.File, error)
 	Runtime() []emit.File
 	Main(entryModule string, opt emit.Options) (emit.File, error)
@@ -57,6 +59,9 @@ func (realFrontend) Views(cfg *check.Config, m *syntax.Module) *core.Module {
 	return check.Views(cfg, m)
 }
 func (realFrontend) NewImporter(cfg goimport.Config) goimport.Importer { return goimport.New(cfg) }
+func (realFrontend) Optimize(m *core.Module, below []*core.Module, cfg opt.Config) (*core.Module, error) {
+	return opt.Module(m, below, cfg)
+}
 func (realFrontend) EmitModule(m *core.Module, opt emit.Options) ([]emit.File, error) {
 	return emit.Module(m, opt)
 }

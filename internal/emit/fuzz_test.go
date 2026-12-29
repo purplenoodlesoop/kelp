@@ -8,6 +8,7 @@ package emit
 import (
 	"fmt"
 	"maps"
+	"math/rand"
 	"os"
 	"slices"
 	"strconv"
@@ -66,9 +67,16 @@ func TestRandomModules(t *testing.T) {
 			for _, name := range slices.Sorted(maps.Keys(files)) {
 				program.WriteString("// " + name + ".kelp\n" + files[name])
 			}
-			res, stderr := runKelpTestsBoth(t, compileKelp(t, files))
+			mods := compileKelp(t, files)
+			res, stderr := runKelpTestsBoth(t, mods)
 			if len(res) < 12 {
 				t.Fatalf("got %d results\n%s\n%s", len(res), stderr, program.String())
+			}
+			// Whatever a module takes from others, it does the same.
+			r := rand.New(rand.NewSource(s))
+			some, stderr := runKelpTests(t, oneBuildWith(t, mods, func(user, m int) bool { return r.Intn(2) == 0 }))
+			if !slices.Equal(some, res) {
+				t.Errorf("with code of some modules: %+v, with that of all: %+v\n%s\n%s", some, res, stderr, program.String())
 			}
 			for _, r := range res {
 				if r.Status != "pass" {

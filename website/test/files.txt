@@ -79,6 +79,12 @@ e5c95126bd6916bb internal/check/testdata/way/up_to_main/Main.kelp
 d354b5f625cc365d internal/emit/testdata/bench/ChatLog.kelp
 b0c836155cab586c internal/emit/testdata/bench/Effects.kelp
 5207436aa6346d25 internal/emit/testdata/bench/JsonUsers.kelp
+3af110559b0f54b3 internal/emit/testdata/bench/Layers.kelp
+686c2870c67fe206 internal/emit/testdata/bench/LayersEdge.kelp
+9d6bfac5a3279df0 internal/emit/testdata/bench/LayersEffects.kelp
+23324ac13e65314d internal/emit/testdata/bench/LayersHandlers.kelp
+3b2f42c0daf54890 internal/emit/testdata/bench/LayersLoop.kelp
+7ef017dfd4a3b207 internal/emit/testdata/bench/LayersServe.kelp
 1e027916f5c2cd51 internal/emit/testdata/bench/List.kelp
 87603925e5937ef9 internal/emit/testdata/bench/Maps.kelp
 70691a9362b445ac internal/emit/testdata/bench/Pipeline.kelp

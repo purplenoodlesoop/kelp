@@ -20,7 +20,7 @@ import (
 )
 
 // smallSize is up to how many nodes a function is published for its size alone.
-const smallSize = inlineKnownSize
+const smallSize = inlineSize
 
 // published reports whether other modules get the body of a function.
 func published(sc *types.Scheme, body core.Expr) bool {

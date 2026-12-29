@@ -15,6 +15,7 @@ import (
 	"kelp/internal/core"
 	"kelp/internal/diag"
 	"kelp/internal/emit"
+	"kelp/internal/opt"
 	"kelp/internal/syntax"
 )
 
@@ -162,11 +163,23 @@ func TestModulesCompileAsInABuild(t *testing.T) {
 					}
 				}
 				add(name)
-				arts[name] = &artifact{Module: name, File: u.file, imports: u.deps, source: u.src, ifc: u.ifc, fp: u.fingerprint}
+				code := t.TempDir()
+				data, err := opt.Encode(opt.Publish(s.expanded(u)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, filepath.Join(code, publishedFile), string(data))
+				arts[name] = &artifact{dir: code, Module: name, File: u.file, imports: u.deps, source: u.src, ifc: u.ifc, fp: u.fingerprint}
+				b.published = nil
+				for _, d := range deps {
+					if !isShipped(d.Module) {
+						b.published = append(b.published, d.dir)
+					}
+				}
 				if u.seesGo {
 					continue // needs the output of the go-packages step
 				}
-				c, err := b.front(u.source, deps, "", "", name == "Main", false)
+				c, err := b.front(u.source, deps, "", "", name == "Main", false, optimizedGo)
 				if err != nil {
 					t.Fatalf("%s: %v %v", name, err, c.ds)
 				}

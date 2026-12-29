@@ -143,6 +143,28 @@ func reduced(t *testing.T, file string, src []byte, generics bool) ([]byte, []st
 	return out.Bytes(), without
 }
 
+// publishable leaves out the bodies of long functions that take nothing to follow.
+func publishable(t *testing.T, file string, src []byte) []byte {
+	t.Helper()
+	m, ds := syntax.Parse(file, src)
+	if len(ds) > 0 {
+		t.Fatalf("%s: %v", file, ds)
+	}
+	var out bytes.Buffer
+	at := 0
+	for _, d := range m.Decls {
+		if f, ok := d.(*syntax.FuncDecl); ok && f.Body != nil && f.Reqs == nil && !genericDecl(f.Result, f.Reqs, f.Params) {
+			if s := f.Body.Span(); s.End.Offset-s.Start.Offset > 200 {
+				out.Write(src[at:s.Start.Offset])
+				out.WriteString("{ Prelude.unreachable(\"\") }")
+				at = s.End.Offset
+			}
+		}
+	}
+	out.Write(src[at:])
+	return out.Bytes()
+}
+
 // buildInSteps builds the program Main of the project in dir, which imports no
 // Go package from outside the standard library, and returns its binary and the
 // list of modules that the link steps take.
@@ -175,7 +197,7 @@ func buildInSteps(t *testing.T, dir string) (binary, modules string) {
 		goPkgs = filepath.Join(out, "go")
 		step(t, "", "", append([]string{"go-packages", "--out", goPkgs, "--std", shipped.dir, "--project", dir, "--"}, s.goPaths...)...)
 	}
-	apis, generics := map[string]string{}, map[string]string{}
+	apis, generics, published := map[string]string{}, map[string]string{}, map[string]string{}
 	var list strings.Builder
 	for _, name := range s.g.order {
 		u := s.units[name]
@@ -232,6 +254,14 @@ func buildInSteps(t *testing.T, dir string) (binary, modules string) {
 			generics[name] = at
 			list.WriteString("generic " + name + " " + at + ".archive\n")
 		}
+		open := filepath.Join(out, "published", name)
+		args = append([]string{"publish", "--out", open, "--api", apis[name]}, sides...)
+		for _, d := range u.deps {
+			args = append(args, "--dep", apis[d])
+		}
+		writeFile(t, file+".published", string(publishable(t, u.file, u.src)))
+		step(t, file+".published", "", args...)
+		published[name] = open
 		impl := filepath.Join(out, "impl", name)
 		args = []string{"impl", "--out", impl, "--api", at}
 		for _, d := range u.deps {
@@ -245,6 +275,11 @@ func buildInSteps(t *testing.T, dir string) (binary, modules string) {
 		}
 		if name == "Main" {
 			args = append(args, "--entry")
+		}
+		for _, d := range s.g.order {
+			if published[d] != "" && s.reaches(u, s.units[d]) {
+				args = append(args, "--published", published[d])
+			}
 		}
 		if generics[name] != "" {
 			args = append(args, "--own-generic", generics[name])

@@ -226,6 +226,56 @@ in
           )
         );
 
+      # What the modules above each take of its code, as pieces that are found by the
+      # names of functions, and what each piece takes in its turn. A call x.f(y) says
+      # no more than the name.
+      published = lib.filterAttrs (_: p: p != null) (
+        mapAttrs (_: m: m.publish { inherit variants simple methods; }) (
+          lib.filterAttrs (name: _: !whole name) known
+        )
+      );
+      pieces = mapAttrs (
+        module: p:
+        lib.imap0 (at: piece: {
+          key = "${module} ${toString at}";
+          inherit module piece;
+        }) p.pieces
+      ) published;
+      named = mapAttrs (
+        _: ps: lib.zipAttrs (concatMap (p: map (n: { ${n} = p; }) p.piece.names) ps)
+      ) pieces;
+      naming = lib.zipAttrs (lib.mapAttrsToList (_: ps: mapAttrs (_: p: p) ps) named);
+      taken =
+        module: mentioned:
+        let
+          of = known.${module};
+          anywhere = name: concatMap (filter (p: hasAttr p.module below.${module})) (naming.${name} or [ ]);
+        in
+        concatMap (name: named.${module}.${name} or [ ]) mentioned.own
+        ++ concatMap anywhere mentioned.others
+        ++ concatMap (
+          c:
+          let
+            from = of.qualified.${c.before} or null;
+          in
+          if from == null then
+            lib.optionals (hasAttr c.before classes) (anywhere c.name)
+          else
+            named.${from}.${c.name} or (lib.optionals (known.${from}.exports or [ ] != [ ]) (anywhere c.name))
+        ) mentioned.qualified;
+      takes = mapAttrs (
+        module: ps: lib.listToAttrs (map (p: lib.nameValuePair p.key (taken module p.piece.mentioned)) ps)
+      ) pieces;
+      takenBy =
+        name:
+        let
+          reached = genericClosure {
+            startSet = taken name known.${name}.mentioned;
+            operator = p: takes.${p.module}.${p.key};
+          };
+        in
+        lib.naturalSort (filter (m: m != name) (lib.unique (map (p: p.module) reached)));
+
       interface = mapAttrs (
         name: m:
         if whole name then
@@ -253,8 +303,16 @@ in
           generics = genericsIn name i.generic.reduced;
         }
       ) (lib.filterAttrs (_: i: i.generic != null) reduced);
+      published = mapAttrs (
+        name: p: step name (sides name p.imports) // { inherit (p) reduced; }
+      ) published;
       implementation = mapAttrs (
-        name: m: step name m // lib.optionalAttrs (!whole name) { generics = genericsIn name m.text; }
+        name: m:
+        step name m
+        // lib.optionalAttrs (!whole name) {
+          generics = genericsIn name m.text;
+          published = takenBy name;
+        }
       ) known;
     };
 }

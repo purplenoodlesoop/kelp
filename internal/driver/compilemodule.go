@@ -40,7 +40,11 @@ import (
 //	api          a module's interface and api package, from its reduced source
 //	generic      the bodies of a module's generic functions, which importers
 //	             that mention one compile in
-//	impl         the other bodies of a module, from its whole source
+//	publish      what the modules above a module take of its code: the bodies of
+//	             its small functions, its generic ones and those that take
+//	             functions or handlers
+//	impl         the other bodies of a module, from its whole source, optimized
+//	             with what the modules below publish
 //	link         a program
 //	test         links the tests of one module in memory and runs them all
 //	link-tests   the test binary of one module, to run somewhere else
@@ -66,7 +70,8 @@ const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   godebug     --go-mod file
   api         --archive dir --runtime dir --module name [--package name] [--foreign] [--without function]... [--dep dir]... [--generic dir]... [--go-packages dir --project dir | --no-go-packages]
   generic     --archive dir --api dir [--dep dir]... [--generic dir]... [--go-packages dir --project dir | --no-go-packages]
-  impl        --api dir [--own-generic dir] [--dep dir]... [--generic dir]... [--go-packages dir --project dir | --no-go-packages] [--entry]
+  publish     --api dir [--dep dir]... [--go-packages dir --project dir | --no-go-packages]
+  impl        --api dir [--own-generic dir] [--dep dir]... [--generic dir]... [--published dir]... [--go-packages dir --project dir | --no-go-packages] [--entry]
   link        --name name --main module --runtime dir --godebug dir [--go-packages dir]
   test        --name name --main module --runtime dir --godebug dir [--go-packages dir] [--expect name]... [--project dir] [--path dirs] [--timeout d] [--seed n] [--report] [<test>...]
   link-tests  --name name --main module --runtime dir --godebug dir [--go-packages dir] [--expect name]...
@@ -85,7 +90,7 @@ in errors.jsonl and results.jsonl.
 
 --source is one file with the project's modules (sources.go).
 
-The api, generic and impl steps read the module from the file that $sourcePath
+The api, generic, publish and impl steps read the module from the file that $sourcePath
 names, and the link steps the program's modules from $modulesPath: lines "api
 <module> <archive>", "generic <module> <archive>" and "impl <module> <dir>".
 `
@@ -103,6 +108,7 @@ type moduleStep struct {
 	goPackages, archive        string
 	module, source, api        string
 	deps, generics, without    []string
+	published                  []string
 	ownGeneric                 string
 	entry, foreign             bool
 	noGoPackages               bool // the program has none
@@ -150,6 +156,7 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.Var((*listFlag)(&st.deps), "dep", "")
 	fs.Var((*listFlag)(&st.generics), "generic", "")
 	fs.Var((*listFlag)(&st.without), "without", "")
+	fs.Var((*listFlag)(&st.published), "published", "")
 	fs.StringVar(&st.ownGeneric, "own-generic", "", "")
 	fs.BoolVar(&st.entry, "entry", false, "")
 	fs.BoolVar(&st.noGoPackages, "no-go-packages", false, "")
@@ -185,7 +192,7 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	st.source, st.modules = os.Getenv("sourcePath"), os.Getenv("modulesPath")
 	required := map[string][]string{
 		"go-packages": {"out", "std", "project"}, "go-checked": {"out", "go-packages", "project"}, "godebug": {"out", "go-mod"}, "runtime": {"out", "std"},
-		"api": {"out", "archive", "runtime", "module"}, "generic": {"out", "archive", "api"}, "impl": {"out", "api"},
+		"api": {"out", "archive", "runtime", "module"}, "generic": {"out", "archive", "api"}, "publish": {"out", "api"}, "impl": {"out", "api"},
 		"link": {"out", "name", "main", "runtime", "godebug"}, "link-tests": {"out", "name", "main", "runtime", "godebug"},
 		"run-tests": {"out", "tests"}, "run-bench": {"tests"},
 		"check": {"out", "source", "project"}, "known": {"out", "project"}, "doc": {"out", "source"}, "bench": {"out", "source", "main"}, "release-tests": {"out", "source", "main"},
@@ -248,6 +255,8 @@ func (st *moduleStep) run(ctx context.Context, opt *Options) int {
 			err = b.apiStep()
 		case "generic":
 			err = b.genericStep()
+		case "publish":
+			err = b.publishStep()
 		case "impl":
 			err = b.implStep()
 		case "link":
@@ -304,9 +313,10 @@ func (*moduleFailed) Error() string { return "the module has errors" }
 
 type moduleBuild struct {
 	*moduleStep
-	ctx context.Context
-	opt *Options
-	tmp string
+	ctx    context.Context
+	opt    *Options
+	tmp    string
+	needed map[string]bool // see session
 }
 
 // artifact is the output directory of the api step, described by its
@@ -490,9 +500,19 @@ func (c *compiled) fail() error {
 	}}
 }
 
-// front parses, checks and emits src against the interfaces of deps, with the
-// phases of a session whose other modules are all known already.
-func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs string, entry, reduced bool) (*compiled, error) {
+// making is what comes of a module in front.
+type making int
+
+const (
+	optimizedGo making = iota // its Go code, made with what the modules below publish
+	plainGo                   // its Go code as it was checked: of a module without its bodies
+	coreAlone                 // no Go code
+)
+
+// front parses and checks src against the interfaces of deps, and makes of it what
+// is asked for, with the phases of a session whose other modules are all known
+// already.
+func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs string, entry, reduced bool, how making) (*compiled, error) {
 	s, err := newSession(b.ctx, b.opt, modeCheck)
 	if err != nil {
 		return nil, err
@@ -510,7 +530,13 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 			return nil, err
 		}
 	}
-	s.reduced = reduced
+	s.reduced, s.plain = reduced, how == plainGo
+	if how == optimizedGo {
+		if s.published, err = b.publishedBelow(deps); err != nil {
+			return nil, err
+		}
+		s.needed = b.needed
+	}
 	s.emitOpt = emit.Options{GenImportPath: moduleGen, ProjectFromGen: "../.."}
 	if goPkgs != "" {
 		s.goEnv = b.moduleGoEnv(goPkgs)
@@ -606,7 +632,9 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 		s.checkMainExported()
 	}
 	s.checkPhase()
-	s.emitPhase()
+	if how != coreAlone {
+		s.emitPhase()
+	}
 	c.ds = s.finish()
 	if d := c.lacking(goPkgs != "" || b.noGoPackages); d != nil {
 		// A wrong program may ask what no right one would, and is told its own
@@ -617,8 +645,11 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 		err.internal = err.internal || !wrong
 		return c, err
 	}
-	if diag.HasErrors(c.ds) || !u.emitted {
+	if diag.HasErrors(c.ds) || how != coreAlone && !u.emitted {
 		return c, c.fail()
+	}
+	if how == coreAlone {
+		return c, nil
 	}
 	want := core.PackageDir(src.module) + "/" + goFileName
 	for _, f := range s.genFiles {
@@ -841,7 +872,13 @@ func (b *moduleBuild) apiStep() error {
 	if err != nil {
 		return err
 	}
-	c, err := b.front(src, deps, b.project, b.goPackages, false, true)
+	// A module of a project is made in parts (nix/steps.nix), and only the impl step
+	// has all of it to optimize.
+	how := plainGo
+	if isShipped(b.module) {
+		how = optimizedGo
+	}
+	c, err := b.front(src, deps, b.project, b.goPackages, false, true, how)
 	if err != nil {
 		var f *moduleFailed
 		if errors.As(err, &f) && !isShipped(b.module) {
@@ -889,7 +926,13 @@ func (b *moduleBuild) apiStep() error {
 	if err != nil {
 		return err
 	}
-	for name, data := range map[string][]byte{artifactFile: meta, interfaceFile: ifc, reducedFile: src.src} {
+	files := map[string][]byte{artifactFile: meta, interfaceFile: ifc, reducedFile: src.src}
+	if isShipped(b.module) {
+		if files[publishedFile], err = c.publish(); err != nil {
+			return err
+		}
+	}
+	for name, data := range files {
 		if err := os.WriteFile(filepath.Join(b.out, name), data, 0o644); err != nil {
 			return err
 		}
@@ -916,11 +959,30 @@ func (b *moduleBuild) implStep() error {
 	}
 	// Bodies use more modules than the interface, whose step was given only
 	// those that it mentions.
-	deps, err := closure(append(slices.Clone(b.deps), a.Deps...))
+	dirs := append(slices.Clone(b.deps), a.Deps...)
+	// And the code that is taken from others, more than those.
+	for _, dir := range b.published {
+		p, err := readPublished(dir)
+		if err != nil {
+			return err
+		}
+		dirs = append(dirs, p.Deps...)
+		if b.goPackages == "" {
+			b.goPackages, b.project = p.GoPackages, p.Project
+		}
+	}
+	deps, err := closure(dirs)
 	if err != nil {
 		return err
 	}
-	c, err := b.front(src, deps, b.project, b.goPackages, b.entry, false)
+	apiGo, err := os.ReadFile(filepath.Join(b.api, goFileName))
+	if err != nil {
+		return err
+	}
+	if b.needed, err = b.calledElsewhere(apiGo); err != nil {
+		return err
+	}
+	c, err := b.front(src, deps, b.project, b.goPackages, b.entry, false, optimizedGo)
 	if err != nil {
 		return err
 	}
@@ -937,10 +999,6 @@ func (b *moduleBuild) implStep() error {
 	}
 	if lost := c.lostViews(red); lost != "" {
 		return leftOut(src.file, "the instances of other modules are derived with %s, whose body was left out", lost)
-	}
-	apiGo, err := os.ReadFile(filepath.Join(b.api, goFileName))
-	if err != nil {
-		return err
 	}
 	parts, err := b.genericsOf(deps)
 	if err != nil {
@@ -1037,7 +1095,7 @@ func (b *moduleBuild) genericStep() error {
 	if err != nil {
 		return err
 	}
-	c, err := b.front(src, deps, b.project, b.goPackages, false, true)
+	c, err := b.front(src, deps, b.project, b.goPackages, false, true, plainGo)
 	if err != nil {
 		return err
 	}

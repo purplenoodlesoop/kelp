@@ -71,8 +71,13 @@ type session struct {
 	importerOnce  sync.Once
 	importer      goimport.Importer
 
-	emitOpt    emit.Options
-	reduced    bool // the module is without some of its bodies (check.Config)
+	emitOpt emit.Options
+	reduced bool // the module is without some of its bodies (check.Config)
+	plain   bool // the Go code is that of the modules as they are checked
+	// published is what the modules below publish, when another step has made it, and
+	// needed are functions that Go code of the module made elsewhere calls.
+	published  []*core.Module
+	needed     map[string]bool
 	mainModule string
 	library    *libraryOut // the session makes a library
 	genFiles   []emit.File
@@ -118,6 +123,10 @@ type unit struct {
 	result     *check.Result
 	checkDiags []diag.Diagnostic
 	failed     bool // errors or an internal error: never emitted
+
+	// core is what was checked, with its derived instances (expanded).
+	coreOnce sync.Once
+	core     *core.Module
 
 	emitted   bool
 	asked     *goimport.Asked // what the module asked about Go

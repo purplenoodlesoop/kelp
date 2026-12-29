@@ -292,6 +292,50 @@ let
     in
     map (i: i // { out = reducible i && !(staying ? ${i.key}); }) numbered;
 
+  # Whether modules above take the body of a function to make versions of it, as
+  # published of internal/opt has it: a generic one, one that takes a function or a
+  # handler, and a small one. This finds more of them, which costs rebuilds only, or
+  # fewer, which costs speed.
+  published =
+    i:
+    i.generic or false
+    || (
+      i.kind == "function"
+      && !isTest i.before
+      && (
+        has "fn(" i.before
+        || has "fn[" i.before
+        || handles i.before
+        || stringLength i.text - stringLength i.before <= smallText
+      )
+    );
+  smallText = 150;
+  # The names in the brackets of a function, and what follows them, or null.
+  requirementsOf =
+    before:
+    let
+      found = match "[^[]*[a-z0-9A-Z_][[]([^]]*)[]][[:space:]]*[(](.*)" before;
+    in
+    lib.mapNullable (f: {
+      names = filter (w: !isList w && w != "") (split "[^A-Za-z0-9_.]+" (head f));
+      after = elemAt f 1;
+    }) found;
+  handles =
+    before:
+    let
+      r = requirementsOf before;
+    in
+    r != null && any (n: n != "Go" && n != "Async") r.names;
+  # Nothing calls a test.
+  isTest =
+    before:
+    let
+      r = requirementsOf before;
+    in
+    r != null
+    && any (n: n == "Test" || n == "Bench") r.names
+    && match "[)][[:space:]]*" r.after != null;
+
   lines = count "\n";
 
   importsOf =
@@ -357,20 +401,81 @@ let
     let
       line = head (split " //" (replaceStrings [ "\n" ] [ " " ] (trim item.text)));
       import = importOf item.line;
-      as = match "import .* as +([A-Za-z0-9_]+).*" line;
       listed = match "[^(]*[(](.*)[)].*" line;
       names =
         if listed == null then [ ] else filter (n: !isList n && n != "") (split "[ ,]+" (head listed));
-      qualifier = if as != null then head as else lib.last (lib.splitString "." import.path);
     in
     import == null
     || startsWith "export" line
     || has "//" item.text && has "\n" (trim item.text)
-    || words ? ${qualifier}
+    || words ? ${qualifierOf item}
     || any (n: words ? ${n}) names
     || names != [ ] && any (n: words ? ${n}) (variants import.path)
     # A method of a listed class is called with a dot, x.f(y).
     || any (n: any (m: words ? ${m}) (methods n)) names;
+
+  # The name that an import gives to its module.
+  qualifierOf =
+    item:
+    let
+      line = head (split " //" (replaceStrings [ "\n" ] [ " " ] (trim item.text)));
+      as = match "import .* as +([A-Za-z0-9_]+).*" line;
+    in
+    if as != null then head as else lib.last (lib.splitString "." (importOf item.line).path);
+
+  # The names of functions that a text may mention: those of its own module, those
+  # after the name of a module, as [ module name ], and those after a value.
+  mentionedIn =
+    text:
+    let
+      words = lib.unique (filter (w: !isList w && w != "") (split "[^A-Za-z0-9_.]+" text));
+      small = name: name != "" && match "_*[a-z].*" name != null;
+      dotted = concatMap (
+        w:
+        let
+          parts = lib.splitString "." w;
+        in
+        lib.zipListsWith (before: name: { inherit before name; }) parts (lib.tail parts)
+      ) (filter (has ".") words);
+      calls = filter (c: small c.name) dotted;
+      ofModule = c: match "[A-Z].*" c.before != null;
+    in
+    {
+      own = filter small (map (w: head (lib.splitString "." w)) words);
+      qualified = lib.unique (filter ofModule calls);
+      others = lib.unique (map (c: c.name) (filter (c: !ofModule c) calls));
+    };
+
+  # Leaves out the imports that nothing else of these items uses.
+  withoutImports =
+    given: marked:
+    let
+      words = wordsOf (
+        concatStringsSep "\n" (
+          map (
+            i:
+            if i.kind == "import" || i.kind == "comment" then
+              ""
+            else if keepsBody i || i.kind == "declaration" then
+              i.text
+            else
+              i.reduced
+          ) marked
+        )
+      );
+    in
+    map (
+      i:
+      if i.kind == "import" && !uses words given i then
+        i
+        // {
+          # The lines stay, so that what follows is where it was.
+          text = lib.concatStrings (builtins.genList (_: "\n") (lines i.text));
+          dropped = true;
+        }
+      else
+        i
+    ) marked;
 
   # Whether a module may have an instance that lies neither with its class nor
   # with its type, which only instances for Go types do. Every module above it
@@ -424,7 +529,7 @@ let
           ];
           force = builtins.seq at to;
         };
-      positioned = any (i: i.kind == "kept" || i.kind == "bodies") items;
+      positioned = any (i: i.kind == "kept" || i.kind == "bodies" || keepsBody i) items;
       plain =
         item:
         if item.kind == "comment" || item.dropped or false then
@@ -506,31 +611,7 @@ in
         generics:
         let
           marked = leaveOut { inherit simple methods generics; } items;
-          words = wordsOf (
-            concatStringsSep "\n" (
-              map (
-                i:
-                if i.kind == "import" || i.kind == "comment" then
-                  ""
-                else if keepsBody i || i.kind == "declaration" then
-                  i.text
-                else
-                  i.reduced
-              ) marked
-            )
-          );
-          left = map (
-            i:
-            if i.kind == "import" && !uses words { inherit variants methods; } i then
-              i
-              // {
-                # The lines stay, so that what follows is where it was.
-                text = lib.concatStrings (builtins.genList (_: "\n") (lines i.text));
-                dropped = true;
-              }
-            else
-              i
-          ) marked;
+          left = withoutImports { inherit variants methods; } marked;
         in
         {
           reduced = render left;
@@ -548,6 +629,70 @@ in
       }
     else
       bare // { generic = if bare.without == [ ] then null else reduced false; };
+  # What the modules above take of the module's code, or null when there is nothing:
+  # its source with these bodies alone, and pieces with the names by which each is
+  # called and what it mentions.
+  publish =
+    {
+      variants,
+      simple,
+      methods,
+    }:
+    let
+      marked = map (
+        i:
+        i
+        // {
+          out =
+            (i.kind == "function" || i.kind == "kept" && i.generic or false) && !published i
+            || i.kind == "bodies" && i.reduced != null && i.class != null && simple (classOf i);
+        }
+      ) items;
+      left = withoutImports { inherit variants methods; } marked;
+      pieces = map (i: {
+        names =
+          if i.kind == "bodies" then
+            if i.class == null || elem (classOf i) operatorClasses then [ ] else methods (classOf i)
+          else
+            lib.optional (i.name != null) i.name;
+        mentioned = mentionedIn i.text;
+      }) (filter keepsBody marked);
+    in
+    if strays then
+      {
+        reduced = text;
+        imports = importsOf items;
+        pieces = [
+          {
+            names = map (i: i.name) (filter (i: i.name or null != null) items);
+            mentioned = mentionedIn text;
+          }
+        ];
+      }
+    else if lib.all (p: p.names == [ ]) pieces then
+      null
+    else
+      {
+        reduced = render left;
+        imports = importsOf (filter (i: !(i.dropped or false)) left);
+        inherit pieces;
+      };
+  mentioned = mentionedIn text;
+  # The modules that are imported, by the names that they have here.
+  qualified = lib.listToAttrs (
+    filter (i: i.value != null) (
+      map (
+        i:
+        let
+          found = importOf i.line;
+        in
+        {
+          name = if found == null then "" else qualifierOf i;
+          value = if found != null && found.kind == "kelp" then found.path else null;
+        }
+      ) (filter (i: i.kind == "import") items)
+    )
+  );
   # The imports of the module of which a text of it may mention a function;
   # functions gives those that an import of a module brings. They are always written
   # with the module.
@@ -558,13 +703,10 @@ in
         item:
         let
           found = importOf item.line;
-          line = head (split " //" (replaceStrings [ "\n" ] [ " " ] (trim item.text)));
-          as = match "import .* as +([A-Za-z0-9_]+).*" line;
-          qualifier = if as != null then head as else lib.last (lib.splitString "." found.path);
         in
         found != null
         && found.kind == "kelp"
-        && any (n: has "${qualifier}.${n}" text) (functions found.path);
+        && any (n: has "${qualifierOf item}.${n}" text) (functions found.path);
     in
     map (i: (importOf i.line).path) (filter (i: i.kind == "import" && of i) items);
   pureTests = map (t: t.name) (filter (t: t.requires == "Test") tests);

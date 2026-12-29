@@ -31,6 +31,7 @@ func (s *session) emitPhase() {
 		}
 	}
 	out := make([][]emit.File, len(todo))
+	optimized := s.optimizer(todo)
 	parallel(len(todo), s.par, func(i int) {
 		u := todo[i]
 		if s.ctx.Err() != nil {
@@ -38,7 +39,7 @@ func (s *session) emitPhase() {
 		}
 		var files []emit.File
 		var err error
-		m := s.expanded(u)
+		m := optimized(u)
 		if m == nil {
 			return
 		}
@@ -134,6 +135,11 @@ func (s *session) emitPhase() {
 // expanded returns the core of a checked module with its derived instances
 // written out, or nil when that fails, which is reported.
 func (s *session) expanded(u *unit) *core.Module {
+	u.coreOnce.Do(func() { u.core = s.expand(u) })
+	return u.core
+}
+
+func (s *session) expand(u *unit) *core.Module {
 	m, broken := u.result.Core, false
 	if d := guard("deriving", u.module.module, u.file, func() {
 		m, _ = derive.Expand(m, func(name string) *core.Module {

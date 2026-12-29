@@ -511,6 +511,19 @@ let
       ++ lib.optionals given.seesGo goSide
     ) (archive // ownStep // withSource given.reduced)
   ) steps.generic;
+  # What the modules above each take of its code.
+  published = lib.mapAttrs (
+    module: given:
+    stepWith "kelp-${module}-published" (
+      [
+        "publish"
+        "--api"
+        "${apis.${module}}"
+      ]
+      ++ flags "--dep" (map (d: apis.${d}) given.deps)
+      ++ lib.optionals given.seesGo goSide
+    ) (ownStep // withSource given.reduced)
+  ) steps.published;
   impls = lib.mapAttrs (
     module: m:
     let
@@ -528,6 +541,7 @@ let
       ]
       ++ flags "--dep" (map (d: apis.${d}) given.deps)
       ++ genericFlags given
+      ++ flags "--published" (map (m: published.${m}) given.published)
       ++ lib.optionals given.seesGo goSide
       ++ lib.optional (elem module (lib.attrValues mains)) "--entry"
     ) (ownStep // withSource m.text)
@@ -551,6 +565,7 @@ let
         steps.interface.${module}
         steps.implementation.${module}
         (steps.generic.${module} or null)
+        (steps.published.${module} or null)
       ]) names)
       {
         inherit modules;
