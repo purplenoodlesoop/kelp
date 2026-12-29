@@ -243,28 +243,34 @@ a _beside[Go, Async, Fail<Unfinished>, r](
   Syscall.Signal asking,
   a fn[Fail<Unfinished>, r](Task<Result<Unfinished, Int>>) action
 ) {
-  _start(program, process)
-  theirs.forEach(_close)
-  // Asked by the task and once more at the end, since a task that is cancelled before its first step
-  // does nothing, and a program that nobody asks about stays in the system's list.
-  wait = Sync.OnceValue(() -> try(() -> match try(() -> process.Wait()) {
-    Ok(_) -> 0,
-    Err(error) -> Processes.statusOf(program.program, error)
-  }))
-  (result, _) = runState(False, () -> finally(
-    () -> { _ = wait() },
-    () -> Task.scope(() -> {
-      end = Task.spawn(() -> {
+  (result, _) = runState(False, () -> {
+    stop = Sync.OnceFunc(() ->
+      if State.get() { ours.forEach(_close) } else { _end(process, ours, asking) }
+    )
+    // Asked by the task and once more at the end, since a task that is cancelled before its first
+    // step does nothing, and a program that nobody asks about stays in the system's list.
+    wait = Sync.OnceValue(() -> try(() -> match try(() -> process.Wait()) {
+      Ok(_) -> 0,
+      Err(error) -> Processes.statusOf(program.program, error)
+    }))
+    using(
+      // A program that has begun is not lost to a cancellation that comes meanwhile.
+      () -> Task.uncancelled(() -> {
+        _start(program, process)
+        theirs.forEach(_close)
+      }),
+      (_) -> {
+        stop()
+        _ = wait()
+      },
+      // Told to stop before the scope waits for the task.
+      (_) -> Task.scope(() -> finally(stop, () -> action(Task.spawn(() -> {
         end = wait()
         if end.toOption() != None { State.update((_) -> True) }
         end
-      })
-      finally(
-        () -> if State.get() { ours.forEach(_close) } else { _end(process, ours, asking) },
-        () -> action(end)
-      )
-    })
-  ))
+      }))))
+    )
+  })
   result
 }
 
