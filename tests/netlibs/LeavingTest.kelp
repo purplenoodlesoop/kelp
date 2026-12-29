@@ -1,0 +1,40 @@
+// Watching the network is cancelled at any moment, and no goroutine and no socket of the kernel's
+// stays. The other wrappers that wait have such tests in tests/wrappers.
+
+import Lib.Network
+import Std.Array
+import Std.File
+import Std.Go
+import Std.Random (Random)
+import Std.Task
+import Std.Time
+import go "runtime" as Runtime
+
+watchingLeavesNothing[Test, Go, Async]() {
+  settle = Time.milliseconds(1)
+  _leavesNothing(() -> { _ = try(() -> Network.watch(settle, (_) -> ())) })
+  _leavesNothing(() -> { _ = try(() -> Network.watchRoutes(settle, () -> ())) })
+}
+
+_leavesNothing[Test, Go, Async](fn[Go, Async]() action) {
+  cancelled = () -> {
+    moment = Random.run(() -> Random.between(0, 5_000_000))
+    _ = Task.timeout(Time.nanoseconds(moment), action)
+  }
+  cancelled()
+  before = _settled(0, 10)
+  _ = Task.all(Array.range(0, 200), 10, (_) -> cancelled())
+  Test.assert(_settled(before + 6, 1000) <= before + 6)
+}
+
+// How many goroutines and open files there are, once there are no more than these.
+Int _settled[Go, Async](Int most, Int looks) {
+  files = try(() -> File.list("/proc/self/fd")).toOption().map(Array.length).getOr(0)
+  now = Runtime.NumGoroutine() + files
+  if now <= most || looks == 0 {
+    now
+  } else {
+    Task.sleep(Time.milliseconds(20))
+    _settled(most, looks - 1)
+  }
+}

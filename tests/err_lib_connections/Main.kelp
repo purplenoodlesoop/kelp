@@ -1,0 +1,29 @@
+// What the types of Lib.Tcp, Lib.Tls and Lib.Packed refuse.
+
+import Lib.Connection (Connection)
+import Lib.Packed (Order)
+import Lib.Tcp (Server, TcpError)
+import Lib.Tls (Security, TlsError)
+import Std.Bytes (Bytes)
+
+type Head(UInt16 version, String name)
+
+// A host needs its port.
+greeting[Go, Async, Fail<TcpError>](String host) {
+  Tcp.connect(host, (connection) -> connection.send(Bytes.fromString("hello")))
+}
+
+// Nobody is believed without a word about it.
+Connection secured[Go, Async, Fail<TlsError>](Connection connection) {
+  Tls.secure(connection, "example.org")
+}
+
+// A text has no length of its own in bytes.
+Bytes written(Head head) {
+  Packed.encode(head, LittleEndian)
+}
+
+// Which byte comes first has to be said.
+Option<UInt32> number(Bytes bytes) {
+  Packed.decode(bytes)
+}
