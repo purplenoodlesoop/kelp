@@ -411,6 +411,7 @@ e5960325ed218fb5 tests/functor_two_instances/Functors.kelp
 cd97fa35bd29d6f7 tests/go_facts/Main.kelp
 5f41488d085e29c4 tests/go_functions/Main.kelp
 6e39079ca4db0895 tests/go_generics/Main.kelp
+1bf7b1335a01cdd3 tests/go_hidden/Main.kelp
 f00a42d3b2443724 tests/go_init/Ask.kelp
 157ba4b31b06b730 tests/go_init/Hashes.kelp
 2321c5e020ad57be tests/go_init/HashesTest.kelp
@@ -450,11 +451,11 @@ c4c1fe1f86fabbd1 tests/library/Own.kelp
 d6933d82394bad1b tests/netlibs-refused/Kernel.kelp
 494dc09e5ecebefc tests/netlibs/Bus.kelp
 a2652e582aae9d79 tests/netlibs/DBusTest.kelp
-a31274bb53b8efc3 tests/netlibs/FirewallTest.kelp
+a393a3269f089289 tests/netlibs/FirewallTest.kelp
 b700215b11fe0cdf tests/netlibs/LeavingTest.kelp
 63680bd1e174cf1f tests/netlibs/Names.kelp
 c1f901ad9f85159c tests/netlibs/NetworkTest.kelp
-8d675a6699e9e2d1 tests/netlibs/Probe.kelp
+8c7d492e7fa128ad tests/netlibs/Probe.kelp
 2980f1ad480bf49d tests/netlibs/SilenceTest.kelp
 fa36d21dbf7bc157 tests/netlibs/UnprivilegedTest.kelp
 36d5b81e0a7c9a85 tests/netlibs/WireGuardTest.kelp
