@@ -11,6 +11,17 @@ opaque type Instant(Int seconds, Int nanoseconds)
 /// A day of the Gregorian calendar, with no time of day and no zone. It prints as `2026-12-22`.
 opaque type Date(Int days)
 
+/// A day of the week, in the order of ISO 8601: `weekday >= Saturday` is a weekend in much of the
+/// world.
+type Weekday =
+  | Monday
+  | Tuesday
+  | Wednesday
+  | Thursday
+  | Friday
+  | Saturday
+  | Sunday
+
 /// Where a day begins and ends.
 opaque type Zone(String name)
 
@@ -104,6 +115,9 @@ Zone utc
 
 /// The zone with a name of the IANA database, like `Europe/Kyiv`, `None` for an unknown one. The
 /// database is the machine's, and one compiled into the program where the machine has none.
+/// The day of the week it is on a day.
+Weekday weekday(Date date)
+
 Option<Zone> zone(String name)
 
 /// The zone this machine is set to.

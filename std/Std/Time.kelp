@@ -11,6 +11,10 @@ opaque type Instant(Int seconds, Int nanoseconds)
 /// A day of the Gregorian calendar, with no time of day and no zone. It prints as `2026-12-22`.
 opaque type Date(Int days)
 
+/// A day of the week, in the order of ISO 8601: `weekday >= Saturday` is a weekend in much of the
+/// world.
+type Weekday = Monday | Tuesday | Wednesday | Thursday | Friday | Saturday | Sunday
+
 /// Where a day begins and ends.
 opaque type Zone(String name)
 
@@ -198,6 +202,20 @@ Zone utc = Zone(name = "UTC")
 /// database is the machine's, and one compiled into the program where the machine has none.
 Option<Zone> zone(String name) {
   if _knownZone(name) { Some(Zone(name = name)) } else { None }
+/// The day of the week it is on a day.
+Weekday weekday(Date date) {
+  // The first of 1970 was a Thursday.
+  match (date.days % 7 + 10) % 7 {
+    0 -> Monday,
+    1 -> Tuesday,
+    2 -> Wednesday,
+    3 -> Thursday,
+    4 -> Friday,
+    5 -> Saturday,
+    else -> Sunday
+  }
+}
+
 }
 
 /// The zone this machine is set to.

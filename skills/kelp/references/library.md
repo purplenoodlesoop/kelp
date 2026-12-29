@@ -105,7 +105,7 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
   `Time.hours`, `Time.toMilliseconds`, `Time.nanoseconds`, `Time.toNanoseconds`, `Time.elapsed`, `Time.add`,
   `Time.parse`, `Time.format`, `Time.fromUnix`, `Time.toUnix`. An `Instant` is a
   moment; a calendar day is a `Date`: `Time.parseDate` (`2026-12-22`),
-  `Time.formatDate`, `Time.year`, `Time.month`, `Time.day`, `Time.addDays`, `Time.daysBetween`, `zone.today()`,
+  `Time.formatDate`, `Time.year`, `Time.month`, `Time.day`, `date.weekday()` (`Monday` to `Sunday`), `Time.addDays`, `Time.daysBetween`, `zone.today()`,
   `instant.dateIn(zone)`, `instant.formatIn(zone)`
   (`2026-12-22T18:30:00+02:00`), `date.at(hour, minute, zone)`, with
   `Time.utc`, `Time.zone("Europe/Kyiv")` (an `Option`) and `Time.localZone()`.
