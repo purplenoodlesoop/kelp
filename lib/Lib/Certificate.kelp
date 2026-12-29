@@ -4,7 +4,6 @@
 /// `SignedBy` does.
 
 import Lib.Ip
-import Std.Array
 import Std.Bytes (Binary, Bytes)
 import Std.Go
 import Std.Time (Duration, Instant)

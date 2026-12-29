@@ -1,7 +1,6 @@
 /// A tree of elements and words, which HTML (`Lib.Html`) and XML (`Lib.Xml`) both are, and looking
 /// through it. Comments and the like are not in it.
 
-import Std.Array
 import Std.String
 
 type Node =

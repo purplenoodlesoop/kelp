@@ -7,7 +7,6 @@
 
 export import Lib.Internal.Messages (MediaType)
 export import Lib.Markup (Node)
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Go
 import Std.Set (Set)

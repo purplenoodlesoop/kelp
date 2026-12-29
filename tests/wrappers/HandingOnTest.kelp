@@ -2,7 +2,6 @@
 
 import ConnectionTest
 import HttpTest
-import Lib.Certificate (Authority)
 import Lib.Http (
   ClientOptions,
   Http,

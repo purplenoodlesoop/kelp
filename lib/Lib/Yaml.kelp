@@ -1,14 +1,12 @@
 /// YAML whose values know on which line they stand, so that a program can say where a file is wrong,
 /// over `go.yaml.in/yaml`.
 
-import Std.Array
 import Std.Float
 import Std.Go
 import Std.Int
 import Std.Json (FromJson, Json)
 import Std.Map
 import Std.Set
-import Std.String
 import go "errors" as Errors
 import go "go.yaml.in/yaml/v3" as GoYaml
 import go "io" as Io

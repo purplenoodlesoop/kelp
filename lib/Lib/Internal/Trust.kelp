@@ -1,7 +1,6 @@
 /// How the clients of wrappers know a server.
 
 import Lib.Certificate (Certificate)
-import Std.Array
 import Std.Go
 import go "crypto/tls" as GoTls
 import go "crypto/x509" as X509

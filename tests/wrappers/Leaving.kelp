@@ -3,7 +3,6 @@
 
 import Std.Array
 import Std.File
-import Std.Go
 import Std.Random (Random)
 import Std.Task
 import Std.Time

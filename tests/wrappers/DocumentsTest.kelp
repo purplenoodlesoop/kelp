@@ -8,10 +8,8 @@ import Lib.Markup (Node)
 import Lib.Xml (XmlError)
 import Lib.Yaml (Yaml, YamlError, YamlValue)
 import Lib.Zip (Packed, ZipError)
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Json (Json)
-import Std.String
 
 // HTML
 

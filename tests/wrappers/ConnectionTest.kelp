@@ -8,11 +8,8 @@ import Lib.LocalSocket
 import Lib.Tcp (Connection, Server, TcpError)
 import Lib.Tls (Security, TlsError)
 import Lib.Unix (Callers)
-import Std.Array
 import Std.Bytes (Bytes)
-import Std.Chan
 import Std.File (FileError)
-import Std.String
 import Std.Task
 import Std.Time
 import HttpTest

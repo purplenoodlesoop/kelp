@@ -3,9 +3,7 @@
 /// Reading accepts only the usual spelling, the one that `format` writes: no leading zeros, no long
 /// form of IPv6, no zone. So two texts are the same address only when they are the same text.
 
-import Std.Array
 import Std.Bytes (Binary, Bytes)
-import Std.Go
 import Std.Int
 import go "net" as Net
 import go "net/netip" as Netip

@@ -18,7 +18,6 @@ import RpcTest
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Chan
-import Std.Go
 import Std.Task
 import Std.Time
 

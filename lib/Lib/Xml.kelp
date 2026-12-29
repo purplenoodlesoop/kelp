@@ -1,7 +1,6 @@
 /// XML as it is written, with the prefixes of its names, over Go's `encoding/xml`.
 
 export import Lib.Markup (Node)
-import Std.Array
 import Std.Go
 import Std.String
 import go "encoding/xml" as GoXml

@@ -2,10 +2,8 @@
 
 import Lib.Folder (Folder, Kind)
 import Lib.Unix (Access, Mode)
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.File (FileError)
-import Std.String
 
 Bytes bytes(String text) {
   Bytes.fromString(text)

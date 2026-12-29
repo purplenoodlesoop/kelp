@@ -1,9 +1,7 @@
 /// Zip archives, over Go's `archive/zip`.
 
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Go
-import Std.String
 import go "archive/zip" as GoZip
 import go "bytes" as GoBytes
 import go "io" as Io

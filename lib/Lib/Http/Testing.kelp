@@ -6,7 +6,6 @@ import Lib.Ip (Endpoint, Ip)
 import Lib.Url (Url)
 import Std.Bytes
 import Std.File (FileError)
-import Std.Go
 import Std.Time
 
 /// Runs the action with the address of a server that has these routes, on a free port of this

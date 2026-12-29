@@ -4,7 +4,6 @@ import Lib.Http (ClientOptions, Method, Patience, Security, Status)
 import Lib.Http.Server as Server
 import Lib.Http.Testing
 import Lib.Url (Url)
-import Std.Task
 import Std.Time
 
 Result<(), Status> status[Go, Async](Url url, Security security) {

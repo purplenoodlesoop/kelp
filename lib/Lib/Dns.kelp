@@ -2,7 +2,6 @@
 /// none of this.
 
 import Lib.Ip (Endpoint, Ip)
-import Std.Array
 import Std.Go
 import go "net" as Net
 

@@ -1,7 +1,6 @@
 /// Markdown as GitHub reads it, with tables, struck words and boxes to tick, as a tree, over
 /// `github.com/yuin/goldmark`.
 
-import Std.Array
 import Std.Go
 import Std.String
 import go "bufio" as Bufio

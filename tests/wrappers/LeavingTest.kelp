@@ -2,7 +2,6 @@
 // all the time.
 
 import ConnectionTest
-import Lib.Connection
 import Lib.LocalSocket
 import Lib.Tcp (Connection, Server)
 import Lib.Tls (Security)
@@ -10,7 +9,6 @@ import Lib.Unix (Callers)
 import Leaving
 import Std.Array
 import Std.Bytes (Bytes)
-import Std.Chan
 import Std.File
 import Std.Task
 import Std.Time

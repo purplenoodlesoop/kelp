@@ -1,7 +1,6 @@
 /// Names of hosts in any script, `bücher.example`, and as the network knows them,
 /// `xn--bcher-kva.example`. Over `golang.org/x/net/idna`.
 
-import Std.Array
 import Std.Go
 import Std.String
 import go "golang.org/x/net/idna" as GoIdna

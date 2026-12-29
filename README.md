@@ -93,10 +93,10 @@ through its `AGENTS.md`, or read [`skills/kelp/SKILL.md`](skills/kelp/SKILL.md).
 
 ## Where it stands
 
-The first commit is from 2026-12-19, and this is **0.1**: it is used for real, and it
+The first commit is from 2026-12-19, and this is **0.3**: it is used for real, and it
 still changes. A new version may ask you to change a program, and the
 [release notes](https://github.com/purplenoodlesoop/kelp/releases) say what and how. To stay
-on a version, name it in your flake: `github:purplenoodlesoop/kelp/v0.2.1`.
+on a version, name it in your flake: `github:purplenoodlesoop/kelp/v0.3.0`.
 
 [`island`](https://github.com/purplenoodlesoop/island) runs on Kelp: a private mesh
 network whose servers, agents and command line are in Kelp, with 409 tests and
@@ -114,7 +114,7 @@ network.
 | | Kelp libraries that Go and C programs call | Works |
 | **Concurrency** | Tasks in scopes, one atomic `State`, channels, cancellation, clean shutdown | Works |
 | **Library** | Text, numbers, logarithms and angles, arrays, maps, sets, JSON, time, dates, files, random, logging, tests | Works |
-| | Wrappers of Go packages, whose interfaces are typed data, without SQL, paths or addresses as text: HTTP and web addresses, regular expressions, SQLite, command lines, RPC and Protocol Buffers, cryptography, certificates, SSH, WireGuard, network and firewall, the system bus of Linux, sockets, other programs | Works |
+| | Wrappers of Go packages, whose interfaces are typed data, without SQL, paths or addresses as text: HTTP and web addresses, regular expressions, SQLite, documents (HTML, XML, Markdown, YAML, Zip), command lines, RPC and Protocol Buffers, cryptography, certificates, SSH, WireGuard, network and firewall, the system bus of Linux, sockets, other programs | Works |
 | **Tools** | Checking, building, running, testing, benchmarks and documentation, all through Nix; `kelp fmt` and `kelp highlight` | Works |
 | | Property tests with shrinking and replay; a Nix check for each pure test | Works |
 | | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |

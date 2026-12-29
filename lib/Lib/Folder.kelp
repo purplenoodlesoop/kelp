@@ -11,7 +11,6 @@
 /// named pipe or a device at a path fails too.
 
 export import Lib.Internal.Files (Kind)
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.File (FileError)
 import Std.Go

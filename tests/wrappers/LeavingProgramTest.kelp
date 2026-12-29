@@ -10,10 +10,8 @@ import Lib.Program (Program, Size, Variables)
 import Lib.Terminal
 import Lib.Udp
 import Lib.Unix (Callers)
-import Std.Array
 import Std.File
 import Std.Go
-import Std.Map
 import Std.Task
 import Std.Time
 import go "net" as Net

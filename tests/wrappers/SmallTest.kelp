@@ -8,7 +8,6 @@ import Lib.Packed (Order)
 import Lib.Unicode (Form)
 import Std.Array
 import Std.Bytes (Bytes)
-import Std.String
 import Std.Test
 
 lettersHaveForms[Test]() {
