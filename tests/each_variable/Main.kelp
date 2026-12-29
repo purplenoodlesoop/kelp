@@ -1,6 +1,5 @@
 import Asked
 import Secrets (Token)
-import Std.Array
 import Std.Process
 import Table (Column, Marked, Shelf, Table)
 

@@ -90,6 +90,7 @@ const (
 	CodeOpaque       diag.Code = "E0220" // building, matching or reading a field of an opaque type outside its module
 	CodeNotBuilt     diag.Code = "E0221" // a construct of SPEC.md that the compiler does not support yet
 	CodeBadLibrary   diag.Code = "E0223" // an entry function library that Go cannot use
+	CodeUnusedImport diag.Code = "E0224" // an import of which the module uses nothing
 	CodeInfiniteData diag.Code = "E0222" // a declared type that no finite value can have
 	CodeMissingField diag.Code = "E0314" // a product built or matched without one of its fields and without "..."
 	CodeFieldNaming  diag.Code = "E0315" // a named field given by position, or a name given where there is none

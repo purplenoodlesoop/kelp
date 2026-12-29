@@ -11,7 +11,6 @@
 /// `Lib.Protobuf.Timestamp`, and nobody has to generate it.
 
 import Lib.Protobuf
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Go
 import Std.Map (Map)

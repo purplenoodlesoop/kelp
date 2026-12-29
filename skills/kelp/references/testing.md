@@ -11,7 +11,6 @@ sandbox without a network, with the project's files but not its `.kelp` sources.
 JSON lines to `result/results.jsonl` and does not fail.
 
 ```kelp
-import Std.Array
 import Std.Test
 
 reversingTwice[Test]() {
@@ -65,7 +64,6 @@ Generators combine with `generator.map`, `generator.flatMap` and `Applicative.pu
 try when one fails.
 
 ```kelp
-import Std.Array
 import Std.Test (Arbitrary, Generator)
 
 type Tree = Leaf(Int value) | Node(Tree left, Tree right)

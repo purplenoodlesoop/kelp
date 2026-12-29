@@ -14,7 +14,6 @@ import Lib.Internal.Names
 import Lib.Internal.Trust
 import Lib.Query (Queried)
 import Lib.Url (Url)
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Chan (Chan)
 import Std.Go

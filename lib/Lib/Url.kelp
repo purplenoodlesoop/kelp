@@ -4,11 +4,8 @@
 /// comes from outside is read with `parse`.
 
 import Lib.Query (Queried)
-import Std.Array
-import Std.Char
 import Std.Go
 import Std.String
-import Std.UInt16
 import go "net/url" as GoUrl
 
 /// Where something is: a server, the parts of a path, a query and a place on the page.

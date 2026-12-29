@@ -52,6 +52,7 @@ func Parse(filename string, src []byte) (*Module, []diag.Diagnostic) {
 	p.parseModule(m)
 	p.finishDocs(m, clean && len(p.diags) == 0)
 	m.Pipes = p.pipes
+	m.unnamed = unnamed(m.Imports, l.toks)
 	diags = append(header, p.settle(l.diags)...)
 	if m.Imports == nil {
 		m.Imports = []Import{}
@@ -62,6 +63,39 @@ func Parse(filename string, src []byte) (*Module, []diag.Diagnostic) {
 	m.Range = diag.Span{File: filename, Start: diag.Pos{Line: 1, Col: 1}, End: l.toks[len(l.toks)-1].Span.End}
 	diag.Sort(diags)
 	return m, untilUnterminated(diags)
+}
+
+// unnamed are the imports that no token after them names (Module.Unnamed).
+func unnamed(imports []Import, toks []Token) []*Import {
+	if len(imports) == 0 {
+		return nil
+	}
+	quals, names := map[string]bool{}, map[string]bool{}
+	for i := range imports {
+		quals[imports[i].Qualifier()] = false
+		for _, n := range imports[i].Names {
+			names[n.Text] = false
+		}
+	}
+	for i, t := range toks {
+		if t.Kind != UpperIdent {
+			continue
+		}
+		if _, ok := names[t.Text]; ok {
+			names[t.Text] = true
+		}
+		if _, ok := quals[t.Text]; ok && i+1 < len(toks) && toks[i+1].Kind == Dot {
+			quals[t.Text] = true
+		}
+	}
+	var out []*Import
+	for i := range imports {
+		im := &imports[i]
+		if !quals[im.Qualifier()] && !slices.ContainsFunc(im.Names, func(n *Name) bool { return names[n.Text] }) {
+			out = append(out, im)
+		}
+	}
+	return out
 }
 
 var tokenRoom = sync.Pool{New: func() any { return new([]Token) }}

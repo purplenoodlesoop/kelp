@@ -1,5 +1,4 @@
 // Every form of pattern in one small interpreter of command lines.
-import Std.Array
 import Std.Go
 import go "fmt" as Fmt
 import go "os" as Os

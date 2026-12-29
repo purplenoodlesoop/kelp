@@ -166,7 +166,7 @@ func TestModulesCompileAsInABuild(t *testing.T) {
 				if u.seesGo {
 					continue // needs the output of the go-packages step
 				}
-				c, err := b.front(u.source, deps, "", "", name == "Main")
+				c, err := b.front(u.source, deps, "", "", name == "Main", false)
 				if err != nil {
 					t.Fatalf("%s: %v %v", name, err, c.ds)
 				}

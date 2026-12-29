@@ -1,6 +1,5 @@
 // Durations, instants, RFC 3339 text and the Clock effect.
 
-import Std.Array
 import Std.Chan (Chan)
 import Std.Task
 import Std.Time (

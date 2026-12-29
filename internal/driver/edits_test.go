@@ -187,6 +187,10 @@ import Util as Clock
 Int later[Clock]() {
   Clock.now() + Clock.limit
 }
+
+Int soon() {
+  Clock.limit
+}
 `,
 	"UsesClass.kelp": `import Shapes
 import Std.Array
@@ -242,7 +246,7 @@ import UsesStore
 import UsesUnit
 
 main[Go]() {
-  Process.print("${UsesArea.total()} ${UsesBox.opened()} ${UsesClass.named()} ${UsesDerived.size()}")
+  Process.print("${UsesArea.total()} ${UsesBox.opened()} ${UsesClass.named()} ${UsesDerived.size()} ${UsesClock.soon()}")
   Process.print("${UsesGeneric.picked()} ${UsesMoved.far()} ${UsesStore.stored()} ${UsesUnit.size()}")
   Process.print(UsesPlace.shown(UsesPlace.home(2)))
 }

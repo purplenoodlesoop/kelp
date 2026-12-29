@@ -10,7 +10,6 @@ import Names
 import Probe (Direction, Probe)
 import Std.Array
 import Std.Bytes (Bytes)
-import Std.Int
 import Std.Random (Random)
 import Std.Test
 

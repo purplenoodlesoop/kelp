@@ -1,6 +1,10 @@
 package syntax
 
-import "kelp/internal/diag"
+import (
+	"slices"
+
+	"kelp/internal/diag"
+)
 
 // Node is implemented by every AST node. Span covers the node's full source
 // text, from its first token to its last.
@@ -92,6 +96,22 @@ type Module struct {
 	// Pipes are the uses of |>, which is no part of the language any more
 	// (Pipe).
 	Pipes []*Pipe
+
+	unnamed []*Import
+}
+
+// Unnamed are the imports of which the module writes neither the qualifier with a dot
+// after it nor a name of the list.
+func (m *Module) Unnamed() []*Import { return m.unnamed }
+
+// Mentions reports whether the source has one of the names outside of its imports,
+// comments and strings.
+func (m *Module) Mentions(names map[string]bool) bool {
+	toks, _ := Lex(m.File, m.src)
+	return slices.ContainsFunc(toks, func(t Token) bool {
+		return (t.Kind == UpperIdent || t.Kind == LowerIdent) && names[t.Text] &&
+			t.Span.Start.Offset >= m.Imports[len(m.Imports)-1].Range.End.Offset
+	})
 }
 
 // Text is the source at a span of the module, for a fix that moves it.
@@ -952,6 +972,7 @@ type ArrayPat struct {
 	Loc
 	Elems []Pattern
 	Rest  *Rest
+	After int
 }
 
 // AsPat is "p as name".
@@ -972,7 +993,6 @@ type OrPat struct {
 // tests the type and binds nothing.
 type TypePat struct {
 	Loc
-	After int
 	Type Type
 	Name *Name
 }

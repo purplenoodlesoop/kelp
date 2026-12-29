@@ -1,6 +1,5 @@
 /// Statements for SQLite, made of parts, and what `Lib.Sqlite` asks as data.
 
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Char
 import Std.Int

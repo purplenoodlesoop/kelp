@@ -555,11 +555,12 @@ func (t *trial) check(changed map[*Module]bool) bool {
 	return true
 }
 
-// news lists the errors that were not there before the edits.
+// news lists the errors that were not there before the edits. An import that is not
+// used is none of them: a module tells of it only once it has no other error.
 func (t *trial) news() (lacks []*missing, other []diag.Diagnostic) {
 	for _, m := range t.w.mods {
 		for _, d := range t.now[m] {
-			if _, old := t.w.base[keyOf(d)]; old {
+			if _, old := t.w.base[keyOf(d)]; old || d.Code == CodeUnusedImport {
 				continue
 			}
 			if l, ok := d.Detail.(*lack); ok {

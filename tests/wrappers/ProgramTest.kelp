@@ -4,7 +4,6 @@ import Lib.Program (Pipes, ProcessId, Program, Running, Screen, Signal, Size, Un
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.File
-import Std.Go
 import Std.Int
 import Std.Map (Map)
 import Std.Process

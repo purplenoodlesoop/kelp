@@ -72,6 +72,7 @@ type session struct {
 	importer      goimport.Importer
 
 	emitOpt    emit.Options
+	reduced    bool // the module is without some of its bodies (check.Config)
 	mainModule string
 	library    *libraryOut // the session makes a library
 	genFiles   []emit.File
@@ -368,7 +369,7 @@ func (s *session) goImporter() goimport.Importer {
 // config builds the check configuration of u, which reads other modules
 // through deps.
 func (s *session) config(u *unit, deps *iface.Reader) *check.Config {
-	cfg := &check.Config{Module: u.module.module, Std: u.std, Deps: deps}
+	cfg := &check.Config{Module: u.module.module, Std: u.std, Deps: deps, Reduced: s.reduced}
 	if s.mainModule != "" && u.module.module == s.mainModule {
 		cfg.Entry, cfg.Library = s.library == nil, s.library != nil
 	}

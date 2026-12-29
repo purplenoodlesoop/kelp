@@ -1,6 +1,5 @@
 // Every function and instance of Std.Bytes, and String.fromBytes and String.fromBytesLossy.
 
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Int
 import Std.String

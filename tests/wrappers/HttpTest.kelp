@@ -33,7 +33,6 @@ import Std.File (FileError)
 import Std.Go
 import Std.Int
 import Std.Json (JsonError, JsonOptions)
-import Std.Map
 import Std.String
 import Std.Task
 import Std.Test

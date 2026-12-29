@@ -78,7 +78,8 @@ func TestDotIsTheCall(t *testing.T) {
 	deps["Shop"] = shop.Interface
 	dump := func(body string) (string, []diag.Diagnostic) {
 		m, ds := syntax.Parse("Main.kelp", []byte(dotHeader+body+"\n"))
-		res, more := Check(&Config{Module: "Main", Deps: iface.Of(copyDeps(deps)), Go: fakeGo()}, m)
+		// The header has imports that not every case uses.
+		res, more := Check(&Config{Module: "Main", Deps: iface.Of(copyDeps(deps)), Go: fakeGo(), Reduced: true}, m)
 		if ds = append(ds, more...); len(ds) > 0 {
 			return "", ds
 		}

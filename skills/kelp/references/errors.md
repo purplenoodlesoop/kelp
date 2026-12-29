@@ -140,6 +140,9 @@ says so:
 The other notes of E0200 guess. `Lines is not a module ... import Std.Lines` for
 a module of your own means `import Lines`.
 
+E0224, an import that nothing uses: remove it, as the fix does. What is called after a dot,
+`xs.length()`, needs none. A module tells of it when it has no other error.
+
 E0214, a name bound twice. Choose a new name.
 
 `the effect Test has no operation forAll`: add `import Std.Test`.

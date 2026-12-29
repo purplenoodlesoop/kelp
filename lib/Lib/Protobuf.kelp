@@ -24,10 +24,8 @@
 /// `Lib.Protobuf.Any`. Of these a `Timestamp` can be a `Std.Time.Instant` and a `Duration` a
 /// `Std.Time.Duration`, as `Lib.Protobuf.Times` says.
 
-import Std.Array
 import Std.Bits (Bits)
 import Std.Bytes (Binary, Bytes)
-import Std.Float32
 import Std.Go
 import Std.Int
 import Std.Int32

@@ -125,7 +125,6 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
 `Std.SortedMap` and `Std.SortedSet` in key order.
 
 ```kelp
-import Std.Array
 import Std.Map (Map)
 
 type UserId(Int)
@@ -196,7 +195,6 @@ Instant noonOn(Date date) {
 import Std.File (FileError)
 import Std.Int
 import Std.Process
-import Std.String
 
 // The pure part: text in, text out.
 String report(String text) {

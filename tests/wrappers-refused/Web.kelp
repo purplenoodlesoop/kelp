@@ -4,7 +4,6 @@ import Lib.Http (ClientOptions, Header, Http, HttpError, Method, Patience, Reque
 import Lib.Http.Server (Route)
 import Lib.Url
 import Std.Bytes
-import Std.String
 import Std.Time
 
 type Own(Header<Int> attempt)

@@ -1,10 +1,8 @@
 // Reading, writing, listing and removing, and every FileError. Each test works
 // in a temporary folder.
 
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.File (FileError, FileInfo)
-import Std.Go
 import Std.String
 import Std.Time (Clock)
 

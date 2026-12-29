@@ -2,12 +2,10 @@
 
 import Bus (IsOwned, Names)
 import Lib.DBus (AnyValues, BasicType, BusError, Content, DBus, Method, Object, ObjectPath, OnBus, Properties, Signal, Signature, Type, Values, Variant)
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Chan (Chan)
 import Std.Go
 import Std.Map (Map)
-import Std.String
 import Std.Task
 import Std.Time
 import go "fmt" as Fmt

@@ -4,7 +4,6 @@
 import Lib.Sqlite (Deletion, Misfit, Numbered, Schema, Sqlite, SqliteError, Table, Unkeyed)
 import SqliteTest
 import Std.Bytes (Bytes)
-import Std.Go
 import Std.Time (Instant)
 import go "example.org/wrappers/peer" as Peer
 

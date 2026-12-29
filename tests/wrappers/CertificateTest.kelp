@@ -4,8 +4,6 @@ import Lib.Certificate (Certificate, Identity)
 import Lib.Hash
 import Lib.Hex
 import Std.Bytes (Bytes)
-import Std.Go
-import Std.String
 import Std.Time (Instant)
 import go "example.org/wrappers/peer" as Peer
 

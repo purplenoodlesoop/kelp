@@ -4,9 +4,7 @@ import Lib.InterfaceName (InterfaceIndex, InterfaceName)
 import Lib.Ip (Prefix)
 import Lib.Network (Interface, Network, NetworkError)
 import Names
-import Std.Array
 import Std.Chan (Chan)
-import Std.Go
 import Std.Task
 import Std.Time
 import go "github.com/vishvananda/netlink" as Netlink

@@ -7,8 +7,6 @@ so there is no error to handle, and a text in it is only that text.
 ```kelp pattern/Pattern.kelp
 /// Finding text by its form, over Go's `regexp`.
 
-import Std.Array
-import Std.Go
 import Std.String
 import go "regexp" as Regexp
 

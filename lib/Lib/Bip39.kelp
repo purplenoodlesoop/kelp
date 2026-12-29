@@ -2,8 +2,6 @@
 /// `github.com/cosmos/go-bip39`.
 
 import Lib.Key (Key)
-import Std.Array
-import Std.Bytes (Bytes)
 import Std.Go
 import Std.String
 import go "github.com/cosmos/go-bip39" as Bip39

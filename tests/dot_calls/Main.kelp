@@ -2,10 +2,8 @@
 
 import Digits
 import Store
-import Std.Array
 import Std.Map (Map)
 import Std.Process
-import Std.String
 
 String loud[Show<a>](a value) {
   value.show().toUpper()

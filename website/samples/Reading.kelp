@@ -1,7 +1,5 @@
-import Std.Array
 import Std.File (FileError)
 import Std.Process
-import Std.String
 import Std.Task
 import Std.Test
 import go "strings" as Strings

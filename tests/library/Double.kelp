@@ -1,7 +1,6 @@
 // Calls serve once more after Go had stopped being served: the first serve ends when Go has called.
 
 import Std.Chan
-import Std.Go
 import Std.Task
 
 effect Double {

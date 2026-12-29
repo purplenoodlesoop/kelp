@@ -1,7 +1,6 @@
 /// Where the tasks are kept. The program asks `TaskStore` and does not know about files; tests keep
 /// the tasks in memory.
 
-import Std.Array
 import Std.File (FileError)
 import Std.Json (JsonError)
 import Todo (Task)

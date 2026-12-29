@@ -87,7 +87,6 @@ func Total(lines []string) (int, error) {
 Kelp:
 
 ```kelp
-import Std.Array
 import Std.Int
 
 type BadLine(Int number, String text)

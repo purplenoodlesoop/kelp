@@ -6,7 +6,6 @@ import Lib.Unix (Callers)
 import Std.Chan (Chan)
 import Std.Go
 import Std.Log
-import Std.String
 import Std.Task
 import Std.Time (Duration)
 import go "crypto/tls" as GoTls

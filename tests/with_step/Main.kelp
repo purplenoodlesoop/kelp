@@ -1,7 +1,5 @@
 import Scope (Trail)
-import Std.Array
 import Std.Process
-import Std.String
 import Std.Task
 
 /// Every form, beside what it stands for.

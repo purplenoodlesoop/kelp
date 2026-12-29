@@ -27,7 +27,6 @@
 
 import Lib.Internal.Sql (Cell, Kind, Query, Slot, Sql)
 import Lib.Internal.SqliteFile (File, FileError)
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Float
 import Std.Int

@@ -8,7 +8,6 @@
 /// as `--listen 80` or `--listen=80`, and after `--` everything is an argument.
 
 import Lib.Internal.Names
-import Std.Array
 import Std.Go
 import Std.Map (Map)
 import Std.Process

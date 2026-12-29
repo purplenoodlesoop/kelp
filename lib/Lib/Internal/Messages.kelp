@@ -1,6 +1,5 @@
 /// What the requests and responses of `Lib.Http` are made of, with what only its modules may do.
 
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Chan (Chan)
 import Std.Go

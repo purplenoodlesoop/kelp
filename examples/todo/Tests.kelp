@@ -1,9 +1,7 @@
 /// Tests of the whole program but `main`: commands run against tasks kept in memory, at a fixed
 /// time.
 
-import Std.Array
 import Std.File (FileError)
-import Std.String
 import Std.Test
 import Std.Json (JsonError)
 import Std.Time (Clock, Date, Instant)

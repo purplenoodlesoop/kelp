@@ -1,7 +1,6 @@
 // Array pipelines that crash. A release build makes one loop of a pipeline only
 // where the crash stays the same one.
 
-import Std.Array
 
 // The first stage crashes at 3 before the second sees 1.
 crashesInTheFirstStage[Test]() {

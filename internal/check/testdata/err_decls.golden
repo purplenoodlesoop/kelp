@@ -19,7 +19,7 @@ Main.kelp:1:35: error[E0203]: Dark is a variant of the type Shade, and variants 
 Main.kelp:2:8: error[E0201]: module Std.Missing is not available
 2 | import Std.Missing
   |        ^~~~~~~~~~~
-    note: the standard library has Array, Bits, Bytes, Chan, Char, Debug, File, Float, Float32, Go, Int, Int16, Int32, Int8, Json, Log, Map, Process, Random, Set, SortedMap, SortedSet, String, Task, Test, Time, UInt16, UInt32, UInt64, UInt8
+    note: the standard library has Array, Bits, Bytes, Chan, Char, Debug, File, Float, Float32, Go, Int, Int16, Int32, Int8, Json, Log, Map, Math, Process, Random, Set, SortedMap, SortedSet, String, Task, Test, Time, UInt16, UInt32, UInt64, UInt8
 Main.kelp:3:1: error[E0215]: import js is reserved for the JavaScript backend, which does not exist yet
 3 | import js "preact" as Preact
   | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~

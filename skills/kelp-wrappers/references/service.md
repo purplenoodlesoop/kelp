@@ -6,7 +6,6 @@ the module turns that into a failure for callers, with `orRaise`.
 ```kelp web/Web.kelp
 /// Fetching pages over HTTP, with Go's `net/http`.
 
-import Std.Go
 import Std.String
 import go "io" as Io
 import go "net/http" as Http

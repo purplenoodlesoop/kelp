@@ -492,7 +492,7 @@ func (c *compiled) fail() error {
 
 // front parses, checks and emits src against the interfaces of deps, with the
 // phases of a session whose other modules are all known already.
-func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs string, entry bool) (*compiled, error) {
+func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs string, entry, reduced bool) (*compiled, error) {
 	s, err := newSession(b.ctx, b.opt, modeCheck)
 	if err != nil {
 		return nil, err
@@ -510,6 +510,7 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 			return nil, err
 		}
 	}
+	s.reduced = reduced
 	s.emitOpt = emit.Options{GenImportPath: moduleGen, ProjectFromGen: "../.."}
 	if goPkgs != "" {
 		s.goEnv = b.moduleGoEnv(goPkgs)
@@ -840,7 +841,7 @@ func (b *moduleBuild) apiStep() error {
 	if err != nil {
 		return err
 	}
-	c, err := b.front(src, deps, b.project, b.goPackages, false)
+	c, err := b.front(src, deps, b.project, b.goPackages, false, true)
 	if err != nil {
 		var f *moduleFailed
 		if errors.As(err, &f) && !isShipped(b.module) {
@@ -919,7 +920,7 @@ func (b *moduleBuild) implStep() error {
 	if err != nil {
 		return err
 	}
-	c, err := b.front(src, deps, b.project, b.goPackages, b.entry)
+	c, err := b.front(src, deps, b.project, b.goPackages, b.entry, false)
 	if err != nil {
 		return err
 	}
@@ -1036,7 +1037,7 @@ func (b *moduleBuild) genericStep() error {
 	if err != nil {
 		return err
 	}
-	c, err := b.front(src, deps, b.project, b.goPackages, false)
+	c, err := b.front(src, deps, b.project, b.goPackages, false, true)
 	if err != nil {
 		return err
 	}

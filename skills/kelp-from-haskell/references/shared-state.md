@@ -14,7 +14,6 @@ withConnection pool use = bracket take give use
 Waiting for a value is what a channel does, so the channel is the pool:
 
 ```kelp
-import Std.Array
 import Std.Chan (Chan)
 import Std.Task
 

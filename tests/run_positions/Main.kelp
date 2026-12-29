@@ -5,7 +5,6 @@
 
 import Std.Chan
 import Std.Debug
-import Std.Go
 import Std.Process
 import Std.Task
 import Std.Time

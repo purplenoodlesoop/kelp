@@ -2,7 +2,6 @@
 /// name for one thing, while a `.proto` may use a name again inside another message, so what is
 /// nested gets its own short name where that is free and a longer one where it is not.
 
-import Std.Array
 import Std.Map (Map)
 import Std.Set (Set)
 import Descriptor (Enum, File, Message)

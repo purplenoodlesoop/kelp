@@ -1,6 +1,5 @@
 /// What the command line asks for.
 
-import Std.Array
 import Std.Int
 import Std.String
 import Std.Time (Date)

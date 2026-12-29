@@ -1,6 +1,5 @@
 /// How Linux tells its network interfaces apart.
 
-import Std.Array
 import Std.Bytes
 
 /// A name that Linux gives an interface, such as `eth0`.

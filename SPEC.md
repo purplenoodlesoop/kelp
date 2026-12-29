@@ -166,7 +166,10 @@ cannot be listed: they are called after a dot, or written with their module, `Ma
 The functions of the prelude and of the module itself are the only ones
 written bare. There is no way to import everything or to hide names. `export
 import M (names)` re-exports any visible names of `M`, functions included,
-and cannot rename the module. An empty list is an error.
+and cannot rename the module. An empty list is an error, and so is an import of a Kelp module
+that the file makes no use of. What a list brings counts as use, a variant of a listed type or a
+method of a listed class after a dot, and so does being what brings an instance for a Go type. A
+Go package may be imported only for what it does by that.
 `import go "path" as Name` imports a Go package (section 9);
 `import js` is reserved for the JavaScript backend.
 

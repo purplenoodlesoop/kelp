@@ -1,10 +1,8 @@
 /// OpenSSH's Ed25519 public keys and certificates, over `golang.org/x/crypto/ssh`. This reads them;
 /// making them is `ssh-keygen`'s.
 
-import Std.Bytes (Bytes)
 import Std.Go
 import Std.Int
-import Std.String
 import Std.Time (Instant)
 import go "golang.org/x/crypto/ssh" as Ssh
 

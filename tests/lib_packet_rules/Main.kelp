@@ -6,7 +6,6 @@ import Lib.PacketRules (IcmpMessage, Packets, Protocol, Rule, TcpFlag)
 import Samples
 import Std.Array
 import Std.Bytes (Bytes)
-import Std.Int
 import Std.Test (Arbitrary, Generator)
 
 /// What is between the header of IP and that of TCP, and what is lost.

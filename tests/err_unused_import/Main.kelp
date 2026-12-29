@@ -1,0 +1,19 @@
+// An import that nothing uses is an error, also of a module whose functions are called after a dot.
+// What a list brings counts: a variant of a type, a method of a class.
+
+import Priced (Offer)
+import Shop.Stock (
+  Priced,
+  // Small and Large.
+  Size
+)
+import Shop.Stock as Stock2
+import Std.Array
+import Std.Process
+import Std.String // for trim
+import go "strings" as Strings
+
+main[Go]() {
+  prices = [Small, Large].map((size) -> size.price())
+  Process.print("${prices.sum()}".trim())
+}

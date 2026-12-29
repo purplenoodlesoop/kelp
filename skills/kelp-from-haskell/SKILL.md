@@ -131,8 +131,6 @@ Recursion: a tail call to a known function is a loop; other recursion uses the
 stack, so rewrite a deep `foldr` as `xs.fold`.
 
 ```kelp
-import Std.Array
-
 // `sum . map price . filter active`, as one pipeline.
 type Item(Int price, Bool active)
 

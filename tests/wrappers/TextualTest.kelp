@@ -14,10 +14,8 @@ import Lib.Url
 import Lib.X25519
 import Std.Array
 import Std.Bytes (Binary, Bytes)
-import Std.Char
 import Std.Float
 import Std.Int
-import Std.String
 import Std.Test
 import Std.Time
 import Std.UInt64

@@ -7,8 +7,6 @@ import Std.Array
 import Std.Bytes (Bytes)
 import Std.File (FileError)
 import Std.Go
-import Std.Int
-import Std.String
 import Std.Task
 import Std.Test
 import Std.Time (Date, Instant)

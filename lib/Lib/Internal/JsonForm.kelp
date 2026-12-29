@@ -2,7 +2,6 @@
 /// that it needs.
 
 import Lib.Base64
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Go
 import Std.Set

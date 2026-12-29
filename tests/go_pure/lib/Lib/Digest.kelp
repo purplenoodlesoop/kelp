@@ -1,7 +1,6 @@
 /// Digests and encodings as a wrapper offers them: without Go types and without `Go`.
 
 import Std.Go
-import Std.String
 import go "crypto/hmac" as Hmac
 import go "crypto/sha256" as Sha256
 import go "encoding/hex" as Hex

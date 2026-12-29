@@ -1,6 +1,5 @@
 // Logarithms and angles. Results are compared near, as their last digit may differ between machines.
 
-import Std.Array
 import Std.Float
 import Std.Math
 
