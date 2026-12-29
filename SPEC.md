@@ -596,8 +596,8 @@ Log.run(LogInfo, () -> File.temporary((folder) -> { File.write("${folder}/notes.
 - Two functions of the prelude end a block early, as `return` does elsewhere: `with require(holds, ()
   -> other)` goes on when the condition holds, and `with value = option.orEnd(() -> other)` when there
   is a value; otherwise the block has the other value. They end the block that they stand in and
-  no other. A release build makes the nested `if` and `match` of them. In a development build a function
-  that calls itself below such a step is no loop, since the call is in a lambda.
+  no other. They are compiled as the nested `if` and `match` they stand for, so a function that calls
+  itself below such a step is a loop.
 - `with` is no keyword. It is read so only where a step begins and a name, a pattern or a
   type follows it on the line; a function `with(x)` and a value `with` stay possible. Only a
   typed binding cannot begin with a type variable called `with`.
@@ -1702,7 +1702,7 @@ release build.
 | Type classes | Dictionaries | Specialized away |
 | Polymorphism | Go generics where they can express it, boxed values where they cannot (higher kinds) | One copy per concrete type |
 | Effects | Handler passed as a typed hidden argument | Calls to a statically known handler are direct calls; the rest as in development |
-| Optimizations | Tail calls to loops, for a function calling itself and for functions calling each other | Inlining, specialization, fusion of pure array pipelines, match of known variant, in-place update of values proved unique |
+| Optimizations | Tail calls to loops, for a function calling itself and for functions calling each other; an array that a fold or a loop appends to grows in place | Inlining, specialization, fusion of pure array pipelines, match of known variant, in-place update of values proved unique |
 
 ### Performance requirements
 

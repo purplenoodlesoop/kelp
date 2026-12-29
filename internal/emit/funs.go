@@ -221,6 +221,13 @@ func (e *emitter) fun(fd *fundef) []string {
 		b, round := &block{}, &block{}
 		f.openScope(b)
 		ps := f.rebind(round, fd)
+		if fd.grp.mode == modeLoop {
+			e.growLoop(fd.params, fd.body, func(c *core.Call) bool {
+				t := f.tailTarget(c)
+				return t != nil && t.fd == fd
+			})
+			e.clipParams(b, fd.params, fd.vars)
+		}
 		f.checkpoint(round)
 		if fd.grp.mode == modeBounce {
 			f.ret = func(code string) string { return "return " + code + ", nil" }

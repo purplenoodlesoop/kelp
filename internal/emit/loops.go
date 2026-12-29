@@ -53,37 +53,37 @@ type localLoop struct {
 }
 
 // eachTailCall calls fn on every call in tail position of x.
-func eachTailCall(x core.Expr, fn func(*core.Call)) {
-	switch x := x.(type) {
+func (e *emitter) eachTailCall(x core.Expr, fn func(*core.Call)) {
+	switch x := e.early(x).(type) {
 	case *core.Block:
-		eachTailCall(x.Result, fn)
+		e.eachTailCall(x.Result, fn)
 	case *core.If:
-		eachTailCall(x.Then, fn)
-		eachTailCall(x.Else, fn)
+		e.eachTailCall(x.Then, fn)
+		e.eachTailCall(x.Else, fn)
 	case *core.Match:
 		for _, a := range x.Arms {
-			eachTailCall(a.Body, fn)
+			e.eachTailCall(a.Body, fn)
 		}
 	case *core.BoolOp:
 		if x.Op != core.Not {
-			eachTailCall(x.Y, fn)
+			e.eachTailCall(x.Y, fn)
 		}
 	case *core.Catch:
-		eachTailCall(x.Body, fn)
+		e.eachTailCall(x.Body, fn)
 		walkExpr(x.Body, func(y core.Expr) {
-			if e, ok := y.(*core.Exit); ok && e.ID == x.ID {
-				eachTailCall(e.Value, fn)
+			if exit, ok := y.(*core.Exit); ok && exit.ID == x.ID {
+				e.eachTailCall(exit.Value, fn)
 			}
 		})
 	case *core.Handle:
 		if x.Return != nil {
-			eachTailCall(x.Return.Body, fn)
+			e.eachTailCall(x.Return.Body, fn)
 		}
 		for _, hd := range x.Effects {
 			for _, c := range hd.Clauses {
 				walkExpr(c.Body, func(y core.Expr) {
 					if a, ok := y.(*core.Abort); ok && a.Handle == x.ID {
-						eachTailCall(a.Value, fn)
+						e.eachTailCall(a.Value, fn)
 					}
 				})
 			}
@@ -135,7 +135,7 @@ func (f *tfn) jumps() bool { return f.loop != nil || f.fd != nil && f.fd.grp != 
 
 func (f *tfn) hasJump(x core.Expr) bool {
 	found := false
-	eachTailCall(x, func(c *core.Call) {
+	f.e.eachTailCall(x, func(c *core.Call) {
 		if l, ok := c.Fn.(*core.Local); ok && f.loop != nil && l.Var == f.loop.v {
 			found = true
 		}
@@ -159,7 +159,7 @@ func (e *emitter) findGroups() {
 		env.bindKeys(fd.sig.vars, fd.sig.keyed, fd.where)
 		f := &tfn{e: e, env: rigidEnv(env), fd: fd}
 		plain[fd] = true
-		eachTailCall(fd.body, func(c *core.Call) {
+		e.eachTailCall(fd.body, func(c *core.Call) {
 			t := f.tailTarget(c)
 			if t == nil {
 				return

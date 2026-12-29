@@ -49,6 +49,8 @@ type emitter struct {
 	catches map[int]*catchTarget
 	lifted  map[*core.Var]*lifted
 
+	grown // see grow.go
+
 	readsOnly bool      // copies of Go containers are allowed (conv.go)
 	where     diag.Span // the source of the code being compiled
 
@@ -67,7 +69,7 @@ func newEmitter(m *core.Module, opt Options) *emitter {
 		byKey: map[string]*fundef{}, insts: map[types.InstanceID]*core.Instance{}, instErased: map[types.InstanceID][]bool{},
 		dataKeyed: map[types.QName][]keyMark{}, classLabelled: map[types.QName]keyMark{},
 		natives: map[types.QName]bool{},
-		used:    map[*core.Var]bool{}, frames: map[int]*frame{}, catches: map[int]*catchTarget{}, lifted: map[*core.Var]*lifted{}, hoisted: map[string]string{}, viewFuncs: map[viewKey]string{},
+		used:    map[*core.Var]bool{}, frames: map[int]*frame{}, catches: map[int]*catchTarget{}, lifted: map[*core.Var]*lifted{}, grown: newGrown(), hoisted: map[string]string{}, viewFuncs: map[viewKey]string{},
 		confined: map[*core.Var]bool{},
 	}
 	for _, d := range m.Defs {
@@ -127,6 +129,7 @@ func (e *emitter) module() []byte {
 	e.liftLocals()
 	e.eraseFuncs()
 	e.findGroups()
+	e.growFolds()
 	var body []string
 	for _, d := range m.Data {
 		if !d.Builtin {

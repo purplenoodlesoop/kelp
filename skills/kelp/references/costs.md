@@ -38,9 +38,10 @@ steps. Look for it in every `fold`, `map`, `filter` and recursion:
 | `xs.sort(key).get(0)` | `xs.minimum(key)` |
 | going through the items of a group for each item | `Map.groupBy` once |
 
-`all ++ [x]` in a fold changes the array in place in a release build, when nothing else holds
-`all`. A development build copies it at each step, and so does a release build when
-anything keeps an old one. `Map.insert` in a fold is good everywhere.
+`all ++ [x]` in a fold, or in the call by which a function calls itself, copies nothing: the array
+grows where it is, also as a part of the value, `(all ++ [x], n + 1)`. In a fold the step has to be
+written in place, and the append has to be what the step gives. `[x] ++ all`, and `++` in
+`State.update`, copy at each step. `Map.insert` in a fold is good everywhere.
 
 `nix run .#bench.<Module>` shows time and memory (`testing.md`). Measure two sizes, one ten times the
 other: a hundred times as long is quadratic.

@@ -177,6 +177,7 @@ func (f *tfn) tail(b *block, x core.Expr, k cont) {
 	old, oldStmt := f.at(core.SpanOf(x)), f.stmt
 	f.stmt = f.span
 	defer func() { f.span, f.stmt = old, oldStmt }()
+	x = f.e.early(x)
 	switch x := x.(type) {
 	case *core.Block:
 		f.stmts(b, x.Stmts)
@@ -281,7 +282,7 @@ func (f *tfn) let(b *block, l *core.Let) {
 		f.add(b, name+" := "+f.lambda(lam, f.e.norm(f.view(lam)), nil, f.aroundFor(p.Var)))
 		return
 	}
-	if isControl(l.Value) {
+	if isControl(f.e.early(l.Value)) {
 		f.add(b, "var "+name+" "+f.e.gv(f.view(l.Value)))
 		f.tail(b, l.Value, cont{kind: kAssign, name: name})
 		return
@@ -294,6 +295,16 @@ func (f *tfn) expr(b *block, x core.Expr) gexpr {
 		f.e.fail("missing expression")
 	}
 	defer func(old diag.Span) { f.span = old }(f.at(core.SpanOf(x)))
+	if f.e.clips[x] {
+		g := f.unclipped(b, x)
+		return gexpr{code: f.e.rt("Clip") + "(" + g.code + ")", pure: g.pure}
+	}
+	return f.unclipped(b, x)
+}
+
+// unclipped is expr without what grow.go asks for.
+func (f *tfn) unclipped(b *block, x core.Expr) gexpr {
+	x = f.e.early(x)
 	switch x := x.(type) {
 	case *core.Lit:
 		return pure(f.lit(x))
@@ -537,7 +548,7 @@ func (f *tfn) lambda(x *core.Lambda, want shape, self *core.Var, around string) 
 	}
 	loops := false
 	if self != nil {
-		eachTailCall(x.Body, func(c *core.Call) {
+		f.e.eachTailCall(x.Body, func(c *core.Call) {
 			if l, ok := c.Fn.(*core.Local); ok && l.Var == self {
 				loops = true
 			}
@@ -547,6 +558,10 @@ func (f *tfn) lambda(x *core.Lambda, want shape, self *core.Var, around string) 
 	if loops {
 		body = &block{}
 		g.loop = &localLoop{v: self}
+		f.e.growLoop(x.Params, x.Body, func(c *core.Call) bool {
+			l, ok := c.Fn.(*core.Local)
+			return ok && l.Var == self
+		})
 	}
 	ps := make([]string, len(x.Params))
 	for i, v := range x.Params {
@@ -568,6 +583,7 @@ func (f *tfn) lambda(x *core.Lambda, want shape, self *core.Var, around string) 
 	g.checkpoint(body)
 	g.tail(body, x.Body, cont{kind: kRet})
 	if loops {
+		f.e.clipParams(b, x.Params, g.loop.vars)
 		b.add("for {\n" + body.String() + "\n}")
 	}
 	if needsCtx(want.fn) {
@@ -634,6 +650,9 @@ func (f *tfn) call(b *block, c *core.Call) gexpr {
 	var args []gexpr
 	reads := onlyReads(c.Fn)
 	f.e.reading(reads, func() { args = f.calleeArgs(b, t, c.Args) })
+	if f.e.grows[c] {
+		return impure(f.e.conv(f.e.rt("Grow")+"("+strings.Join(codes(args), ", ")+")", t.result(), f.view(c)))
+	}
 	if core.RunTimeLiteral(c) == nil {
 		if x, ok := f.operator(b, t, args); ok {
 			return gexpr{code: f.e.conv(x.code, t.result(), f.view(c)), pure: x.pure}

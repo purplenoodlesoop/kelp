@@ -1,0 +1,169 @@
+/// Arrays that grow in a fold or a loop, and what else holds them meanwhile.
+
+import Std.Array
+import Std.Map (Map)
+import Std.Int
+
+type Report(Array<Int> kept, Int seen)
+
+type Phase = Waiting(Array<Int> early) | Running(Array<Int> early, Array<Int> late)
+
+type Held(Array<Array<Int>> versions, Array<Int> all)
+
+main() { () }
+
+Array<Int> upTo(Int n) { Array.range(0, n) }
+
+plain[Test]() {
+  Test.assertEqual(upTo(1000), upTo(1000).fold([], (all, x) -> all ++ [x]))
+  start = upTo(3)
+  first = upTo(200).fold(start, (all, x) -> all ++ [x])
+  second = upTo(200).fold(start, (all, x) -> all ++ [-x])
+  Test.assertEqual(start ++ upTo(200), first)
+  Test.assertEqual(start ++ upTo(200).map((x) -> -x), second)
+  Test.assertEqual([0, 1, 2], start)
+}
+
+/// The result of one fold begins two others.
+shared[Test]() {
+  base = upTo(100).fold([], (all, x) -> all ++ [x])
+  one = [1, 2].fold(base, (all, x) -> all ++ [x])
+  two = [3, 4].fold(base, (all, x) -> all ++ [x])
+  Test.assertEqual(upTo(100) ++ [1, 2], one)
+  Test.assertEqual(upTo(100) ++ [3, 4], two)
+  Test.assertEqual(upTo(100), base)
+}
+
+/// Every version is kept, and something is appended to it elsewhere.
+versions[Test]() {
+  held = upTo(50).fold(Held(versions = [], all = []), (held, x) ->
+    Held(versions = held.versions ++ [held.all ++ [-1]], all = held.all ++ [x]))
+  Test.assertEqual(upTo(50), held.all)
+  Test.assertEqual(upTo(50).map((n) -> upTo(n) ++ [-1]), held.versions)
+}
+
+branches[Test]() {
+  (evens, odds) = upTo(300).fold(([], []), ((evens, odds), x) ->
+    if x % 2 == 0 { (evens ++ [x], odds) } else { (evens, odds ++ [x] ++ [-x]) })
+  Test.assertEqual(upTo(300).filter((x) -> x % 2 == 0), evens)
+  Test.assertEqual(upTo(300).filter((x) -> x % 2 == 1).flatMap((x) -> [x, -x]), odds)
+}
+
+/// The parts change places, and one is put in the place of the other.
+swapped[Test]() {
+  (left, right) = upTo(9).fold(([], []), ((left, right), x) -> (right ++ [x], left ++ [-x]))
+  Test.assertEqual([0, -1, 2, -3, 4, -5, 6, -7, 8], left)
+  Test.assertEqual([0, 1, -2, 3, -4, 5, -6, 7, -8], right)
+  (same, twice) = upTo(20).fold(([], []), ((all, _), x) -> (all ++ [x], all ++ [-x]))
+  Test.assertEqual(upTo(20), same)
+  Test.assertEqual(upTo(19) ++ [-19], twice)
+}
+
+record[Test]() {
+  report = upTo(100).fold(Report(kept = [], seen = 0), (report, x) ->
+    if x % 3 == 0 { Report(...report, kept = report.kept ++ [x], seen = report.seen + 1) } else {
+      Report(...report, seen = report.seen + 1)
+    })
+  Test.assertEqual(Report(kept = upTo(100).filter((x) -> x % 3 == 0), seen = 100), report)
+}
+
+variants[Test]() {
+  phase = upTo(60).fold(Waiting(early = []), (phase, x) -> match phase {
+    Waiting(early) -> if x < 10 { Waiting(early = early ++ [x]) } else { Running(early, late = [x]) },
+    Running(early, late) -> if x == 30 { Running(early = late, late = early ++ [x]) } else {
+      Running(early, late = late ++ [x])
+    }
+  })
+  Test.assertEqual(Running(early = upTo(30).filter((x) -> x >= 10), late = upTo(10) ++ Array.range(30, 60)), phase)
+}
+
+/// A step that starts again from an older array, and one that keeps closures.
+restarts[Test]() {
+  base = upTo(40)
+  again = upTo(100).fold(base, (all, x) -> if x % 10 == 0 { base } else { all ++ [x] })
+  Test.assertEqual(base ++ Array.range(91, 100), again)
+  Test.assertEqual(upTo(40), base)
+  (readers, _) = upTo(30).fold(([], []), ((readers, all), x) -> (readers ++ [() -> all.length()], all ++ [x]))
+  Test.assertEqual(upTo(30), readers.map((read) -> read()))
+  (late, _) = upTo(30).fold(([], []), ((late, all), x) -> (late ++ [() -> all ++ [-1]], all ++ [x]))
+  Test.assertEqual(upTo(30).map((n) -> upTo(n) ++ [-1]), late.map((make) -> make()))
+}
+
+nested[Test]() {
+  rows = upTo(20).map((n) -> upTo(n))
+  Test.assertEqual(rows.flatMap((row) -> row), rows.fold([], (all, row) -> row.fold(all, (inner, x) -> inner ++ [x])))
+  Test.assertEqual(
+    rows.flatMap((row) -> row ++ [-1]),
+    rows.fold([], (all, row) -> row.fold(all, (inner, x) -> inner ++ [x]) ++ [-1])
+  )
+  Test.assertEqual(
+    rows.map((row) -> upTo(5) ++ row),
+    rows.fold([], (all, row) -> all ++ [row.fold(upTo(5), (inner, x) -> inner ++ [x])])
+  )
+}
+
+Array<Int> countdown(Int n, Array<Int> all) {
+  if n == 0 { all } else { countdown(n - 1, all ++ [n]) }
+}
+
+(Array<Int>, Array<Int>) parted(Int n, Array<Int> small, Array<Int> large) {
+  with require(n > 0, () -> (small, large))
+  if n < 50 { parted(n - 1, small ++ [n], large) } else { parted(n - 1, small, large ++ [n]) }
+}
+
+/// The function begins again inside, with the array of the round.
+Array<Int> within(Int n, Array<Int> all) {
+  if n == 0 { all } else {
+    other = within(0, all ++ [-n])
+    within(n - 1, if other.length() > 0 { all ++ [n] } else { all })
+  }
+}
+
+loops[Test]() {
+  down = upTo(100).map((x) -> 100 - x)
+  start = [7]
+  Test.assertEqual(start ++ down, countdown(100, start))
+  Test.assertEqual(start ++ [2, 1], countdown(2, start))
+  Test.assertEqual((down.filter((x) -> x < 50), down.filter((x) -> x >= 50)), parted(100, [], []))
+  Test.assertEqual(down, within(100, []))
+  go = (n, all) -> if n == 0 { all } else { go(n - 1, all ++ [n]) }
+  Test.assertEqual(start ++ down, go(100, start))
+  Test.assertEqual(start ++ [1], go(1, start))
+  Test.assertEqual([7], start)
+}
+
+otherContainers[Test]() {
+  map = Map.fromArray(upTo(50).map((x) -> (x, x * 2)))
+  Test.assertEqual(upTo(50).map((x) -> x * 2), map.fold([], (all, x) -> all ++ [x]))
+  Test.assertEqual([1, 2, 5], Some(5).fold([1, 2], (all, x) -> all ++ [x]))
+}
+
+/// Each of these would take minutes if an append copied the array.
+long[Test]() {
+  n = 400000
+  Test.assertEqual(n, upTo(n).fold([], (all, x) -> all ++ [x]).length())
+  (every, total) = upTo(n).fold(([], 0), ((all, count), x) -> (all ++ [x], count + 1))
+  Test.assertEqual(total, every.length())
+  Test.assertEqual(n, countdown(n, []).length())
+}
+
+Int steps(Int n, Int count) {
+  with require(n > 0, () -> count)
+  with next = Some(n - 1).orEnd(() -> 0)
+  steps(next, count + 1)
+}
+
+Int find(Array<Option<Int>> items, Int at) {
+  with item = items.get(at).orEnd(() -> -1)
+  with value = item.orEnd(() -> at)
+  with require(value >= 0, () -> value)
+  find(items, at + 1)
+}
+
+/// Deeper than the stack of Go allows.
+deep[Test]() {
+  Test.assertEqual(50000000, steps(50000000, 0))
+  Test.assertEqual(2, find([Some(1), Some(2), None], 0))
+  Test.assertEqual(-1, find([Some(1)], 0))
+  Test.assertEqual(-5, find([Some(1), Some(-5)], 0))
+}

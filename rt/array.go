@@ -151,3 +151,11 @@ func N_Std_Prelude__arrayShow[A any](xs []A, show func(A) string) string {
 	}
 	return string(append(b, ']'))
 }
+
+// Grow is xs ++ ys where the compiler knows that xs is appended to only once
+// (internal/emit/grow.go), so that the room behind its items is free. Go makes
+// that room grow with the array, and a long one is copied seldom.
+func Grow[A any](xs, ys []A) []A { return append(xs, ys...) }
+
+// Clip is xs without the room behind its items: the next Grow copies it.
+func Clip[A any](xs []A) []A { return xs[:len(xs):len(xs)] }

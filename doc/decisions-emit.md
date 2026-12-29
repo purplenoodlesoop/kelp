@@ -183,6 +183,8 @@ What a request of an HTTP service costs with this, against plain Go, is in `doc/
 - `rt.Equal` and `rt.Show` see the entries of a `Map`, `Set`, `SortedMap` or `SortedSet`, not its structure: `Map.fromArray([(1, "a")])`. The order of a hashed one does not count for `Equal`.
 - `rt.Show` prints a `Secret` as `***`, so a failed assertion does not reveal it.
 - `Array.slice` shares the storage of its array, with the capacity cut to its length. `Array.filter` and `filterMap` allocate once, and copy the result when it fills less than half.
+- An array that a fold or a loop appends to grows in place in every build (`grow.go`): the value of a round goes to the next round only, so what comes in is cut to its length (`rt.Clip`) and the appends use Go's `append` (`rt.Grow`). What else holds an older array keeps its length and sees no change. `TestRandomGrowth` compares such programs with ones that copy.
+- `require` and `orEnd` with functions written in place are the `if` and `match` they stand for (`early.go`), so what follows stays in tail position. A module cannot see the insides of other functions that take functions, and a call through those uses the stack.
 - `Hash.hash` depends on the value and the seed only. A value of several parts hashes one part with the hash of the one before as the seed.
 - `using` runs its release in a scope of its own that nothing cancels (`rt/using.go`). When both the use and the release fail, the first failure goes on, unless it was only a cancellation.
 

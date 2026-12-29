@@ -69,7 +69,7 @@ func (e *emitter) liftLocals() {
 	n := len(e.funs)
 	g := scc.New(n + len(locals))
 	link := func(from int, body core.Expr) {
-		eachTailCall(body, func(c *core.Call) {
+		e.eachTailCall(body, func(c *core.Call) {
 			if l, ok := c.Fn.(*core.Local); ok {
 				if i, ok := byVar[l.Var]; ok && uses[l.Var] == calls[l.Var] {
 					g.Add(from, n+i, 0)
