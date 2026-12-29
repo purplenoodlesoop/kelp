@@ -22,7 +22,7 @@
         "file": "Main.kelp",
         "line": 23,
         "col": 3,
-        "message": "no instance Lib.Internal.Packing.Packed\u003cString\u003e, which the field name of Head needs"
+        "message": "no instance Packed.Packed\u003cString\u003e, which the field name of Head needs"
       },
       {
         "code": "E0303",

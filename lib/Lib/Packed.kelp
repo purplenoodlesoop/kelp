@@ -12,9 +12,34 @@
 /// `Int` and a `Float` have 8 bytes. What has a length of its own, such as a text, is no part of a
 /// record: its bytes are taken and given with `slice` and `++`.
 
-export import Lib.Internal.Packing (Order, Packed)
 import Std.Array
 import Std.Bytes (Bytes)
+import Std.Go
+import go "encoding/binary" as Binary
+
+/// Which byte of a number comes first: its smallest, as in most files, or its largest, as in the
+/// protocols of the internet.
+type Order = LittleEndian | BigEndian
+
+/// A number, or a record, a tuple or a type of numbers.
+class Packed<a> {
+  /// How many bytes one has. The parameter only says of which type.
+  Int width(Option<a> of),
+  Bytes write(a value, Order order),
+  /// The value in exactly as many bytes as it has.
+  a read(Bytes bytes, Order order),
+  Bytes writeAll(Array<a> values, Order order) {
+    Bytes.fromArray(values.flatMap((value) -> value.write(order).toArray()))
+  },
+  /// The values in as many bytes as some of them have.
+  Array<a> readAll(Bytes bytes, Order order) {
+    Option<a> none = None
+    size = Packed.width(none)
+    Array.range(0, bytes.length() / size.max(1)).map((index) ->
+      Packed.read(bytes.slice(index * size, (index + 1) * size), order)
+    )
+  }
+}
 
 /// The bytes of a value.
 Bytes encode[Packed<a>](a value, Order order) {
@@ -40,4 +65,242 @@ Option<Array<a>> decodeAll[Packed<a>](Bytes bytes, Order order) {
   size = Packed.width(none)
   // A type without fields has no bytes that could be counted.
   if size > 0 && bytes.length() % size == 0 { Some(Packed.readAll(bytes, order)) } else { None }
+}
+
+instance Packed<UInt8> {
+  width(_) { 1 },
+  write(value, order) { Packed.writeAll([value], order) },
+  read(bytes, order) { _only(Packed.readAll(bytes, order)) },
+  writeAll(values, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () ->
+      _written(Go.any(Go.arrayToSlice(values)), order)
+    )
+  },
+  readAll(bytes, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () -> {
+      Go.Slice<UInt8> numbers = Go.arrayToSlice(Array.repeat(0, bytes.length() / 1))
+      _read(bytes, Go.any(numbers), order)
+      numbers.sliceToArray()
+    })
+  }
+}
+
+instance Packed<UInt16> {
+  width(_) { 2 },
+  write(value, order) { Packed.writeAll([value], order) },
+  read(bytes, order) { _only(Packed.readAll(bytes, order)) },
+  writeAll(values, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () ->
+      _written(Go.any(Go.arrayToSlice(values)), order)
+    )
+  },
+  readAll(bytes, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () -> {
+      Go.Slice<UInt16> numbers = Go.arrayToSlice(Array.repeat(0, bytes.length() / 2))
+      _read(bytes, Go.any(numbers), order)
+      numbers.sliceToArray()
+    })
+  }
+}
+
+instance Packed<UInt32> {
+  width(_) { 4 },
+  write(value, order) { Packed.writeAll([value], order) },
+  read(bytes, order) { _only(Packed.readAll(bytes, order)) },
+  writeAll(values, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () ->
+      _written(Go.any(Go.arrayToSlice(values)), order)
+    )
+  },
+  readAll(bytes, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () -> {
+      Go.Slice<UInt32> numbers = Go.arrayToSlice(Array.repeat(0, bytes.length() / 4))
+      _read(bytes, Go.any(numbers), order)
+      numbers.sliceToArray()
+    })
+  }
+}
+
+instance Packed<UInt64> {
+  width(_) { 8 },
+  write(value, order) { Packed.writeAll([value], order) },
+  read(bytes, order) { _only(Packed.readAll(bytes, order)) },
+  writeAll(values, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () ->
+      _written(Go.any(Go.arrayToSlice(values)), order)
+    )
+  },
+  readAll(bytes, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () -> {
+      Go.Slice<UInt64> numbers = Go.arrayToSlice(Array.repeat(0, bytes.length() / 8))
+      _read(bytes, Go.any(numbers), order)
+      numbers.sliceToArray()
+    })
+  }
+}
+
+instance Packed<Int8> {
+  width(_) { 1 },
+  write(value, order) { Packed.writeAll([value], order) },
+  read(bytes, order) { _only(Packed.readAll(bytes, order)) },
+  writeAll(values, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () ->
+      _written(Go.any(Go.arrayToSlice(values)), order)
+    )
+  },
+  readAll(bytes, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () -> {
+      Go.Slice<Int8> numbers = Go.arrayToSlice(Array.repeat(0, bytes.length() / 1))
+      _read(bytes, Go.any(numbers), order)
+      numbers.sliceToArray()
+    })
+  }
+}
+
+instance Packed<Int16> {
+  width(_) { 2 },
+  write(value, order) { Packed.writeAll([value], order) },
+  read(bytes, order) { _only(Packed.readAll(bytes, order)) },
+  writeAll(values, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () ->
+      _written(Go.any(Go.arrayToSlice(values)), order)
+    )
+  },
+  readAll(bytes, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () -> {
+      Go.Slice<Int16> numbers = Go.arrayToSlice(Array.repeat(0, bytes.length() / 2))
+      _read(bytes, Go.any(numbers), order)
+      numbers.sliceToArray()
+    })
+  }
+}
+
+instance Packed<Int32> {
+  width(_) { 4 },
+  write(value, order) { Packed.writeAll([value], order) },
+  read(bytes, order) { _only(Packed.readAll(bytes, order)) },
+  writeAll(values, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () ->
+      _written(Go.any(Go.arrayToSlice(values)), order)
+    )
+  },
+  readAll(bytes, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () -> {
+      Go.Slice<Int32> numbers = Go.arrayToSlice(Array.repeat(0, bytes.length() / 4))
+      _read(bytes, Go.any(numbers), order)
+      numbers.sliceToArray()
+    })
+  }
+}
+
+instance Packed<Int> {
+  width(_) { 8 },
+  write(value, order) { Packed.writeAll([value], order) },
+  read(bytes, order) { _only(Packed.readAll(bytes, order)) },
+  writeAll(values, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () ->
+      _written(Go.any(Go.arrayToSlice(values)), order)
+    )
+  },
+  readAll(bytes, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () -> {
+      Go.Slice<Int> numbers = Go.arrayToSlice(Array.repeat(0, bytes.length() / 8))
+      _read(bytes, Go.any(numbers), order)
+      numbers.sliceToArray()
+    })
+  }
+}
+
+instance Packed<Float32> {
+  width(_) { 4 },
+  write(value, order) { Packed.writeAll([value], order) },
+  read(bytes, order) { _only(Packed.readAll(bytes, order)) },
+  writeAll(values, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () ->
+      _written(Go.any(Go.arrayToSlice(values)), order)
+    )
+  },
+  readAll(bytes, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () -> {
+      Go.Slice<Float32> numbers = Go.arrayToSlice(Array.repeat(0.0, bytes.length() / 4))
+      _read(bytes, Go.any(numbers), order)
+      numbers.sliceToArray()
+    })
+  }
+}
+
+instance Packed<Float> {
+  width(_) { 8 },
+  write(value, order) { Packed.writeAll([value], order) },
+  read(bytes, order) { _only(Packed.readAll(bytes, order)) },
+  writeAll(values, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () ->
+      _written(Go.any(Go.arrayToSlice(values)), order)
+    )
+  },
+  readAll(bytes, order) {
+    Go.pure("a copy of what is immutable, in a slice of its own", () -> {
+      Go.Slice<Float> numbers = Go.arrayToSlice(Array.repeat(0.0, bytes.length() / 8))
+      _read(bytes, Go.any(numbers), order)
+      numbers.sliceToArray()
+    })
+  }
+}
+
+instance Packed<Record<label, fields>>[Packed<fields>] {
+  width(_) {
+    Option<fields> none = None
+    Packed.width(none)
+  },
+  write(value, order) { value.fields.write(order) },
+  read(bytes, order) { Record(fields = Packed.read(bytes, order)) }
+}
+
+instance Packed<NoFields> {
+  width(_) { 0 },
+  write(_, _) { Empty.empty() },
+  read(_, _) { NoFields }
+}
+
+instance Packed<Field<label, t, rest>>[Packed<t>, Packed<rest>] {
+  width(_) {
+    Option<t> one = None
+    Option<rest> others = None
+    Packed.width(one) + Packed.width(others)
+  },
+  write(value, order) { value.value.write(order) ++ value.rest.write(order) },
+  read(bytes, order) {
+    Option<t> none = None
+    size = Packed.width(none)
+    Field(
+      value = Packed.read(bytes.slice(0, size), order),
+      rest = Packed.read(bytes.slice(size, bytes.length()), order)
+    )
+  }
+}
+
+// Go writes and reads a whole slice of numbers at once.
+
+Bytes _written[Go](Go.Any numbers, Order order) {
+  none = Go.fromBytes(Empty.empty())
+  written = Go.sure("numbers have their bytes", () -> match order {
+    LittleEndian -> Binary.Append(none, Binary.LittleEndian, numbers),
+    BigEndian -> Binary.Append(none, Binary.BigEndian, numbers)
+  })
+  written.toBytes()
+}
+
+_read[Go](Bytes bytes, Go.Any numbers, Order order) {
+  from = Go.fromBytes(bytes)
+  _ = Go.sure("there are as many bytes as the numbers have", () -> match order {
+    LittleEndian -> Binary.Decode(from, Binary.LittleEndian, numbers),
+    BigEndian -> Binary.Decode(from, Binary.BigEndian, numbers)
+  })
+}
+
+a _only(Array<a> values) {
+  match values.get(0) {
+    Some(value) -> value,
+    None -> unreachable("a number has all its bytes")
+  }
 }
