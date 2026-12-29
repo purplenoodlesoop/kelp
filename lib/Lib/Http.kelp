@@ -767,6 +767,7 @@ a over[Go, Async, Fail<NoAnswer>, r](
   (status, headers) = (_statusOf(response), _headersOf(response))
   Messages.arriving(
     body,
+    () -> (),
     // Nothing is read on the connection after this.
     () -> { _ = try(() -> connection.goConnection().SetReadDeadline(Stream.past())) },
     (parts) -> action(Incoming(status, headers, parts))
@@ -1010,7 +1011,7 @@ _streamed[Go, Async, Fail<NoAnswer>](
         headers = _headersOf(response),
         parts = Messages.partsOf(arriving)
       )))
-      Messages.handOver(response.Body, arriving)
+      _ = Messages.handOver(response.Body, arriving)
       arriving.close()
     }
   ))))

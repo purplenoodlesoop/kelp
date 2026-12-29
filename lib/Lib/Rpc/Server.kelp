@@ -457,13 +457,12 @@ Http.Handler _piped[Go, r](Go.Ptr<Connect.Handler> fn[Go, r](fn[Go]()) handler) 
       Ok(_) -> _closed(() -> pipe.Close()),
       Err(error) -> _closed(() -> pipe.CloseWithError(error))
     })
-    // A connection of HTTP/1.1 is of no use after a read that was ended.
-    if request.ProtoMajor == 1 { writer.Header().Set("Connection", "close") }
+    Server.closeAfter(writer, request)
     Go.update(request, (Body = reader))
     finally(
       () -> {
         _closed(() -> Http.NewResponseController(writer).Flush())
-        Server.endReading(writer, request)
+        Server.endReading(writer)
         // Connect may turn a call away before the answer runs, and then nobody reads the pipe.
         _closed(() -> reader.Close())
         copying.await()

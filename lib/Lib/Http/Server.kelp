@@ -405,16 +405,22 @@ _stream[Go, Async, r](
   // An answer over HTTP/1.1 may begin before the request has ended only when it says so.
   _ = try(() -> controller.EnableFullDuplex())
   isStarted = Atomic.Bool()
+  // Whether nothing of the request is left to read, and with it no read to end.
+  isRead = Atomic.Bool()
+  isRead.Store(request.ContentLength == 0)
+  beforeHead = () -> if !isRead.Load() { Server.closeAfter(writer, request) }
   outgoing = Chan.make(0)
   // To Go, ending the read looks as if the client had left, and cancels the request. So the last
   // thing is written before.
   Messages.arriving(
     request.Body,
-    () -> Server.endReading(writer, request),
+    () -> isRead.Store(True),
+    () -> if !isRead.Load() { Server.endReading(writer) },
     (parts) -> {
       done = Task.attempt(() -> try(() -> {
         Streamed(status, headers, write) = answer(asked, parts)
         isStarted.Store(True)
+        beforeHead()
         _head(writer, status, headers, None)
         _ = try(() -> controller.Flush())
         Task.scope(() -> {
@@ -427,7 +433,12 @@ _stream[Go, Async, r](
         Ok(Err(_)) -> _breakOff(writer),
         Err(crash) -> {
           response = _crashed(name, crash)
-          if isStarted.Load() { _breakOff(writer) } else { _writeWhole(writer, response) }
+          if isStarted.Load() {
+            _breakOff(writer)
+          } else {
+            beforeHead()
+            _writeWhole(writer, response)
+          }
         }
       }
     }

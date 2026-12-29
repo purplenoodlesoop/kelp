@@ -112,18 +112,19 @@ Go.Ptr<GoHttp.Transport> transportOf(Relay relay) {
   relay.transport
 }
 
-/// Hands over a body part by part as it arrives, until its end or until nobody takes more.
-handOver[Go, Async, Fail<Go.Error>](Io.Reader body, Chan<Result<NoAnswer, Bytes>> parts) {
+/// Hands over a body part by part as it arrives, until its end or until nobody takes more. Whether
+/// that was its end.
+Bool handOver[Go, Async, Fail<Go.Error>](Io.Reader body, Chan<Result<NoAnswer, Bytes>> parts) {
   _handOver(Bufio.NewReaderSize(body, 32 * 1024), parts)
 }
 
-_handOver[Go, Async, Fail<Go.Error>](
+Bool _handOver[Go, Async, Fail<Go.Error>](
   Go.Ptr<Bufio.Reader> body,
   Chan<Result<NoAnswer, Bytes>> parts
 ) {
   match _nextOf(body) {
-    Some(part) -> if parts.offer(Ok(part)) { _handOver(body, parts) },
-    None -> ()
+    Some(part) -> parts.offer(Ok(part)) && _handOver(body, parts),
+    None -> True
   }
 }
 
@@ -142,15 +143,21 @@ Option<Bytes> _nextOf[Go, Fail<Go.Error>](Go.Ptr<Bufio.Reader> body) {
 }
 
 /// Runs the action beside a task that reads the body, so that the action can be cancelled, or end,
-/// while nothing arrives. `stop` ends a read that waits.
-a arriving[Go, Async, r](Io.Reader body, fn[Go]() stop, a fn[Go, Async, r](Parts) action) {
+/// while nothing arrives. `ended` is told that the body was read to its end, and `stop` ends a read
+/// that waits.
+a arriving[Go, Async, r](
+  Io.Reader body,
+  fn[Go]() ended,
+  fn[Go]() stop,
+  a fn[Go, Async, r](Parts) action
+) {
   // With room for one part a small body is read to its end though nobody takes it. Only then does Go
   // look whether the client has left.
   parts = Chan.make(1)
   Task.scope(() -> {
     Task.start(() -> {
       match try(() -> handOver(body, parts)) {
-        Ok(_) -> (),
+        Ok(isWhole) -> if isWhole { ended() },
         Err(error) -> parts.send(Err(BrokenOff(message = error.errorMessage())))
       }
       parts.close()

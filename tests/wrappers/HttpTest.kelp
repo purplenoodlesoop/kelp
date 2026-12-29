@@ -970,6 +970,51 @@ anAnswerNeedNotReadTheBody[Test, Go, Async]() {
   Test.assertEqual(Ok("enough"), result)
 }
 
+// Over HTTP/1.1 a client asks again on the same connection, which a streamed answer must leave as good
+// as it found it.
+aStreamedAnswerLeavesTheConnectionWhole[Test, Go, Async]() {
+  routes = [
+    Server.at("parts", [
+      Server.streaming(Get, (_, _) ->
+        Server.inParts(Okay, (send) -> send(Bytes.fromString("parts")))
+      )
+    ]),
+    Server.at("none", [Server.streaming(Get, (_, _) -> Server.inParts(NotFound, (_) -> ()))]),
+    Server.at("whole", [Server.on(Get, (_) -> text("whole"))])
+  ]
+  expected = [("parts", (Okay, "parts")), ("none", (NotFound, "")), ("whole", (Okay, "whole"))]
+  wrong = tried(() -> served(Server.usual, routes, (origin) -> Http.usual.run(() -> Array.range(
+    0,
+    100
+  ).flatMap((round) -> expected.filterMap(((path, answer)) -> {
+    response = Http.get(origin.to([path])).fetch(soon)
+    if (response.status, textOf(response)) == answer { None } else { Some((round, path)) }
+  })))))
+  Test.assertEqual(Ok([]), wrong)
+}
+
+// Nor does one that is out before the body of its request has been read.
+anUnreadBodySpoilsNoLaterAnswer[Test, Go, Async]() {
+  routes = [
+    Server.at("hasty", [
+      Server.streaming(Post, (_, _) ->
+        Server.inParts(Okay, (send) -> send(Bytes.fromString("hasty")))
+      )
+    ]),
+    Server.at("whole", [Server.on(Get, (_) -> text("whole"))])
+  ]
+  wrong = tried(() -> served(Server.usual, routes, (origin) -> Http.usual.run(() -> Array.range(
+    0,
+    50
+  ).filter((round) -> {
+    body = Http.text("x".repeat(round * 4000))
+    hasty = textOf(Http.post(origin.to(["hasty"]), body).fetch(soon))
+    whole = textOf(Http.get(origin.to(["whole"])).fetch(soon))
+    (hasty, whole) != ("hasty", "whole")
+  }))))
+  Test.assertEqual(Ok([]), wrong)
+}
+
 // Logic that asks is tested without a network.
 answersFromATest[Test, Async]() {
   request = Http.get(Url.https("example.org", []))

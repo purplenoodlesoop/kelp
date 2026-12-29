@@ -107,10 +107,16 @@ Result<BodyProblem, Go.Bytes> readWhole[Go](
   }
 }
 
-/// Ends a read of the body that waits, for an answer that is done before the body is. A connection
-/// of HTTP/1.1 cannot be used after it.
-endReading[Go](Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
+/// Says with the headers of the answer that a connection of HTTP/1.1 ends with it. It has to be said
+/// before they are out whenever `endReading` may follow.
+closeAfter[Go](Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
   if request.ProtoMajor == 1 { writer.Header().Set("Connection", "close") }
+}
+
+/// Ends a read of the body that waits, for an answer that is done before the body is. To Go the
+/// client has then left, so that every later request on a connection of HTTP/1.1 would be over
+/// before it is answered: `closeAfter` comes first.
+endReading[Go](Http.ResponseWriter writer) {
   _ = try(() -> Http.NewResponseController(writer).SetReadDeadline(GoTime.Unix(1, 0)))
 }
 
