@@ -1,7 +1,6 @@
 {
   lib,
   pkgs,
-  ...
 }:
 let
   root = ../website;
@@ -76,8 +75,7 @@ let
   };
 in
 {
-  flake.packages.website = website;
-  flake.output.checks.website = website;
+  packages = { inherit website; };
 
   tasks.website-dev = {
     description = "Run the website's development server";
