@@ -1,34 +1,112 @@
+<<<<<<< HEAD
 Web.kelp:28:81: error[E0308]: Int has no trim to call
 28 |   Server.part((Int id) -> [Server.on(Get, (_) -> Http.answer(Okay, Http.text(id.trim())))])
+||||||| 153bc08
+Web.kelp:18:81: error[E0308]: Int has no trim to call
+18 |   Server.part((Int id) -> [Server.on(Get, (_) -> Http.answer(Okay, Http.text(id.trim())))])
+=======
+Web.kelp:27:81: error[E0308]: Int has no trim to call
+27 |   Server.part((Int id) -> [Server.on(Get, (_) -> Http.answer(Okay, Http.text(id.trim())))])
+>>>>>>> plan/kelp-std
    |                                                                                 ^~~~
     note: String.trim takes String first
+<<<<<<< HEAD
 Web.kelp:30:54: error[E0300]: type mismatch: expected Status, found an integer literal
 30 | Route<[]> status = Server.on(Get, (_) -> Http.answer(200, Http.nothing))
+||||||| 153bc08
+Web.kelp:20:54: error[E0300]: type mismatch: expected Status, found an integer literal
+20 | Route<[]> status = Server.on(Get, (_) -> Http.answer(200, Http.nothing))
+=======
+Web.kelp:29:54: error[E0300]: type mismatch: expected Status, found an integer literal
+29 | Route<[]> status = Server.on(Get, (_) -> Http.answer(200, Http.nothing))
+>>>>>>> plan/kelp-std
    |                                                      ^~~
     note: integer literals have a number type: Int, Float, another number type or a type with a Num instance
+<<<<<<< HEAD
 Web.kelp:32:28: error[E0300]: type mismatch: expected Url.Url, found String
 32 | Request address = Http.get("https://example.org/news")
+||||||| 153bc08
+Web.kelp:22:28: error[E0300]: type mismatch: expected Url.Url, found String
+22 | Request address = Http.get("https://example.org/news")
+=======
+Web.kelp:31:28: error[E0300]: type mismatch: expected Url.Url, found String
+31 | Request address = Http.get("https://example.org/news")
+>>>>>>> plan/kelp-std
    |                            ^~~~~~~~~~~~~~~~~~~~~~~~~~
+<<<<<<< HEAD
 Web.kelp:34:38: error[E0200]: the effect Http has no operation authorisation, and the module Lib.Http has no function of that name
 34 | Request misspelled = asked.with(Http.authorisation, "Bearer x")
+||||||| 153bc08
+Web.kelp:24:38: error[E0200]: the effect Http has no operation authorisation, and the module Lib.Http has no function of that name
+24 | Request misspelled = asked.with(Http.authorisation, "Bearer x")
+=======
+Web.kelp:33:38: error[E0200]: the effect Http has no operation authorisation, and the module Lib.Http has no function of that name
+33 | Request misspelled = asked.with(Http.authorisation, "Bearer x")
+>>>>>>> plan/kelp-std
    |                                      ^~~~~~~~~~~~~
     note: did you mean authorization?
     fix: replace with authorization
+<<<<<<< HEAD
 Web.kelp:36:48: error[E0300]: type mismatch: expected Http.Credentials, found String
 36 | Request loose = asked.with(Http.authorization, "Bearer x")
+||||||| 153bc08
+Web.kelp:26:48: error[E0300]: type mismatch: expected Http.Credentials, found String
+26 | Request loose = asked.with(Http.authorization, "Bearer x")
+=======
+Web.kelp:35:48: error[E0300]: type mismatch: expected Http.Credentials, found String
+35 | Request loose = asked.with(Http.authorization, "Bearer x")
+>>>>>>> plan/kelp-std
    |                                                ^~~~~~~~~~
+<<<<<<< HEAD
 Web.kelp:38:41: error[E0300]: type mismatch: expected Int, found String
 38 | Request words = asked.with(own.attempt, "twice")
+||||||| 153bc08
+Web.kelp:28:41: error[E0300]: type mismatch: expected Int, found String
+28 | Request words = asked.with(own.attempt, "twice")
+=======
+Web.kelp:37:41: error[E0300]: type mismatch: expected Int, found String
+37 | Request words = asked.with(own.attempt, "twice")
+>>>>>>> plan/kelp-std
    |                                         ^~~~~~~
+<<<<<<< HEAD
 Web.kelp:40:71: error[E0300]: type mismatch: expected Lib.Certificate.Certificate, found Bytes.Bytes
 40 | ClientOptions pinned = ClientOptions(...Http.usual, security = Pinned(Bytes.fromArray([1, 2])))
+||||||| 153bc08
+Web.kelp:30:71: error[E0300]: type mismatch: expected Lib.Certificate.Certificate, found Bytes.Bytes
+30 | ClientOptions pinned = ClientOptions(...Http.usual, security = Pinned(Bytes.fromArray([1, 2])))
+=======
+Web.kelp:39:71: error[E0300]: type mismatch: expected Lib.Certificate.Certificate, found Bytes.Bytes
+39 | ClientOptions pinned = ClientOptions(...Http.usual, security = Pinned(Bytes.fromArray([1, 2])))
+>>>>>>> plan/kelp-std
    |                                                                       ^~~~~~~~~~~~~~~~~~~~~~~
+<<<<<<< HEAD
 Web.kelp:43:13: error[E0300]: type mismatch: expected Patience, found Time.Duration
 43 |   asked.ask(Time.seconds(1))
+||||||| 153bc08
+Web.kelp:33:13: error[E0300]: type mismatch: expected Patience, found Time.Duration
+33 |   asked.ask(Time.seconds(1))
+=======
+Web.kelp:42:13: error[E0300]: type mismatch: expected Patience, found Time.Duration
+42 |   asked.ask(Time.seconds(1))
+>>>>>>> plan/kelp-std
    |             ^~~~~~~~~~~~~~~
+<<<<<<< HEAD
 Web.kelp:47:3: error[E0400]: the effect Fail<HttpError> is not handled: forgotten does not require it
 47 |   asked.tell(AsLongAsItTakes)
+||||||| 153bc08
+Web.kelp:37:3: error[E0400]: the effect Fail<HttpError> is not handled: forgotten does not require it
+37 |   asked.tell(AsLongAsItTakes)
+=======
+Web.kelp:46:3: error[E0400]: the effect Fail<HttpError> is not handled: forgotten does not require it
+46 |   asked.tell(AsLongAsItTakes)
+>>>>>>> plan/kelp-std
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+<<<<<<< HEAD
 Web.kelp:46:10: note: forgotten may perform only [Http]
+||||||| 153bc08
+Web.kelp:36:10: note: forgotten may perform only [Http]
+=======
+Web.kelp:45:10: note: forgotten may perform only [Http]
+>>>>>>> plan/kelp-std
     note: or handle it here: try(() -> asked.tell(AsLongAsItTakes)) gives Ok(value) or Err(error); or match asked.tell(AsLongAsItTakes) { Fail.raise(error) -> abort ..., else value -> ... }
     fix: add Fail<HttpError> to the requirements of forgotten

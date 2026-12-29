@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -45,7 +46,7 @@ func TestCorpusCompiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	useModules(t, dir)
-	var main strings.Builder
+	var main, body strings.Builder
 	n := 0
 	for _, p := range append(append([]string(nil), std...), mods...) {
 		src := newUser(imp, p).module()
@@ -53,8 +54,9 @@ func TestCorpusCompiles(t *testing.T) {
 		n++
 		writeFile(t, filepath.Join(dir, name+".kelp"), src)
 		fmt.Fprintf(&main, "import %s\n", name)
+		fmt.Fprintf(&body, "  %s.use(())\n", name)
 	}
-	main.WriteString("\nmain[Go]() {\n  ()\n}\n")
+	main.WriteString("\nmain[Go]() {\n" + body.String() + "}\n")
 	writeFile(t, filepath.Join(dir, "Main.kelp"), main.String())
 
 	var out bytes.Buffer
@@ -305,7 +307,11 @@ func (u *user) module() string {
 		paths = append(paths, p)
 	}
 	sort.Strings(paths)
-	head.WriteString("import Std.Go\nimport Std.Chan\n")
+	for _, std := range []string{"Go", "Chan"} {
+		if regexp.MustCompile(`\b` + std + `\.`).MatchString(u.b.String()) {
+			head.WriteString("import Std." + std + "\n")
+		}
+	}
 	for _, p := range paths {
 		fmt.Fprintf(&head, "import go %q as %s\n", p, u.imports[p])
 	}
