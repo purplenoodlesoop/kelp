@@ -316,7 +316,7 @@ var errCases = []errCase{
 	{name: "unnamed rest in an array is fine", src: fn("  match x {\n    [a, ...] -> 0\n  }"), decls: 1},
 	{name: "wildcard rest in an array", src: fn("  match x {\n    [a, ..._] -> 0\n  }"),
 		want: []string{"E0132 3:12-3:13"}, decls: 1, fix: `3:12-3:13 ""`},
-	{name: "rest not last in an array", src: fn("  match x {\n    [..., a] -> 0\n  }"),
+	{name: "two rests in an array", src: fn("  match x {\n    [..., a, ...b] -> 0\n  }"),
 		want: []string{"E0132 3:6-3:9"}, decls: 1},
 	{name: "array pattern that skips everything", src: fn("  [...] = x\n  ()"),
 		want: []string{"E0132 2:3-2:8"}, decls: 1, fix: `2:3-2:8 "_"`},

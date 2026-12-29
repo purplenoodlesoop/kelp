@@ -20,6 +20,7 @@ import (
 	"math/rand"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -470,7 +471,7 @@ func (g *matchGen) pat(t *mtype, depth int, need map[string]*mtype) mpat {
 			return v.n == 2 && (h < 0 || v.args[1].n == h) && a.match(v.args[0], env)
 		}}
 	}
-	// An array: names go to the first element, or to a rest.
+	// An array: names go to the first element, or to a rest, which stands anywhere.
 	n := g.r.Intn(4)
 	if len(need) > 0 {
 		n = 1 + g.r.Intn(2)
@@ -490,26 +491,33 @@ func (g *matchGen) pat(t *mtype, depth int, need map[string]*mtype) mpat {
 		srcs[i] = ps[i].src
 		binds = join(binds, ps[i].binds)
 	}
-	more, rest := n > 0 && g.r.Intn(2) == 0, ""
+	more, rest, after := n > 0 && g.r.Intn(2) == 0, "", 0
 	if more {
+		if g.r.Intn(2) == 0 {
+			after = g.r.Intn(n + 1)
+		}
 		if len(need) == 0 && !g.closed && g.r.Intn(2) == 0 {
 			g.n++
 			rest = "v" + strconv.Itoa(g.n)
 			binds = join(binds, map[string]*mtype{rest: t})
 		}
-		srcs = append(srcs, "..."+rest)
+		srcs = slices.Insert(srcs, n-after, "..."+rest)
 	}
 	return mpat{src: "[" + strings.Join(srcs, ", ") + "]", binds: binds, match: func(v mval, env map[string]mval) bool {
 		if len(v.args) < n || len(v.args) > n && !more {
 			return false
 		}
+		first, last := n-after, len(v.args)-after
 		for i, p := range ps {
+			if i >= first {
+				i += last - first
+			}
 			if !p.match(v.args[i], env) {
 				return false
 			}
 		}
 		if rest != "" {
-			env[rest] = mval{args: v.args[n:]}
+			env[rest] = mval{args: v.args[first:last]}
 		}
 		return true
 	}}

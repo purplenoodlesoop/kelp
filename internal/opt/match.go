@@ -80,10 +80,11 @@ func (r *reducer) test(p core.Pattern, v *val, c *ctx) (verdict, *ctx) {
 		if v.con == nil || p.HasRest && p.Rest != nil {
 			return maybe, c
 		}
-		if n := len(v.con.fields); n < len(p.Elems) || n > len(p.Elems) && !p.HasRest {
+		n, before := len(v.con.fields), len(p.Elems)-p.After
+		if n < len(p.Elems) || n > len(p.Elems) && !p.HasRest {
 			return no, c
 		}
-		return all(p.Elems, v.con.fields[:len(p.Elems)])
+		return all(p.Elems, append(v.con.fields[:before:before], v.con.fields[n-p.After:]...))
 	case *core.POr:
 		for _, a := range p.Alts {
 			if w, n := r.test(a, v, c); w != no {

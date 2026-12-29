@@ -946,7 +946,8 @@ type RecordPat struct {
 }
 
 // ArrayPat is "[]", "[a, b]" or "[first, ...rest]" (Rest set, with a
-// Name) or "[first, ...]" (Rest set, Name nil, at least one element).
+// Name) or "[first, ...]" (Rest set, Name nil, at least one element). The last
+// After of the elements stand after the rest: one in "[...rest, last]".
 type ArrayPat struct {
 	Loc
 	Elems []Pattern
@@ -971,6 +972,7 @@ type OrPat struct {
 // tests the type and binds nothing.
 type TypePat struct {
 	Loc
+	After int
 	Type Type
 	Name *Name
 }

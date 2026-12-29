@@ -1003,7 +1003,8 @@ func (e *evaluator) test(p core.Pattern, v *val, c *ctx) (verdict, *ctx) {
 		if p.Rest != nil {
 			return maybe, c
 		}
-		return all(p.Elems, v.con.fields[:n])
+		before := n - p.After
+		return all(p.Elems, append(v.con.fields[:before:before], v.con.fields[len(v.con.fields)-p.After:]...))
 	case *core.POr:
 		for _, a := range p.Alts {
 			if w, n := e.test(a, v, c); w != no {
@@ -1241,7 +1242,7 @@ func (e *evaluator) pattern(p core.Pattern, c *ctx) (*ctx, core.Pattern) {
 		case *core.POr:
 			return &core.POr{Info: info, Alts: list(p.Alts)}
 		case *core.PArray:
-			return &core.PArray{Info: info, Elems: list(p.Elems), HasRest: p.HasRest, Rest: bind(p.Rest)}
+			return &core.PArray{Info: info, Elems: list(p.Elems), HasRest: p.HasRest, After: p.After, Rest: bind(p.Rest)}
 		}
 		giveUp("a pattern of an unknown form")
 		return nil

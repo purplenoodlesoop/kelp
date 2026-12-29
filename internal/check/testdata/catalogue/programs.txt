@@ -3089,3 +3089,19 @@ instance Shape<Option<a>>[Shape<a>] {
 String f() {
   Some(1).shape()
 }
+
+== a match on the last item that forgets one
+Bool f(Array<Bool> xs) {
+  match xs {
+    [] -> True,
+    [..., True] -> True
+  }
+}
+
+== two rests in a pattern
+Int f(Array<Int> xs) {
+  match xs {
+    [...before, 0, ...after] -> before.length() + after.length(),
+    else -> 0
+  }
+}

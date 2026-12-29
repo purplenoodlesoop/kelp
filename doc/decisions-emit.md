@@ -129,7 +129,7 @@ What a request of an HTTP service costs with this, against plain Go, is in `doc/
 - Cases with equal continuations are one case (`case 1, 3, 5:`), lengths of arrays are tested as ranges, and three or more values of a tag, an integer or a string make a Go `switch`.
 - An arm reached at several places has its body once, after the tree; the places set its variables and a selector. Literals and variables are repeated instead.
 - A tree can be exponentially larger than the patterns. When it would have more than 64 nodes and 8 per pattern, the arms are tried one after another, each with a tree of its own. Tests compile the pattern corpus and the random matches in both ways.
-- `[first, ...rest]` binds `rest` to a slice of the same array, without a copy. Nothing appends in place to an array that may be shared, so the two never affect each other; an in-place update must respect that.
+- `[first, ...rest]` binds `rest` to a slice of the same array, without a copy. Nothing appends in place to an array that may be shared, so the two never affect each other; an in-place update must respect that. In `[...rest, last]` the slice of `rest` has no room after its end, where `last` stands. The tree looks at the last elements from the end of the array, and at those of an array of one known length by their place.
 - A type test is a Go type assertion. A nil pointer found in it is reported like one that a Go function returned, when the arm uses the value.
 - A match on a tuple written in place tests its elements without building the tuple.
 - Where the arms do not cover a type, because the missing cases would need a value of `Never`, the code ends in `rt.Unreachable`; a binding to one variant of several checks the tag.

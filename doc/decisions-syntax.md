@@ -72,7 +72,7 @@ The tree for the syntax of 2026-12-22. Old nodes were replaced, not kept.
 | `VariantPat` | `Args` is `[]*FieldPat` (`Name` nil when unnamed), `Rest` for `...`. When any argument is named, every unnamed one is a bare variable. `None()` does not occur | As for `Call`: `FieldPat.BareName` is the field of that name if the fields are named, else a positional variable. A field that is neither mentioned nor covered by `Rest` |
 | `RecordPat` | Closed: fields not mentioned are an error without `Rest`; `Punned` is gone | |
 | `TuplePat.Rest` | New: `(first, ...)`, with at least one element | The tuple's size |
-| `ArrayPat` | New. `Rest` nil: exactly these elements. `Rest` with a `Name`: `[first, ...rest]`. `Rest` with `Name` nil: `[first, ...]`, any further elements, bound to nothing; it then has at least one element | |
+| `ArrayPat` | New. `Rest` nil: exactly these elements. `Rest` with a `Name`: `[first, ...rest]`. `Rest` with `Name` nil: `[first, ...]`, any further elements, bound to nothing; it then has at least one element. `After` counts the elements that stand after `Rest` | |
 | `AsPat`, `OrPat` | New. `OrPat` occurs only inside match arms, which include operation arms | That alternatives bind the same names at the same types |
 | `LitPat` | `Neg` is gone: the sign is in `IntLit.Neg`. `Lit` may be a `CharLit` | Float patterns are still accepted here (`check.CodeFloatPattern`) |
 

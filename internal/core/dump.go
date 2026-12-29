@@ -607,6 +607,9 @@ func (d *dumper) pattern(p Pattern) *sx {
 		case p.HasRest:
 			s.add(atom("rest"))
 		}
+		if p.After > 0 {
+			s.add(head("after", atom(strconv.Itoa(p.After))))
+		}
 		return s
 	case *PGoType:
 		s := head("gotype", atom(p.Value.Go.String()))

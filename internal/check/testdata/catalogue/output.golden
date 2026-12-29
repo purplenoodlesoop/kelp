@@ -2388,3 +2388,12 @@ Main.kelp:10:11: error[E0304]: no instance Shape<Int>
    |           ^~~~~
     note: required by Shape<Option<Int>>
     note: a number is of the type Int where nothing says another; state it in a binding, with the type before the name: UInt16 port = 80
+== a match on the last item that forgets one
+Main.kelp:2:3: error[E0450]: this match does not cover every case: [..., False] is missing
+2 |   match xs {
+  |   ^~~~~~~~
+    note: add an arm `[..., False] -> ...`, or an `else -> ...` arm
+== two rests in a pattern
+Main.kelp:3:6: error[E0132]: the pattern of an array has one "..."
+3 |     [...before, 0, ...after] -> before.length() + after.length(),
+  |      ^~~~~~~~~

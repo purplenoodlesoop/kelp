@@ -1445,7 +1445,9 @@ func (f *formatter) pat(x Pattern) doc {
 	case *RecordPat:
 		return f.list("(", ")", f.fieldPatSlots(x.Fields, x.Rest), x.Range)
 	case *ArrayPat:
-		return f.list("[", "]", f.withRest(f.patSlots(x.Elems), x.Rest), x.Range)
+		items := f.patSlots(x.Elems)
+		before := len(items) - x.After
+		return f.list("[", "]", append(f.withRest(items[:before:before], x.Rest), items[before:]...), x.Range)
 	case *AsPat:
 		return cat(f.pat(x.Pattern), text(" as "+nameText(x.Name)))
 	case *OrPat:

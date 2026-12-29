@@ -692,12 +692,14 @@ type POr struct {
 }
 
 // PArray matches an array of exactly len(Elems) elements or, with HasRest,
-// of at least as many. Rest is bound to the array of the remaining elements;
-// it is nil when they are only skipped.
+// of at least as many. The last After of Elems match the last elements of the
+// array then. Rest is bound to the array of the remaining elements; it is nil
+// when they are only skipped.
 type PArray struct {
 	Info
 	Elems   []Pattern
 	HasRest bool
+	After   int
 	Rest    *Var
 }
 

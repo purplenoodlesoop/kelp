@@ -148,7 +148,7 @@ specification. `internal/emit` does not compile until it does.
 
 ## Patterns
 
-- Arrays have one constructor per length up to the longest pattern, and one for all longer arrays, so `[]` with `[first, ...rest]` is complete and a missing length is named, `[_, _]`.
+- Arrays have one constructor per length up to the longest pattern, and one for all longer arrays, so `[]` with `[first, ...rest]` is complete and a missing length is named, `[_, _]`. "Longer" begins where the longest beginning and the longest end of any pattern no longer overlap, so in those arrays no element is of both.
 - An arm with a guard is checked for being reachable but covers nothing. The body of a guard is checked in an empty row; `abort` is not allowed in it.
 - Alternatives are checked one by one: each must bind the names of the first, and one that nothing can reach any more is E0453, like an arm. In core they share the variables of the first.
 - The first alternative that matches decides what is bound. A false guard leaves the arm, even if a later alternative would match too with other values.

@@ -39,10 +39,12 @@ type xctor struct {
 	labels []string // record labels (sorted)
 	b      bool
 	lit    string
-	// more: an array of at least n elements; without it, of exactly n.
-	more bool
-	goT  *types.GoType
-	goes func(value, target types.GoType) bool // whether a value of one Go type passes the test for another
+	// more: an array of at least n elements; without it, of exactly n. The last
+	// after of them stand at the end of the array.
+	more  bool
+	after int
+	goT   *types.GoType
+	goes  func(value, target types.GoType) bool // whether a value of one Go type passes the test for another
 }
 
 type xpat struct {
@@ -115,7 +117,7 @@ func (c *checker) xpatOf(p core.Pattern) xpat {
 		}
 		return out
 	case *core.PArray:
-		out := xpat{c: xctor{kind: kArray, n: len(p.Elems), more: p.HasRest}}
+		out := xpat{c: xctor{kind: kArray, n: len(p.Elems), more: p.HasRest, after: p.After}}
 		for _, a := range p.Elems {
 			out.args = append(out.args, c.xpatOf(a))
 		}
@@ -221,10 +223,14 @@ func expand(p xpat, c xctor) []xpat {
 		}
 		return out
 	}
-	copy(out, p.args)
-	for i := len(p.args); i < n; i++ {
+	// An array is as long as the pattern at least, and the last parts of that go
+	// to its end.
+	before := len(p.args) - p.c.after
+	copy(out, p.args[:before])
+	for i := before; i < n-p.c.after; i++ {
 		out[i] = wildPat
 	}
+	copy(out[n-p.c.after:], p.args[before:])
 	return out
 }
 
@@ -310,20 +316,30 @@ func signature(rows [][]xpat, extra *xpat) ([]xctor, []xctor, bool) {
 		}
 		return heads, sig, len(heads) == len(sig)
 	case kArray:
-		// Every length up to the longest pattern, and all longer ones.
-		most := 0
-		for _, h := range heads {
-			if n := h.n; h.more {
-				most = max(most, n)
-			} else {
-				most = max(most, n+1)
+		// Every length up to the longest pattern, and all longer ones. In those,
+		// what one pattern has at the beginning is not what another has at the end.
+		most, before, after := 0, 0, 0
+		longest := func(p xpat) {
+			switch {
+			case p.wild:
+			case p.c.more:
+				before, after = max(before, p.c.n-p.c.after), max(after, p.c.after)
+				most = max(most, p.c.n, before+after)
+			default:
+				most = max(most, p.c.n+1)
 			}
+		}
+		for _, r := range rows {
+			longest(r[0])
+		}
+		if extra != nil {
+			longest(*extra)
 		}
 		var sig []xctor
 		for n := range most {
 			sig = append(sig, xctor{kind: kArray, n: n})
 		}
-		sig = append(sig, xctor{kind: kArray, n: most, more: true})
+		sig = append(sig, xctor{kind: kArray, n: most, more: true, after: after})
 		return sig, sig, true
 	}
 	return heads, nil, false
@@ -541,7 +557,11 @@ func (c *checker) showPat(p xpat) string {
 			if len(parts) == 0 {
 				return "_"
 			}
-			parts = append(parts, "...")
+			at := len(parts)
+			if last := p.args[at-p.c.after:]; slices.ContainsFunc(last, func(a xpat) bool { return !a.wild }) {
+				at -= p.c.after
+			}
+			parts = slices.Insert(parts, at, "...")
 		}
 		return "[" + strings.Join(parts, ", ") + "]"
 	case kBool:

@@ -698,7 +698,8 @@ Further rules:
   position, and `...` for the rest ("Building, updating and matching" above).
 - Further patterns: `pattern as name` binds the whole value, and alternatives
   under it need parentheses, `(A | B) as x`; `[]`, `[a, b]`,
-  `[first, ...rest]` and `[first, ...]` match arrays; any array is `_`, not
+  `[first, ...rest]` and `[first, ...]` match arrays, and the one `...` may stand anywhere:
+  `[...rest, last]`, `[first, ..., last]`; any array is `_`, not
   `[...]`. Strings match only as literals. Float
   literals are not allowed in patterns.
 - Match arms are `pattern -> expression`. The catch-all arm is written with
