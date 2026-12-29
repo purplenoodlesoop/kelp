@@ -39,6 +39,12 @@ Option<String> fromBytes(Bytes bytes) {
   if valid { Some(text) } else { None }
 }
 
+/// The text held in UTF-8 bytes with `\u{fffd}` for each byte that is not valid, as in what Go
+/// gives. For showing what may be anything; `fromBytes` is for what has to be a text.
+String fromBytesLossy(Bytes bytes) {
+  _fromAny(bytes.toArray())
+}
+
 /// Whether the part occurs in the text. An empty part always does.
 Bool contains(String text, String part)
 
@@ -119,6 +125,8 @@ String _padding(String text, Int width, Char character) {
 (Char, Bool) _get(String, Int)
 
 (String, Bool) _fromUtf8(Array<Byte>)
+
+String _fromAny(Array<Byte>)
 
 (String, Bool) _cutPrefix(String, String)
 

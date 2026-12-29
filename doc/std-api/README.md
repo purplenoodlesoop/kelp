@@ -18,7 +18,7 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 | `SortedMap` | 15 | Map ordered by key | Kelp |
 | `Set` | 11 | Hash set in insertion order | Kelp, on `Map` |
 | `SortedSet` | 14 | Set ordered by item | Kelp, on `SortedMap` |
-| `String` | 25 | Text, counted in characters | Go: `strings`, `unicode/utf8`. Native where Go returns a slice (`split`, `toArray`). Kelp: the rest |
+| `String` | 26 | Text, counted in characters | Go: `strings`, `unicode/utf8`. Native where Go returns a slice (`split`, `toArray`). Kelp: the rest |
 | `Char` | 8 | Single characters | Go: `unicode` |
 | `Bytes` | 13 | Immutable bytes, searched and cut without copying | Go: `bytes` |
 | `Int` | 11 | Parsing, safe division, conversions to `Int` | Go: `strconv`. Native: conversions. Kelp: division |

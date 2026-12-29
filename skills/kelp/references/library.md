@@ -45,7 +45,7 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
   (end left out), `Array.repeat`. Join with `++`, map with `xs.map(f)`.
 - `Std.String`, counts characters: `String.length`, `String.isEmpty`,
   `String.get`, `String.slice`, `String.copy`, `String.toArray`, `String.fromArray`,
-  `String.fromBytes`, `String.contains`, `String.startsWith`,
+  `String.fromBytes`, `String.fromBytesLossy`, `String.contains`, `String.startsWith`,
   `String.endsWith`, `String.stripPrefix`, `String.stripSuffix`,
   `String.split`, `String.splitOnce`, `String.lines`, `String.words`,
   `String.join`, `String.replace`, `String.trim`, `String.toUpper`,

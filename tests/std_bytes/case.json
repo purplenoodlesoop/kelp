@@ -65,6 +65,12 @@
       },
       {
         "module": "Main",
+        "test": "lossyTextReplacesWhatIsNotValid",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "textFromValidBytes",
         "pure": true,
         "status": "pass"
