@@ -1,0 +1,45 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 0,
+    "tests": [
+      {
+        "module": "Main",
+        "test": "aFieldIsSet",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "fieldsTradePlaces",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aStructIsMadeAndCopied",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "anUnnamedStructCrosses",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "anotherNameMakesOne",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "anotherNameConverts",
+        "pure": false,
+        "status": "pass"
+      }
+    ],
+    "diagnostics": []
+  }
+}

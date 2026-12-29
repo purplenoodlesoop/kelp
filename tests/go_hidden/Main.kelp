@@ -1,0 +1,48 @@
+// Values of Go types that their package keeps to itself are read, handed on, and put into structs.
+
+import Std.Go
+import go "example.org/e2e/go_hidden/goside" as Side
+
+aFieldIsSet[Test, Go]() {
+  box = Side.NewBox(3)
+  other = Side.NewBox(5)
+  Go.update(box, (Name = "changed", Gear = other.Gear, Sizes = other.Sizes))
+  Test.assertEqual("changed", box.Name)
+  Test.assertEqual(40505, box.Count())
+}
+
+fieldsTradePlaces[Test, Go]() {
+  box = Side.NewBox(3)
+  other = Side.NewBox(5)
+  (one, two) = (box.Gear, other.Gear)
+  Go.update(box, (Gear = two))
+  Go.update(other, (Gear = one))
+  Test.assertEqual((40503, 60305), (box.Count(), other.Count()))
+}
+
+aStructIsMadeAndCopied[Test, Go]() {
+  box = Side.NewBox(3)
+  made = Side.Box(Name = "made", Gear = box.Gear)
+  Test.assertEqual(("made", 300), (made.Name, made.Count()))
+  copied = Side.Box(...made, Sizes = Side.NewBox(7).Sizes, Name = "copied")
+  Test.assertEqual(("copied", 307), (copied.Name, copied.Count()))
+  Test.assertEqual(("made", 300), (made.Name, made.Count()))
+}
+
+anUnnamedStructCrosses[Test, Go]() {
+  parcel = Side.NewParcel(4, 20)
+  Test.assertEqual(20, parcel.Weight)
+  Test.assertEqual(420, Side.Weigh(parcel))
+  Test.assertEqual(421, Side.Weigh((...parcel, Weight = 21)))
+}
+
+anotherNameMakesOne[Test, Go]() {
+  Test.assertEqual(6, Side.Turn(Side.Wheel(Teeth = 6)))
+}
+
+anotherNameConverts[Test, Go]() {
+  Test.assertEqual((True, False), (
+    Side.Above(Side.Level(3), Side.Level(2)),
+    Side.Above(Side.Level(2), Side.Level(3))
+  ))
+}

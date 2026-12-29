@@ -186,6 +186,10 @@ func (f *tfn) goReflect(b *block, c *core.GoCall, recv string, args []string, wh
 		f.e.fail("%s is generic, and %s is a type argument that Go does not let another package name", what, types.TypeString(o.TypeArgs[0]))
 	}
 	callee := f.e.goPkg(o.Pkg) + "." + o.Name
+	if o.Kind == types.GoObjType {
+		// A conversion to the type, which has this other name.
+		return impure("any(" + callee + "(" + strings.Join(args, ", ") + "))")
+	}
 	if c.Recv != nil {
 		callee = f.e.rt("GoMethod") + f.open(c.Span) + recv + ", " + quote(o.Name) + ")"
 	}
@@ -439,6 +443,9 @@ func (f *tfn) goToKelp(b *block, v *types.GoValue, code, what string) string {
 		for i := range v.Fields {
 			fd := &v.Fields[i]
 			x := code + "." + fd.Name
+			if f.e.unnameable(&v.Go) {
+				x = f.goField(&fd.Value.Go, code, fd.Name)
+			}
 			if fd.Value.NilCheck || needsVar(&fd.Value) {
 				x = f.spill(b, impure(x)).code
 			}
@@ -546,7 +553,7 @@ func (f *tfn) kelpToGo(b *block, v *types.GoValue, code string, t types.Type) st
 			fs[i] = fd.Name + ": " + f.kelpToGo(b, &fd.Value, x+"."+fieldName(fd.Name), fd.Value.Kelp)
 		}
 		g := f.e.goType(f.env, &v.Go)
-		return "func(" + x + " " + f.kelpForm(v) + ") " + g + " { return " + g + "{" + strings.Join(fs, ", ") + "} }(" + code + ")"
+		return "func(" + x + " " + f.kelpForm(v) + ") " + g + " { return " + f.e.structType(f.env, &v.Go) + "{" + strings.Join(fs, ", ") + "} }(" + code + ")"
 	case types.ConvNone, types.ConvAssert:
 		if v.Func != nil && isFunc {
 			// A Kelp function for a named Go func type.
@@ -747,11 +754,10 @@ func (f *tfn) goRead(b *block, r *core.GoRead) gexpr {
 	if r.Recv != nil {
 		recv := f.expr(b, r.Recv).code
 		if types.HoldsHidden(core.TypeOf(r.Recv)) || f.e.unnameable(&o.Value.Go) {
-			read := "GoField"
+			code = f.goField(&o.Value.Go, recv, o.Name)
 			if o.Addr {
-				read = "GoFieldAddr"
+				code = f.e.rt("GoFieldAddr") + "[" + f.e.goType(f.env, &o.Value.Go) + "]" + f.open(f.span) + recv + ", " + quote(o.Name) + ")"
 			}
-			code = f.e.rt(read) + "[" + f.e.goType(f.env, &o.Value.Go) + "]" + f.open(f.span) + recv + ", " + quote(o.Name) + ")"
 		} else {
 			// A variable, so that a nil receiver is reported in a statement
 			// of one line. An address is taken of the value itself.
@@ -783,6 +789,29 @@ func (f *tfn) goRead(b *block, r *core.GoRead) gexpr {
 		g = f.spill(b, g)
 	}
 	return g
+}
+
+// goField reads a field through reflection, because generated code cannot
+// write its type or that of the struct.
+func (f *tfn) goField(t *types.GoType, v, name string) string {
+	return f.e.rt("GoField") + "[" + f.e.goType(f.env, t) + "]" + f.open(f.span) + v + ", " + quote(name) + ")"
+}
+
+// goSets sets fields of the struct behind the pointer p. A value whose type
+// generated code cannot write is held as any, and set through reflection.
+func (f *tfn) goSets(b *block, x *core.GoBuild, p string, set []string) {
+	var fs, vs []string
+	for i := range set {
+		fd := &x.Fields[i]
+		if f.e.unnameable(&x.Go) || f.e.unnameable(&fd.Plan.Go) {
+			f.add(b, f.e.rt("GoSetField")+f.open(f.span)+p+", "+quote(fd.Name)+", "+set[i]+")")
+			continue
+		}
+		fs, vs = append(fs, p+"."+fd.Name), append(vs, set[i])
+	}
+	if len(fs) > 0 {
+		f.add(b, strings.Join(fs, ", ")+" = "+strings.Join(vs, ", "))
+	}
 }
 
 // goBuild makes or changes a Go value.
@@ -840,30 +869,38 @@ func (f *tfn) goBuild(b *block, x *core.GoBuild) gexpr {
 			f.add(b, "_ = "+base)
 			return pure("struct{}{}")
 		}
-		if f.e.unnameable(&x.Go) {
-			for i := range set {
-				f.add(b, f.e.rt("GoSetField")+f.open(f.span)+base+", "+quote(x.Fields[i].Name)+", "+set[i]+")")
-			}
-			return pure("struct{}{}")
-		}
 		if !isIdent(base) {
 			base = f.spill(b, impure(base)).code
 		}
-		fs := make([]string, len(set))
-		for i := range set {
-			fs[i] = base + "." + x.Fields[i].Name
-		}
-		f.add(b, strings.Join(fs, ", ")+" = "+strings.Join(set, ", "))
+		f.goSets(b, x, base, set)
 		return pure("struct{}{}")
 	case core.GoImplement:
 		return gexpr{code: f.implement(x, set), pure: allPure(vs)}
 	}
-	typ := f.e.goType(f.env, &x.Go)
-	if x.Base != nil {
+	hidden := f.e.unnameable(&x.Go)
+	if x.Base != nil && hidden {
 		t := f.e.temp()
+		f.add(b, t+" := "+f.e.rt("GoCopy")+f.open(f.span)+base+")")
+		f.goSets(b, x, t, set)
+		return pure(f.e.rt("GoStruct") + "(" + t + ")")
+	}
+	typ := f.e.structType(f.env, &x.Go)
+	if hidden && x.Alias[1] != "" {
+		typ = f.e.goPkg(x.Alias[0]) + "." + x.Alias[1]
+	}
+	if x.Base != nil || !hidden && slices.ContainsFunc(x.Fields, func(s core.GoSet) bool { return f.e.unnameable(&s.Plan.Go) }) {
+		t := f.e.temp()
+		if x.Base == nil {
+			base = typ + "{}"
+		}
 		f.add(b, t+" := "+base)
-		for i := range set {
-			f.add(b, t+"."+x.Fields[i].Name+" = "+set[i])
+		if len(set) > 0 {
+			p := f.e.temp()
+			f.add(b, p+" := &"+t)
+			f.goSets(b, x, p, set)
+			if x.Ptr {
+				return pure(p)
+			}
 		}
 		return pure(t)
 	}
@@ -872,6 +909,9 @@ func (f *tfn) goBuild(b *block, x *core.GoBuild) gexpr {
 		fs[i] = x.Fields[i].Name + ": " + set[i]
 	}
 	code := typ + "{" + strings.Join(fs, ", ") + "}"
+	if hidden {
+		return gexpr{code: "any(" + code + ")", pure: allPure(vs)}
+	}
 	if x.Ptr {
 		return impure("&" + code)
 	}
@@ -924,6 +964,20 @@ func (f *tfn) implement(x *core.GoBuild, funcs []string) string {
 	}
 	e.extra = append(e.extra, decl)
 	return e.goType(f.env, &x.Go) + "(&" + name + typeArgList(tps) + "{" + strings.Join(inits, ", ") + "})"
+}
+
+// structType is goType for a composite literal. An unnamed struct that has a
+// type which cannot be written gets any in its place, and is given the right
+// form where Go takes it (rt.goValue).
+func (e *emitter) structType(env *tenv, t *types.GoType) string {
+	if t.Kind != types.GoStructType || !e.unnameable(t) {
+		return e.goType(env, t)
+	}
+	fs := make([]string, len(t.Fields))
+	for i := range t.Fields {
+		fs[i] = t.Fields[i].Name + " " + e.goType(env, &t.Fields[i].Type)
+	}
+	return "struct{ " + strings.Join(fs, "; ") + " }"
 }
 
 // goType renders a Go type with the emitted file's import names. env is the

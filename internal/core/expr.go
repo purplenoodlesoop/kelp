@@ -241,6 +241,9 @@ type GoBuild struct {
 	Plan   types.GoValue
 	ToGo   bool
 	Ptr    bool
+	// Alias is the package and the name of an alias by which the program calls
+	// Go, a type that has no other name generated code can write.
+	Alias [2]string
 }
 
 // GoSet gives a struct field a value, or an interface method a function.

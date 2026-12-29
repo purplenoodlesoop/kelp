@@ -117,6 +117,16 @@ func GoSetField(p any, name string, v any) {
 	f.Set(goValue(v, f.Type()))
 }
 
+// GoCopy returns a pointer to a copy of a struct, and GoStruct the struct
+// behind such a pointer.
+func GoCopy(v any) any {
+	p := reflect.New(reflect.TypeOf(v))
+	p.Elem().Set(reflect.ValueOf(v))
+	return p.Interface()
+}
+
+func GoStruct(p any) any { return reflect.ValueOf(p).Elem().Interface() }
+
 func goField(v any, name string) reflect.Value {
 	r := reflect.ValueOf(v)
 	if r.Kind() == reflect.Pointer {

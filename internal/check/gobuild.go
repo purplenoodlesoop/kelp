@@ -287,6 +287,9 @@ func (c *checker) goMake(x *ctx, e *syntax.Call, obj *types.GoObject, name strin
 		return errExpr(e.Span()), types.ErrorType
 	}
 	node := &core.GoBuild{Info: core.Info{Span: e.Span(), Type: obj.Type}, Go: g}
+	if g.Hidden && len(obj.TypeArgs) == 0 {
+		node.Alias = [2]string{obj.Pkg, obj.Name}
+	}
 	switch under.Kind {
 	case types.GoStructType:
 		node.Kind = core.GoStruct
@@ -421,7 +424,7 @@ func (c *checker) goSet(x *ctx, label *syntax.Name, value syntax.Expr, plans map
 // or a Kelp product whose fields are fields of P.T.
 func (c *checker) goSpread(x *ctx, e *syntax.Call, node *core.GoBuild, want types.Type, plans map[string]types.GoValue, name string) core.Expr {
 	base, bt := c.infer(x, e.Spread)
-	place := &core.GoBuild{Info: core.Info{Span: e.Spread.Span(), Type: want}, Kind: core.GoStruct, Go: node.Go}
+	place := &core.GoBuild{Info: core.Info{Span: e.Spread.Span(), Type: want}, Kind: core.GoStruct, Go: node.Go, Alias: node.Alias}
 	x.b.whenKnown(bt, func() {
 		fields, data, ok := c.namedFields(bt)
 		if !ok || c.isGoStructForm(bt) {
@@ -447,7 +450,7 @@ func (c *checker) goSpread(x *ctx, e *syntax.Call, node *core.GoBuild, want type
 			sel := &core.Select{Info: core.Info{Span: e.Spread.Span(), Type: f.Type}, Record: &ref, Label: f.Label, Data: q}
 			place.Fields = append(place.Fields, core.GoSet{Name: f.Label, Plan: p, Value: c.goArgTyped(x, e.Spread, sel, f.Type, &p)})
 		}
-		c.replaced[place] = &core.Block{Info: place.Info, Stmts: lets, Result: &core.GoBuild{Info: place.Info, Kind: core.GoStruct, Go: node.Go, Fields: place.Fields}}
+		c.replaced[place] = &core.Block{Info: place.Info, Stmts: lets, Result: &core.GoBuild{Info: place.Info, Kind: core.GoStruct, Go: node.Go, Alias: node.Alias, Fields: place.Fields}}
 	})
 	return place
 }
