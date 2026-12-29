@@ -180,7 +180,7 @@ func TestDotStepsAreGivenEnough(t *testing.T) {
 		}
 		dir := t.TempDir()
 		writeProject(t, dir, files)
-		wants[name] = prints(t, builtWhole(t, dir, false))
+		wants[name] = prints(t, builtWhole(t, dir))
 	}
 	needNix(t)
 	var versions []map[string]string

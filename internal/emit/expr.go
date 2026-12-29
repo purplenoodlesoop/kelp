@@ -699,7 +699,7 @@ func (f *tfn) construct(b *block, c *core.Construct) gexpr {
 			return pure("(" + ptr + ")(nil)")
 		}
 		if !l.generic {
-			return pure(e.qual(c.Data.Module) + core.CtorIdent(e.name(types.QName{Module: c.Data.Module, Name: c.Ctor})))
+			return pure(e.qual(c.Data.Module) + core.CtorIdent(c.Ctor))
 		}
 		return pure("&" + name + "{Tag: " + itoa(c.Tag) + "}")
 	}

@@ -11,10 +11,8 @@ import (
 	"regexp"
 	"strings"
 
-	"kelp/internal/core"
 	"kelp/internal/diag"
 	"kelp/internal/emit"
-	"kelp/internal/opt"
 )
 
 // Libraries for Go and C (SPEC.md section 9, "Kelp called from Go"): the
@@ -58,10 +56,10 @@ func openLibrary(dir, path, c string) (*libraryOut, error) {
 	return l, os.RemoveAll(dir)
 }
 
-// libraryFiles emits the package itself. m holds the start function.
-func (s *session) libraryFiles(m *core.Module) error {
+// libraryFiles emits the package itself.
+func (s *session) libraryFiles() error {
 	entry := s.units[s.mainModule].result.Core
-	files, err := emit.LibraryPackage(m, emit.Library{Package: s.library.name(), Entry: s.mainModule, Functions: entry.Library, C: s.library.c}, s.emitOpt)
+	files, err := emit.LibraryPackage(entry, emit.Library{Package: s.library.name(), Entry: s.mainModule, Functions: entry.Library, C: s.library.c}, s.emitOpt)
 	if errors.Is(err, emit.ErrNothingForC) {
 		s.diags.Add(diag.Errorf(CodeLibraryOut, diag.Span{File: s.units[s.mainModule].file}, "there is nothing to export to C: %v", err))
 		return nil
@@ -87,19 +85,6 @@ func (s *session) asLibrary(files []emit.File) []emit.File {
 		out[i] = emit.ForAnyModule(f)
 	}
 	return out
-}
-
-// releaseLibrary is releasePhase for a library.
-func (s *session) releaseLibrary(mods []*core.Module, cfg opt.Config) ([]emit.File, error) {
-	m, err := opt.Program(mods, cfg)
-	if err != nil {
-		return nil, err
-	}
-	files, err := emit.Module(m, s.emitOpt)
-	if err != nil {
-		return nil, err
-	}
-	return files, s.libraryFiles(m)
 }
 
 // checkLibrary compiles the package, without keeping what comes out.

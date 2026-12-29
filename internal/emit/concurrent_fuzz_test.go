@@ -2,8 +2,8 @@ package emit
 
 // Random programs with tasks, channels, callbacks that Go runs on goroutines of
 // its own, and handlers around all of them whose arms use a State or perform the
-// next effect. What the tasks do adds up to the same result in any order, so a
-// release build must give what a development build gives, and Go's race
+// next effect. What the tasks do adds up to the same result in any order, so
+// the modules must give the same optimized and as they were checked, and Go's race
 // detector must find nothing in either.
 //
 // go test ./internal/emit -run TestRandomConcurrency (KELP_FUZZ_PROGRAMS and
@@ -52,8 +52,8 @@ Array<Int> bump(Array<Int> xs, Int n) {
   if n <= 0 { xs } else { bump(getOr(Array.set(xs, n % 3, n), xs), n - 1) }
 }
 
-// Calls itself at ever larger types, so its requirements stay a variable in a
-// release build.
+// Calls itself at ever larger types, so its requirements stay a variable
+// when they are optimized.
 deeper[Go, r](a value, Int depth, Int n, fn[Go, r](Int) action) {
   if depth == 0 { Help.Each(n, action) } else { deeper((value, value), depth - 1, n, action) }
 }
@@ -303,8 +303,8 @@ func TestRandomConcurrency(t *testing.T) {
 			t.Parallel()
 			src := genConcurrency(s, 20)
 			var dev []corpusResult
-			for _, release := range []bool{false, true} {
-				dir, mods := concurrentBuild(t, map[string]string{"Main": src}, release)
+			for _, optimized := range []bool{false, true} {
+				dir, mods := concurrentBuild(t, map[string]string{"Main": src}, optimized)
 				main, err := TestMain(slices.DeleteFunc(slices.Clone(mods), func(m *core.Module) bool { return len(m.Tests) == 0 }), opts())
 				if err != nil {
 					t.Fatal(err)
@@ -319,10 +319,10 @@ func TestRandomConcurrency(t *testing.T) {
 					if len(res) != 20 || !slices.Equal(res, dev) || strings.Contains(r.stderr, "DATA RACE") {
 						for i := range min(len(res), len(dev)) {
 							if res[i] != dev[i] {
-								t.Errorf("release %v: %+v\nat first: %+v", release, res[i], dev[i])
+								t.Errorf("optimized %v: %+v\nat first: %+v", optimized, res[i], dev[i])
 							}
 						}
-						t.Fatalf("release %v: %d results\n%.5000s\n%s", release, len(res), r.stderr, src)
+						t.Fatalf("optimized %v: %d results\n%.5000s\n%s", optimized, len(res), r.stderr, src)
 					}
 				})
 			}

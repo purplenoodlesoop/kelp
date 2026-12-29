@@ -17,7 +17,7 @@ package opt
 //
 // A handler cannot be followed into a function that is not known: a value from
 // a data structure, a Go callback. When the reducer comes to such a place it
-// notes that the match handles as in a development build, and begins again.
+// notes that the match has its handler at run time, and begins again.
 
 import (
 	"maps"
@@ -46,7 +46,6 @@ type reducer struct {
 	// and those that made the cells of the result.
 	cellsOf  map[*core.Call]string
 	cellFrom map[*core.Var]string
-	tasks    *bool // see hasTasks
 
 	effects   map[types.QName]*types.EffectInfo
 	recursive map[types.QName]bool
@@ -80,10 +79,7 @@ func reduce(m *core.Module) (*core.Module, *supply) {
 	dynamic, asNative, unfused := map[*core.Handle]bool{}, map[string]bool{}, map[*core.Call]bool{}
 	ids := &supply{vars: 1 << 20, handles: 1 << 20} // apart from those of m
 	numbers := map[any]int{}                        // the same every time, for asNative
-	narrow, steps, largest := false, 200000+2000*len(m.Defs), maxFunction
-	if !m.Whole {
-		steps, largest = moduleSteps(m), maxFunction
-	}
+	narrow, steps, largest := false, moduleSteps(m), maxFunction
 	change := newChanging(m.ForeignData, m.Data)
 	for rounds := 0; ; rounds++ {
 		r := &reducer{
@@ -95,7 +91,7 @@ func reduce(m *core.Module) (*core.Module, *supply) {
 			onlyCalls: map[callKey]bool{}, exits: map[int]*types.DataInfo{}, library: map[string]*core.Def{}, budget: steps, narrow: narrow, largest: largest,
 			unfused: unfused, varUses: map[*core.Var]int{}, repeat: map[core.Expr]bool{}, totals: map[totalKey]bool{},
 			out: &core.Module{
-				Name: m.Name, Whole: m.Whole, Optimized: m.Optimized, File: m.File, Imports: m.Imports, Fields: m.Fields, Effects: m.Effects, Tests: m.Tests, Benches: m.Benches,
+				Name: m.Name, Optimized: m.Optimized, File: m.File, Imports: m.Imports, Fields: m.Fields, Effects: m.Effects, Tests: m.Tests, Benches: m.Benches,
 				ForeignData: m.ForeignData, ForeignEffects: m.ForeignEffects, ForeignClasses: m.ForeignClasses,
 			},
 		}
@@ -104,7 +100,7 @@ func reduce(m *core.Module) (*core.Module, *supply) {
 		if r.again && len(dynamic)+len(asNative)+len(unfused) > before {
 			continue
 		}
-		if large && !m.Whole && !narrow {
+		if large && !narrow {
 			// Followed into its own code and small functions only, the module stays
 			// near its size. The rest is called in the modules that have it.
 			narrow = true
@@ -430,8 +426,8 @@ type retK struct {
 	// exit type.
 	fn     *fnState
 	leaves []hole
-	// more is set when values also come from a match that handles as in a
-	// development build.
+	// more is set when values also come from a match that has its handler at run
+	// time.
 	more bool
 }
 

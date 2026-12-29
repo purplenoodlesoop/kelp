@@ -35,9 +35,6 @@ type frontend interface {
 	Main(entryModule string, opt emit.Options) (emit.File, error)
 	TestMain(modules []*core.Module, opt emit.Options) (emit.File, error)
 	BenchMain(modules []*core.Module, opt emit.Options) (emit.File, error)
-	// EmitProgram optimizes a whole program and returns its package and its
-	// entry package or test runner.
-	EmitProgram(mods []*core.Module, cfg opt.Config, o emit.Options) ([]emit.File, error)
 }
 
 type realFrontend struct{}
@@ -74,29 +71,6 @@ func (realFrontend) TestMain(ms []*core.Module, opt emit.Options) (emit.File, er
 }
 func (realFrontend) BenchMain(ms []*core.Module, opt emit.Options) (emit.File, error) {
 	return emit.BenchMain(ms, opt)
-}
-
-func (realFrontend) EmitProgram(mods []*core.Module, cfg opt.Config, o emit.Options) ([]emit.File, error) {
-	m, err := opt.Program(mods, cfg)
-	if err != nil {
-		return nil, err
-	}
-	files, err := emit.Module(m, o)
-	if err != nil {
-		return nil, err
-	}
-	var main emit.File
-	if cfg.Entry != "" {
-		main, err = emit.WholeMain(m, cfg.Entry, o)
-	} else if len(cfg.Benches) > 0 {
-		main, err = emit.BenchMain([]*core.Module{m}, o)
-	} else {
-		main, err = emit.TestMain([]*core.Module{m}, o)
-	}
-	if err != nil {
-		return nil, err
-	}
-	return append(files, main), nil
 }
 
 // guard runs f and turns a panic into an internal-error diagnostic naming

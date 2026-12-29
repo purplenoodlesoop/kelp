@@ -9,10 +9,10 @@ import (
 	"testing"
 )
 
-// A release has no symbol table and does not name the directories it was built
+// A program has no symbol table and does not name the directories it was built
 // in or that of Go. A crash still names its place, below calls in another module
 // too.
-func TestReleaseWithoutSymbolsNamesPlaces(t *testing.T) {
+func TestProgramsWithoutSymbolsNamePlaces(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("the go command is not on PATH")
 	}
@@ -25,8 +25,8 @@ func TestReleaseWithoutSymbolsNamesPlaces(t *testing.T) {
 		writeFile(t, filepath.Join(dir, name), src)
 	}
 	var bin string
-	build := func(release bool) (symbols, stderr string) {
-		bin = builtWhole(t, dir, release)
+	build := func() (symbols, stderr string) {
+		bin = builtWhole(t, dir)
 		out, _ := exec.Command("go", "tool", "nm", bin).CombinedOutput()
 		var errs bytes.Buffer
 		cmd := exec.Command(bin)
@@ -36,24 +36,20 @@ func TestReleaseWithoutSymbolsNamesPlaces(t *testing.T) {
 		}
 		return string(out), errs.String()
 	}
-	symbols, whole := build(false)
-	if !strings.Contains(symbols, "runtime.main\n") {
-		t.Error("a development build has no symbols")
-	}
-	symbols, release := build(true)
+	symbols, said := build()
 	if strings.Contains(symbols, "runtime.main\n") {
-		t.Error("a release has its symbols")
+		t.Error("the program has its symbols")
 	}
-	if want := "Halves.kelp:5: "; !strings.Contains(release, want) || release != whole {
-		t.Errorf("the release says %q and the development build %q, want both to say %q", release, whole, want)
+	if want := "Halves.kelp:5: "; !strings.Contains(said, want) {
+		t.Errorf("the program says %q, want %q in it", said, want)
 	}
 
 	// A panic in Go code prints Go's stack.
 	writeFile(t, filepath.Join(dir, "Main.kelp"), "import go \"strings\" as Strings\nimport Std.Array\nimport Std.Process\n\nmain[Go]() {\n  Process.print(Strings.Repeat(\"ab\", 0 - 1 - Array.length(Process.arguments())))\n}\n")
-	_, release = build(true)
-	if !strings.HasPrefix(release, "error: Main.kelp:6: panic: strings: negative Repeat count") ||
-		!strings.Contains(release, "\tstrings/strings.go:") || !strings.Contains(release, "\t/kelp/Main.kelp:6 ") {
-		t.Errorf("the release says %q, want the stack with Main.kelp:6", release)
+	_, said = build()
+	if !strings.HasPrefix(said, "error: Main.kelp:6: panic: strings: negative Repeat count") ||
+		!strings.Contains(said, "\tstrings/strings.go:") || !strings.Contains(said, "\t/kelp/Main.kelp:6 ") {
+		t.Errorf("the program says %q, want the stack with Main.kelp:6", said)
 	}
 	binary, err := os.ReadFile(bin)
 	if err != nil {
@@ -65,7 +61,7 @@ func TestReleaseWithoutSymbolsNamesPlaces(t *testing.T) {
 	}
 	for _, path := range []string{dir, strings.TrimSpace(string(root))} {
 		if bytes.Contains(binary, []byte(path)) {
-			t.Errorf("the release holds the path %s", path)
+			t.Errorf("the program holds the path %s", path)
 		}
 	}
 }

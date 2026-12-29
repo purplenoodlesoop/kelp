@@ -47,7 +47,7 @@ let
         cp -R ${../examples/filter} filter
         chmod -R u+w filter
         cd filter
-        ln -sfn ${flakeOf.packages.${system}.filter-release} filter
+        ln -sfn ${flakeOf.packages.${system}.filter} filter
         [ "$(go run ./cmd/filter)" = $'10.20 [20 0]\n192.168 [0 20]' ]
         touch "$out"
       '';
@@ -177,7 +177,7 @@ pkgs.runCommand "projects"
       grep -q '^sha256-' vendor.hash
       export KELP_PACKAGES=${../tests/nix_deps/package}
       sh ${./sources.sh} . >sources
-      kelp compile-module release --source sources --project . --main Main --name behind --out made
+      kelp compile-module program --source sources --project . --main Main --name behind --out made
       equal "$(made/bin/behind)" "hello, Ann!"
       rm -r made
       cp go.mod before

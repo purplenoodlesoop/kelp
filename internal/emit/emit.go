@@ -21,7 +21,6 @@ import (
 	"kelp"
 	"kelp/internal/core"
 	"kelp/internal/diag"
-	"kelp/internal/types"
 )
 
 // Options configures emission.
@@ -43,7 +42,7 @@ type Options struct {
 	// LineRoot, when set, is the absolute directory that //line directives
 	// put all files in, those of "$std/..." too, whatever directory it really is in. "go
 	// build -trimpath" shortens only paths below a package's own directory,
-	// so a release would otherwise say where it was built. rt.kelpLocation
+	// so a program would otherwise say where it was built. rt.kelpLocation
 	// knows the name.
 	LineRoot string
 
@@ -147,15 +146,6 @@ func Main(entryModule string, opt Options) (File, error) {
 	return mainFile(entryModule, core.ValueIdent("main"), opt)
 }
 
-// WholeMain is Main for the module that the release optimizer made of the
-// program with the given entry module (core.Module.Whole).
-func WholeMain(m *core.Module, entryModule string, opt Options) (File, error) {
-	if opt.GenImportPath == "" {
-		return File{}, errors.New("emit: Options.GenImportPath is empty")
-	}
-	return mainFile(m.Name, core.ValueIdent(types.QName{Module: entryModule, Name: "main"}.String()), opt)
-}
-
 func mainFile(module, ident string, opt Options) (File, error) {
 	pkg := core.PackageName(module)
 	src := fileHeader + "package main\n\nimport (\n" +
@@ -205,15 +195,11 @@ const benchesIdent = "T_benches"
 func (e *emitter) benches() string {
 	var items []string
 	for _, b := range e.m.Benches {
-		module := e.m.Name
-		if b.Module != "" {
-			module = b.Module
-		}
 		fd := e.byKey[globalKey(b.Def)]
 		if fd == nil {
 			e.fail("benchmark %s: no definition %s in the module", b.Name, b.Def)
 		}
-		items = append(items, "{Module: "+quote(module)+", Name: "+quote(b.Name)+", Span: "+e.spanCode(b.Span)+", "+e.runBy("H_Bench", fd)+"}")
+		items = append(items, "{Module: "+quote(e.m.Name)+", Name: "+quote(b.Name)+", Span: "+e.spanCode(b.Span)+", "+e.runBy("H_Bench", fd)+"}")
 	}
 	return "var " + benchesIdent + " = []" + e.rt("Bench") + "{\n" + strings.Join(items, ",\n") + ",\n}"
 }

@@ -74,7 +74,7 @@ func TestRandomModules(t *testing.T) {
 			}
 			// Whatever a module takes from others, it does the same.
 			r := rand.New(rand.NewSource(s))
-			some, stderr := runKelpTests(t, oneBuildWith(t, mods, func(user, m int) bool { return r.Intn(2) == 0 }))
+			some, stderr := runKelpTests(t, optimizeWith(t, mods, func(user, m int) bool { return r.Intn(2) == 0 }))
 			if !slices.Equal(some, res) {
 				t.Errorf("with code of some modules: %+v, with that of all: %+v\n%s\n%s", some, res, stderr, program.String())
 			}

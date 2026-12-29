@@ -26,31 +26,29 @@ func TestDotPaths(t *testing.T) {
 		copyTree(t, "dot_paths", proj, nil)
 		return proj
 	}
-	for name, release := range map[string]bool{"development": false, "release": true} {
-		t.Run("build/"+name, func(t *testing.T) {
-			proj := start(t)
-			if got := command(t, proj, built(t, proj, release)); got != words {
-				t.Errorf("the program printed %q", got)
-			}
-		})
-		t.Run("library/"+name, func(t *testing.T) {
-			proj := start(t)
-			library(t, proj, 0, "Shop", "shop", "", release)
-			const use = "package main\n\nimport (\n\t\"fmt\"\n\n\t\"example.org/e2e/dots/shop\"\n)\n\nfunc main() { fmt.Println(shop.Label(1)) }\n"
-			if err := os.MkdirAll(filepath.Join(proj, "use"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(proj, "use", "main.go"), []byte(use), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			if got := goRun(t, proj, "run", "./use"); got != "pie 4\n" {
-				t.Errorf("the Go program printed %q", got)
-			}
-		})
-	}
+	t.Run("build", func(t *testing.T) {
+		proj := start(t)
+		if got := command(t, proj, built(t, proj)); got != words {
+			t.Errorf("the program printed %q", got)
+		}
+	})
+	t.Run("library", func(t *testing.T) {
+		proj := start(t)
+		library(t, proj, 0, "Shop", "shop", "")
+		const use = "package main\n\nimport (\n\t\"fmt\"\n\n\t\"example.org/e2e/dots/shop\"\n)\n\nfunc main() { fmt.Println(shop.Label(1)) }\n"
+		if err := os.MkdirAll(filepath.Join(proj, "use"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(proj, "use", "main.go"), []byte(use), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := goRun(t, proj, "run", "./use"); got != "pie 4\n" {
+			t.Errorf("the Go program printed %q", got)
+		}
+	})
 	t.Run("emit", func(t *testing.T) {
 		proj := start(t)
-		opt := whole(nil, proj, false)
+		opt := whole(nil, proj)
 		ds, err := driver.Emit(context.Background(), opt, "Main.kelp")
 		if r := says(t, opt, ds, err); r.exit != 0 {
 			t.Fatal(r.human)

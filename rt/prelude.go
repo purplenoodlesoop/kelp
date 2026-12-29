@@ -60,8 +60,8 @@ func N_Std_Prelude__floatAdd(a, b float64) float64 { return a + b }
 func N_Std_Prelude__floatSub(a, b float64) float64 { return a - b }
 
 // N_Std_Prelude__floatMul rounds its product explicitly, so that Go never
-// fuses it with an addition into an FMA instruction: development and
-// release builds must round identically.
+// fuses it with an addition into an FMA instruction: the
+// result must not depend on what the optimizer puts next to each other.
 func N_Std_Prelude__floatMul(a, b float64) float64 { return float64(a * b) }
 func N_Std_Prelude__floatDiv(a, b float64) float64 { return a / b }
 func N_Std_Prelude__floatNegate(a float64) float64 { return -a }

@@ -15,7 +15,7 @@ import (
 // publish (internal/opt). It is nil for a module that a mistake was found in, which
 // is reported.
 func (s *session) optimizer(todo []*unit) func(u *unit) *core.Module {
-	if s.plain || !s.ok() {
+	if s.plain || s.opt.Plain || !s.ok() {
 		return s.expanded // what is wrong elsewhere does not hide what is wrong here
 	}
 	mods := make([]*core.Module, len(todo))

@@ -7,15 +7,15 @@ import (
 )
 
 // KnowFields lets the Each types in the core of m find the fields of the types
-// that mods declare and mention. A release build, which makes one program of all
-// modules, gives them all; every other module has what it needs itself.
+// that mods declare and mention. The optimizer takes code of the modules below and
+// gives them too; every other module has what it needs itself.
 func (m *Module) KnowFields(mods ...*Module) {
 	if m.Fields != nil {
 		m.Fields.Set(fieldsOf(mods))
 	}
 }
 
-// KnowAllFields is KnowFields for modules that become one program.
+// KnowAllFields is KnowFields for modules that take code of each other.
 func KnowAllFields(mods []*Module) {
 	look := fieldsOf(mods)
 	for _, m := range mods {

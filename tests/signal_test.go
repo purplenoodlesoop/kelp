@@ -39,28 +39,26 @@ func TestProgramsCleanUp(t *testing.T) {
 	proj := t.TempDir()
 	write(t, filepath.Join(proj, "go.mod"), "module example.org/signal\n\ngo 1.23\n")
 	write(t, filepath.Join(proj, "Main.kelp"), sleeper)
-	for name, release := range map[string]bool{"development": false, "release": true} {
-		bin := built(t, proj, release)
-		for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
-			cmd := exec.Command(bin)
-			out, err := cmd.StdoutPipe()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
-			}
-			timer := time.AfterFunc(2*time.Minute, func() { cmd.Process.Kill() })
-			r := bufio.NewReader(out)
-			first, _ := r.ReadString('\n')
-			cmd.Process.Signal(sig)
-			rest, _ := io.ReadAll(r)
-			cmd.Wait()
-			timer.Stop()
-			ended := cmd.ProcessState.Sys().(syscall.WaitStatus)
-			if got := strings.TrimSpace(first + string(rest)); got != "ready\nreleased" || !ended.Signaled() || ended.Signal() != sig {
-				t.Errorf("%s, %v: %v, output %q", name, sig, cmd.ProcessState, got)
-			}
+	bin := built(t, proj)
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
+		cmd := exec.Command(bin)
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		timer := time.AfterFunc(2*time.Minute, func() { cmd.Process.Kill() })
+		r := bufio.NewReader(out)
+		first, _ := r.ReadString('\n')
+		cmd.Process.Signal(sig)
+		rest, _ := io.ReadAll(r)
+		cmd.Wait()
+		timer.Stop()
+		ended := cmd.ProcessState.Sys().(syscall.WaitStatus)
+		if got := strings.TrimSpace(first + string(rest)); got != "ready\nreleased" || !ended.Signaled() || ended.Signal() != sig {
+			t.Errorf("%v: %v, output %q", sig, cmd.ProcessState, got)
 		}
 	}
 }

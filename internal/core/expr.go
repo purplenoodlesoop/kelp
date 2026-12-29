@@ -122,11 +122,11 @@ type Call struct {
 	Info
 	Fn   Expr
 	Args []Expr
-	// Unique is written only by the release optimizer: Unique[i] says that
+	// Unique is written only by the optimizer: Unique[i] says that
 	// argument i is not shared, so the callee may consume it. Nil means
 	// nothing is known.
 	Unique []bool
-	// Literal is written only by the release optimizer, on the call that
+	// Literal is written only by the optimizer, on the call that
 	// converts a number literal which some number type does not hold: the
 	// literal, for the message (RunTimeLiteral).
 	Literal *Lit
@@ -188,7 +188,7 @@ type GoCall struct {
 	Obj  *types.GoObject
 	Recv Expr
 	Args []Expr
-	// Exits is written only by the release optimizer, for a function whose
+	// Exits is written only by the optimizer, for a function whose
 	// error it handles in place: the value of the call is then of the type Exits,
 	// built with its first variant from the result or its second from the
 	// error, and Fail is not performed.
@@ -399,7 +399,7 @@ type Update struct {
 	Fields []Field
 	// Data names the declared type, as in Select.
 	Data types.QName
-	// InPlace is written only by the release optimizer: the record is not
+	// InPlace is written only by the optimizer: the record is not
 	// shared, so it may be updated in place.
 	InPlace bool
 }
@@ -461,21 +461,21 @@ type Abort struct {
 
 // Convert converts between a number type and a Go named number type over it,
 // or Go's int or uint, which use its instances (DictInst.As). Only the
-// release optimizer makes it, where it resolves a method of such an instance.
+// optimizer makes it, where it resolves a method of such an instance.
 type Convert struct {
 	Info
 	X Expr
 }
 
 // Checkpoint ends a cancelled task, in code that requires Async; its value is
-// (). Only the release optimizer makes it, where it puts the code of an arm in
+// (). Only the optimizer makes it, where it puts the code of an arm in
 // the place of an operation.
 type Checkpoint struct {
 	Info
 }
 
 // Prim is an operator of Go on numbers, characters or strings: a comparison,
-// or an arithmetic operator that cannot crash. Only the release optimizer makes
+// or an arithmetic operator that cannot crash. Only the optimizer makes
 // it.
 type Prim struct {
 	Info
@@ -485,7 +485,7 @@ type Prim struct {
 
 // Catch evaluates Body, whose value is its own unless an Exit with the same
 // number inside, and in the same function, ends it with another. It is what
-// the release optimizer makes of a handler whose arms abort, and of code that is
+// the optimizer makes of a handler whose arms abort, and of code that is
 // reached in several ways. ID is unique in the module.
 type Catch struct {
 	Info

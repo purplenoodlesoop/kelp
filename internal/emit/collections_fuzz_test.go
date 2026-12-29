@@ -1,11 +1,11 @@
 package emit
 
-// Random programs over arrays, maps and sets, for what a release build does to
+// Random programs over arrays, maps and sets, for what the optimizer does to
 // them: pipelines become one loop, and arrays and maps that nobody shares are
 // changed in place. Old versions of values stay in use, functions may crash
 // at some items and loops may end early. The generator does not know the
 // results: every test fails with a text of what it computed, or crashes, and
-// a release build has to agree with a development build.
+// the optimized modules have to agree with those that were checked.
 //
 // go test ./internal/emit -run TestRandomCollections (KELP_FUZZ_PROGRAMS and
 // KELP_FUZZ_SEED widen or move the search).

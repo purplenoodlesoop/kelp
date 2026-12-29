@@ -46,7 +46,7 @@ func TestProxy(t *testing.T) {
 		return !strings.HasSuffix(rel, ".kelp") && rel != "flake.nix"
 	})
 	write(t, filepath.Join(proj, "Main.kelp"), client)
-	bin := built(t, proj, false)
+	bin := built(t, proj)
 	cmd := exec.Command(bin, "http://site.invalid/a?b=c", "http://near.invalid/")
 	cmd.Env = append(os.Environ(), "HTTP_PROXY="+proxy.URL, "http_proxy="+proxy.URL,
 		"NO_PROXY=near.invalid", "no_proxy=near.invalid")

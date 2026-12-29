@@ -302,8 +302,7 @@ func Module(m *core.Module, below []*core.Module, cfg Config) (out *core.Module,
 			}
 		}
 	}
-	cfg.home = m
-	out = specialize(append(slices.Clone(below), m), cfg)
+	out = specialize(m, below, cfg.Needed)
 	check(out, "specialization")
 	out, ids := reduce(out)
 	// Copies of what others publish have done their work.
@@ -368,17 +367,16 @@ func (s *specializer) foreign(mods []*core.Module, home *core.Module) {
 	}
 }
 
-// localName is the name for a version of q that module home makes for itself; without
-// a home, in a whole program, q is unique as it is.
+// localName is the name for a version of q that module home makes for itself.
 func localName(home string, q types.QName) types.QName {
-	if home == "" || q.Module == home {
+	if q.Module == home {
 		return q
 	}
 	return types.QName{Module: home, Name: strings.TrimPrefix(q.Module+"."+q.Name, ".")}
 }
 
 // away reports whether q is declared in another module than the one being made.
-func away(home string, q types.QName) bool { return home != "" && q.Module != home }
+func away(home string, q types.QName) bool { return q.Module != home }
 
 // border is the type of a definition that other modules call, or that is
 // called in another module: what comes before the parameters is in the order of its
@@ -396,9 +394,6 @@ func border(sc *types.Scheme) *types.Scheme {
 // open reports whether the function for a method of a known instance can be
 // made here: its body is here.
 func (s *specializer) open(m *core.Method, k *core.DictInst) bool {
-	if s.home == "" {
-		return true
-	}
 	in := s.insts[k.ID]
 	if in == nil {
 		return false
@@ -422,7 +417,7 @@ func (s *specializer) openDict(m *core.Method, d core.Dict) bool {
 // function that calls inside the module use.
 func (s *specializer) throughCopy(in *core.Instance, m *core.MethodImpl) bool {
 	class := s.classes[in.Info.ID.Class]
-	if s.home == "" || class == nil || len(in.Info.Vars) > 0 || len(in.Context) > 0 || m.Default || m.Viewed || m.Body == nil || len(m.Dicts) > 0 || len(class.Info.Methods[m.Index].Scheme.Vars) > 0 {
+	if class == nil || len(in.Info.Vars) > 0 || len(in.Context) > 0 || m.Default || m.Viewed || m.Body == nil || len(m.Dicts) > 0 || len(class.Info.Methods[m.Index].Scheme.Vars) > 0 {
 		return false
 	}
 	method := &core.Method{Info: core.Info{Span: m.Span}, Class: in.Info.ID.Class, Name: m.Name, Index: m.Index}
@@ -445,7 +440,7 @@ func (s *specializer) throughCopy(in *core.Instance, m *core.MethodImpl) bool {
 // foreign makes the definition of a function of another module whose body is not
 // here: a call of it is like that of a native.
 func (r *reducer) foreign(g *core.Global) *core.Def {
-	if r.in.Whole || g.Name.Module == r.in.Name || g.Scheme == nil {
+	if g.Name.Module == r.in.Name || g.Scheme == nil {
 		return nil
 	}
 	d := &core.Def{Name: g.Name, Scheme: g.Scheme, Native: true, Elsewhere: true}
@@ -466,12 +461,7 @@ func (r *reducer) def(g *core.Global) *core.Def {
 	return d
 }
 
-func (r *reducer) home() string {
-	if r.in.Whole {
-		return ""
-	}
-	return r.in.Name
-}
+func (r *reducer) home() string { return r.in.Name }
 
 // moduleSteps is how much work the optimizer may do on one module: so much for
 // every node of its code and of what it takes from others. What it makes grows with

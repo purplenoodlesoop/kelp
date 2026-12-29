@@ -15,7 +15,7 @@ let
         mains.main = "Main";
       };
     in
-    project.development.main // { inherit (project) checks check doc; };
+    project.programs.main // { inherit (project) checks check doc; };
   # What the importers of a module depend on.
   interface =
     text:
@@ -80,7 +80,7 @@ let
       lib.concatStringsSep " " [
         "run ${case.name} ${want} env"
         (lib.escapeShellArgs (lib.mapAttrsToList (n: v: "${n}=${v}") (case.env or { })))
-        (lib.getExe project.development.program)
+        (lib.getExe project.programs.program)
         (lib.escapeShellArgs (programArgs case))
         "<${builtins.toFile "stdin" (case.stdin or "")}"
       ]
@@ -91,25 +91,6 @@ let
     else
       "";
 
-  # A release build of the tests gives the same, failures, seeds and time limits included.
-  releaseTests =
-    let
-      both = builtins.filter (
-        c:
-        lib.elem c.name [
-          "property_failure"
-          "test_failing"
-          "test_timeout"
-        ]
-      ) cases;
-    in
-    assert builtins.length both == 3;
-    lib.concatMapStringsSep "\n" (
-      case:
-      "tests ${case.name} ${builtins.toFile "want.json" (builtins.toJSON case.want)} ${
-        lib.escapeShellArg (toString (case.flags or [ ]))
-      } ${srcOf case} ${toString (builtins.attrValues (programFor case).releaseTestBinaries)}"
-    ) both;
   # Its tests have the names of what stands beside tests.
   init = programFor (lib.findFirst (c: c.name == "go_init") null cases);
 
@@ -264,19 +245,14 @@ pkgs.runCommand "per-module"
     }
 
     ${lib.concatMapStringsSep "\n" check cases}
-    ${releaseTests}
 
     # The words before a module and the names of tests are never taken for each other.
-    for ran in ${init.test.HashesTest} ${init.test.release.HashesTest} ${init.test.results.HashesTest} \
-      ${init.test.release.results.HashesTest}; do
+    for ran in ${init.test.HashesTest} ${init.test.results.HashesTest}; do
       [ "$(jq -r .status "$ran/results.jsonl" | sort | uniq -c | xargs)" = "4 pass" ] || fail go_init "$ran"
     done
     ${lib.concatMapStringsSep "\n"
       (test: ''
         [ "$(jq -r .test ${init.test.HashesTest.${test}}/results.jsonl)" = ${test} ] || fail go_init ${test}
-        [ "$(jq -r .test ${
-          init.test.release.HashesTest.${test}
-        }/results.jsonl)" = ${test} ] || fail go_init ${test}
       '')
       [
         "name"
@@ -284,21 +260,15 @@ pkgs.runCommand "per-module"
         "results"
       ]
     }
-    # The one is made by the go command of the program as a whole, the other linked
-    # from the modules.
-    go version -m ${init.releaseTestBinaries.HashesTest}/tests | grep -q "trimpath=true" || fail go_init "no release"
-    ! go version -m ${init.testBinaries.HashesTest}/tests | grep -q "trimpath=true" || fail go_init "a release"
     # All modules together, and one in which Nix takes another function for a test.
-    for ran in ${init.test} ${init.test.release} ${init.test.results} ${init.test.release.results}; do
+    for ran in ${init.test} ${init.test.results}; do
       [ "$(jq -r .status "$ran/results.jsonl" | sort | uniq -c | xargs)" = "4 pass" ] || fail go_init "$ran"
     done
-    for ran in ${init.test.Ask} ${init.test.release.Ask} ${init.test.release.results.Ask}; do
+    for ran in ${init.test.Ask} ${init.test.results.Ask}; do
       [ -e "$ran/results.jsonl" ] && [ ! -s "$ran/results.jsonl" ] || fail go_init "$ran"
     done
-    # The end of a process and a time limit cost no other module a result, and both
-    # builds say the same of everything, in the same order.
-    diff ${wrongTests.results}/results.jsonl ${wrongTests.release.results}/results.jsonl || fail nix_tests "the builds differ"
-    jq -r '"\(.module).\(.test) \(.status)"' ${wrongTests.release.results}/results.jsonl >said
+    # The end of a process and a time limit cost no other module a result.
+    jq -r '"\(.module).\(.test) \(.status)"' ${wrongTests.results}/results.jsonl >said
     diff ${../tests/nix_tests}/results said || fail nix_tests "other results"
 
     # Nothing is wrong in them, also with the Go packages that http uses

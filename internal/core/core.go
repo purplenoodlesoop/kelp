@@ -36,10 +36,6 @@ import (
 type Module struct {
 	// Name is the module path, "Std.Prelude" or "Main".
 	Name string
-	// Whole is set on the module that the release optimizer makes of a whole
-	// program: it holds the declarations of every module under their own
-	// QNames, and so refers to no other.
-	Whole bool
 	// Optimized is set on a module that the optimizer has made: what is left in
 	// its functions without type variables is what it could not improve.
 	Optimized bool
@@ -48,8 +44,7 @@ type Module struct {
 	// Imports are the direct Kelp imports, sorted, including Std.Prelude
 	// for every module but itself.
 	Imports []string
-	// GoImports are the module's "import go" lines in source order, and those of
-	// a whole program without their names.
+	// GoImports are the module's "import go" lines in source order.
 	GoImports []GoImport
 	// Data are the data types the module declares, in source order;
 	// built-in opaque descriptors are not included.
@@ -62,8 +57,8 @@ type Module struct {
 	Instances []*Instance
 	// Defs are the top-level values, in source order, including natives.
 	Defs []*Def
-	// Roots are the definitions that Go code outside the module calls
-	// (Whole): the program's main.
+	// Roots are the definitions that code outside the module can call, in one that
+	// the optimizer has made.
 	Roots []types.QName
 	// Benches mark the Defs that are benchmarks, in source order.
 	Benches []*Bench
@@ -152,7 +147,7 @@ type Def struct {
 	// module; the runtime implements it as rt.<types.NativeName(Name)>.
 	Native bool
 
-	// Inline and Total are facts written only by the release optimizer;
+	// Inline and Total are facts written only by the optimizer;
 	// false means "not known". Inline asks the emitter to inline the
 	// definition; Total says that evaluating its body cannot crash or
 	// diverge, so an unused call may be dropped (doc/typed-representation.md,
@@ -251,10 +246,8 @@ type MethodImpl struct {
 // whose requirements include the Bench effect.
 type Bench struct {
 	Name string
-	// Module is as in Test.
-	Module string
-	Def    types.QName
-	Span   diag.Span
+	Def  types.QName
+	Span diag.Span
 }
 
 // Test is a test: a top-level function with no parameters and result
@@ -263,9 +256,6 @@ type Bench struct {
 type Test struct {
 	// Name is the function's name, unique within its module.
 	Name string
-	// Module is the module that declares the test, when it is not the one
-	// that holds it (Module.Whole).
-	Module string
 	// Def is the QName of the test's Def.
 	Def  types.QName
 	Span diag.Span

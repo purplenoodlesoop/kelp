@@ -123,7 +123,7 @@ func TestRandomDerived(t *testing.T) {
 			}
 			views, _ := compileViews(t, map[string]string{"Main": b.String()}, goImporter(t))
 			lines := strings.Split(b.String(), "\n")
-			// Written out, and through the views at run time, both as a release too.
+			// Written out, and through the views at run time, both optimized too.
 			for i, mods := range [][]*core.Module{expand(views), views} {
 				res, stderr := runKelpTestsBoth(t, mods)
 				if len(res) != tests {

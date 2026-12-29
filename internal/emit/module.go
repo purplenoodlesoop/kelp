@@ -152,7 +152,7 @@ func (e *emitter) module() []byte {
 	}
 	for _, d := range m.Defs {
 		switch {
-		case d.Native && (m.Whole || d.Name.Module != m.Name):
+		case d.Native && d.Name.Module != m.Name:
 			// Calls go to the runtime directly.
 		case d.Native:
 			body = append(body, e.native(d))
@@ -198,7 +198,7 @@ func (e *emitter) dataDecl(d *types.DataInfo) []string {
 	l := e.layoutOf(d.Name)
 	env := newEnv(nil)
 	tps := env.bind(d.Params, l.erased)
-	id := core.DataIdent(e.name(d.Name))
+	id := core.DataIdent(d.Name.Name)
 	decl := "// " + id + " is the type " + d.Name.Name + ".\ntype " + id + typeParamDecl(tps) + " "
 	if l.kind == layoutEnum {
 		decl += tagType(d)
@@ -219,7 +219,7 @@ func (e *emitter) dataDecl(d *types.DataInfo) []string {
 	if l.kind == layoutPtr && !l.generic {
 		for _, c := range d.Ctors {
 			if len(c.Fields) == 0 && c.Tag != l.nilCtor {
-				out = append(out, "var "+core.CtorIdent(e.name(types.QName{Module: d.Name.Module, Name: c.Name}))+" = &"+id+"{Tag: "+itoa(c.Tag)+"}")
+				out = append(out, "var "+core.CtorIdent(c.Name)+" = &"+id+"{Tag: "+itoa(c.Tag)+"}")
 			}
 		}
 	}
@@ -296,7 +296,7 @@ func (e *emitter) classDecl(info *types.ClassInfo) []string {
 	for i, mi := range info.Methods {
 		fields = append(fields, "M"+itoa(i)+" "+e.methodType(env, mi))
 	}
-	id := core.DictTypeIdent(e.name(info.Name))
+	id := core.DictTypeIdent(info.Name.Name)
 	return []string{
 		"// " + id + " is a dictionary of class " + info.Name.Name + ".\ntype " + id + typeParamDecl(tps) +
 			" struct {\n" + strings.Join(fields, "\n") + "\n}",
@@ -534,12 +534,8 @@ func (e *emitter) tests() string {
 		if fd == nil {
 			e.fail("test %s: no definition %s in the module", t.Name, t.Def)
 		}
-		module := e.m.Name
-		if t.Module != "" {
-			module = t.Module
-		}
 		run := e.runBy("H_Test", fd)
-		items = append(items, "{Module: "+quote(module)+", Name: "+quote(t.Name)+", Pure: "+fmt.Sprint(t.Pure)+
+		items = append(items, "{Module: "+quote(e.m.Name)+", Name: "+quote(t.Name)+", Pure: "+fmt.Sprint(t.Pure)+
 			", Span: "+e.spanCode(t.Span)+", "+run+"}")
 	}
 	return "var " + testsIdent + " = []" + e.rt("Test") + "{\n" + strings.Join(items, ",\n") + ",\n}"

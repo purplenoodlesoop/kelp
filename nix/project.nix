@@ -132,8 +132,6 @@ let
         cgoInputs = cLibraries;
         testFiles = forPkgs pkgs testFiles;
       };
-      withRelease =
-        built: built.development // lib.mapAttrs' (n: lib.nameValuePair "${n}-release") built.release;
       # The program itself, or all of them.
       whole =
         programs:
@@ -154,14 +152,8 @@ let
         if twice != [ ] then
           throw "kelp: ${lib.head twice} is both a program and a library; give one of them another name"
         else
-          withRelease project.libraries
-          // lib.optionalAttrs (mains != { }) (
-            withRelease project
-            // {
-              default = whole project.development;
-              release = whole project.release;
-            }
-          );
+          project.libraries
+          // lib.optionalAttrs (mains != { }) (project.programs // { default = whole project.programs; });
       checks =
         project.checks
         // {
@@ -172,8 +164,8 @@ let
             touch "$out"
           '';
         }
-        // lib.mapAttrs' (n: lib.nameValuePair "program-${n}") project.development
-        // lib.mapAttrs' (n: lib.nameValuePair "library-${n}") project.libraries.development;
+        // lib.mapAttrs' (n: lib.nameValuePair "program-${n}") project.programs
+        // lib.mapAttrs' (n: lib.nameValuePair "library-${n}") project.libraries;
       legacyPackages = {
         inherit (project)
           check
@@ -182,7 +174,7 @@ let
           bench
           ;
         cross = lib.genAttrs systems (
-          other: if other == system then project.release else project.cross other
+          other: if other == system then project.programs else project.cross other
         );
       };
       # What an editor asks for, and the C libraries for Go code of the project.
@@ -223,9 +215,9 @@ in
   packages = lib.mapAttrs (_: s: s.packages) each;
   checks = lib.mapAttrs (_: s: s.checks) each;
   # nix build .#check, .#check.results, .#test.<Module>, .#test.<Module>.<test>, and
-  # .#test.results, .#test.release and .#test.release.results before a module
-  # likewise; without a module all of them; .#doc, nix run .#bench.<Module>, and
-  # .#cross.<system>.<program>, a release for another system.
+  # .#test.results before a module likewise; without a module all of them; .#doc,
+  # nix run .#bench.<Module>, and .#cross.<system>.<program>, a program for another
+  # system.
   legacyPackages = lib.mapAttrs (_: s: s.legacyPackages) each;
   devShells = lib.mapAttrs (_: s: s.devShells) each;
   formatter = lib.mapAttrs (_: s: s.formatter) each;

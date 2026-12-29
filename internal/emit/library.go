@@ -35,7 +35,7 @@ var ErrNothingForC = errors.New("no function of the library takes and returns on
 // LibraryPackage returns the files of the package, relative to its directory.
 // The generated code of the modules is in its directory internal, which is
 // opt.GenImportPath. m is the module that holds the start function: that of
-// the entry module, or the one that the release optimizer made.
+// the entry module.
 func LibraryPackage(m *core.Module, lib Library, opt Options) (files []File, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -49,9 +49,6 @@ func LibraryPackage(m *core.Module, lib Library, opt Options) (files []File, err
 	e := newEmitter(&core.Module{}, opt)
 	e.goNames = importNames(lib.Functions)
 	start := core.ValueIdent(core.LibraryStart)
-	if m.Whole {
-		start = core.ValueIdent(types.QName{Module: lib.Entry, Name: core.LibraryStart}.String())
-	}
 	var b strings.Builder
 	b.WriteString("type functions struct {\n")
 	for _, f := range lib.Functions {

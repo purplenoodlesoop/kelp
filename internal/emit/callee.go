@@ -319,7 +319,7 @@ func (e *emitter) classOf(q types.QName) *types.ClassInfo {
 
 // dictType is the Go type of a dictionary for a constraint.
 func (e *emitter) dictType(env *tenv, c types.Constraint) string {
-	name := "*" + e.qual(c.Class.Module) + core.DictTypeIdent(e.name(c.Class))
+	name := "*" + e.qual(c.Class.Module) + core.DictTypeIdent(c.Class.Name)
 	if isStar(e.classOf(c.Class).Param.Kind) {
 		return name + "[" + e.gt(env, c.Type) + "]"
 	}

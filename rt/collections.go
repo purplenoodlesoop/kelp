@@ -30,8 +30,7 @@ type contents struct {
 }
 
 // stdType returns the module of the standard library, without "Std.", that
-// declares the generic type t, and the type's name there; "" for other types. A
-// release build has all types in one package, whose names say the module.
+// declares the generic type t, and the type's name there; "" for other types.
 func stdType(t reflect.Type) (module, name string) {
 	name, _, isGeneric := strings.Cut(t.Name(), "[")
 	name, isKelp := strings.CutPrefix(name, "A_")
@@ -39,10 +38,6 @@ func stdType(t reflect.Type) (module, name string) {
 		return "", ""
 	}
 	if _, module, ok := strings.Cut(t.PkgPath(), "/gen/Std/"); ok {
-		return module, name
-	}
-	if rest, ok := strings.CutPrefix(name, "Std_"); ok && strings.HasSuffix(t.PkgPath(), "/gen/Program") {
-		module, name, _ = strings.Cut(rest, "_")
 		return module, name
 	}
 	return "", ""

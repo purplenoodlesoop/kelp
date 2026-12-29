@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"kelp/internal/core"
@@ -13,17 +12,11 @@ import (
 	"kelp/internal/diag"
 	"kelp/internal/emit"
 	"kelp/internal/iface"
-	"kelp/internal/opt"
-	"kelp/internal/types"
 )
 
 // emitPhase generates the Go code of every module checked in this run
 // without errors, and the entry package when the whole program is free of them.
 func (s *session) emitPhase() {
-	if s.opt.Release {
-		s.releasePhase()
-		return
-	}
 	var todo []*unit
 	for _, name := range s.g.order {
 		if u := s.units[name]; u.checked && !u.failed && !u.wrongBelow {
@@ -87,7 +80,7 @@ func (s *session) emitPhase() {
 	}
 	switch {
 	case s.library != nil:
-		if err := s.libraryFiles(s.units[s.mainModule].result.Core); err != nil {
+		if err := s.libraryFiles(); err != nil {
 			s.bug(diag.Errorf(emit.CodeInternal, diag.Span{}, "internal compiler error in emit of the library: %v", err))
 		}
 	case s.program():
@@ -156,72 +149,6 @@ func (s *session) expand(u *unit) *core.Module {
 		return nil // the other module has errors, which are reported there
 	}
 	return m
-}
-
-// releasePhase optimizes the whole program and generates its one package, the
-// entry package or test runner, and the runtime.
-func (s *session) releasePhase() {
-	if !s.ok() {
-		return
-	}
-	for _, name := range s.g.order {
-		if !s.units[name].checked {
-			return
-		}
-	}
-	mods := make([]*core.Module, len(s.g.order))
-	parallel(len(mods), s.par, func(i int) { mods[i] = s.expanded(s.units[s.g.order[i]]) })
-	if slices.Contains(mods, nil) {
-		return
-	}
-	// KELP_VERIFY makes the optimizer check its own work; the tests set it.
-	cfg := opt.Config{Entry: s.mainModule, Large: emit.LargeTypes(mods), Verify: os.Getenv("KELP_VERIFY") != ""}
-	if s.runner() {
-		var names []string
-		for _, r := range s.roots {
-			if len(s.runnable(s.units[r])) > 0 {
-				names = append(names, r)
-			}
-		}
-		if len(names) == 0 {
-			return
-		}
-		if s.mode == modeBench {
-			cfg.Benches = names
-		} else {
-			cfg.Tests = names
-		}
-	}
-	var files []emit.File
-	var err error
-	if d := guard("release build", "", "", func() {
-		if s.library != nil {
-			cfg.Roots, cfg.Entry = []types.QName{{Module: cfg.Entry, Name: core.LibraryStart}}, ""
-			files, err = s.releaseLibrary(mods, cfg)
-		} else {
-			files, err = s.fe.EmitProgram(mods, cfg, s.emitOpt)
-		}
-		if err == nil {
-			files = append(files, s.fe.Runtime()...)
-		}
-	}); d != nil {
-		s.bug(*d)
-		return
-	}
-	var user emit.UserError
-	if errors.As(err, &user) {
-		s.diags.Add(user.Diag)
-		return
-	}
-	if err != nil {
-		s.bug(diag.Errorf(emit.CodeInternal, diag.Span{}, "internal compiler error in the release build: %v", err).
-			WithNote("this is a bug in the compiler, not in your program; a development build does not use this part of it"))
-		return
-	}
-	for _, f := range s.asLibrary(files) {
-		f.Path = relocate(relocate(relocate(f.Path, "main/", entryDir), "test/", testDir), "bench/", benchDir)
-		s.genFiles = append(s.genFiles, f)
-	}
 }
 
 // viewsOf returns the core of a module with the instances that other modules

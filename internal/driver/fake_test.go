@@ -241,10 +241,6 @@ func (f *fakeFrontend) TestMain(ms []*core.Module, opt emit.Options) (emit.File,
 	return emit.File{Path: "test/main.go", Content: []byte("package main // " + strings.Join(names, ",") + "\n")}, nil
 }
 
-func (f *fakeFrontend) EmitProgram(ms []*core.Module, cfg opt.Config, o emit.Options) ([]emit.File, error) {
-	return []emit.File{{Path: "Program/module.go", Content: []byte("package LProgram\n")}, {Path: "main/main.go", Content: []byte("package main\n")}}, nil
-}
-
 var fakeStd = fstest.MapFS{
 	"Std/Prelude.kelp": {Data: []byte("sig intAdd\n")},
 	"Std/Go.kelp":      {Data: []byte("sig errorMessage\n")},

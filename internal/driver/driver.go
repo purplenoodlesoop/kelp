@@ -17,8 +17,8 @@
 //     parallel);
 //  5. check: check.Check on every module, in parallel, each with its
 //     transitive dependencies' interfaces;
-//  6. emit and write: emit.Module per module, or the optimizer and one package
-//     for a release, emit.Runtime, emit.Main or emit.TestMain;
+//  6. emit and write: the optimizer and emit.Module per module, emit.Runtime,
+//     emit.Main or emit.TestMain;
 //  7. go build in the project root.
 //
 // Diagnostics of every phase are sorted with diag.Sort and printed once.
@@ -48,9 +48,9 @@ type Options struct {
 	Dir string
 	// JSON selects the --json output format.
 	JSON bool
-	// Release makes a release build: the whole program goes through the
-	// optimizer (internal/opt).
-	Release bool
+	// Plain leaves the optimizer out. It is for the tests of this repository, where
+	// what programs do must not depend on it.
+	Plain bool
 	// Timeout is the longest one test may take: 0 is DefaultTimeout, a
 	// negative value no limit.
 	Timeout time.Duration

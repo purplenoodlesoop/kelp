@@ -24,7 +24,7 @@ func program(params []*core.Var, body core.Expr) *core.Module {
 	for _, p := range params {
 		ft.Params = append(ft.Params, p.Type)
 	}
-	return &core.Module{Name: ProgramModule, Whole: true, Defs: []*core.Def{{
+	return &core.Module{Name: "Main", Defs: []*core.Def{{
 		Name: types.QName{Module: "Main", Name: "f"}, Scheme: types.Mono(ft), Params: params, Body: body,
 	}}}
 }

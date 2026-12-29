@@ -13,27 +13,24 @@ import (
 	"kelp/internal/core"
 )
 
-// runKelpMain builds mods with the program entry and runs it, as a
-// development and as a release build, which must agree.
+// runKelpMain builds mods with the program entry and runs it, as it was checked and
+// with every module optimized, which must agree.
 func runKelpMain(t *testing.T, mods []*core.Module) result {
 	t.Helper()
-	dev := runKelpMainAs(t, mods, false)
-	rel := runKelpMainAs(t, optimize(t, mods, "Main"), true)
+	plainly := runKelpMainAs(t, mods)
+	optimized := runKelpMainAs(t, optimize(t, mods))
 	// The stack that follows a panic of Go code names Go functions.
 	plain := func(r result) result {
 		r.stderr, _, _ = strings.Cut(r.stderr, "\ngoroutine ")
 		return r
 	}
-	if plain(rel) != plain(dev) {
-		t.Errorf("a release build: exit %d\nstdout %q\nstderr %s\na development build: exit %d\nstdout %q\nstderr %s", rel.code, rel.stdout, rel.stderr, dev.code, dev.stdout, dev.stderr)
+	if plain(optimized) != plain(plainly) {
+		t.Errorf("with every module optimized: exit %d\nstdout %q\nstderr %s\nas it was checked: exit %d\nstdout %q\nstderr %s", optimized.code, optimized.stdout, optimized.stderr, plainly.code, plainly.stdout, plainly.stderr)
 	}
-	if one := runKelpMainAs(t, oneBuild(t, mods), false); plain(one) != plain(dev) {
-		t.Errorf("with every module optimized: exit %d\nstdout %q\nstderr %s\na development build: exit %d\nstdout %q\nstderr %s", one.code, one.stdout, one.stderr, dev.code, dev.stdout, dev.stderr)
-	}
-	return dev
+	return plainly
 }
 
-func runKelpMainAs(t *testing.T, mods []*core.Module, release bool) result {
+func runKelpMainAs(t *testing.T, mods []*core.Module) result {
 	t.Helper()
 	o := opts()
 	dir := t.TempDir()
@@ -60,9 +57,6 @@ func runKelpMainAs(t *testing.T, mods []*core.Module, release bool) result {
 		}
 	}
 	main, err := Main("Main", o)
-	if release {
-		main, err = WholeMain(mods[0], "Main", o)
-	}
 	if err != nil {
 		t.Fatal(err)
 	}

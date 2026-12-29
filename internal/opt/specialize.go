@@ -6,7 +6,7 @@ package opt
 // for those types; dictionaries are gone.
 //
 // Some code cannot be specialized and keeps its type parameters, in the form
-// a development build compiles:
+// in which it was checked:
 //
 //   - a function that calls itself at ever larger types has no finite set of
 //     copies;
@@ -47,18 +47,18 @@ type specializer struct {
 	keptCl  map[types.QName]bool
 	todo    []func()
 
-	// home is the module being made, "" for a whole program, and owns has the
-	// instances that it declares.
+	// home is the module being made, and owns has the instances that it declares.
 	home string
 	owns map[types.InstanceID]bool
 }
 
 // specialize tries again when a function turns out to have too many copies: it
 // then stays polymorphic like the ones that findGrowing sees.
-func specialize(mods []*core.Module, cfg Config) *core.Module {
+func specialize(home *core.Module, below []*core.Module, needed map[string]bool) *core.Module {
+	mods := append(slices.Clone(below), home)
 	growing := findGrowing(mods)
 	for {
-		m, endless := trySpecialize(mods, cfg, growing)
+		m, endless := trySpecialize(home, mods, needed, growing)
 		if endless == "" {
 			return m
 		}
@@ -74,7 +74,7 @@ const maxCopies = 3000
 
 type endlessCopies struct{ of string }
 
-func trySpecialize(mods []*core.Module, cfg Config, growing map[string]bool) (m *core.Module, endless string) {
+func trySpecialize(home *core.Module, mods []*core.Module, needed map[string]bool, growing map[string]bool) (m *core.Module, endless string) {
 	defer func() {
 		if x := recover(); x != nil {
 			e, ok := x.(endlessCopies)
@@ -86,13 +86,9 @@ func trySpecialize(mods []*core.Module, cfg Config, growing map[string]bool) (m 
 	}()
 	s := &specializer{
 		defs: map[types.QName]*core.Def{}, classes: map[types.QName]*core.Class{}, insts: map[types.InstanceID]*core.Instance{}, seen: map[types.InstanceID]*types.ClassInfo{}, data: map[types.QName]*types.DataInfo{},
-		out: &core.Module{Name: ProgramModule, Whole: true}, owns: map[types.InstanceID]bool{},
+		home: home.Name, out: &core.Module{Name: home.Name, Optimized: true, File: home.File, Imports: home.Imports, Fields: home.Fields}, owns: map[types.InstanceID]bool{},
 		copies: map[string]*core.Def{}, named: map[types.QName]int{}, generic: map[types.QName]bool{}, rows: map[string][]*types.EffectRow{},
 		natives: map[types.QName]bool{}, keptIn: map[types.InstanceID]bool{}, keptCl: map[types.QName]bool{},
-	}
-	if h := cfg.home; h != nil {
-		s.home = h.Name
-		s.out.Name, s.out.Whole, s.out.Optimized, s.out.File, s.out.Imports, s.out.Fields = h.Name, false, true, h.File, h.Imports, h.Fields
 	}
 	for _, m := range mods {
 		for _, d := range m.Defs {
@@ -107,9 +103,9 @@ func trySpecialize(mods []*core.Module, cfg Config, growing map[string]bool) (m 
 		for _, in := range m.Instances {
 			s.insts[in.Info.ID] = in
 			s.seen[in.Info.ID] = classIn(m, in.Info.ID.Class)
-			s.owns[in.Info.ID] = m == cfg.home
+			s.owns[in.Info.ID] = m == home
 		}
-		if cfg.home != nil && m != cfg.home {
+		if m != home {
 			continue
 		}
 		s.out.Data = append(s.out.Data, m.Data...)
@@ -119,47 +115,8 @@ func trySpecialize(mods []*core.Module, cfg Config, growing map[string]bool) (m 
 		s.out.Effects = append(s.out.Effects, m.Effects...)
 	}
 	s.growing = growing
-	if cfg.home != nil {
-		s.foreign(mods, cfg.home)
-		s.roots(cfg.home, cfg.Needed)
-		s.run()
-		return s.out, ""
-	}
-	if cfg.Entry != "" {
-		if s.defs[MainName(cfg.Entry)] == nil {
-			fail("no main in module %s", cfg.Entry)
-		}
-		s.ref(MainName(cfg.Entry), nil, nil)
-		s.out.Roots = append(s.out.Roots, MainName(cfg.Entry))
-	}
-	for _, q := range cfg.Roots {
-		s.ref(q, nil, nil)
-		s.out.Roots = append(s.out.Roots, q)
-	}
-	for _, m := range mods {
-		for _, name := range cfg.Benches {
-			if m.Name != name {
-				continue
-			}
-			for _, b := range m.Benches {
-				n := *b
-				n.Module = m.Name
-				n.Def, _ = s.ref(b.Def, nil, nil)
-				s.out.Benches = append(s.out.Benches, &n)
-			}
-		}
-		for _, name := range cfg.Tests {
-			if m.Name != name {
-				continue
-			}
-			for _, t := range m.Tests {
-				n := *t
-				n.Module = m.Name
-				n.Def, _ = s.ref(t.Def, nil, nil)
-				s.out.Tests = append(s.out.Tests, &n)
-			}
-		}
-	}
+	s.foreign(mods, home)
+	s.roots(home, needed)
 	s.run()
 	return s.out, ""
 }
@@ -261,7 +218,7 @@ func (s *specializer) ref(q types.QName, targs []types.Type, dicts []core.Dict) 
 	}
 	return s.copyOf(q, q.String(), d.Span, d.Scheme.Vars, targs, d.Dicts, dicts, func(c *spec) *core.Def {
 		sc := types.Mono(c.typ(d.Scheme.Type))
-		if s.home != "" && len(targs) == 0 {
+		if len(targs) == 0 {
 			sc = border(d.Scheme)
 		}
 		return &core.Def{Scheme: sc, Params: c.bindAll(d.Params), Body: c.clone(d.Body)}
@@ -373,7 +330,7 @@ func (s *specializer) keepDict(d core.Dict) {
 	case *core.DictKnown:
 		s.keepClass(types.KnownClass)
 	case *core.DictInst:
-		if s.home == "" || d.Module == s.home || d.Module == "" && d.ID.Class.Module == s.home {
+		if d.Module == s.home || d.Module == "" && d.ID.Class.Module == s.home {
 			s.keepInstance(d.ID)
 		}
 		for _, a := range d.Args {
@@ -399,7 +356,7 @@ func (s *specializer) keepInstance(id types.InstanceID) {
 	s.keepClass(id.Class)
 	s.keepConstraints(in.Info.Context)
 	n := &core.Instance{Info: in.Info, Span: in.Span, Context: in.Context, Supers: s.spec().dictList(in.Supers), Unnamed: in.Unnamed}
-	if s.home != "" && in.Info.Module != s.home {
+	if in.Info.Module != s.home {
 		own := *in.Info
 		n.Info, own.Module = &own, s.home
 	}
@@ -429,11 +386,9 @@ func (s *specializer) keepInstance(id types.InstanceID) {
 			}
 			// What the method's own dictionaries are for is told in these variables too.
 			for i, v := range m.Dicts {
-				if s.home != "" {
-					own := *v
-					own.Constraint.Type = c.typ(v.Constraint.Type)
-					k.Dicts[i], c.dicts[v] = &own, &core.DictRef{Var: &own}
-				}
+				own := *v
+				own.Constraint.Type = c.typ(v.Constraint.Type)
+				k.Dicts[i], c.dicts[v] = &own, &core.DictRef{Var: &own}
 			}
 			k.Params, k.Body = c.bindAll(m.Params), c.clone(m.Body)
 		})
@@ -459,7 +414,7 @@ func (c *spec) dict(d core.Dict) core.Dict {
 		if d.Derived != nil {
 			n.Derived = c.typ(d.Derived)
 		}
-		if h := c.s.home; h != "" && d.Module != h {
+		if h := c.s.home; d.Module != h {
 			if in := c.s.insts[d.ID]; in != nil && in.Unnamed {
 				n.Module = h // which has its own
 			}
@@ -502,7 +457,7 @@ func (s *specializer) inInstance(d *core.DictInst) (*core.Instance, *spec) {
 }
 
 func (s *specializer) super(d *core.DictInst, index int) core.Dict {
-	if s.insts[d.ID] == nil && s.home != "" {
+	if s.insts[d.ID] == nil {
 		return &core.DictSuper{Of: d, Class: d.ID.Class, Index: index}
 	}
 	in, c := s.inInstance(d)
@@ -582,7 +537,7 @@ func (c *spec) global(g *core.Global, info core.Info, dicts []core.Dict) core.Ex
 			sub[v] = targs[i]
 		}
 		n.Scheme = types.Mono(canonical(types.Subst(d.Scheme.Type, sub)))
-		if c.s.home != "" && len(targs) == 0 {
+		if len(targs) == 0 {
 			n.Scheme = border(d.Scheme)
 		}
 		return n

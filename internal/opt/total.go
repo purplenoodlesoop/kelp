@@ -1,7 +1,7 @@
 package opt
 
 // Totality: which code always comes to a value. Only such code may run at
-// another time than in a development build, or not at all, because nobody can
+// another time than it is written, or not at all, because nobody can
 // see the difference. The analysis is of the source of the reducer and errs on
 // the side of "no": a function that calls itself does not count as total.
 

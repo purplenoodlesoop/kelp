@@ -178,13 +178,13 @@ func checkSample(t *testing.T, s *sample) {
 	if r.exit != 0 {
 		t.Fatal(r.human)
 	}
-	opt := whole(nil, proj, false)
+	opt := whole(nil, proj)
 	if changed, ds, err := driver.Fmt(context.Background(), opt, []string{"."}, true); err != nil || len(changed)+len(ds) > 0 {
 		t.Fatalf("not as kelp fmt writes it: %v, %v, %v", changed, ds, err)
 	}
-	tested(t, proj, false)
+	tested(t, proj)
 	if hasMain {
-		built(t, proj, false)
+		built(t, proj)
 	}
 }
 
@@ -226,7 +226,7 @@ func TestSkillsNameTheLibrary(t *testing.T) {
 			t.Errorf("library.md does not mention `Std.%s`", module)
 			continue
 		}
-		opt := whole(nil, proj, false)
+		opt := whole(nil, proj)
 		items, ds, err := driver.Doc(context.Background(), opt, "Std."+module)
 		if r := says(t, opt, ds, err); r.exit != 0 {
 			t.Fatalf("Std.%s:\n%s", module, r.human)

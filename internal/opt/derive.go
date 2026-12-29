@@ -1,7 +1,7 @@
 package opt
 
-// Derived instances (SPEC.md section 8). A development build converts the
-// dictionary of a type's view. Here each method becomes a function for the type
+// Derived instances (SPEC.md section 8). Where a type is not known when compiling, the
+// dictionary of its view is converted. Here each method becomes a function for the type
 // itself, which looks at its arguments, calls the view's method with their
 // views, and turns the result back. Reduction then removes the views, which are
 // known variants, and what remains is what one would write by hand.

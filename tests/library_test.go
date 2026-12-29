@@ -21,35 +21,29 @@ func TestLibrary(t *testing.T) {
 	}
 	t.Setenv("KELP_VERIFY", "1")
 	checkFormatting(t, "library", false)
-	for _, release := range []bool{false, true} {
-		name := "development"
-		if release {
-			name = "release"
+	proj := t.TempDir()
+	copyTree(t, "library", proj, nil)
+	tested(t, proj)
+	for module, c := range map[string]string{"Filter": "wg", "Early": "edge", "Silent": "", "Double": "", "Own": "", "Stopping": ""} {
+		if !hasC() {
+			c = ""
 		}
-		t.Run(name, func(t *testing.T) {
-			proj := t.TempDir()
-			copyTree(t, "library", proj, nil)
-			tested(t, proj, release)
-			for module, c := range map[string]string{"Filter": "wg", "Early": "edge", "Silent": "", "Double": "", "Own": "", "Stopping": ""} {
-				if !hasC() {
-					c = ""
-				}
-				library(t, proj, 0, module, strings.ToLower(module), c, release)
-			}
-			goRun(t, proj, "test", "-count=1", "./use")
-			if *libraryBench {
-				t.Log(goRun(t, proj, "test", "-run=^$", "-bench=.", "-benchtime=200ms", "-count=7", "./use"))
-			}
-			if !hasC() {
-				t.Skip("no C compiler on PATH")
-			}
-			goRun(t, proj, "test", "-race", "-count=1", "-run=Goroutines|Guard|Without", "./use")
-			for _, mode := range []string{"c-archive", "c-shared"} {
-				lib := "lib" + mode + map[string]string{"c-archive": ".a", "c-shared": ".so"}[mode]
-				goRun(t, proj, "build", "-buildmode="+mode, "-o", lib, "./c")
-				args := append([]string{"-Wall", "-Werror", "-o", mode, "use.c", "./" + lib}, systemLibraries()...)
-				command(t, proj, "cc", args...)
-				const want = `1 0
+		library(t, proj, 0, module, strings.ToLower(module), c)
+	}
+	goRun(t, proj, "test", "-count=1", "./use")
+	if *libraryBench {
+		t.Log(goRun(t, proj, "test", "-run=^$", "-bench=.", "-benchtime=200ms", "-count=7", "./use"))
+	}
+	if !hasC() {
+		t.Skip("no C compiler on PATH")
+	}
+	goRun(t, proj, "test", "-race", "-count=1", "-run=Goroutines|Guard|Without", "./use")
+	for _, mode := range []string{"c-archive", "c-shared"} {
+		lib := "lib" + mode + map[string]string{"c-archive": ".a", "c-shared": ".so"}[mode]
+		goRun(t, proj, "build", "-buildmode="+mode, "-o", lib, "./c")
+		args := append([]string{"-Wall", "-Werror", "-o", mode, "use.c", "./" + lib}, systemLibraries()...)
+		command(t, proj, "cc", args...)
+		const want = `1 0
 network: 192.168
 1 0
 4
@@ -59,11 +53,9 @@ error: no word
 error: C gave NULL as the parameter word of wgCheck, which takes a text
 error: the library Early is not running: Early.kelp:12:13: no configuration
 `
-				if got := command(t, proj, "./"+mode); got != want {
-					t.Errorf("%s:\n%s\nwant\n%s", mode, got, want)
-				}
-			}
-		})
+		if got := command(t, proj, "./"+mode); got != want {
+			t.Errorf("%s:\n%s\nwant\n%s", mode, got, want)
+		}
 	}
 }
 
@@ -78,8 +70,8 @@ func TestLibraryExample(t *testing.T) {
 	checkFormatting(t, "../examples/filter", true)
 	proj := t.TempDir()
 	copyTree(t, "../examples/filter", proj, nil)
-	tested(t, proj, false)
-	library(t, proj, 0, "Filter", "filter", "filter", true)
+	tested(t, proj)
+	library(t, proj, 0, "Filter", "filter", "filter")
 	if got := goRun(t, proj, "run", "./cmd/filter"); got != "10.20 [20 0]\n192.168 [0 20]\n" {
 		t.Errorf("the Go program printed %q", got)
 	}
@@ -105,13 +97,10 @@ func hasC() bool {
 
 // library runs the step that makes a library, whose entry module is module, with
 // its place in the project as the output, and returns what it prints.
-func library(t *testing.T, proj string, status int, module, name, c string, release bool) string {
+func library(t *testing.T, proj string, status int, module, name, c string) string {
 	t.Helper()
 	out := t.TempDir()
 	args := []string{"library", "--source", sourcesOf(t, proj), "--project", proj, "--main", module, "--name", name, "--c", c, "--out", out}
-	if release {
-		args = append(args, "--release")
-	}
 	r := moduleStep(args...)
 	if r.exit != status {
 		t.Fatalf("the library %s of %s: status %d\n%s%s", name, module, r.exit, r.stdout, r.stderr)
@@ -148,15 +137,13 @@ func TestLibraryOldModule(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("the go command is not on PATH")
 	}
-	for _, release := range []bool{false, true} {
-		proj := t.TempDir()
-		write(t, filepath.Join(proj, "go.mod"), "module example.org/old\n\ngo 1.17\n")
-		write(t, filepath.Join(proj, "Words.kelp"), words)
-		write(t, filepath.Join(proj, "main.go"), "package main\n\nimport (\n\t\"fmt\"\n\n\t\"example.org/old/words\"\n)\n\nfunc main() { fmt.Println(words.Count(\"one two three\")) }\n")
-		library(t, proj, 0, "Words", "words", "", release)
-		if got := goRun(t, proj, "run", "."); got != "3\n" {
-			t.Errorf("release %v: the Go program printed %q", release, got)
-		}
+	proj := t.TempDir()
+	write(t, filepath.Join(proj, "go.mod"), "module example.org/old\n\ngo 1.17\n")
+	write(t, filepath.Join(proj, "Words.kelp"), words)
+	write(t, filepath.Join(proj, "main.go"), "package main\n\nimport (\n\t\"fmt\"\n\n\t\"example.org/old/words\"\n)\n\nfunc main() { fmt.Println(words.Count(\"one two three\")) }\n")
+	library(t, proj, 0, "Words", "words", "")
+	if got := goRun(t, proj, "run", "."); got != "3\n" {
+		t.Errorf("the Go program printed %q", got)
 	}
 }
 
@@ -176,15 +163,15 @@ func TestLibraryDirectory(t *testing.T) {
 		{"..", "", "cannot be the name of one"},
 		{"fine", "1x", "no name in C begins with \"1x\""},
 	} {
-		if got := library(t, proj, 1, "Silent", c.name, c.c, false); !strings.Contains(got, "E0017") || !strings.Contains(got, c.want) {
+		if got := library(t, proj, 1, "Silent", c.name, c.c); !strings.Contains(got, "E0017") || !strings.Contains(got, c.want) {
 			t.Errorf("%s: %s", c.name, got)
 		}
 	}
 	// One that is there from before is replaced.
-	library(t, proj, 0, "Silent", "silent", "", false)
-	library(t, proj, 0, "Silent", "silent", "", true)
+	library(t, proj, 0, "Silent", "silent", "")
+	library(t, proj, 0, "Silent", "silent", "")
 	write(t, filepath.Join(proj, "Broken.kelp"), "effect Broken {\n  Array<Int> numbers()\n}\n\nlibrary[Go](fn[Broken, Go]() serve) {\n  match serve() { Broken.numbers() -> [] }\n}\n")
-	if got := library(t, proj, 1, "Broken", "broken", "", false); !strings.Contains(got, "E0223") {
+	if got := library(t, proj, 1, "Broken", "broken", ""); !strings.Contains(got, "E0223") {
 		t.Errorf("%s", got)
 	}
 	if left, err := os.ReadDir(filepath.Join(proj, "broken")); len(left) > 0 {
@@ -219,17 +206,17 @@ func TestLibraryErrors(t *testing.T) {
 		proj := t.TempDir()
 		write(t, filepath.Join(proj, "go.mod"), "module example.org/m\n\ngo 1.23\n")
 		write(t, filepath.Join(proj, "Main.kelp"), c.src)
-		if got := library(t, proj, 1, "Main", "made", "", false); !strings.Contains(got, c.want) {
+		if got := library(t, proj, 1, "Main", "made", ""); !strings.Contains(got, c.want) {
 			t.Errorf("%s\ngives\n%s\nand not %q", c.src, got, c.want)
 		}
 	}
 	proj := t.TempDir()
 	write(t, filepath.Join(proj, "go.mod"), "module example.org/m\n\ngo 1.23\n")
 	write(t, filepath.Join(proj, "Main.kelp"), "effect L { (Int, Int) op() }\n"+serve)
-	if got := library(t, proj, 1, "Main", "made", "x", false); !strings.Contains(got, "E0017") || !strings.Contains(got, "there is nothing to export to C") {
+	if got := library(t, proj, 1, "Main", "made", "x"); !strings.Contains(got, "E0017") || !strings.Contains(got, "there is nothing to export to C") {
 		t.Errorf("%s", got)
 	}
-	library(t, proj, 2, "Main", "", "", false)
+	library(t, proj, 2, "Main", "", "")
 }
 
 // TestLibraryElsewhere: a library is a package of another Go module when its
@@ -238,20 +225,18 @@ func TestLibraryElsewhere(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("the go command is not on PATH")
 	}
-	for _, args := range [][]string{nil, {"--release"}} {
-		proj, other := t.TempDir(), t.TempDir()
-		write(t, filepath.Join(proj, "go.mod"), "module example.org/words\n\ngo 1.23\n")
-		write(t, filepath.Join(proj, "Words.kelp"), words)
-		write(t, filepath.Join(other, "go.mod"), "module example.net/other\n\ngo 1.23\n")
-		write(t, filepath.Join(other, "main.go"), "package main\n\nimport (\n\t\"fmt\"\n\n\t\"example.net/other/made/words\"\n)\n\nfunc main() { fmt.Println(words.Count(\"one two three\")) }\n")
-		step := append([]string{"library", "--source", sourcesOf(t, proj), "--project", proj, "--main", "Words", "--name", "any",
-			"--go-path", "example.net/other/made/words", "--out", filepath.Join(other, "made", "words")}, args...)
-		if r := moduleStep(step...); r.exit != 0 {
-			t.Fatalf("%v: status %d\n%s", args, r.exit, r.stderr)
-		}
-		if got := goRun(t, other, "run", "."); got != "3\n" {
-			t.Errorf("%v: the Go program printed %q", args, got)
-		}
+	proj, other := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(proj, "go.mod"), "module example.org/words\n\ngo 1.23\n")
+	write(t, filepath.Join(proj, "Words.kelp"), words)
+	write(t, filepath.Join(other, "go.mod"), "module example.net/other\n\ngo 1.23\n")
+	write(t, filepath.Join(other, "main.go"), "package main\n\nimport (\n\t\"fmt\"\n\n\t\"example.net/other/made/words\"\n)\n\nfunc main() { fmt.Println(words.Count(\"one two three\")) }\n")
+	step := []string{"library", "--source", sourcesOf(t, proj), "--project", proj, "--main", "Words", "--name", "any",
+		"--go-path", "example.net/other/made/words", "--out", filepath.Join(other, "made", "words")}
+	if r := moduleStep(step...); r.exit != 0 {
+		t.Fatalf("status %d\n%s", r.exit, r.stderr)
+	}
+	if got := goRun(t, other, "run", "."); got != "3\n" {
+		t.Errorf("the Go program printed %q", got)
 	}
 }
 

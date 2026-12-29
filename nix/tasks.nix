@@ -87,7 +87,7 @@ in
   };
 
   bench = {
-    description = "Run the benchmark programs as release builds next to Go and Haskell; KELP_BENCH selects some";
+    description = "Run the benchmark programs next to Go and Haskell; KELP_BENCH selects some";
     body = ''
       set -euo pipefail
       ${toRoot}

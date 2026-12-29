@@ -103,7 +103,7 @@ var nativeTypes = func() map[string]func(a types.Type) *types.Func {
 	}
 }()
 
-// native calls a native for the element type elem. Most are in rt/release.go.
+// native calls a native for the element type elem. Most are in rt/optimized.go.
 func (w *writer) native(name string, elem types.Type, args ...core.Expr) core.Expr {
 	d := w.nativeDef(preludeName(name))
 	q := d.Name

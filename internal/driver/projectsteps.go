@@ -251,10 +251,10 @@ func (b *moduleBuild) docStep() error {
 	return write("trusted", func(asJSON bool, to *bytes.Buffer) { WriteTrusted(to, uses, asJSON) })
 }
 
-// releaseStep builds a program through the optimizer, which takes all its modules
-// at once.
-func (b *moduleBuild) releaseStep() error {
-	s, err := b.releaseSession(modeBuild)
+// programStep builds a program from nothing with the go command, which can do so for
+// another system. Its modules are made as in steps of their own.
+func (b *moduleBuild) programStep() error {
+	s, err := b.wholeSession(modeBuild)
 	if err != nil {
 		return err
 	}
@@ -266,13 +266,12 @@ func (b *moduleBuild) releaseStep() error {
 	return b.finished(s)
 }
 
-// releaseSession compiles the module --main of the project for a release build.
-func (b *moduleBuild) releaseSession(m mode) (*session, error) {
+// wholeSession compiles the module --main of the project and all below it.
+func (b *moduleBuild) wholeSession(m mode) (*session, error) {
 	opt, err := b.projectOptions()
 	if err != nil {
 		return nil, err
 	}
-	opt.Release = true
 	s, err := newSession(b.ctx, opt, m)
 	if err != nil {
 		return nil, err
@@ -315,7 +314,6 @@ func (b *moduleBuild) libraryStep() error {
 	if err != nil {
 		return err
 	}
-	opt.Release = b.release
 	s, err := newSession(b.ctx, opt, modeBuild)
 	if err != nil {
 		return err
@@ -340,40 +338,35 @@ func (b *moduleBuild) libraryStep() error {
 	return os.CopyFS(b.out, os.DirFS(dir))
 }
 
-// runnerStep builds the benchmarks or the tests of a module as a release build,
-// which is what a program is measured as, with a list of them. Nix finds tests by
-// the text of a module and may take another function for one, so there may be none.
-func (b *moduleBuild) runnerStep(m mode, dir, binary, listFile string) error {
-	s, err := b.releaseSession(m)
+// benchStep builds the benchmarks of a module, with a list of them.
+func (b *moduleBuild) benchStep() error {
+	s, err := b.wholeSession(modeBench)
 	if err != nil {
 		return err
 	}
-	var todo []selected
+	list := implFile{Module: b.main}
 	if s.ok() {
-		todo = s.selectTests()
-		if len(todo) > 0 {
-			if err := s.goBuild(dir, filepath.Join(b.out, binary)); err != nil {
-				return err
-			}
-		} else if m == modeBench {
+		for _, t := range s.selectTests() {
+			list.Tests = append(list.Tests, t.testInfo)
+		}
+		if len(list.Tests) == 0 {
 			return fmt.Errorf("module %s has no benchmarks", b.main)
+		}
+		if err := s.goBuild(benchDir, filepath.Join(b.out, "bench")); err != nil {
+			return err
 		}
 	}
 	if err := b.finished(s); err != nil {
 		return err
 	}
-	list := implFile{Module: b.main}
-	for _, t := range todo {
-		list.Tests = append(list.Tests, t.testInfo)
-	}
 	data, err := json.Marshal(list)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(b.out, listFile), data, 0o644)
+	return os.WriteFile(filepath.Join(b.out, benchFile), data, 0o644)
 }
 
-// runBenchStep runs benchmarks that runnerStep built, in the directory that it
+// runBenchStep runs benchmarks that benchStep built, in the directory that it
 // is started in.
 func (b *moduleBuild) runBenchStep() error {
 	data, err := os.ReadFile(filepath.Join(b.tests, benchFile))

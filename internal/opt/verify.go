@@ -45,9 +45,7 @@ func Verify(m *core.Module) (err error) {
 	for _, c := range m.ForeignClasses {
 		v.classes[c.Name] = c
 	}
-	if !m.Whole {
-		v.home = m.Name
-	}
+	v.home = m.Name
 	for _, c := range m.Classes {
 		v.classes[c.Info.Name] = c.Info
 		for _, d := range c.Defaults {
@@ -81,7 +79,7 @@ func Verify(m *core.Module) (err error) {
 
 type verifier struct {
 	in      string // what is being checked, for messages
-	home    string // the module, whose code may name what others declare; "" for a whole program
+	home    string // the module, whose code may name what others declare
 	defs    map[types.QName]*core.Def
 	data    map[types.QName]*types.DataInfo
 	effects map[types.QName]*types.EffectInfo
@@ -260,10 +258,10 @@ func (v *verifier) dict(x any, d core.Dict) {
 		}
 	case *core.DictInst:
 		in := v.insts[d.ID]
-		if in == nil && v.home != "" && d.Module != v.home {
+		if in == nil && d.Module != v.home {
 			in = d.Info
 		}
-		if in == nil && v.home != "" && d.Module != v.home {
+		if in == nil && d.Module != v.home {
 			for _, a := range d.Args {
 				v.dict(x, a)
 			}

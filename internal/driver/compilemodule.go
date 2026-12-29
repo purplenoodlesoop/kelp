@@ -53,10 +53,8 @@ import (
 //	             check step
 //	check        the errors of all modules of a project, without building any
 //	doc          what its modules and the shipped ones offer
-//	release      a program as a release build, from its project
+//	program      a program from its project at once, for another system
 //	library      the Go package of a library
-//	release-tests a binary with the tests of one module, as a release build, for
-//	             run-tests
 //	bench        a binary with the benchmarks of one module
 //	run-bench    runs them
 //
@@ -79,9 +77,8 @@ const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   known       --project dir [--go-packages dir] <module of the compiler>...
   check       --source file --project dir [--go-packages dir] [--known dir] [--report]
   doc         --source file
-  release     --source file --project dir --main module --name name
-  library     --source file --project dir --main module --name name [--go-path path] [--c prefix] [--release]
-  release-tests --source file --main module [--project dir]
+  program     --source file --project dir --main module --name name
+  library     --source file --project dir --main module --name name [--go-path path] [--c prefix]
   bench       --source file --main module [--project dir]
   run-bench   --tests dir [--json] [--filter name] [--benchtime t]
 
@@ -127,7 +124,6 @@ type moduleStep struct {
 	report, json               bool
 	filter, benchTime          string
 	goPath, c                  string
-	release                    bool
 	args                       []string
 }
 
@@ -176,7 +172,6 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.BoolVar(&st.json, "json", false, "")
 	fs.StringVar(&st.goPath, "go-path", "", "")
 	fs.StringVar(&st.c, "c", "", "")
-	fs.BoolVar(&st.release, "release", false, "")
 	fs.StringVar(&st.filter, "filter", "", "")
 	fs.StringVar(&st.benchTime, "benchtime", "", "")
 	fs.Func("seed", "", func(v string) error {
@@ -195,8 +190,8 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 		"api": {"out", "archive", "runtime", "module"}, "generic": {"out", "archive", "api"}, "publish": {"out", "api"}, "impl": {"out", "api"},
 		"link": {"out", "name", "main", "runtime", "godebug"}, "link-tests": {"out", "name", "main", "runtime", "godebug"},
 		"run-tests": {"out", "tests"}, "run-bench": {"tests"},
-		"check": {"out", "source", "project"}, "known": {"out", "project"}, "doc": {"out", "source"}, "bench": {"out", "source", "main"}, "release-tests": {"out", "source", "main"},
-		"release": {"out", "source", "project", "main", "name"},
+		"check": {"out", "source", "project"}, "known": {"out", "project"}, "doc": {"out", "source"}, "bench": {"out", "source", "main"},
+		"program": {"out", "source", "project", "main", "name"},
 		"library": {"out", "source", "project", "main", "name"}, "test": {"out", "name", "main", "runtime", "godebug"},
 	}[st.step]
 	if required == nil {
@@ -222,7 +217,7 @@ func compileModule(ctx context.Context, args []string, opt *Options) int {
 func (st *moduleStep) run(ctx context.Context, opt *Options) int {
 	base := scratchBase()
 	switch st.step {
-	case "go-packages", "release", "library", "bench", "release-tests":
+	case "go-packages", "program", "library", "bench":
 		// These compile Go packages that may use C. The C compiler of Nix leaves out
 		// directories of headers that are neither in its store nor in the
 		// directory of the build, and the place in memory is in none.
@@ -273,14 +268,12 @@ func (st *moduleStep) run(ctx context.Context, opt *Options) int {
 			err = b.checkStep()
 		case "doc":
 			err = b.docStep()
-		case "release":
-			err = b.releaseStep()
+		case "program":
+			err = b.programStep()
 		case "library":
 			err = b.libraryStep()
-		case "release-tests":
-			err = b.runnerStep(modeTest, testDir, testsBinary, testsFile)
 		case "bench":
-			err = b.runnerStep(modeBench, benchDir, "bench", benchFile)
+			err = b.benchStep()
 		case "run-bench":
 			err = b.runBenchStep()
 		}
@@ -537,7 +530,7 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 		}
 		s.needed = b.needed
 	}
-	s.emitOpt = emit.Options{GenImportPath: moduleGen, ProjectFromGen: "../.."}
+	s.emitOpt = emit.Options{GenImportPath: moduleGen, ProjectFromGen: "../..", LineRoot: buildRoot}
 	if goPkgs != "" {
 		s.goEnv = b.moduleGoEnv(goPkgs)
 		s.goImportCache = filepath.Join(goPkgs, goImportDir)

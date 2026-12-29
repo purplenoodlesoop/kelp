@@ -678,32 +678,12 @@ let
       ++ more
     ) (testEnv module);
 
-  # The same for a release build, which the go command makes of the whole program
-  # and so of another derivation.
-  releaseTestBinary =
-    module: whole "kelp-release-tests-${module}" (projectStep "release-tests" module [ ]);
-  releaseTestRun =
-    module: more:
-    stepWith "kelp-release-test-${module}" (
-      [
-        "run-tests"
-        "--tests"
-        "${releaseTestBinary module}"
-      ]
-      ++ testFlags module
-      # Without a name, all but none.
-      ++ lib.optional (filter (word: !lib.hasPrefix "--" word) more == [ ]) "--except"
-      ++ more
-    ) (ownStep // testEnv module);
-
-  # The tests of all modules are the steps that run makes of each, with their
-  # results together. Not one build of them all: in a release build that is a
-  # program of many times the size, which Go does not get done in a large project.
+  # The tests of all modules are the steps of each, with their results together.
   allTests =
-    run: more:
+    more:
     pkgs.runCommandLocal "kelp-tests-${name}"
       {
-        steps = map (module: run module more) testModules;
+        steps = map (module: testRun module more) testModules;
         passAsFile = [ "steps" ];
       }
       ''
@@ -722,14 +702,14 @@ let
   # before what Nix has of the same name in a derivation, but for what it builds
   # by, which looks like the name of a test in "type" alone.
   testsBy =
-    run:
+    more:
     tree (
       module:
       let
-        all = run module [ ];
+        all = testRun module more;
       in
       all
-      // lib.genAttrs (testsIn module) (t: run module [ t ])
+      // lib.genAttrs (testsIn module) (t: testRun module (more ++ [ t ]))
       // {
         inherit (all)
           type
@@ -740,23 +720,13 @@ let
       }
     ) testModules;
 
-  # Without a module, all of them. What is wanted stands before the module: these
-  # words have small letters and modules capital ones, so none is taken for another,
-  # and no test's name for a word.
-  reporting =
-    run: module: more:
-    run module ([ "--report" ] ++ more);
+  # Without a module, all of them. What is wanted stands before the module: this
+  # word has a small letter and modules capital ones, so none is taken for another.
   test =
-    allTests testRun [ ]
-    // testsBy testRun
+    allTests [ ]
+    // testsBy [ ]
     // {
-      results = allTests testRun [ "--report" ] // testsBy (reporting testRun);
-      release =
-        allTests releaseTestRun [ ]
-        // testsBy releaseTestRun
-        // {
-          results = allTests releaseTestRun [ "--report" ] // testsBy (reporting releaseTestRun);
-        };
+      results = allTests [ "--report" ] // testsBy [ "--report" ];
     };
 
   # Everything that is wrong in the project, whichever program uses it.
@@ -836,55 +806,53 @@ let
 
   checks = listToAttrs (lib.concatMap testsOf testModules);
 
-  development =
+  program =
     name: main:
     let
-      program = programOf [ main ];
+      linked = programOf [ main ];
     in
-    program.link "link" name [
+    linked.link "link" name [
       "--main"
       main
     ] { }
     // {
-      inherit (program) modules;
+      inherit (linked) modules;
     };
 
-  # A release build is one derivation: it compiles the program as a whole, and
-  # Go's standard library comes compiled, and is read where it is.
-  release =
-    name: main:
-    whole name (
-      projectStep "release" main [
-        "--name"
-        name
-      ]
-    );
-  # The same for another system, with the Go compiler of this one. There is no C
-  # compiler for that system here, so the step refuses a program that needs C.
-  releaseFor =
+  # For another system a program is one derivation: the go command builds it from
+  # nothing, with the Go compiler of this system and Go's standard library compiled
+  # for the other. There is no C compiler for that system here, so the step refuses a
+  # program that needs C.
+  programFor =
     system: name: main:
     let
       platform = lib.systems.elaborate system;
       target = { inherit (platform.go) GOOS GOARCH; };
     in
-    (release name main).overrideAttrs (
-      target
-      // {
-        CGO_ENABLED = "0";
-        buildInputs = [ ];
-        goCache = import ./go-std-cache.nix {
-          inherit pkgs target;
-          erasing = erases && erasesOn platform;
-        };
-        # The tools of this system know no programs of another, and one for macOS
-        # has a signature over all of it.
-        dontStrip = true;
-        dontPatchELF = true;
-      }
-    );
+    (whole name (
+      projectStep "program" main [
+        "--name"
+        name
+      ]
+    )).overrideAttrs
+      (
+        target
+        // {
+          CGO_ENABLED = "0";
+          buildInputs = [ ];
+          goCache = import ./go-std-cache.nix {
+            inherit pkgs target;
+            erasing = erases && erasesOn platform;
+          };
+          # The tools of this system know no programs of another, and one for macOS
+          # has a signature over all of it.
+          dontStrip = true;
+          dontPatchELF = true;
+        }
+      );
   # So is the Go package of a library.
   library =
-    more: name:
+    name:
     {
       module,
       path ? null,
@@ -907,7 +875,6 @@ let
             "--c"
             c
           ]
-          ++ more
         )
       );
   # The command of a step that takes the project and one module of it.
@@ -963,14 +930,10 @@ if erases && canErase && !erasing then
   } project
 else
   {
-    development = programs development;
-    release = programs release;
-    cross = system: programs (releaseFor system);
-    # The same of the Go packages of the libraries.
-    libraries = {
-      development = lib.mapAttrs (library [ ]) libraries;
-      release = lib.mapAttrs (library [ "--release" ]) libraries;
-    };
+    programs = programs program;
+    cross = system: programs (programFor system);
+    # The Go packages of the libraries.
+    libraries = lib.mapAttrs library libraries;
     # The tests of every module of the project, as checks for a flake.
     inherit checks;
     # What is asked for by name while working on the project.
@@ -986,7 +949,6 @@ else
     inherit testProject;
     # The binary that runs a module's tests, for those that run them elsewhere.
     testBinaries = lib.genAttrs testModules testBinary;
-    releaseTestBinaries = lib.genAttrs testModules releaseTestBinary;
     # Every module of the project, also those no program uses.
     types = pkgs.writeText "${name}-types" (
       concatStringsSep "\n" (

@@ -35,7 +35,7 @@
 //	}
 //
 // Diagnostics are written in both output formats, and both must match "want".
-// Cases that run a program or tests do so a second time as a release build,
+// Cases that run a program or tests do so a second time without the optimizer,
 // with the same expectations.
 //
 // "go test ./tests/... -update" rewrites every "want" from the actual
@@ -208,8 +208,8 @@ func runCase(t *testing.T, dir string) {
 	}
 	changed := run(t, proj, lib, &c, false, &c.Want)
 	if c.Command == "run" || c.Command == "test" || c.Command == "build" {
-		// A release build behaves the same.
-		t.Run("release", func(t *testing.T) {
+		// The optimizer makes no difference.
+		t.Run("plain", func(t *testing.T) {
 			if !*update {
 				run(t, proj, lib, &c, true, &c.Want)
 			}
@@ -244,7 +244,7 @@ func checkFormatting(t *testing.T, src string, canonical bool) {
 	copyTree(t, src, dir, func(rel string) bool { return rel != "vendor" })
 	pass := func(check bool) []string {
 		t.Helper()
-		opt := whole(nil, dir, false)
+		opt := whole(nil, dir)
 		changed, ds, err := driver.Fmt(context.Background(), opt, []string{"."}, check)
 		if err != nil {
 			t.Fatal(err)
@@ -270,8 +270,8 @@ func checkFormatting(t *testing.T, src string, canonical bool) {
 // whole are the options of a run that makes a program from nothing, all its
 // modules in one session of the compiler. No step of Nix works like that, so it
 // is what the steps are held to. lib is the root of the Lib.* modules, or nil.
-func whole(lib fs.FS, dir string, release bool) *driver.Options {
-	return &driver.Options{Dir: dir, LibFS: lib, Release: release, Stats: &driver.Stats{}}
+func whole(lib fs.FS, dir string) *driver.Options {
+	return &driver.Options{Dir: dir, LibFS: lib, Stats: &driver.Stats{}}
 }
 
 // said is what the compiler says of a project.
@@ -310,15 +310,15 @@ func says(t *testing.T, opt *driver.Options, ds []diag.Diagnostic, err error) sa
 // checked is what the compiler says of all modules of a project.
 func checked(t *testing.T, dir string) said {
 	t.Helper()
-	opt := whole(nil, dir, false)
+	opt := whole(nil, dir)
 	ds, err := driver.Check(context.Background(), opt, []string{"."})
 	return says(t, opt, ds, err)
 }
 
 // tested runs all tests of a project, which must pass.
-func tested(t *testing.T, dir string, release bool) {
+func tested(t *testing.T, dir string) {
 	t.Helper()
-	opt := whole(nil, dir, release)
+	opt := whole(nil, dir)
 	results, ds, err := driver.Test(context.Background(), opt, []string{"."})
 	if r := says(t, opt, ds, err); r.exit != 0 {
 		t.Fatal(r.human)
@@ -331,9 +331,9 @@ func tested(t *testing.T, dir string, release bool) {
 }
 
 // built makes the program Main of a project and returns its path.
-func built(t *testing.T, dir string, release bool) string {
+func built(t *testing.T, dir string) string {
 	t.Helper()
-	opt, bin := whole(nil, dir, release), filepath.Join(t.TempDir(), "main")
+	opt, bin := whole(nil, dir), filepath.Join(t.TempDir(), "main")
 	ds, err := driver.Build(context.Background(), opt, "Main.kelp", bin)
 	if r := says(t, opt, ds, err); r.exit != 0 {
 		t.Fatal(r.human)
@@ -366,9 +366,10 @@ type result struct {
 
 // run does what a case asks for and compares it with w; with -update it rewrites
 // w and reports whether it changed.
-func run(t *testing.T, proj string, lib fs.FS, c *testCase, release bool, w *want) bool {
+func run(t *testing.T, proj string, lib fs.FS, c *testCase, plain bool, w *want) bool {
 	t.Helper()
-	opt := whole(lib, proj, release)
+	opt := whole(lib, proj)
+	opt.Plain = plain
 	var g want
 	var output string
 	of := func(ds []diag.Diagnostic, err error) {

@@ -1,7 +1,7 @@
 package emit
 
-// Release builds: the same programs through the optimizer (internal/opt),
-// which must behave as in development builds.
+// The same programs through the optimizer (internal/opt), which must behave as they
+// do when their code is written as it was checked.
 
 import (
 	"os"
@@ -15,36 +15,15 @@ import (
 	"kelp/internal/opt"
 )
 
-// optimize makes the whole program of the tests in mods.
-func optimize(t testing.TB, mods []*core.Module, entry string) []*core.Module {
+// optimize makes every module faster by itself, with what those below it publish.
+func optimize(t testing.TB, mods []*core.Module) []*core.Module {
 	t.Helper()
-	if entry == "" && os.Getenv("KELP_ONE") != "" {
-		return oneBuild(t, mods) // the same tests of the other build
-	}
-	cfg := opt.Config{Entry: entry, Large: LargeTypes(mods), Verify: true}
-	if entry == "" {
-		for _, m := range mods {
-			if len(m.Tests) > 0 {
-				cfg.Tests = append(cfg.Tests, m.Name)
-			}
-		}
-	}
-	m, err := opt.Program(mods, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return []*core.Module{m}
+	return optimizeWith(t, mods, func(user, m int) bool { return true })
 }
 
-// oneBuild optimizes every module by itself, with what those below it publish.
-func oneBuild(t testing.TB, mods []*core.Module) []*core.Module {
-	t.Helper()
-	return oneBuildWith(t, mods, func(user, m int) bool { return true })
-}
-
-// oneBuildWith gives each module what those of the modules below it publish that
+// optimizeWith gives each module what those of the modules below it publish that
 // takes says: a build by modules gives only what is mentioned.
-func oneBuildWith(t testing.TB, mods []*core.Module, takes func(user, m int) bool) []*core.Module {
+func optimizeWith(t testing.TB, mods []*core.Module, takes func(user, m int) bool) []*core.Module {
 	t.Helper()
 	core.KnowAllFields(mods)
 	cfg := opt.Config{Large: LargeTypes(mods), Verify: true}
@@ -75,36 +54,27 @@ func oneBuildWith(t testing.TB, mods []*core.Module, takes func(user, m int) boo
 	return out
 }
 
-// runKelpTestsBoth runs the tests as a development and as a release build,
-// which must agree.
+// runKelpTestsBoth runs the tests as they were checked and with every module
+// optimized, which must agree.
 func runKelpTestsBoth(t *testing.T, mods []*core.Module) ([]corpusResult, string) {
 	t.Helper()
-	dev, stderr := runKelpTests(t, mods)
-	if len(dev) == 0 {
+	plainly, stderr := runKelpTests(t, mods)
+	if len(plainly) == 0 {
 		t.Fatalf("no results\n%s", stderr)
 	}
-	res, relerr := runKelpTests(t, optimize(t, mods, ""))
-	if len(res) != len(dev) {
-		t.Fatalf("%d results in a release build, %d in a development build\n%s", len(res), len(dev), relerr)
+	optimized, errs := runKelpTests(t, optimize(t, mods))
+	if len(optimized) != len(plainly) {
+		t.Fatalf("%d results with every module optimized, %d as they were checked\n%s", len(optimized), len(plainly), errs)
 	}
-	for i, r := range res {
-		if r != dev[i] {
-			t.Errorf("a release build gives %+v\na development build %+v", r, dev[i])
+	for i, r := range optimized {
+		if r != plainly[i] {
+			t.Errorf("with every module optimized %+v\nas they were checked %+v", r, plainly[i])
 		}
 	}
-	one, oneerr := runKelpTests(t, oneBuild(t, mods))
-	if len(one) != len(dev) {
-		t.Fatalf("%d results with every module optimized, %d in a development build\n%s", len(one), len(dev), oneerr)
-	}
-	for i, r := range one {
-		if r != dev[i] {
-			t.Errorf("with every module optimized %+v\na development build gives %+v", r, dev[i])
-		}
-	}
-	return dev, stderr
+	return plainly, stderr
 }
 
-func TestReleaseCorpus(t *testing.T) {
+func TestOptimizedCorpus(t *testing.T) {
 	goTool(t)
 	progs := corpusPrograms(t)
 	var names []string
@@ -123,29 +93,29 @@ func TestReleaseCorpus(t *testing.T) {
 // TestStateInCells: a State that other goroutines reach is the runtime's, and
 // another one of the same type in the program is still a plain variable.
 func TestStateInCells(t *testing.T) {
-	m := optimize(t, compileKelp(t, map[string]string{"Main": `import Std.Array
+	mods := optimize(t, compileKelp(t, map[string]string{"Main": `import Std.Array
 import Std.Task
 
 effect Counter {
   Int next()
 }
 
-(Int, Int) shared[Async]() {
+(Int, Int) _shared[Async]() {
   runState(0, () -> match Foldable.sum(Task.all([1, 2], 2, (_) -> Counter.next())) {
     Counter.next() -> State.modify((n) -> (n, n + 1))
   })
 }
 
-(Int, Int) alone() {
+(Int, Int) _alone() {
   runState(1, () -> Foldable.fold([1, 2, 3], 0, (sum, x) -> State.modify((n) -> (sum + n, n * x))))
 }
 
 both[Test, Async]() {
-  (_, two) = shared()
-  Test.assertEqual((2, (4, 6)), (two, alone()))
+  (_, two) = _shared()
+  Test.assertEqual((2, (4, 6)), (two, _alone()))
 }
-`}), "")[0]
-	out, err := Module(m, opts())
+`}))
+	out, err := Module(mods[len(mods)-1], opts())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,10 +131,10 @@ both[Test, Async]() {
 	}
 }
 
-// TestDumpRelease prints the optimized Go of a Kelp file or folder, for development:
+// TestDumpOptimized prints the optimized Go of a Kelp file or folder, for development:
 //
-//	KELP_DUMP=path/Main.kelp go test ./internal/emit -run TestDumpRelease -v
-func TestDumpRelease(t *testing.T) {
+//	KELP_DUMP=path/Main.kelp go test ./internal/emit -run TestDumpOptimized -v
+func TestDumpOptimized(t *testing.T) {
 	path := os.Getenv("KELP_DUMP")
 	if path == "" {
 		t.Skip("set KELP_DUMP to a Kelp file")
@@ -186,17 +156,16 @@ func TestDumpRelease(t *testing.T) {
 		files[name] = string(src)
 	}
 	mods := compileKelp(t, files)
-	entry := "Main"
-	for _, m := range mods {
-		if len(m.Tests) > 0 {
-			entry = ""
-		}
-	}
 	o := opts()
 	o.NoLineDirectives = true
-	out, err := Module(optimize(t, mods, entry)[0], o)
-	if err != nil {
-		t.Fatal(err)
+	for _, m := range optimize(t, mods) {
+		if files[m.Name] == "" {
+			continue
+		}
+		out, err := Module(m, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Log("\n" + string(out[0].Content))
 	}
-	t.Log("\n" + string(out[0].Content))
 }

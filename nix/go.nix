@@ -68,7 +68,7 @@ let
     src = ../tools/protoc-gen-kelp;
     main = "Main";
   };
-  protoc-gen-kelp = generator.packages.${system}.release;
+  protoc-gen-kelp = generator.packages.${system}.default;
   generator-tests = pkgs.linkFarm "generator-tests" generator.checks.${system};
 
   # Lib.Protobuf, Lib.Rpc and Lib.Sqlite against Go's own implementations. Their

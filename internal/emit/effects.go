@@ -116,7 +116,7 @@ func (e *emitter) handlerType(env *tenv, label types.Type) string {
 	if rtEffects[q] {
 		return "*" + e.rt(core.HandlerIdent(q.Name)+typeArgList(targs))
 	}
-	return "*" + e.qual(q.Module) + core.HandlerIdent(e.name(q)) + typeArgList(targs)
+	return "*" + e.qual(q.Module) + core.HandlerIdent(q.Name) + typeArgList(targs)
 }
 
 // get looks the handler of a label up in a context; push adds one. env is
@@ -170,7 +170,7 @@ func (e *emitter) handlerDecl(info *types.EffectInfo) string {
 		guards = append(guards, core.OpField(op.Name)+": func("+strings.Join(ps, ", ")+") "+res+" {\ns.Check("+quote(info.Name.Name)+
 			")\nreturn b."+core.OpField(op.Name)+"("+strings.Join(as, ", ")+")\n},")
 	}
-	id := core.HandlerIdent(e.name(info.Name))
+	id := core.HandlerIdent(info.Name.Name)
 	fields = append(fields, "S *"+e.rt("Shared"))
 	self := id + typeArgList(params)
 	return "// " + id + " is a handler of effect " + info.Name.Name + ".\ntype " + id + typeParamDecl(params) +

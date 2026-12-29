@@ -769,7 +769,7 @@ func TestRandomMatches(t *testing.T) {
 				o := opts()
 				o.armByArm = armByArm
 				if i == 2 {
-					mods = optimize(t, mods, "")
+					mods = optimize(t, mods)
 				}
 				res, stderr := runKelpTestsWith(t, mods, o)
 				if len(res) != len(sources) {

@@ -581,7 +581,7 @@ func (r *reducer) exitType(result types.Type, hs []*handlerVal) types.Type {
 	n := len(hs)
 	d := r.exits[n]
 	if d == nil {
-		d = &types.DataInfo{Name: localName(r.home(), types.QName{Module: ProgramModule, Name: "Exit" + itoa(n)})}
+		d = &types.DataInfo{Name: types.QName{Module: r.home(), Name: "Program.Exit" + itoa(n)}}
 		for i := range n + 1 {
 			name, v := "Done", &types.Var{Name: "r", ID: 0, Kind: types.KStar}
 			if i > 0 {

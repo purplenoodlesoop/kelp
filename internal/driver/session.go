@@ -242,10 +242,7 @@ func (s *session) compile(paths []string) error {
 	s.roots = slices.Compact(s.roots)
 
 	s.goProgram()
-	s.emitOpt = emit.Options{GenImportPath: proj.modPath + "/" + genRel, ProjectFromGen: "../.."}
-	if s.opt.Release {
-		s.emitOpt.LineRoot = buildRoot
-	}
+	s.emitOpt = emit.Options{GenImportPath: proj.modPath + "/" + genRel, ProjectFromGen: "../..", LineRoot: buildRoot}
 	if s.library != nil {
 		fromGen, err := filepath.Rel(s.library.genDir(), proj.root)
 		if err != nil {

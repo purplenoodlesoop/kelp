@@ -91,19 +91,12 @@ func mayUseC(environ []string) bool {
 // goBuild runs "go build" for the generated package pkg in the project root and
 // writes the binary to the file to.
 //
-// A release and what only runs tests are linked without the symbol table and the
-// data for debuggers, about 30 MB of a large one. A crash names its place all
-// the same: the runtime has a table of its own for that. A release also does not
-// name the directories it was built in and that of the Go toolchain, which Nix
-// would otherwise install along with it.
+// It is linked without the symbol table and the data for debuggers, about 30 MB of a
+// large one. A crash names its place all the same: the runtime has a table of its own
+// for that. Nor does it name the directories it was built in and that of the Go
+// toolchain, which Nix would otherwise install along with it.
 func (s *session) goBuild(pkg, to string) error {
-	args := []string{"build", "-buildvcs=false", "-o", to}
-	if s.opt.Release {
-		args = append(args, "-trimpath")
-	}
-	if s.opt.Release || s.runner() {
-		args = append(args, "-ldflags="+strings.Join(withoutSymbols, " "))
-	}
+	args := []string{"build", "-buildvcs=false", "-trimpath", "-ldflags=" + strings.Join(withoutSymbols, " "), "-o", to}
 	cmd := s.stoppable("go", append(args, "./"+genRel+"/"+pkg)...)
 	cmd.Dir, cmd.Env = s.proj.root, s.buildEnv()
 	return s.goOutput(cmd)

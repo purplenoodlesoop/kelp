@@ -1,5 +1,5 @@
-# Go's standard library in the go command's own cache, for release builds,
-# which that command makes. It changes only with the pinned Go.
+# Go's standard library in the go command's own cache, for what that
+# command makes: programs for another system, libraries and benchmarks. It changes only with the pinned Go.
 {
   pkgs,
   # As in program.nix.

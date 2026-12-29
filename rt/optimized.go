@@ -2,7 +2,7 @@ package rt
 
 import "strconv"
 
-// Natives that only the release optimizer calls (internal/opt/library.go), on
+// Natives that only the optimizer calls (internal/opt/library.go), on
 // arrays and cells that nothing else holds yet.
 
 // AppendInt appends the text of an Int, for a string that is made of several parts.

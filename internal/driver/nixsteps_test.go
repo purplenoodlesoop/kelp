@@ -689,7 +689,7 @@ func TestNixStepsAgreeWithABuild(t *testing.T) {
 					}
 				} else {
 					good = now
-					v.prints = run(builtWhole(t, dir, false))
+					v.prints = run(builtWhole(t, dir))
 				}
 				versions = append(versions, v)
 			}

@@ -13,8 +13,8 @@ import (
 //
 // Which code may run on another goroutine is hard to foresee, since a State can
 // be reached through the arms of any number of handlers. So the finished
-// program is looked at instead: in one that can have more than one goroutine a
-// cell may be used only by the function that made it and by those it is
+// module is looked at instead: nobody knows how many goroutines the program around it
+// has, so a cell may be used only by the function that made it and by those it is
 // handed to in a call. Where a function value or the arm of a handler holds a
 // cell, nothing is known of who runs it and when, and the program is reduced
 // again with that State left to the runtime. Which one that is is known by the
@@ -24,9 +24,6 @@ import (
 // sharedCells lists the copies of runState whose State must not be in a cell.
 func (r *reducer) sharedCells() map[string]bool {
 	shared := map[string]bool{}
-	if !r.hasTasks() {
-		return shared
-	}
 	params := map[types.QName][]*core.Var{}
 	for _, d := range r.out.Defs {
 		params[d.Name] = d.Params
@@ -180,78 +177,4 @@ func (w *cellWalk) expr(x core.Expr, place int) {
 		}
 	}
 	core.Children(x, func(c core.Expr) { w.expr(c, place) })
-}
-
-// hasTasks reports whether Kelp code may run in more than one goroutine:
-// something requires Async, Go is given a function that performs effects, or the
-// program is a library.
-// That is what sets rt.Tasks too. In code that is still polymorphic a function
-// whose requirements are a variable may perform any effect. A function that is a
-// field of an unnamed struct, or the result of another function, can require only
-// Go: the checker sees to that.
-func (r *reducer) hasTasks() bool {
-	if r.tasks != nil {
-		return *r.tasks
-	}
-	found := r.home() != "" // nobody knows what the program around a module does
-	given := func(x core.Expr) {
-		if x != nil {
-			for _, fn := range functionsIn(core.TypeOf(x)) {
-				if len(labelsOf(fn)) > 0 || canonicalRow(fn.Effects).Tail != nil {
-					found = true
-				}
-			}
-		}
-	}
-	look := func(x core.Expr) {
-		core.Walk(x, func(x core.Expr) {
-			switch x := x.(type) {
-			case *core.GoCall:
-				given(x.Recv)
-				for _, a := range x.Args {
-					given(a)
-				}
-			case *core.GoBuild:
-				given(x.Base)
-				for _, f := range x.Fields {
-					given(f.Value)
-				}
-			case *core.Lambda, *core.Call:
-				t := core.TypeOf(x)
-				if c, ok := x.(*core.Call); ok {
-					t = core.TypeOf(c.Fn)
-				}
-				for _, l := range labelsOf(t) {
-					found = found || typeKey(l) == asyncKey
-				}
-			}
-		})
-	}
-	for _, d := range r.in.Defs {
-		if d.Body != nil {
-			if _, ok := types.Resolve(d.Scheme.Type).(*types.Func); ok {
-				for _, l := range labelsOf(d.Scheme.Type) {
-					found = found || typeKey(l) == asyncKey
-				}
-			}
-			look(d.Body)
-		}
-	}
-	for _, c := range r.in.Classes {
-		for _, d := range c.Defaults {
-			if d.Body != nil {
-				look(d.Body)
-			}
-		}
-	}
-	for _, in := range r.in.Instances {
-		for _, m := range in.Methods {
-			look(m.Body)
-		}
-	}
-	for _, q := range r.in.Roots {
-		found = found || q.Name == core.LibraryStart // Go calls it from any goroutine
-	}
-	r.tasks = &found
-	return found
 }

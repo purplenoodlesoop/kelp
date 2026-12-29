@@ -113,9 +113,6 @@ func foldStep(c *core.Call) *core.Lambda {
 // growFolds finds the folds of the module in which an array grows. Those
 // around others come first.
 func (e *emitter) growFolds() {
-	if e.m.Whole {
-		return
-	}
 	e.eachBody(func(x core.Expr) {
 		walkExpr(x, func(x core.Expr) {
 			c, ok := x.(*core.Call)
@@ -160,9 +157,6 @@ func (e *emitter) eachBody(fn func(core.Expr)) {
 // growLoop finds the parameters of a function that calls itself in tail
 // position which grow from round to round.
 func (e *emitter) growLoop(params []*core.Var, body core.Expr, again func(*core.Call) bool) {
-	if e.m.Whole {
-		return
-	}
 	for i, p := range params {
 		if !isArray(p.Type) {
 			continue

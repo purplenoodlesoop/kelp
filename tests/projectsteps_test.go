@@ -108,7 +108,7 @@ func TestDocStepWritesTheDocumentation(t *testing.T) {
 			t.Error(err)
 			continue
 		}
-		opt := whole(nil, proj, false)
+		opt := whole(nil, proj)
 		var want bytes.Buffer
 		if module == "" {
 			uses, ds, err := driver.Trusted(context.Background(), opt, "")

@@ -170,7 +170,7 @@ main[Go]() {
 		{"int", "x + y", "2\n"},
 	} {
 		add(c.number, c.result)
-		if got := command(t, dir, built(t, dir, false)); got != c.want {
+		if got := command(t, dir, built(t, dir)); got != c.want {
 			t.Errorf("%s, %s: %q, want %q", c.number, c.result, got, c.want)
 		}
 	}

@@ -42,7 +42,7 @@ func TestRedirectOutOfTls(t *testing.T) {
 		return !strings.HasSuffix(rel, ".kelp") && rel != "flake.nix"
 	})
 	write(t, filepath.Join(proj, "Main.kelp"), client)
-	bin := built(t, proj, false)
+	bin := built(t, proj)
 	cert := filepath.Join(proj, "cert.pem")
 	data := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: secure.Certificate().Raw})
 	if err := os.WriteFile(cert, data, 0o600); err != nil {

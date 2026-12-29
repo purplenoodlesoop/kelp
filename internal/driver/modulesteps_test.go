@@ -22,10 +22,10 @@ import (
 // the same sources as a whole, from nothing.
 
 // builtWhole builds the program Main of the project in dir and returns its path.
-func builtWhole(t *testing.T, dir string, release bool) string {
+func builtWhole(t *testing.T, dir string) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "whole")
-	ds, err := Build(context.Background(), &Options{Dir: dir, Release: release}, "Main.kelp", bin)
+	ds, err := Build(context.Background(), &Options{Dir: dir}, "Main.kelp", bin)
 	if err != nil || len(ds) > 0 {
 		t.Fatal(err, ds)
 	}
@@ -331,7 +331,7 @@ func sameInSteps(t *testing.T, files map[string]string) string {
 		}
 		return string(out)
 	}
-	want := run(builtWhole(t, dir, false))
+	want := run(builtWhole(t, dir))
 	bin, modules := buildInSteps(t, dir)
 	if got := run(bin); got != want {
 		t.Errorf("built in steps the program prints\n%s\nand built as a whole\n%s", got, want)

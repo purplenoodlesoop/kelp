@@ -396,6 +396,6 @@ func (f *tfn) defaultCallee(fd *fundef) *callee {
 		dicts: append([]core.Dict{self}, dictRefs(fd.dicts[n:])...),
 		fd:    f.e.byKey[defaultKey(d.class.Name, d.method.Name)],
 	}
-	f.instantiate(c, d.targs, f.e.qual(d.class.Name.Module), core.DefaultMethodIdent(f.e.name(d.class.Name), d.method.Name))
+	f.instantiate(c, d.targs, f.e.qual(d.class.Name.Module), core.DefaultMethodIdent(d.class.Name.Name, d.method.Name))
 	return c
 }

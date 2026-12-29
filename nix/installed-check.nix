@@ -9,17 +9,7 @@ let
   inherit (pkgs.stdenv.hostPlatform) system;
 
   programs =
-    lib.concatMapAttrs
-      (
-        name: settings:
-        let
-          built = (project ({ main = "Main"; } // settings)).packages.${system};
-        in
-        {
-          ${name} = built.release;
-          "${name}-development" = built.default;
-        }
-      )
+    lib.mapAttrs (_: settings: (project ({ main = "Main"; } // settings)).packages.${system}.default)
       {
         hello.src = ../template;
         http.src = ../examples/http;

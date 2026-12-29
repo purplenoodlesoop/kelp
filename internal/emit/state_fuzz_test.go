@@ -1,11 +1,11 @@
 package emit
 
 // Random programs that keep arrays and maps in States and change them there,
-// for what a release build does in place: old versions of the State stay in use,
+// for what the optimizer does in place: old versions of the State stay in use,
 // its parts move between States, functions and closures, and a match may end
 // the code between a change and the update that stores it. Every test fails with
-// a text of all it has, and a release build has to agree with a development
-// build. A third of the programs hands values to tasks.
+// a text of all it has, and the optimized modules have to agree with those that
+// were checked. A third of the programs hands values to tasks.
 //
 // go test ./internal/emit -run TestRandomStates (KELP_FUZZ_PROGRAMS and
 // KELP_FUZZ_SEED widen or move the search).

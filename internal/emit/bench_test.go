@@ -14,8 +14,6 @@ import (
 
 	"kelp/internal/core"
 	"kelp/internal/goimport"
-	"kelp/internal/opt"
-	"kelp/internal/types"
 )
 
 var emitBench = flag.Bool("emitbench", false, "compile the benchmark programs and run their Go benchmarks (slow)")
@@ -39,7 +37,7 @@ func benchGoMod(t testing.TB) string {
 //	go test ./internal/emit -run TestEmittedBenchmarks -emitbench -v
 //
 // KELP_BENCH_BUILD says how the emitted form is made: "optimized", as programs
-// are, "release" or "checked". KELP_BENCH selects some of the benchmarks, as -bench does, and
+// are, or "checked", as it is without the optimizer. KELP_BENCH selects some of the benchmarks, as -bench does, and
 // KELP_BENCH_ROUNDS is how often each runs, and KELP_BENCH_LOG how many megabytes
 // ChatLog reads. KELP_BENCH_HASKELL is the program of
 // bench/haskell, which then takes its turn too; `nix run .#bench` builds it.
@@ -80,13 +78,7 @@ func TestBenchmarkAllocations(t *testing.T) {
 	if _, err := os.Stat(filepath.Join("..", "..", "bench", "go.mod")); err != nil {
 		t.Skip("the Go forms in bench/ are not here")
 	}
-	for _, build := range []string{optimizedBuild, releaseBuild} {
-		t.Run(build, func(t *testing.T) { benchmarkAllocations(t, build) })
-	}
-}
-
-func benchmarkAllocations(t *testing.T, build string) {
-	bin, run := buildBench(t, build)
+	bin, run := buildBench(t, optimizedBuild)
 	run(bin, "-test.run", ".")
 	out := run(bin, "-test.run", "^$", "-test.bench", ".", "-test.benchmem", "-test.benchtime", "10x")
 	line := regexp.MustCompile(`(?m)^Benchmark(\S+?)/emitted(\S*?)(?:-\d+)?\s.*?(\d+) allocs/op$`)
@@ -110,20 +102,19 @@ func benchmarkAllocations(t *testing.T, build string) {
 			t.Errorf("%s: %d allocations, want %d", name, n, w)
 		}
 	}
-	if *update && build == optimizedBuild {
+	if *update {
 		if err := os.WriteFile(file, []byte(now.String()), 0o644); err != nil {
 			t.Fatal(err)
 		}
-	} else if !*update && seen != len(want) {
+	} else if seen != len(want) {
 		t.Errorf("%d benchmarks, want %d\n%s", seen, len(want), out)
 	}
 }
 
 // The builds that the benchmark programs are measured as: with every module
-// optimized, as a release build, and as they are checked.
+// optimized, and as they are checked.
 const (
 	optimizedBuild = "optimized"
-	releaseBuild   = "release"
 	checkedBuild   = "checked"
 )
 
@@ -138,9 +129,7 @@ func buildBench(t *testing.T, build string) (bin string, run func(name string, a
 	}
 	switch build {
 	case optimizedBuild:
-		mods = oneBuild(t, mods)
-	case releaseBuild:
-		src, mods = releaseBench(t, src, mods)
+		mods = optimize(t, mods)
 	case checkedBuild:
 	default:
 		t.Fatalf("no build %q", build)
@@ -181,40 +170,6 @@ func buildBench(t *testing.T, build string) (bin string, run func(name string, a
 	bin = filepath.Join(dir, "harness.test")
 	run(goTool(t), "test", "-c", "-o", bin, ".")
 	return bin, run
-}
-
-var (
-	benchImport = regexp.MustCompile("\tL(\\w+) \"" + genPath + "/(.*)\"\n")
-	benchName   = regexp.MustCompile(`\bL(\w+)\.([VA])_(\w+)`)
-)
-
-// releaseBench optimizes the benchmark programs as one and makes the harness
-// use the names of its package.
-func releaseBench(t *testing.T, src []byte, mods []*core.Module) ([]byte, []*core.Module) {
-	cfg := opt.Config{Large: LargeTypes(mods), Verify: true}
-	modules, seen := map[string]string{}, map[types.QName]bool{}
-	for _, p := range benchImport.FindAllStringSubmatch(string(src), -1) {
-		modules[p[1]] = strings.ReplaceAll(p[2], "/", ".")
-	}
-	out := benchName.ReplaceAllStringFunc(string(src), func(s string) string {
-		p := benchName.FindStringSubmatch(s)
-		q := types.QName{Module: modules[p[1]], Name: p[3]}
-		if p[2] == "A" {
-			return "LProgram." + core.DataIdent(q.String())
-		}
-		if !seen[q] {
-			seen[q] = true
-			cfg.Roots = append(cfg.Roots, q)
-		}
-		return "LProgram." + core.ValueIdent(q.String())
-	})
-	out = benchImport.ReplaceAllString(out, "")
-	out = strings.Replace(out, "import (\n", "import (\n\tLProgram \""+genPath+"/Program\"\n", 1)
-	m, err := opt.Program(mods, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return []byte(out), []*core.Module{m}
 }
 
 // compileBench checks the benchmark programs with an importer rooted in a

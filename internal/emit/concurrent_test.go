@@ -1,7 +1,7 @@
 package emit
 
-// Concurrency: the programs of testdata/concurrent, whose tests must pass in
-// development and in release builds, and under Go's race detector as well.
+// Concurrency: the programs of testdata/concurrent, whose tests must pass with
+// the code as it was checked and with every module optimized, and under Go's race detector as well.
 
 import (
 	"os"
@@ -78,9 +78,9 @@ func concurrentProject(t *testing.T, files map[string]string) (dir string, mods 
 	return concurrentBuild(t, files, false)
 }
 
-// concurrentBuild is concurrentProject for a development or a release build,
-// of which the modules are then the one that the optimizer made.
-func concurrentBuild(t *testing.T, files map[string]string, release bool) (dir string, mods []*core.Module) {
+// concurrentBuild is concurrentProject with the modules as they were checked, or
+// optimized.
+func concurrentBuild(t *testing.T, files map[string]string, optimized bool) (dir string, mods []*core.Module) {
 	t.Helper()
 	goTool(t)
 	imp, err := helpOnce()
@@ -92,8 +92,8 @@ func concurrentBuild(t *testing.T, files map[string]string, release bool) (dir s
 		t.Fatal(err)
 	}
 	mods = compileKelpWith(t, files, imp)
-	if release {
-		mods = optimize(t, mods, "")
+	if optimized {
+		mods = optimize(t, mods)
 	}
 	return project(t, mods, map[string]string{"help/help.go": string(src)}), mods
 }
@@ -134,25 +134,25 @@ func TestConcurrent(t *testing.T) {
 		t.Fatalf("no programs: %v", err)
 	}
 	for _, file := range files {
-		for _, release := range []bool{false, true} {
+		for _, optimized := range []bool{false, true} {
 			name := strings.TrimSuffix(filepath.Base(file), ".kelp")
-			if release {
-				name += "/release"
+			if optimized {
+				name += "/optimized"
 			}
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
-				testConcurrent(t, file, release)
+				testConcurrent(t, file, optimized)
 			})
 		}
 	}
 }
 
-func testConcurrent(t *testing.T, file string, release bool) {
+func testConcurrent(t *testing.T, file string, optimized bool) {
 	src, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, mods := concurrentBuild(t, map[string]string{"Main": string(src)}, release)
+	dir, mods := concurrentBuild(t, map[string]string{"Main": string(src)}, optimized)
 	var tested []*core.Module
 	for _, m := range mods {
 		if len(m.Tests) > 0 {
