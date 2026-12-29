@@ -71,6 +71,8 @@ type gen struct {
 	ask    *int64 // value of ask() when inside an Ask handler
 	exc    bool   // inside an Exc handler: raise may be performed
 	budget int
+	// layered, when set, has functions of other modules to call.
+	layered *layered
 }
 
 func (g *gen) fresh(p string) string { g.n++; return p + strconv.Itoa(g.n) }
@@ -236,6 +238,11 @@ func (g *gen) expr(t gtype, depth int) (string, any) {
 		}
 		v := g.randValue(t)
 		return lit(t, v), v
+	}
+	if g.layered != nil && g.r.Intn(3) == 0 {
+		if x, v, ok := g.layered.call(g, t); ok {
+			return x, v
+		}
 	}
 	d := depth - 1
 	switch g.r.Intn(4) {

@@ -7,8 +7,11 @@ package emit
 
 import (
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"kelp/internal/randprog"
@@ -36,6 +39,40 @@ func TestRandomPrograms(t *testing.T) {
 			for _, r := range res {
 				if r.Status != "pass" {
 					t.Errorf("%s: %s\nprogram:\n%s", r.Test, r.Message, src)
+					return
+				}
+			}
+		})
+	}
+}
+
+// TestRandomModules is TestRandomPrograms for programs of several modules, where
+// one module handles what the functions of another require.
+func TestRandomModules(t *testing.T) {
+	goTool(t)
+	programs, seed := 6, int64(1)
+	if s := os.Getenv("KELP_FUZZ_PROGRAMS"); s != "" {
+		programs, _ = strconv.Atoi(s)
+	}
+	if s := os.Getenv("KELP_FUZZ_SEED"); s != "" {
+		seed, _ = strconv.ParseInt(s, 10, 64)
+	}
+	for i := range programs {
+		s := seed + int64(i)
+		t.Run(fmt.Sprintf("seed%d", s), func(t *testing.T) {
+			t.Parallel()
+			files := randprog.Modules(s, 12)
+			var program strings.Builder
+			for _, name := range slices.Sorted(maps.Keys(files)) {
+				program.WriteString("// " + name + ".kelp\n" + files[name])
+			}
+			res, stderr := runKelpTestsBoth(t, compileKelp(t, files))
+			if len(res) < 12 {
+				t.Fatalf("got %d results\n%s\n%s", len(res), stderr, program.String())
+			}
+			for _, r := range res {
+				if r.Status != "pass" {
+					t.Errorf("%s: %s\nprogram:\n%s", r.Test, r.Message, program.String())
 					return
 				}
 			}
