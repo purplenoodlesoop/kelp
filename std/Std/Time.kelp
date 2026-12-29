@@ -46,14 +46,15 @@ a runClock[Go, Async, r](a fn[Clock, r]() action) {
 /// All tasks of the action share this one clock, and each that sleeps moves it on for the others
 /// too. A loop that sleeps for ever goes round without a rest; race it against what the test waits
 /// for. `Task.sleep`, `Task.timeout` and `Chan.onTimeout` go by the real time whatever the clock
-/// says, so a limit on an action that sleeps here never runs out because of the sleep.
+/// says, so such a limit on an action that sleeps here never runs out because of the sleep.
+/// `timeout` goes by this clock.
 a runClockFrom[r](Instant start, a fn[Clock, r]() action) {
   (result, _) = runState(_Standing(start), () -> match action() {
     Clock.now() -> State.modify((clock) -> {
       _Standing(now) = clock
       (now, clock)
     }),
-    Clock.sleep(duration) -> State.update((clock) -> {
+    Clock.sleep(duration) -> _move((clock) -> {
       _Standing(now) = clock
       if duration.nanoseconds > 0 { _Standing(now.add(duration)) } else { clock }
     })
@@ -64,6 +65,19 @@ a runClockFrom[r](Instant start, a fn[Clock, r]() action) {
 // The time of `runClockFrom`, a type of its own so that the action's `State` effects are never
 // taken for it.
 opaque type _Standing(Instant)
+
+/// Runs the action and cancels it when the clock has gone on by the duration, which gives `None`:
+/// `Task.timeout`, but by the clock that is handled and not by the time outside. A result that
+/// comes when the time is up is `None` too, and pure work is not interrupted, as there.
+///
+/// With `runClockFrom` a sleep that moves the clock past the limit, in whatever task, ends the
+/// action before anything follows the sleep, so a test of a limit takes no time. With `runClock`
+/// the limit waits once, and setting the system's clock does not move it. A handler of your own is
+/// asked when the duration has gone by outside, and when the action has ended.
+Option<a> timeout[Clock, Async, r](Duration duration, a fn[Clock, r]() action) {
+  start = Clock.now()
+  _timeout(duration, () -> start.elapsed(Clock.now()), action, Some, () -> None)
+}
 
 /// This many nanoseconds, which always fits.
 Duration nanoseconds(Int count) {
@@ -185,6 +199,20 @@ Int day(Date date) {
   number
 }
 
+/// The day of the week it is on a day.
+Weekday weekday(Date date) {
+  // The first of 1970 was a Thursday.
+  match (date.days % 7 + 10) % 7 {
+    0 -> Monday,
+    1 -> Tuesday,
+    2 -> Wednesday,
+    3 -> Thursday,
+    4 -> Friday,
+    5 -> Saturday,
+    else -> Sunday
+  }
+}
+
 /// The number of days from the start to the end, negative when the end is earlier.
 Int daysBetween(Date start, Date end) {
   end.days - start.days
@@ -202,20 +230,6 @@ Zone utc = Zone(name = "UTC")
 /// database is the machine's, and one compiled into the program where the machine has none.
 Option<Zone> zone(String name) {
   if _knownZone(name) { Some(Zone(name = name)) } else { None }
-/// The day of the week it is on a day.
-Weekday weekday(Date date) {
-  // The first of 1970 was a Thursday.
-  match (date.days % 7 + 10) % 7 {
-    0 -> Monday,
-    1 -> Tuesday,
-    2 -> Wednesday,
-    3 -> Thursday,
-    4 -> Friday,
-    5 -> Saturday,
-    else -> Sunday
-  }
-}
-
 }
 
 /// The zone this machine is set to.
@@ -314,6 +328,11 @@ String _formatIn((Int, Int) instant, String zone)
 // smallest Int when the product does not fit.
 Int _scale(Int count, Int unit)
 String _showDuration(Int nanoseconds)
+
+// Natives, in rt/limit.go. _move is `State.update` for the clock of runClockFrom, and tells the
+// limits of _timeout, whose `gone` is how far the clock that is handled has gone on.
+_move[State<s>](s fn(s) change)
+b _timeout[Async, r](d duration, d fn[r]() gone, a fn[r]() action, b fn(a) some, b fn() none)
 
 // Natives, in rt/time.go. An instant goes as its seconds since 1970 and the
 // nanoseconds after them.

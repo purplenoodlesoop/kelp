@@ -140,4 +140,22 @@ theThirdAnswerComesAfterThreeSeconds[Test]() {
 
 Tasks share that clock, so each sleep moves it on for all of them, and a loop that sleeps
 for ever must be raced against what the test waits for. `Task.sleep`, `Task.timeout` and
-`Chan.onTimeout` go by the real time in a test too.
+`Chan.onTimeout` go by the real time in a test too. A limit that is to be tested is
+`Time.timeout(duration, action)`, which goes by the `Clock`:
+
+```kelp
+import Std.Time (Clock)
+
+/// The answer, unless it takes ten seconds.
+Option<a> soon[Clock, Async, r](a fn[Clock, r]() ask) {
+  Time.timeout(Time.seconds(10), ask)
+}
+
+aSlowAnswerIsGivenUp[Test, Async]() {
+  after = (Int seconds) -> Time.fromUnix(0).runClockFrom(() -> soon(() -> {
+    Clock.sleep(Time.seconds(seconds))
+    "yes"
+  }))
+  Test.assertEqual([Some("yes"), None], [after(9), after(10)])
+}
+```

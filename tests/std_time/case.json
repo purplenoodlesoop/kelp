@@ -122,6 +122,60 @@
         "test": "theSystemsClock",
         "pure": false,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aLimitGoesByTheClockThatIsHandled",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "nothingFollowsTheSleepThatPassesTheLimit",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aSleepInAnyTaskMovesTheLimit",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aLimitInALimit",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aLimitOfNoTimeRunsNothing",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aFailurePassesThroughALimit",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aClockOfOnesOwnIsAskedAtTheEnd",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aClockThatStandsPassesNoLimit",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aLimitByTheSystemsClock",
+        "pure": false,
+        "status": "pass"
       }
     ],
     "diagnostics": []

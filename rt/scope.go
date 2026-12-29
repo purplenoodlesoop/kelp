@@ -181,25 +181,35 @@ func (s *scope) fail(x any) {
 // start runs f as a task of the scope. f must not panic; it reports what it
 // ended with to fail.
 func (s *scope) start(what string, f func()) {
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
+	if !s.join() {
 		panic(&Error{Msg: what + ": the scope has finished"})
 	}
-	s.running++
-	s.mu.Unlock()
 	go func() {
-		defer func() {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			s.running--
-			if s.running == 0 && s.idle != nil {
-				s.closed = true
-				close(s.idle)
-			}
-		}()
+		defer s.leave()
 		f()
 	}()
+}
+
+// join makes the scope wait for its caller until that calls leave. It is false
+// when the scope has finished.
+func (s *scope) join() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return false
+	}
+	s.running++
+	return true
+}
+
+func (s *scope) leave() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.running--
+	if s.running == 0 && s.idle != nil {
+		s.closed = true
+		close(s.idle)
+	}
 }
 
 // wait waits for the tasks, after which the scope takes no more.

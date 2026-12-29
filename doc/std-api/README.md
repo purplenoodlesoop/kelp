@@ -34,7 +34,7 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 | `Process` | 7 | Arguments, environment variables, console, exit | Go: `os`, `bufio` |
 | `Debug` | 1 | `log` | Native |
 | `Go` | 32 | Pointers, nil, and Go's numbers, bytes, slices, maps, arrays | Native; `update`, `nil` and `optional` are known to the compiler |
-| `Time` | 12 | `Duration`, `Instant`, the effect `Clock` | Go: `time` for the clock and RFC 3339. Kelp: the rest |
+| `Time` | 31 | `Duration`, `Instant`, `Date`, `Weekday`, `Zone`, the effect `Clock` and a limit that goes by it | Go: `time` for the clock, RFC 3339 and zones. Native: the limit. Kelp: the rest |
 | `File` | 14 | Reading, writing, listing, removing, `FileError` | Go: `os`. Kelp: errors, `temporary` |
 | `Random` | 4 | The effect `Random`, a secure and a seeded handler | Go: `crypto/rand`, `math/rand/v2`. Kelp: `pick`, `shuffle` |
 | `Log` | 5 | The effect `Log`, four levels, a JSON-lines handler | Kelp, on `Json`, `Time` and `Process` |

@@ -101,7 +101,7 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
   for a wrapper over Go's `os`.
 - `Std.Time`, after `import Std.Time (Clock)`: `Clock.now()` and
   `Clock.sleep(duration)`, handled by `Time.runClock`, and in a test by
-  `start.runClockFrom(action)`, where a sleep moves the clock and takes no time; `Time.milliseconds`, `Time.seconds`, `Time.minutes`,
+  `start.runClockFrom(action)`, where a sleep takes no time; a limit by that clock, `Time.timeout`; `Time.milliseconds`, `Time.seconds`, `Time.minutes`,
   `Time.hours`, `Time.toMilliseconds`, `Time.nanoseconds`, `Time.toNanoseconds`, `Time.elapsed`, `Time.add`,
   `Time.parse`, `Time.format`, `Time.fromUnix`, `Time.toUnix`. An `Instant` is a
   moment; a calendar day is a `Date`: `Time.parseDate` (`2026-12-22`),

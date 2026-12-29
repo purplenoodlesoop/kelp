@@ -2061,7 +2061,8 @@ underneath where the Go function is pure.
 - `Time` has durations, instants, RFC 3339 text, calendar days (`Date`) with
   days of the week and zones of the IANA database, and an effect `Clock` that tells the time and
   waits. One handler is the system's clock; the other is for tests, where a
-  sleep moves the time on and nobody waits. `Random` is an effect
+  sleep moves the time on and nobody waits. `Time.timeout` is a limit that goes by the clock that
+  is handled, where `Task.timeout` goes by the time outside. `Random` is an effect
   with a handler from the system and one from a seed; `Log` is an effect with
   levels and named values, usually handled by writing JSON lines to standard
   error; `File` reads, writes, lists and removes files and fails with a
