@@ -1,0 +1,13 @@
+// What Lib.Regex does not take: an expression in a text, and what is no set of characters.
+
+import Lib.Regex (Characters, Pattern)
+
+Pattern digits = "[0-9]+"
+
+Bool isNumber(String text) {
+  Regex.fits("[0-9]+", text)
+}
+
+Pattern dashOrDots = OneOf([Text("-"), Among(".")])
+
+Pattern few = Many(OneOf([Digit]), 3)

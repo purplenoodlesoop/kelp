@@ -198,11 +198,12 @@ d63f60b043bd909c lib/Lib/Protobuf/Type.kelp
 aff703b8d0313f1e lib/Lib/Protobuf/Wrappers.kelp
 af5125842d9f5404 lib/Lib/Qr.kelp
 6ee528a87d20e414 lib/Lib/Query.kelp
+d1f6019a9d943df2 lib/Lib/Regex.kelp
 2a0a7eaf34fb61ba lib/Lib/Rpc.kelp
 f6caf5af620868d3 lib/Lib/Rpc/Client.kelp
 322e4709ff06000f lib/Lib/Rpc/Server.kelp
 b7bd2290eb50efdf lib/Lib/Sealing.kelp
-03c3974d9481ee87 lib/Lib/Sqlite.kelp
+fc7fea814a542e8c lib/Lib/Sqlite.kelp
 fa6f69aea0b0f174 lib/Lib/Ssh.kelp
 f6629975c758e8f9 lib/Lib/Terminal.kelp
 e507f39b41890d86 lib/Lib/Udp.kelp
@@ -346,6 +347,7 @@ bab77f5dc96273c7 tests/err_json_tuple/steps/1/Main.kelp
 f52f874f5ec6e568 tests/err_keyword_names/steps/1/Main.kelp
 3b211a137a6e5e42 tests/err_lambda_forms/steps/2/Main.kelp
 d44969e074c4d6fb tests/err_lib_packet_rules/Main.kelp
+1cad62b4da5c5f71 tests/err_lib_regex/Main.kelp
 0fd1f8a19ad5b35b tests/err_lib_unix/Main.kelp
 4cffa15ebc15fb78 tests/err_lib_url/Main.kelp
 0e96381423c267f7 tests/err_literals/Main.kelp
@@ -408,6 +410,7 @@ b7f8c5516e046262 tests/lib_packet_rules/Main.kelp
 a32541f973ece1cc tests/lib_packet_rules/Reference.kelp
 9110907479aea1a3 tests/lib_packet_rules/ReferenceTest.kelp
 bf73b59fabe731bf tests/lib_packet_rules/Samples.kelp
+6628e4adcc9e7c0d tests/lib_regex/Main.kelp
 b500c0e0da5f5ffc tests/lib_reserved/Lib/Mine.kelp
 e3dbf2d9f1951ee9 tests/lib_udp/Main.kelp
 ab1dd47833557d0b tests/lib_wrapper/Main.kelp
@@ -531,7 +534,7 @@ b17603ca70bbb1de tests/wrappers/CertificateTest.kelp
 775abb7f1e2ef406 tests/wrappers/CommandTest.kelp
 56243341ef6885ea tests/wrappers/Everything.kelp
 88d615f177dfd40a tests/wrappers/FlagsTest.kelp
-972af3001cfec1b3 tests/wrappers/HttpTest.kelp
+65d26a2c337bae0c tests/wrappers/HttpTest.kelp
 710f4dbf149b1063 tests/wrappers/Known.kelp
 08b89ab23fe5bbfc tests/wrappers/LocalSocketTest.kelp
 aab15dddad7088e1 tests/wrappers/Other/Shared.kelp
@@ -542,7 +545,7 @@ df45b865f07ff0c3 tests/wrappers/RpcTest.kelp
 425bd8a8ecef68d2 tests/wrappers/RpcWebTest.kelp
 5a6113223387ec3a tests/wrappers/Shared.kelp
 d4b472a9990f6148 tests/wrappers/SqliteFilesTest.kelp
-17b59c4dfcb82135 tests/wrappers/SqliteTest.kelp
+66cd821c122061a0 tests/wrappers/SqliteTest.kelp
 af6f915efd122613 tests/wrappers/TerminalTest.kelp
 446162b5b123fb65 tests/wrappers/TextualTest.kelp
 f66eedcd60c422be tests/wrappers/Typed.kelp

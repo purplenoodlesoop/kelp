@@ -13,16 +13,16 @@ application code never sees Go: it uses a wrapper with Kelp types and effects.
    code.
 2. **Propose the library first.** Before writing anything, tell the person you
    work for: two or three candidates (Go's standard library first), what each
-   costs as a dependency, how well it is maintained, and your recommendation.
-3. **Show the interface**, as calls in an application, then write the wrapper, with tests.
+   costs, how well it is maintained, and your recommendation.
+3. **Show the interface**, as calls in an application, then write it, with tests.
 4. **Send it to the Kelp repository** (`github.com/purplenoodlesoop/kelp`), so
-   that nobody writes it again. Ask before opening a pull request: it publishes
+   that nobody writes it again. Ask before a pull request: it publishes
    the code.
 
 These exist and ship with the compiler, imported as `Lib.Name`; `nix build .#doc` writes
 `result/Lib.Name.txt`:
 
-- Text and bytes: `Lib.Hex`, `Lib.Base64`.
+- Text and bytes: `Lib.Regex` (patterns as data), `Lib.Hex`, `Lib.Base64`.
 - Other programs: `Lib.Command`, or `Lib.Program` to talk with one that runs, over pipes or a terminal.
   Own command line: `Lib.Flags`, and who types there: `Lib.Terminal`.
 - Users, the modes and owners of files, and who may connect to a socket: `Lib.Unix`.

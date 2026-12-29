@@ -2074,7 +2074,7 @@ underneath where the Go function is pure.
   levels and named values, usually handled by writing JSON lines to standard
   error; `File` reads, writes, lists and removes files and fails with a
   `FileError`, and `File.writePrivate` and `File.createPrivateFolder` make what
-  only its owner can read. Regular expressions are a wrapper library, not part of `Std`.
+  only its owner can read. Regular expressions are a wrapper library, `Lib.Regex`, and not part of `Std`.
 - Ranges leave out their end: `Array.range(1, 10)` stops at 9. Sorting always
   takes a key, and `Descending(key)` turns the order of one around. Parsing returns an `Option`, or requires `Fail` when the reason
   matters; `option.orFail(error)` turns the first into the second. `result.orRaise()`

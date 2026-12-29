@@ -1,6 +1,6 @@
 # Status
 
-Last updated 2026-12-23.
+Last updated 2026-12-29.
 
 `main` is updated from `step-2` when its checks pass on Linux (x86-64 and ARM)
 and macOS (ARM). It has the whole language in development builds, the standard

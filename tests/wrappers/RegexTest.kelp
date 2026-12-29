@@ -1,0 +1,12 @@
+// Lib.Regex promises with Go.pure that looking twice finds the same, which is held here;
+// what it finds is in tests/lib_regex.
+
+import Lib.Regex (Characters, Pattern)
+
+Pattern version = Sequence([Kept(Many(OneOf([Digit]))), Text("."), Kept(Many(OneOf([Digit])))])
+
+lookingTwiceFindsTheSame[Test]() {
+  Test.assert(version.isIn("v1.12"))
+  Test.assertEqual(Some([Some("1"), Some("12")]), version.read("1.12"))
+  Test.assertEqual("v_, _", version.replace("v1.12, 2.0", (_) -> "_"))
+}
