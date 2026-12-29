@@ -428,7 +428,7 @@ c4c1fe1f86fabbd1 tests/library/Own.kelp
 5d6a7dbe53cbf13a tests/netlibs-refused/Bus.kelp
 d6933d82394bad1b tests/netlibs-refused/Kernel.kelp
 494dc09e5ecebefc tests/netlibs/Bus.kelp
-a2ae831b538e906b tests/netlibs/DBusTest.kelp
+a2652e582aae9d79 tests/netlibs/DBusTest.kelp
 a31274bb53b8efc3 tests/netlibs/FirewallTest.kelp
 63680bd1e174cf1f tests/netlibs/Names.kelp
 c1f901ad9f85159c tests/netlibs/NetworkTest.kelp
@@ -533,7 +533,7 @@ fd5fa32083660472 tests/wrappers-refused/Calls.kelp
 de324052d574ccb8 tests/wrappers-refused/CommandLine.kelp
 7099b6132fb0a9d4 tests/wrappers-refused/Database.kelp
 622d6b8cb9fcac41 tests/wrappers-refused/Programs.kelp
-fefd0e2b0b6ef44d tests/wrappers-refused/Web.kelp
+2ba8a424b894f780 tests/wrappers-refused/Web.kelp
 b17603ca70bbb1de tests/wrappers/CertificateTest.kelp
 775abb7f1e2ef406 tests/wrappers/CommandTest.kelp
 56243341ef6885ea tests/wrappers/Everything.kelp
