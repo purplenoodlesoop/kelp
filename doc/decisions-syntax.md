@@ -119,7 +119,7 @@ standard library.
 - Error recovery synchronizes at declaration boundaries (a newline at bracket depth 0) and at closing brackets; a list ends at a closer that belongs to an outer bracket. A declaration keyword in column 1, or a column-1 line shaped like a function header (`[Type] name[...](...) {`), ends any open list or block, so an unclosed bracket costs one diagnostic (E0111) instead of the rest of the file.
 - Two diagnostics of the parser are never reported at the same offset in a row; nesting beyond 1000 levels is E0112 and stops parsing, so no input can exhaust the stack.
 - A node that consumed no tokens gets a zero-width span at the end of the previous token, where its missing children (Bad nodes) are placed as well, so child spans always lie inside their parents.
-- `ParseImports` scans the header line by line and lexes only import lines, one at a time; `Parse` uses the same scanner, so an import never continues onto the next line, and both return identical imports and header diagnostics.
+- `ParseImports` scans the header line by line and lexes only imports, one at a time; `Parse` uses the same scanner, and both return identical imports and header diagnostics. The list of an import may go on over lines that are indented, blank or comments, to the one with its `)`. A list that is not closed ends before the first other line, and one error says so. The path stands on the first line, so a scan of lines still finds what a module imports.
 
 ## Formatter
 

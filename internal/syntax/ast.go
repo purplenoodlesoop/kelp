@@ -124,8 +124,9 @@ const (
 	ImportJS
 )
 
-// Import is one import line. Imports come before every declaration, one
-// per line, so that ParseImports can find them with a line-based scan.
+// Import is one import. Imports come before every declaration, each on a line
+// of its own, so that ParseImports can find them with a line-based scan. Only
+// the list of names may go on over further lines.
 type Import struct {
 	Loc
 	Kind ImportKind

@@ -142,7 +142,7 @@ embedded standard library, and the official wrapper libraries of `lib/`,
 which ship with the compiler as a source root next to the standard library
 (section 17).
 
-The file begins with zero or more imports, one per line, before any other
+The file begins with zero or more imports, each beginning a line, before any other
 declaration. Nothing else can introduce a dependency. This form is rigid so
 that a build system can find a module's imports with a line-based scan:
 
@@ -154,6 +154,9 @@ import Std.Map as M (Map)
 import go "net/http" as Http
 import js "preact" as Preact
 ```
+
+The list of names, and nothing else of an import, may go on over further lines, which are
+indented; `kelp fmt` writes one name per line where the list does not fit on one.
 
 `import A.B.C` makes the module available qualified by its last component
 (`C.name`) or by the alias. A parenthesized list also brings types, classes

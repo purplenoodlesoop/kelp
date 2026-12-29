@@ -169,7 +169,7 @@ func (f *formatter) module(m *Module) string {
 	var items []slot
 	for i := range m.Imports {
 		im := &m.Imports[i]
-		items = append(items, slot{im.Range, func() doc { return text(importText(im)) }})
+		items = append(items, slot{im.Range, func() doc { return f.importDoc(im) }})
 	}
 	var parts []doc
 	if len(items) > 0 {
@@ -377,12 +377,12 @@ func (f *formatter) signature(result Type, name string, reqs *Requirements, para
 // ---------------------------------------------------------------------------
 // Declarations
 
-func importText(im *Import) string {
+func (f *formatter) importDoc(im *Import) doc {
 	switch im.Kind {
 	case ImportGo:
-		return "import go " + quoteString(im.Path) + " as " + im.Alias
+		return text("import go " + quoteString(im.Path) + " as " + im.Alias)
 	case ImportJS:
-		return "import js " + quoteString(im.Path) + " as " + im.Alias
+		return text("import js " + quoteString(im.Path) + " as " + im.Alias)
 	}
 	s := "import " + im.Path
 	if im.Export {
@@ -391,14 +391,14 @@ func importText(im *Import) string {
 	if im.Alias != "" {
 		s += " as " + im.Alias
 	}
-	if im.Kind == ImportNames {
-		names := make([]string, len(im.Names))
-		for i, n := range im.Names {
-			names[i] = n.Text
-		}
-		s += " (" + strings.Join(names, ", ") + ")"
+	if im.Kind != ImportNames {
+		return text(s)
 	}
-	return s
+	names := make([]slot, len(im.Names))
+	for i, n := range im.Names {
+		names[i] = slot{n.Span(), func() doc { return text(n.Text) }}
+	}
+	return cat(text(s+" "), f.list("(", ")", names, im.Range))
 }
 
 func nameText(n *Name) string {

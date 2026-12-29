@@ -3,7 +3,12 @@
 import Std.Array
 import Std.Chan (Chan)
 import Std.Task
-import Std.Time (Clock, Duration, Instant)
+import Std.Time (
+  Clock,
+  // What it gives and takes.
+  Duration,
+  Instant
+)
 
 Int longest = Bounded.maximum()
 

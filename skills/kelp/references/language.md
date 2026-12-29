@@ -170,7 +170,7 @@ into scope, and each one you name bare must be in it: `Instant` in a signature
 needs `import Std.Time (Clock, Instant)`, and `instance ToJson<Id>` needs
 `import Std.Json (ToJson)`. A listed type brings its variants, so matching on
 `Paid` needs its type in the list; otherwise write `Shop.Cart`,
-`Lending.UnknownBook(...)`. `Std.Prelude` alone is
+`Lending.UnknownBook(...)`. A long list may go on over several lines. `Std.Prelude` alone is
 imported for you.
 
 ```kelp shop/Shop/Cart.kelp

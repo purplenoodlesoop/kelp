@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"bytes"
 	"strconv"
 	"strings"
 
@@ -692,10 +693,10 @@ func (p *parser) withSkip(skip bool, f func()) {
 // Imports
 
 // scanHeader reads the import header line by line (SPEC.md section 3): it
-// stops at the first line that is not blank, a comment or an import line,
-// and returns the byte offset and line number where the rest begins. Each
-// import line is lexed on its own, so an import never continues onto the
-// next line, and nothing after the header is looked at.
+// stops at the first line that is not blank, a comment or an import, and
+// returns the byte offset and line number where the rest begins. Each import
+// is lexed on its own, with the lines that its list goes on for, and nothing
+// after the header is looked at.
 func scanHeader(file string, src []byte, comments *[]*Comment) (imports []Import, diags []diag.Diagnostic, rest, restLine, restLineStart int) {
 	off, line := 0, 1
 	lastStart := 0
@@ -731,9 +732,14 @@ func scanHeader(file string, src []byte, comments *[]*Comment) (imports []Import
 			if !isImportLine(src[k:end]) {
 				break
 			}
+			end = importEnd(src, k, end)
 			l := newLexer(file, string(src[off:end]), off, line)
 			if line == 1 {
 				l.lineStart = 0 // a byte order mark still counts as column bytes
+			}
+			if last := bytes.LastIndexByte(src[off:end], '\n'); last >= 0 {
+				line += bytes.Count(src[off:end], []byte{'\n'})
+				off += last + 1
 			}
 			l.run()
 			if comments != nil {
@@ -762,6 +768,36 @@ func scanHeader(file string, src []byte, comments *[]*Comment) (imports []Import
 	return imports, diags, off, line, ls
 }
 
+// importEnd returns where the import ends whose first line is src[from:end]: at
+// the end of that line, or, when its list of names is open there, of the line
+// with the closing parenthesis. The lines between are indented, blank or
+// comments; a list that is not closed ends before any other.
+func importEnd(src []byte, from, end int) int {
+	// Before a list stands no string and no comment.
+	open := bytes.IndexAny(src[from:end], "(\"/")
+	if open < 0 || src[from+open] != '(' {
+		return end
+	}
+	for at, stop := from+open, end; ; {
+		text, _, _ := bytes.Cut(src[at:stop], []byte("//"))
+		if bytes.IndexByte(text, ')') >= 0 {
+			return stop
+		}
+		if stop == len(src) {
+			return stop
+		}
+		at = stop + 1
+		if at < len(src) && !bytes.ContainsRune([]byte(" \t\r\n/)"), rune(src[at])) {
+			return stop
+		}
+		if n := bytes.IndexByte(src[at:], '\n'); n >= 0 {
+			stop = at + n
+		} else {
+			stop = len(src)
+		}
+	}
+}
+
 // isImportLine reports whether a line starts with "import" or "export
 // import".
 func isImportLine(b []byte) bool {
@@ -779,7 +815,7 @@ func cutWord(s, w string) (string, bool) {
 }
 
 // parseImportLine parses one import and checks that nothing follows it on
-// its line. ok is false when the import is too malformed to use.
+// its last line. ok is false when the import is too malformed to use.
 func (p *parser) parseImportLine() (Import, bool) {
 	start := p.cur().Span.Start
 	if d, ok := p.foreignImport(); ok {
@@ -801,7 +837,7 @@ func (p *parser) parseImportLine() (Import, bool) {
 					WithFix("remove it", p.replace(from, p.prevEnd, "")), t.Span.Start, p.prevEnd)
 				return im, ok
 			}
-			p.lesson(diag.Errorf(CodeImportForm, t.Span, "unexpected %s after import; an import is one line: import A.B, import A.B as M, import A.B (T, U), import go \"path\" as M or import js \"path\" as M", describe(t)), t.Span.Start, p.toks[len(p.toks)-1].Span.End)
+			p.lesson(diag.Errorf(CodeImportForm, t.Span, "unexpected %s after import; an import has a line of its own: import A.B, import A.B as M, import A.B (T, U), import go \"path\" as M or import js \"path\" as M", describe(t)), t.Span.Start, p.toks[len(p.toks)-1].Span.End)
 		}
 		for p.kind() != Newline && p.kind() != EOF {
 			p.advance()
