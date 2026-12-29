@@ -2,7 +2,20 @@
 // SqliteFilesTest.
 
 import Lib.Ip (Ip)
-import Lib.Sqlite (Column, Condition, Deletion, Document, Numbered, Sqlite, SqliteError, Stored, Table, Unkeyed, View)
+import Lib.Sqlite (
+  Column,
+  Condition,
+  Deletion,
+  Document,
+  InMilliseconds,
+  Numbered,
+  Sqlite,
+  SqliteError,
+  Stored,
+  Table,
+  Unkeyed,
+  View
+)
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.File (FileError)
@@ -102,6 +115,42 @@ Ip address(String text) {
     Some(ip) -> ip,
     None -> unreachable("the test's address is wrong")
   }
+}
+
+// An instant to the millisecond
+
+type Visit(Int number, InMilliseconds at, Option<InMilliseconds> left)
+
+Table<Int, Visit> visits = Sqlite.table("visits", (visit) -> visit.number)
+
+InMilliseconds moment(String text) {
+  InMilliseconds(Time.parse(text).getOr(Time.fromUnix(0)))
+}
+
+instantsAreKeptToTheMillisecond[Test, Go, Async]() {
+  early = Visit(number = 1, at = moment("1969-12-31T23:59:58.0015Z"), left = None)
+  late = Visit(
+    number = 2,
+    at = moment("2026-12-29T10:00:00.25Z"),
+    left = Some(moment("2026-12-29T10:00:00.251999999Z"))
+  )
+  Test.assertEqual(
+    Ok((
+      [moment("1969-12-31T23:59:58.001Z"), late.at],
+      Some(Some(moment("2026-12-29T10:00:00.251Z"))),
+      [2]
+    )),
+    inMemory(() -> {
+      visits.insert(early)
+      visits.insert(late)
+      after = moment("2026-12-29T10:00:00.249Z")
+      (
+        visits.all().map((visit) -> visit.at),
+        visits.get(2).map((visit) -> visit.left),
+        visits.where((visit) -> visit.at.isAbove(after)).all().map((visit) -> visit.number)
+      )
+    })
+  )
 }
 
 everyKindOfValueIsKept[Test, Go, Async]() {

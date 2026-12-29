@@ -1,7 +1,17 @@
 // Lib.Sqlite on files that are there already: made by other programs, or by this one when its tables
 // were others.
 
-import Lib.Sqlite (Deletion, Misfit, Numbered, Schema, Sqlite, SqliteError, Table, Unkeyed)
+import Lib.Sqlite (
+  Deletion,
+  InMilliseconds,
+  Misfit,
+  Numbered,
+  Schema,
+  Sqlite,
+  SqliteError,
+  Table,
+  Unkeyed
+)
 import SqliteTest
 import Std.Bytes (Bytes)
 import Std.Time (Instant)
@@ -346,5 +356,30 @@ aStepThatFailsUndoesAll[Test, Go, Async]() {
     Test.assertEqual(Err(SqliteReferred), try(() -> Sqlite.open(path, dangling, () -> ())))
     Test.assertEqual(before, ask(path, allThere))
     Test.assertEqual("Zoe\nAnn", ask(path, "SELECT name FROM people ORDER BY rowid"))
+  })
+}
+
+// Whole numbers of another program: one column in seconds and one in milliseconds
+
+type Beat(Int number, Instant begun, InMilliseconds seen)
+
+Table<Int, Beat> beats = Sqlite.table("beats", (beat) -> beat.number)
+
+theTypeOfAFieldSaysWhichNumbersThereAre[Test, Go, Async]() {
+  SqliteTest.inFolder((path) -> {
+    run(path, """
+      CREATE TABLE beats (number INTEGER PRIMARY KEY, begun INTEGER NOT NULL, seen INTEGER NOT NULL);
+      INSERT INTO beats VALUES (1, 1798538400, 1798538400250);
+      """)
+    second = Time.fromUnix(1_798_538_400)
+    seen = InMilliseconds(second.add(Time.milliseconds(250)))
+    Sqlite.open(path, beats.schema(), () -> {
+      Test.assertEqual(Some(Beat(number = 1, begun = second, seen)), beats.get(1))
+      beats.insert(Beat(number = 2, begun = seen.instant(), seen))
+    })
+    Test.assertEqual(
+      "1798538400|1798538400250",
+      ask(path, "SELECT begun || '|' || seen FROM beats WHERE number = 2")
+    )
   })
 }

@@ -809,9 +809,10 @@ opaque type Answer(Array<Array<Cell>> rows)
 
 // What a column can hold
 
-/// Types that a column can hold: numbers, `Bool`, `String`, `Bytes`, `Instant` (in seconds), what is a
-/// text by `Textual`, as every type whose variants have no fields is, a type with one field that is
-/// one of these, and `Option` of these. Any other type is held by a `Document`.
+/// Types that a column can hold: numbers, `Bool`, `String`, `Bytes`, `Instant` (in whole seconds, or
+/// `InMilliseconds`), what is a text by `Textual`, as every type whose variants have no fields is, a
+/// type with one field that is one of these, and `Option` of these. Any other type is held by a
+/// `Document`.
 class Storable<a> {
   Value toValue(a value),
   /// `None` when it is none of this type.
@@ -834,6 +835,21 @@ Nature<b> alike(Nature<a> nature, b fn(a) _) {
 /// Any value, in JSON. A field that its type gets later is an `Option`, so that the rows of before
 /// still read.
 type Document<a>(a)
+
+/// An instant that a column holds as its milliseconds since 1970, where a plain `Instant` is held as
+/// its seconds: `type Visit(String path, InMilliseconds at)`, made as `InMilliseconds(Clock.now())`.
+/// What is finer is cut to the millisecond before it.
+///
+/// Both columns are whole numbers, and only the type of the field says which they are. So a field of
+/// a table that is in a file already keeps the type that it was written with; one that is to be
+/// finer from now on is a field more.
+type InMilliseconds(Instant)
+
+/// The instant itself.
+Instant instant(InMilliseconds kept) {
+  InMilliseconds(instant) = kept
+  instant
+}
 
 /// Types whose order the database knows: numbers, `Bool`, `String`, `Bytes`, `Instant`, `Date`,
 /// `Option` of these, types with one field that is one of these, and `both` of two.
@@ -988,6 +1004,22 @@ instance Storable<Instant> {
   nature() { Nature(kind = Integer, isOptional = False) }
 }
 
+instance Storable<InMilliseconds> {
+  toValue(value) {
+    whole = value.instant().toUnix()
+    part = Time.fromUnix(whole).elapsed(value.instant()).toMilliseconds()
+    Value(IntCell(whole * 1000 + part))
+  },
+  fromValue(value) {
+    match value {
+      Value(IntCell(content)) ->
+        Some(InMilliseconds(Time.fromUnix(content / 1000).add(Time.milliseconds(content % 1000)))),
+      else -> None
+    }
+  },
+  nature() { Nature(kind = Integer, isOptional = False) }
+}
+
 instance Storable<Option<a>>[Storable<a>] {
   toValue(value) {
     match value {
@@ -1104,6 +1136,8 @@ instance Ordered<String> {}
 instance Ordered<Bytes> {}
 
 instance Ordered<Instant> {}
+
+instance Ordered<InMilliseconds> {}
 
 instance Ordered<Date> {}
 
