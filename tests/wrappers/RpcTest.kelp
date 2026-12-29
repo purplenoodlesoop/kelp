@@ -408,6 +408,51 @@ aRouteDecidesWhatAWrongMessageGets[Test, Go, Async]() {
   )
 }
 
+// The check has the headers and the path, and no answer begins without it.
+aGuardedRouteAsksFirst[Test, Go, Async]() {
+  left = Chan.make(100)
+  known = (Server.Call call, String path) -> match Http.valueOf(call, own.xAsk) {
+    Some("the key") -> (),
+    else -> fail(RpcError(status = Unauthenticated, message = "not for ${path}"))
+  }
+  routes = talk(left).map((route) -> route.guarded(known))
+  answers = try(() -> Server.serve(Plain(here), Server.usual, routes, (address) -> {
+    target = Client.Target(to = Client.At(address), security = Plaintext)
+    with connection = target.connect()
+    asWith = (Option<String> key) -> {
+      options = match key {
+        Some(text) -> Http.with(Client.usual, own.xAsk, text),
+        None -> Client.usual
+      }
+      send = (fn[Calling](Inner) out) -> out(Inner(value = 2))
+      [
+        try(() -> connection.call(Everything.talkEcho, saying(""), options).string),
+        try(() -> {
+          connection.receive(Everything.talkCount, Inner(value = 1), options, (_) -> ())
+          "counted"
+        }),
+        try(() -> connection.upload(Everything.talkSum, options, send).value.show()),
+        try(() -> {
+          connection.exchange(Everything.talkDouble, options, send, (_) -> ())
+          "doubled"
+        })
+      ]
+    }
+    (asWith(None), asWith(Some("the key")), asWith(Some("another key")))
+  }))
+  refusedAll = ["Echo", "Count", "Sum", "Double"].map((name) ->
+    Err(RpcError(status = Unauthenticated, message = "not for /everything.v1.Talk/${name}"))
+  )
+  Test.assertEqual(
+    Ok((
+      refusedAll,
+      [Ok("the key from 127.0.0.1"), Ok("counted"), Ok("2"), Ok("doubled")],
+      refusedAll
+    )),
+    answers
+  )
+}
+
 // It is meant for a handler around the server, which it cannot reach through Go.
 aFailureOfAnotherKindIsACrash[Test, Go, Async]() {
   broken = Server.unary(Everything.talkFail, (_, _) -> fail(Errors.New("the reason")))

@@ -10,9 +10,13 @@ type Phase = Waiting(Array<Int> early) | Running(Array<Int> early, Array<Int> la
 
 type Held(Array<Array<Int>> versions, Array<Int> all)
 
-main() { () }
+main() {
+  ()
+}
 
-Array<Int> upTo(Int n) { Array.range(0, n) }
+Array<Int> upTo(Int n) {
+  Array.range(0, n)
+}
 
 plain[Test]() {
   Test.assertEqual(upTo(1000), upTo(1000).fold([], (all, x) -> all ++ [x]))
@@ -37,14 +41,16 @@ shared[Test]() {
 /// Every version is kept, and something is appended to it elsewhere.
 versions[Test]() {
   held = upTo(50).fold(Held(versions = [], all = []), (held, x) ->
-    Held(versions = held.versions ++ [held.all ++ [-1]], all = held.all ++ [x]))
+    Held(versions = held.versions ++ [held.all ++ [-1]], all = held.all ++ [x])
+  )
   Test.assertEqual(upTo(50), held.all)
   Test.assertEqual(upTo(50).map((n) -> upTo(n) ++ [-1]), held.versions)
 }
 
 branches[Test]() {
   (evens, odds) = upTo(300).fold(([], []), ((evens, odds), x) ->
-    if x % 2 == 0 { (evens ++ [x], odds) } else { (evens, odds ++ [x] ++ [-x]) })
+    if x % 2 == 0 { (evens ++ [x], odds) } else { (evens, odds ++ [x] ++ [-x]) }
+  )
   Test.assertEqual(upTo(300).filter((x) -> x % 2 == 0), evens)
   Test.assertEqual(upTo(300).filter((x) -> x % 2 == 1).flatMap((x) -> [x, -x]), odds)
 }
@@ -61,20 +67,29 @@ swapped[Test]() {
 
 record[Test]() {
   report = upTo(100).fold(Report(kept = [], seen = 0), (report, x) ->
-    if x % 3 == 0 { Report(...report, kept = report.kept ++ [x], seen = report.seen + 1) } else {
+    if x % 3 == 0 {
+      Report(...report, kept = report.kept ++ [x], seen = report.seen + 1)
+    } else {
       Report(...report, seen = report.seen + 1)
-    })
+    }
+  )
   Test.assertEqual(Report(kept = upTo(100).filter((x) -> x % 3 == 0), seen = 100), report)
 }
 
 variants[Test]() {
   phase = upTo(60).fold(Waiting(early = []), (phase, x) -> match phase {
-    Waiting(early) -> if x < 10 { Waiting(early = early ++ [x]) } else { Running(early, late = [x]) },
-    Running(early, late) -> if x == 30 { Running(early = late, late = early ++ [x]) } else {
+    Waiting(early) ->
+      if x < 10 { Waiting(early = early ++ [x]) } else { Running(early, late = [x]) },
+    Running(early, late) -> if x == 30 {
+      Running(early = late, late = early ++ [x])
+    } else {
       Running(early, late = late ++ [x])
     }
   })
-  Test.assertEqual(Running(early = upTo(30).filter((x) -> x >= 10), late = upTo(10) ++ Array.range(30, 60)), phase)
+  Test.assertEqual(
+    Running(early = upTo(30).filter((x) -> x >= 10), late = upTo(10) ++ Array.range(30, 60)),
+    phase
+  )
 }
 
 /// A step that starts again from an older array, and one that keeps closures.
@@ -83,7 +98,8 @@ restarts[Test]() {
   again = upTo(100).fold(base, (all, x) -> if x % 10 == 0 { base } else { all ++ [x] })
   Test.assertEqual(base ++ Array.range(91, 100), again)
   Test.assertEqual(upTo(40), base)
-  (readers, _) = upTo(30).fold(([], []), ((readers, all), x) -> (readers ++ [() -> all.length()], all ++ [x]))
+  (readers, _) =
+    upTo(30).fold(([], []), ((readers, all), x) -> (readers ++ [() -> all.length()], all ++ [x]))
   Test.assertEqual(upTo(30), readers.map((read) -> read()))
   (late, _) = upTo(30).fold(([], []), ((late, all), x) -> (late ++ [() -> all ++ [-1]], all ++ [x]))
   Test.assertEqual(upTo(30).map((n) -> upTo(n) ++ [-1]), late.map((make) -> make()))
@@ -91,7 +107,10 @@ restarts[Test]() {
 
 nested[Test]() {
   rows = upTo(20).map((n) -> upTo(n))
-  Test.assertEqual(rows.flatMap((row) -> row), rows.fold([], (all, row) -> row.fold(all, (inner, x) -> inner ++ [x])))
+  Test.assertEqual(
+    rows.flatMap((row) -> row),
+    rows.fold([], (all, row) -> row.fold(all, (inner, x) -> inner ++ [x]))
+  )
   Test.assertEqual(
     rows.flatMap((row) -> row ++ [-1]),
     rows.fold([], (all, row) -> row.fold(all, (inner, x) -> inner ++ [x]) ++ [-1])
@@ -113,7 +132,9 @@ Array<Int> countdown(Int n, Array<Int> all) {
 
 /// The function begins again inside, with the array of the round.
 Array<Int> within(Int n, Array<Int> all) {
-  if n == 0 { all } else {
+  if n == 0 {
+    all
+  } else {
     other = within(0, all ++ [-n])
     within(n - 1, if other.length() > 0 { all ++ [n] } else { all })
   }

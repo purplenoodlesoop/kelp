@@ -161,6 +161,37 @@ Route<r> refusing(Route<r> route, RpcError fn(ProtobufError) refusal) {
   }
 }
 
+/// The route behind a check, which gets the call and the path of the method, `/shop.v1.Orders/Place`,
+/// before each answer. It lets the call pass by returning, and fails otherwise. For what holds for
+/// every method, as who may call: `routes.map((route) -> route.guarded(known))`. One of the web stays
+/// as it is.
+Route<r> guarded(Route<r> route, fn[Calling, r](Call, String) check) {
+  match route {
+    _Web(_) -> route,
+    _Called(method) -> _Called(_Method(
+      ...method,
+      answer = match method.answer {
+        _One(answer) -> _One((refusal, call, request) -> {
+          check(call, method.path)
+          answer(refusal, call, request)
+        }),
+        _Many(answer) -> _Many((refusal, call, request, send) -> {
+          check(call, method.path)
+          answer(refusal, call, request, send)
+        }),
+        _Gathered(answer) -> _Gathered((refusal, call, next) -> {
+          check(call, method.path)
+          answer(refusal, call, next)
+        }),
+        _Both(answer) -> _Both((refusal, call, next, send) -> {
+          check(call, method.path)
+          answer(refusal, call, next, send)
+        })
+      }
+    ))
+  }
+}
+
 /// Runs the action on each message until the caller has sent the last one. Fails when the caller
 /// goes away before.
 forEach[Calling, Message<a>, r](Incoming<a> incoming, fn[Fail<RpcError>, r](a) action) {
