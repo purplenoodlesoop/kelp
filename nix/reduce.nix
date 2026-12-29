@@ -347,6 +347,7 @@ let
     "UInt8"
   ];
   smallText = 250;
+  smallInstance = 800;
   straightText = 1200;
   bodyLength = i: stringLength i.text - stringLength i.before;
   # One that only looks at values and works with numbers. It has no function, no
@@ -751,12 +752,17 @@ in
           // {
             out =
               (i.kind == "function" || i.kind == "kept" && i.generic or false) && !published i
-              || i.kind == "bodies" && i.reduced != null && i.class != null && simple (classOf i);
+              ||
+                i.kind == "bodies" && i.reduced != null && i.class != null && stringLength i.text > smallInstance;
           }
         ) items
       );
       left = withoutImports { inherit variants methods; } marked;
       pieces = map (i: {
+        # Whether handlers and functions are followed into it.
+        plain =
+          i.kind == "function"
+          && !(i.generic or false || has "fn(" i.before || has "fn[" i.before || handles i.before);
         names =
           if i.kind == "bodies" then
             if i.class == null || elem (classOf i) operatorClasses then [ ] else methods (classOf i)
@@ -771,6 +777,7 @@ in
         imports = importsOf items;
         pieces = [
           {
+            plain = false;
             names = map (i: i.name) (filter (i: i.name or null != null) items);
             mentioned = inAll;
           }

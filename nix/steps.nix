@@ -239,6 +239,7 @@ in
         lib.imap0 (at: piece: {
           key = "${module} ${toString at}";
           inherit module piece;
+          inherit (piece) plain;
         }) p.pieces
       ) published;
       named = mapAttrs (
@@ -249,7 +250,11 @@ in
         module: mentioned:
         let
           of = known.${module};
-          anywhere = name: concatMap (filter (p: hasAttr p.module below.${module})) (naming.${name} or [ ]);
+          anywhere =
+            name:
+            concatMap (filter (p: p.module == module || hasAttr p.module below.${module})) (
+              naming.${name} or [ ]
+            );
         in
         concatMap (name: named.${module}.${name} or [ ]) mentioned.own
         ++ concatMap anywhere mentioned.others
@@ -269,9 +274,29 @@ in
       takenBy =
         name:
         let
+          # Handlers are followed through any number of modules. Of functions that take
+          # none, one that another of them calls is taken too, and not what that one
+          # calls in a third module, or what a module is given would grow with the
+          # project.
+          from =
+            p: q:
+            let
+              far = if q.plain && q.module != p.module then p.far + 1 else p.far;
+            in
+            q
+            // {
+              piece = q.key;
+              key = "${q.key} ${toString far}";
+              inherit far;
+            };
+          next = p: pieces: filter (q: q.far <= 2) (map (from p) pieces);
+          here = {
+            module = name;
+            far = 0;
+          };
           reached = genericClosure {
-            startSet = taken name known.${name}.mentioned;
-            operator = p: takes.${p.module}.${p.key};
+            startSet = next here (taken name known.${name}.mentioned);
+            operator = p: next p takes.${p.module}.${p.piece};
           };
         in
         lib.naturalSort (filter (m: m != name) (lib.unique (map (p: p.module) reached)));

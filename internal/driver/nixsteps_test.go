@@ -20,6 +20,7 @@ import (
 
 	"kelp/internal/core"
 	"kelp/internal/diag"
+	"kelp/internal/emit"
 	"kelp/internal/opt"
 	"kelp/internal/syntax"
 )
@@ -849,8 +850,9 @@ func inputsOf(p *planned, files map[string]string) map[string][]string {
 }
 
 // What a step is given does not grow with the project, and an edit of a
-// signature changes the steps of the modules that import the edited one and of
-// those whose interfaces lead there. This is counted and not timed.
+// signature changes the steps of the modules that import the edited one, of
+// those whose interfaces lead there, and of those that take code which does. This is
+// counted and not timed.
 func TestNixStepsStayNarrow(t *testing.T) {
 	needNix(t)
 	small, large := synthetic(t, 200), synthetic(t, 800)
@@ -864,11 +866,11 @@ func TestNixStepsStayNarrow(t *testing.T) {
 	if slices.Contains(ps, nil) {
 		t.Fatal("Nix refuses the modules")
 	}
-	// The lowest layer imports nothing, and Main the whole highest layer.
+	// The lowest layers have less below them, and Main imports the whole highest one.
 	average := func(steps map[string][]string) float64 {
 		sum, n := 0, 0
 		for step, given := range steps {
-			if !strings.Contains(step, " L0.") && !strings.HasSuffix(step, " Main") {
+			if layer := strings.Fields(step)[1]; layer != "Main" && !slices.Contains([]string{"L0", "L1", "L2"}, layer[:strings.IndexByte(layer, '.')]) {
 				sum, n = sum+len(given), n+1
 			}
 		}
@@ -887,14 +889,32 @@ func TestNixStepsStayNarrow(t *testing.T) {
 		}
 	}
 	want = []string{"api " + module, "generic " + module, "impl " + module, "published " + module}
-	for name, src := range large {
-		if strings.Contains(src, "import "+module+"\n") {
-			want = append(want, "impl "+strings.ReplaceAll(strings.TrimSuffix(name, ".kelp"), "/", "."))
+	importers := func(module string) []string {
+		var out []string
+		for name, src := range large {
+			if strings.Contains(src, "import "+module+"\n") {
+				out = append(out, strings.ReplaceAll(strings.TrimSuffix(name, ".kelp"), "/", "."))
+			}
 		}
+		return out
+	}
+	// Those that import it publish code that calls it, which the two layers above
+	// them take.
+	layer := importers(module)
+	for _, m := range layer {
+		want = append(want, "published "+m)
+	}
+	for range 3 {
+		var above []string
+		for _, m := range layer {
+			want = append(want, "impl "+m)
+			above = append(above, importers(m)...)
+		}
+		layer = above
 	}
 	slices.Sort(changed)
 	slices.Sort(want)
-	if !slices.Equal(changed, want) {
+	if want = slices.Compact(want); !slices.Equal(changed, want) {
 		t.Errorf("the edit changes %v, want %v", changed, want)
 	}
 }
@@ -903,7 +923,7 @@ func TestNixStepsStayNarrow(t *testing.T) {
 func TestNixStepsFollowBodies(t *testing.T) {
 	needNix(t)
 	files := nixProject()
-	files["Bystander.kelp"] = "import Shapeless\n\nInt aside() {\n  Shapeless.down(3)\n}\n\nString inWords(Int n) {\n  match n {\n    0 -> \"nothing at all\",\n    1 -> \"one\",\n    2 -> \"a pair\",\n    6 -> \"half of twelve\",\n    12 -> \"twelve\",\n    20 -> \"a score\",\n    else -> \"some number that has no word of its own\"\n  }\n}\n"
+	files["Bystander.kelp"] = "import Shapeless\n\nInt aside() {\n  Shapeless.down(3)\n}\n\nString inWords(Int n) {\n  match n {\n    0 -> \"nothing at all\",\n    1 -> \"one\",\n    2 -> \"a pair\",\n    6 -> \"half of twelve\",\n    12 -> \"twelve\",\n    20 -> \"a score\",\n    else -> \"${n}\" ++ \", which has no word of its own, and so it is said as a number with a remark about it\"\n  }\n}\n"
 	files["Main.kelp"] = strings.Replace(files["Main.kelp"], "import ", "import Bystander\nimport ", 1)
 	formatAll(files)
 	edits := []struct {
@@ -912,9 +932,10 @@ func TestNixStepsFollowBodies(t *testing.T) {
 	}{
 		{"a generic function that another module uses, and one more through it", "Shapeless", "items ++ items", "items ++ items ++ []",
 			[]string{"generic Shapeless", "published Shapeless", "impl Shapeless", "generic Fourfold", "impl Fourfold", "impl Bystander", "impl Main"}},
-		{"a method of an instance for a type without variables", "Shapeless", "m + 15", "m + 16", []string{"impl Shapeless"}},
+		{"a small method of an instance for a type without variables", "Shapeless", "m + 15", "m + 16",
+			[]string{"published Shapeless", "impl Shapeless", "impl Fourfold", "impl Bystander", "impl Main"}},
 		{"a small function that nothing uses", "Bystander", "down(3)", "down(4)", []string{"published Bystander", "impl Bystander"}},
-		{"a long plain function", "Bystander", "\"twelve\"", "\"a dozen\"", []string{"impl Bystander"}},
+		{"a long plain function", "Bystander", "half of twelve", "half a dozen", []string{"impl Bystander"}},
 		{"a plain function that a generic one is on a cycle with", "Shapeless", "{ 11 }", "{ 12 }",
 			[]string{"generic Shapeless", "published Shapeless", "impl Shapeless", "generic Fourfold", "impl Fourfold", "impl Bystander", "impl Main"}},
 	}
@@ -1001,6 +1022,50 @@ func TestNixStepsGiveWhatIsPublished(t *testing.T) {
 		}
 	}
 	t.Logf("%d functions are published, and the steps are given %d more", published, more)
+
+	// A module that is given the code that it mentions comes out as with that of all.
+	code := map[string]*core.Module{}
+	var all []*core.Module
+	for _, name := range s.g.order {
+		code[name] = opt.Publish(s.expanded(s.units[name]))
+		all = append(all, code[name], s.expanded(s.units[name]))
+	}
+	core.KnowAllFields(all)
+	cfg := opt.Config{Large: emit.LargeTypes(all)}
+	made := func(u *unit, given func(name string) bool) string {
+		var below []*core.Module
+		for _, name := range s.g.order {
+			if s.reaches(u, s.units[name]) && given(name) {
+				below = append(below, code[name])
+			}
+		}
+		m, err := opt.Module(s.expanded(u), below, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fs, err := emit.Module(m, s.emitOpt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(fs[0].Content)
+	}
+	for _, name := range p.Names {
+		if isShipped(name) {
+			continue
+		}
+		u := s.units[name]
+		given := made(u, func(m string) bool { return isShipped(m) || slices.Contains(p.Implementation[name].Published, m) })
+		if made(u, func(string) bool { return true }) != given {
+			var without []string
+			for _, other := range s.g.order {
+				if !isShipped(other) && s.reaches(u, s.units[other]) && !slices.Contains(p.Implementation[name].Published, other) &&
+					made(u, func(m string) bool { return m != other }) != made(u, func(string) bool { return true }) {
+					without = append(without, other)
+				}
+			}
+			t.Errorf("%s is not given the code of %v, which it takes", name, without)
+		}
+	}
 }
 
 // projectFiles reads the modules of a project.
