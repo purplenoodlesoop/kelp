@@ -1,6 +1,7 @@
 package opt
 
 import (
+	"slices"
 	"strings"
 
 	"kelp/internal/core"
@@ -105,6 +106,9 @@ type fnState struct {
 
 // ctx is the context an expression of the source is evaluated in.
 type ctx struct {
+	// calm is set in the code of a function that does not require Async: it goes on
+	// when its task is cancelled, also where it was put into one that ends then.
+	calm   bool
 	env    *venv
 	ev     map[string]*evid
 	scope  map[string][]int // the handlers the residual code has at hand, nearest first
@@ -234,6 +238,10 @@ func plainEffect(l types.Type) bool {
 var asyncLabel = effectLabel(types.AsyncEffect, nil)
 
 var asyncKey = typeKey(asyncLabel)
+
+func requiresAsync(t types.Type) bool {
+	return slices.ContainsFunc(labelsOf(t), func(l types.Type) bool { return typeKey(l) == asyncKey })
+}
 
 func effectLabel(q types.QName, args []types.Type) types.Type {
 	return types.Apply(&types.Con{Name: q, Kind: types.KEffect}, args...)

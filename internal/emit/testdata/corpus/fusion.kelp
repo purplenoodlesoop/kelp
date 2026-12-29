@@ -1,4 +1,4 @@
-// Array pipelines, which a release build turns into one loop where nobody can
+// Array pipelines, which the optimizer turns into one loop where nobody can
 // tell. tests/test_fusion has the ones that crash.
 
 import Std.Array

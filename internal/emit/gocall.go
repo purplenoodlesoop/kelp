@@ -59,9 +59,11 @@ func (f *tfn) goCall(b *block, c *core.GoCall) gexpr {
 	switch {
 	case fn.Context:
 		args = append([]string{f.handler(asyncLabel) + ".Context()"}, args...)
-	case !fn.Pure:
+	case !fn.Pure && !c.Calm:
 		f.checkpoint(b)
 	}
+	f.calm = c.Calm
+	defer func() { f.calm = false }()
 	what, t := o.String(), core.TypeOf(c)
 	if c.Exits != nil {
 		_, targs := types.Spine(t)
@@ -266,7 +268,7 @@ func (f *tfn) goResults(b *block, call string, fn *types.GoFunc, what, kt string
 		raise := f.handler(goFail)
 		// A call that failed because the task was cancelled ends the task.
 		check := ""
-		if a := f.async(); a != "" {
+		if a := f.async(); a != "" && !f.calm {
 			check = a + ".Check()\n"
 		}
 		f.add(b, "if "+errV+" != nil {\n"+check+raise+"."+core.OpField("raise")+f.open(f.span)+errV+")\n}")
@@ -292,7 +294,7 @@ func (f *tfn) goExits(b *block, c *core.GoCall, rs []string, errV string, fn *ty
 		return t + " = " + code
 	}
 	failed, ok := &block{}, &block{}
-	if a := f.async(); a != "" {
+	if a := f.async(); a != "" && !c.Calm {
 		failed.add(a + ".Check()")
 	}
 	failed.add(set(1, errV))

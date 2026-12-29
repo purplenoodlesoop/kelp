@@ -186,7 +186,7 @@ func (r *reducer) callDef(x *core.Call, g *core.Global, d *core.Def, vs []*val, 
 		k.leaf(r, c, v, b)
 		return
 	}
-	t := &target{name: d.Name, params: d.Params, body: d.Body, typ: d.Scheme.Type.(*types.Func), ctx: &ctx{}, def: d}
+	t := &target{name: d.Name, params: d.Params, body: d.Body, typ: d.Scheme.Type.(*types.Func), ctx: &ctx{calm: !requiresAsync(d.Scheme.Type)}, def: d}
 	if !r.recursive[d.Name] && c.depth < maxDepth && c.fn.size < r.largest && x.Literal == nil {
 		size := r.size(d.Body)
 		known := slices.ContainsFunc(vs, func(v *val) bool { return v.lam != nil || v.con != nil || v.pipe != nil && v.atom == nil })
@@ -208,6 +208,7 @@ func (r *reducer) callDef(x *core.Call, g *core.Global, d *core.Def, vs []*val, 
 func (r *reducer) inside(x *core.Call, t *target, c *ctx) *ctx {
 	n := *t.ctx
 	n.fn, n.scope, n.clause, n.depth = c.fn, c.scope, c.clause, c.depth+1
+	n.calm = n.calm && !requiresAsync(t.typ)
 	n.ev = map[string]*evid{}
 	for _, l := range labelsOf(t.typ) {
 		k := typeKey(l)
@@ -305,7 +306,7 @@ func (m *remap) value(name string, v *val, calls bool) *val {
 
 // context moves the parts of a context that bodies use.
 func (m *remap) context(c *ctx, free []*core.Var, bodies []core.Expr, self *core.Var) *ctx {
-	n := &ctx{fn: m.fn, at: c.at, types: c.types, clause: c.clause, ev: map[string]*evid{}, aborts: map[int]*abortTarget{}}
+	n := &ctx{fn: m.fn, at: c.at, types: c.types, clause: c.clause, calm: c.calm, ev: map[string]*evid{}, aborts: map[int]*abortTarget{}}
 	if c.at != nil {
 		m.key.WriteString("@" + c.at.String())
 	}
@@ -434,7 +435,7 @@ func (r *reducer) outline(x *core.Call, t *target, vs []*val, c *ctx, b *builder
 		r: r, from: c, b: b, fn: &fnState{catch: r.ids.handles}, places: map[*core.Var]int{}, dyn: map[string][]*evid{}, given: map[string][]int{},
 		hands: map[*handlerVal]*handlerVal{},
 	}
-	n := &ctx{}
+	n := &ctx{calm: t.ctx.calm}
 	if t.clo != nil {
 		v := m.value("fn", &val{typ: t.typ, lam: t.clo}, true)
 		if v.lam == nil {
@@ -447,6 +448,7 @@ func (r *reducer) outline(x *core.Call, t *target, vs []*val, c *ctx, b *builder
 		m.places = map[*core.Var]int{} // parameters are assigned anew in a loop
 	}
 	n.fn = m.fn
+	n.calm = n.calm && !requiresAsync(t.typ)
 	n.ev = map[string]*evid{}
 	known := m.key.Len() > 0
 	for i, p := range t.params {
@@ -666,7 +668,7 @@ func (r *reducer) handleAsIs(x *core.Handle, c *ctx, b *builder, k kont) {
 	}
 	rk.more = true
 	r.ids.handles++
-	y := &core.Handle{Info: core.Info{Span: c.span(x.Span), Type: rk.typ}, ID: r.ids.handles}
+	y := &core.Handle{Info: core.Info{Span: c.span(x.Span), Type: rk.typ}, ID: r.ids.handles, Calm: c.calm}
 	n := *c
 	n.fn, n.ev, n.scope = &fnState{}, map[string]*evid{}, map[string][]int{}
 	for l, e := range c.ev {
@@ -758,7 +760,7 @@ func (r *reducer) perform(x *core.Perform, c *ctx, b *builder, k kont) {
 		k.leaf(r, c, r.let(b, &y), b)
 		return
 	}
-	if c.ev[asyncKey] != nil {
+	if c.ev[asyncKey] != nil && !c.calm {
 		b.add(&core.Do{X: &core.Checkpoint{Info: core.Info{Span: info.Span, Type: types.Unit}}})
 	}
 	var cl *core.Clause
@@ -872,7 +874,7 @@ func functionsIn(t types.Type) []*types.Func {
 }
 
 func (r *reducer) goNode(x *core.GoCall, info core.Info, c *ctx, b *builder, vs []*val) *core.GoCall {
-	y := &core.GoCall{Info: info, Obj: goObject(x.Obj, c), Optional: x.Optional}
+	y := &core.GoCall{Info: info, Obj: goObject(x.Obj, c), Optional: x.Optional, Calm: c.calm}
 	for _, v := range vs {
 		r.givenToGo(c, v.typ)
 	}

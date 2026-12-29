@@ -264,7 +264,7 @@ func (r *reducer) request(q types.QName) {
 		})
 		return
 	}
-	c := &ctx{fn: &fnState{}, ev: map[string]*evid{}, scope: map[string][]int{}}
+	c := &ctx{calm: !requiresAsync(d.Scheme.Type), fn: &fnState{}, ev: map[string]*evid{}, scope: map[string][]int{}}
 	result := d.Scheme.Type
 	if fn, ok := types.Resolve(d.Scheme.Type).(*types.Func); ok {
 		result = fn.Result
@@ -391,12 +391,13 @@ func (r *reducer) lambda(f *closure, self *core.Var) core.Expr {
 	c := *f.ctx
 	t := c.typ(f.lam.Type).(*types.Func)
 	c.fn, c.ev, c.scope = &fnState{}, map[string]*evid{}, map[string][]int{}
+	c.calm = c.calm && !requiresAsync(t)
 	r.openRow(&c, labelsOf(t))
 	in := &c
 	if f.rec != nil {
 		in = in.with(f.rec, localVal(self))
 	}
-	y := &core.Lambda{Info: core.Info{Span: c.span(f.lam.Span), Type: t}}
+	y := &core.Lambda{Info: core.Info{Span: c.span(f.lam.Span), Type: t}, Calm: c.calm}
 	in, y.Params = r.params(in, f.lam.Params)
 	y.Body = r.region(core.Info{Span: c.span(core.SpanOf(f.lam.Body)), Type: t.Result}, func(b *builder, k *retK) { r.evalK(f.lam.Body, in, b, k) })
 	return y

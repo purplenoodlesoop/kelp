@@ -380,6 +380,6 @@ func runState(w *writer, d *core.Def) *core.Def {
 	r := w.v("result", at)
 	n.Body = w.block(&core.Tuple{Info: w.info(w.fn.Result), Elems: []core.Expr{w.use(r), get()}},
 		w.let(cell, w.native("_cellNew", st, w.use(ps[0]))),
-		w.let(r, &core.Handle{Info: w.info(at), ID: w.r.ids.handles, Body: w.call(w.use(ps[1])), Effects: []*core.Handler{h}}))
+		w.let(r, &core.Handle{Info: w.info(at), ID: w.r.ids.handles, Calm: true, Body: w.call(w.use(ps[1])), Effects: []*core.Handler{h}}))
 	return n
 }

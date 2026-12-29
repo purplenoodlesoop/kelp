@@ -1,5 +1,5 @@
 // A State that several goroutines reach, in every way there is to reach one:
-// no update may be lost, in a release build either.
+// no update may be lost, when it is optimized either.
 
 import Std.Array
 import Std.Chan

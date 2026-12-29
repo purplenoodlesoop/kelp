@@ -33,8 +33,10 @@ type tfn struct {
 	// around is the Async handler of the code around a local function that
 	// runs only there (confined.go), or "".
 	around string
-	// exits is the Go call being compiled when its error is a value.
+	// exits is the Go call being compiled when its error is a value, and calm is set
+	// in one that a cancelled task does not end at.
 	exits *core.GoCall
+	calm  bool
 	// self is the derived instance whose dictionary, selfDict, is being
 	// filled (derived.go).
 	self     *core.Instance

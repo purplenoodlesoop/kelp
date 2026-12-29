@@ -182,7 +182,7 @@ func (c *cloner) copy(x core.Expr) core.Expr {
 		y.Info, y.Args, y.TypeArgs = c.info(x.Info), c.list(x.Args), c.typList(x.TypeArgs)
 		return &y
 	case *core.Lambda:
-		return &core.Lambda{Info: c.info(x.Info), Params: c.bindAll(x.Params), Body: c.clone(x.Body)}
+		return &core.Lambda{Info: c.info(x.Info), Params: c.bindAll(x.Params), Body: c.clone(x.Body), Calm: x.Calm}
 	case *core.Block:
 		y := &core.Block{Info: c.info(x.Info)}
 		for _, s := range x.Stmts {
@@ -270,7 +270,7 @@ func (c *cloner) goBuild(x *core.GoBuild) *core.GoBuild {
 
 func (c *cloner) handle(x *core.Handle) core.Expr {
 	c.ids.handles++
-	y := &core.Handle{Info: c.info(x.Info), ID: c.ids.handles}
+	y := &core.Handle{Info: c.info(x.Info), ID: c.ids.handles, Calm: x.Calm}
 	y.Body = c.clone(x.Body)
 	c.handles[x.ID] = y.ID
 	for _, h := range x.Effects {

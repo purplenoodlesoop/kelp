@@ -573,7 +573,7 @@ func (f *tfn) handle(b *block, h *core.Handle, k cont) {
 			}
 			old := f.at(c.Span)
 			fr.body = c
-			cl[c.Index] = core.OpField(c.Op) + ": " + f.clause(info, hd.TypeArgs, info.Ops[c.Index], c, arms)
+			cl[c.Index] = core.OpField(c.Op) + ": " + f.clause(info, hd.TypeArgs, info.Ops[c.Index], c, arms, h.Calm)
 			f.span = old
 		}
 		for i := range cl {
@@ -786,7 +786,7 @@ func (f *tfn) returned(b *block, h *core.Handle, v gexpr, k cont) {
 
 // clause compiles an operation arm: a function of the handler field's type,
 // running in the scope where the match is written.
-func (f *tfn) clause(info *types.EffectInfo, targs []types.Type, op *types.OpInfo, c *core.Clause, arms *effEnv) string {
+func (f *tfn) clause(info *types.EffectInfo, targs []types.Type, op *types.OpInfo, c *core.Clause, arms *effEnv, calm bool) string {
 	e := f.e
 	oenv := e.opEnv(f.env, info, targs, op)
 	g := f.sub(rigidEnv(f.env), arms)
@@ -816,7 +816,9 @@ func (f *tfn) clause(info *types.EffectInfo, targs []types.Type, op *types.OpInf
 	if info.Name == types.TestEffect {
 		ps = append(ps, "_ "+e.rt("Span"))
 	}
-	g.checkpoint(b)
+	if !calm {
+		g.checkpoint(b)
+	}
 	from, to := g.view(c.Body), view{op.Result, oenv}
 	g.ret = func(code string) string { return "return " + e.conv(code, from, to) }
 	g.tail(b, c.Body, cont{kind: kRet})

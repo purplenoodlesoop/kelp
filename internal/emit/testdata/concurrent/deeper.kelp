@@ -10,7 +10,7 @@ effect Counter {
 }
 
 // Calls itself at ever larger types, so there is no finite set of copies of it and
-// its requirements stay a variable in a release build too.
+// its requirements stay a variable when it is optimized too.
 deeper[Go, r](a value, Int depth, fn[Go, r](Int) action) {
   if depth == 0 { Help.Each(16, action) } else { deeper((value, value), depth - 1, action) }
 }

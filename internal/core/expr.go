@@ -196,6 +196,11 @@ type GoCall struct {
 	// Optional: a result that may be nil arrives as an Option instead of being
 	// checked for nil.
 	Optional bool
+	// Calm is written only by the optimizer: the call was in a function that does
+	// not require Async, so it is none that a cancelled task ends at, wherever that
+	// function's code is now. What a call before it has opened may be known to nobody
+	// yet who would close it.
+	Calm bool
 }
 
 // GoRead reads a Go package variable or constant (Recv nil) or a field
@@ -295,6 +300,8 @@ type Lambda struct {
 	Info
 	Params []*Var
 	Body   Expr
+	// Calm is as in GoCall, for the calls and rounds of the function.
+	Calm bool
 }
 
 // Block evaluates Stmts in order, then Result.
@@ -422,6 +429,8 @@ type Handle struct {
 	Effects []*Handler
 	// Return transforms the body's normal result; nil when absent.
 	Return *ReturnClause
+	// Calm is as in GoCall, for the beginning of the arms.
+	Calm bool
 }
 
 // Handler handles one effect: one clause per operation, in operation

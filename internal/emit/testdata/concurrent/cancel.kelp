@@ -4,6 +4,7 @@ import Std.Chan (Chan)
 import Std.Task
 import Std.Time
 import go "example.org/t/help" as Help
+import go "time" as GoTime
 
 effect Log {
   log(String line)
@@ -489,4 +490,36 @@ theValueOfAnAbortComesAfter[Async, Test]() {
     Ok(_) -> False,
     Err(_) -> True
   })
+}
+
+// Two Go calls of a function that does not require Async, the first of which takes longer
+// than the task has.
+Int opened[Go]() {
+  GoTime.Sleep(30 * GoTime.Millisecond)
+  Help.Number((n) -> n + 1)
+}
+
+Int openedTwice[Go]() {
+  open = () -> opened()
+  first = match Opening.begin(1) {
+    Opening.begin(n) -> n + opened()
+  }
+  first + open()
+}
+
+effect Opening {
+  Int begin(Int n)
+}
+
+// Such a function comes to its end though the task was cancelled meanwhile, wherever its
+// code is put: nobody else knows what it has opened.
+whatIsOpenedIsClosed[Async, Go, Test]() {
+  Test.assertEqual(
+    (None, ["closed 43"]),
+    runState([], () -> Task.timeout(Time.milliseconds(5), () -> using(
+      () -> openedTwice(),
+      (n) -> State.update((notes) -> notes ++ ["closed ${n}"]),
+      (_) -> Task.sleep(Time.seconds(1))
+    )))
+  )
 }

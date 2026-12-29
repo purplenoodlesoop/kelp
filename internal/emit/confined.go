@@ -64,7 +64,7 @@ func (e *emitter) findConfined() {
 					continue
 				}
 				defined[p.Var] = at
-				e.confined[p.Var] = true
+				e.confined[p.Var] = !lam.Calm
 				walk(lam.Body, &level{parent: at, self: p.Var})
 			}
 			walk(x.Result, at)
