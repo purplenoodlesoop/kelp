@@ -83,8 +83,7 @@ var (
 
 	// Cells is the array under Map and Set, private to Std.Map: *rt.Cells[A].
 	Cells = &Con{Name: QName{Module: MapModule, Name: "_Cells"}, Kind: Arrow(KStar, KStar)}
-	// Cell is the variable that a release build keeps a State in: *A. Only the
-	// optimizer makes it.
+	// Cell is the variable that the optimizer keeps a State in: *A.
 	Cell = &Con{Name: QName{Module: PreludeModule, Name: "_Cell"}, Kind: Arrow(KStar, KStar)}
 )
 

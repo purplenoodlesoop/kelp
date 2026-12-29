@@ -486,17 +486,18 @@ implementation step 14.3. Its cold build is not held up by Nix: a step takes 2 s
 processor time, and the project is not deep.
 Since 2026-12-29 every module is optimized with code that others publish. That costs a
 step for each module that others take code of, and an edit of such code reaches those who
-take it. 2,000 modules in layers, before and after on GitHub's machines, which were not
-equally fast (all tests of the modules, which are the same work, took 454 s and 356 s of
-real time there):
+take it. 2,000 modules in layers, before and after, two runs of each on GitHub's machines.
+These differ much in speed: all tests of the modules, much the same work, took 454 and
+334 s before, and 356 and 447 s now. Corrected for that, a cold build takes 1.7 to 1.9
+times as long.
 
 | Step | Before | derivations | Now | derivations |
 |---|---|---|---|---|
-| Cold build | 202 s | 4,403 | 262 s | 6,403 |
-| Evaluation again | 3.4 s | | 6.3 s | |
-| One-line edit of a body in a module of the lowest layer | 6.7 s | 2 | 8.7 s | 15 |
-| A new constant in a module of the highest layer | 6.9 s | 4 | 8.5 s | 5 |
-| Program with no edit | 3.6 s | 0 | 5.8 s | 0 |
+| Cold build | 202 s, 144 s | 4,403 | 262 s, 376 s | 6,403 |
+| Evaluation again | 3.4 s, 2.1 s | | 6.3 s, 6.2 s | |
+| One-line edit of a body in a module of the lowest layer | 6.7 s, 3.8 s | 2 | 8.7 s, 10.0 s | 15 |
+| A new constant in a module of the highest layer | 6.9 s, 4.1 s | 4 | 8.5 s, 9.7 s | 5 |
+| Program with no edit | 3.6 s, 2.2 s | 0 | 5.8 s, 6.2 s | 0 |
 
 An implementation step takes 100 ms where it took 77, a step that publishes 14 ms.
 Counted by evaluation over a network program of 242 modules and 1,639 functions, an

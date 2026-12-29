@@ -8,7 +8,7 @@ import (
 	"kelp/internal/types"
 )
 
-// Verify checks the types and scopes of a whole program: every variable and
+// Verify checks the types and scopes of a module: every variable and
 // every handle is in scope and bound once, every reference has a definition,
 // and what an expression is made of has the types its parts need. A pass
 // that breaks a program is found where it breaks it and not in the Go that

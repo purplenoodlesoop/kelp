@@ -22,7 +22,7 @@ import (
 const usage = `Kelp compiles Kelp programs to Go. A project is built, run and tested by Nix:
 
   nix run . -- a b                   run the program with arguments
-  nix build                          build it; .#release builds it for speed
+  nix build                          build it
   nix build -L .#check               show the errors of all modules
   nix build -L .#test.Shop           run the tests of the module Shop;
                                      .#test.Shop.sellsTea runs one of them,
@@ -56,7 +56,7 @@ compiler errors.
 // gone are the commands that Nix took the place of, with what to use now.
 var gone = map[string]string{
 	"check": `kelp check is gone: "nix build -L .#check" shows the errors of all modules`,
-	"build": `kelp build is gone: "nix build" builds the program, "nix build .#release" one for speed, and "nix build .#<name>" a library of the project`,
+	"build": `kelp build is gone: "nix build" builds the program, and "nix build .#<name>" a library of the project`,
 	"run":   `kelp run is gone: "nix run . -- <arguments>" runs the program`,
 	"test":  `kelp test is gone: "nix build -L .#test.<Module>" runs the tests of a module, and "nix build -L .#test" those of all`,
 	"bench": `kelp bench is gone: "nix run .#bench.<Module>" runs the benchmarks of a module`,

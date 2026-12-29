@@ -1,8 +1,8 @@
 package opt
 
-// The passes are tested on whole programs in internal/emit (release_test.go),
-// where Verify runs after each and the results are compared with development
-// builds. These tests are about Verify and tidy themselves.
+// The passes are tested on whole programs in internal/emit (optimized_test.go),
+// where Verify runs after each and the results are compared with the same programs as
+// they were checked. These tests are about Verify and tidy themselves.
 
 import (
 	"runtime"
@@ -94,7 +94,7 @@ func TestTidyLeavesOnce(t *testing.T) {
 
 // TestInPlaceLongFunction: the analysis for in-place updates notes for each step
 // which variables are used later. In a long function with many arrays that was
-// most of the time of a release build, and gigabytes.
+// most of the time of a build, and gigabytes.
 func TestInPlaceLongFunction(t *testing.T) {
 	const n = 4000
 	ints := &types.App{Fun: types.Array, Arg: types.Int}

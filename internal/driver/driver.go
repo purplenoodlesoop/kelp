@@ -86,9 +86,9 @@ type Stats struct {
 }
 
 // The functions below make a program as a whole and from nothing: every module in
-// one session, and each a Go package that the go command builds. Nix makes no
-// development build like that. They are what Kelp's tests hold its steps to, and
-// share with them only the phases of a session.
+// one session, and each a Go package that the go command builds. Nix makes programs
+// for other systems, libraries and benchmarks like that. They are what Kelp's tests hold
+// its steps to, and share with them only the phases of a session.
 
 // Check type-checks the modules named by paths (files, or directories
 // searched recursively for .kelp files) and their dependencies. It returns
