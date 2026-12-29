@@ -26,6 +26,7 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 | `UInt64` | 4 | The same, and parsing | As `Int` |
 | `Float` | 7 | Parsing, formatting, conversions, `nan`, `infinity` | Go: `strconv`, `math` |
 | `Float32` | 1 | Conversion from `Float` | Native |
+| `Math` | 15 | Logarithms and angles of `Float` | Native: Go's `math` |
 | `Bits` | 0 | The class `Bits`, 7 methods | Native |
 | `Json` | 7 | `decode`, `encode`, options, the `Json` tree, 3 classes | Kelp. Native: reading tokens. Go: `strconv` for numbers |
 | `Task` | 12 | Scopes, tasks, timeouts, isolation | Native: `scope`, `spawn`, `await`, `attempt`, `sleep`, `withContext`. Kelp: `all`, `race`, `timeout`, `start`. Go: `context` |
@@ -123,9 +124,9 @@ a small runtime function where neither Kelp nor a wrapper can do it.
     without waiting: under `Time.runClockFrom` a sleep moves `now` on and returns. `Task.sleep` stays
     for code that is about real time. `Task.timeout` goes by the real time under any handler and is
     not affected when the clock is set: it limits work that is under way, and how long that takes no
-    clock of a test can say. `Clock.sleep` is an operation, so its caller needs no `Async`;
+    clock of a test can say. `Time.timeout` is the limit that does go by the handled clock. `Clock.sleep` is an operation, so its caller needs no `Async`;
     `runClock` does, since it waits.
-28. `Time` has calendar days, `Date`, and zones to place them in; it has no months or years to add
+28. `Time` has calendar days, `Date`, with their `Weekday`, and zones to place them in; it has no months or years to add
     and no time of day of its own. `format` writes UTC and `formatIn` the time in a zone; for other
     forms, import Go's `time`.
 29. `Random.run` is always the secure source, so no one has to choose. `Random.pick` returns an

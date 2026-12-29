@@ -2047,7 +2047,7 @@ underneath where the Go function is pure.
 - The API of every module is in `doc/std-api/`, approved by the owner.
 - Modules: `Prelude`, `Array`, `Map`, `Set`, `SortedMap`, `SortedSet`,
   `String`, `Char`, `Bytes`, `Json`, `Task`, `Chan`, `Test`, `Go`, `Bits`,
-  `Debug`, `Process`, `Time`, `File`, `Random`, `Log`, and one
+  `Debug`, `Process`, `Time`, `File`, `Random`, `Log`, `Math`, and one
   per numeric type (`Int`, `Int32`, `Float` and the rest).
 - Classes: `Eq`, `Ord`, `Show`, `Hash`, `Num`, `Append`, `Empty`, `Functor`,
   `Applicative`, `Monad`, `Foldable`, `Traversable`.
