@@ -1,0 +1,45 @@
+// What the server of State.kelp keeps, and its operations.
+
+import Std.Array
+import Std.Map (Map)
+
+type Edge(
+  Map<Int, Int> enrolled,
+  Map<Int, Int> attempts,
+  Array<Int> rosters,
+  Int events,
+  String name
+)
+
+Edge start() {
+  Edge(
+    enrolled = Empty.empty(),
+    attempts = Empty.empty(),
+    rosters = Array.repeat(0, 16),
+    events = 0,
+    name = "edge"
+  )
+}
+
+enroll[State<Edge>](Int device, Int at) {
+  State.update((edge) -> Edge(...edge, enrolled = edge.enrolled.insert(device, at)))
+}
+
+forget[State<Edge>](Int device) {
+  State.update((edge) -> Edge(...edge, enrolled = edge.enrolled.remove(device)))
+}
+
+Int attempt[State<Edge>](Int source) {
+  Edge(attempts, ...) = State.get()
+  count = attempts.get(source).getOr(0) + 1
+  State.update((edge) ->
+    Edge(...edge, attempts = attempts.insert(source, count), events = edge.events + 1)
+  )
+  count
+}
+
+publish[State<Edge>](Int slot, Int version) {
+  State.update((edge) ->
+    Edge(...edge, rosters = edge.rosters.set(slot, version).getOr(edge.rosters))
+  )
+}

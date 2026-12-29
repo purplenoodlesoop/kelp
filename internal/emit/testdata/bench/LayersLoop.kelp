@@ -1,0 +1,13 @@
+import LayersEffects (Noise, Tick)
+
+Int loop[Tick, Noise](Int n, Int acc) {
+  if n == 0 { acc } else { loop(n - 1, acc + Tick.tick()) }
+}
+
+Int check[Fail<Int>](Int i) {
+  if i % 8 == 0 { fail(i) } else { i }
+}
+
+Int deep[Fail<Int>](Int i) {
+  check(i) + 1
+}

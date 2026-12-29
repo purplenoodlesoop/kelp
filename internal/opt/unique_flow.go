@@ -359,7 +359,9 @@ func (f *flow) eval(x core.Expr) (core.Expr, *shape) {
 				own := s.parts[itself]
 				if own != nil && f.owned(own.regions, f.live.after[x], others) {
 					f.v.does = true
-					x.InPlace = x.InPlace || f.u.final
+					if _, call := x.Record.(*core.Call); !call { // code that reduction gave up on; a call there means an item of an array
+						x.InPlace = x.InPlace || f.u.final
+					}
 					out.parts[itself] = own
 				} else {
 					out.parts[itself] = one(f.region())

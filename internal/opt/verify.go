@@ -32,11 +32,21 @@ func Verify(m *core.Module) (err error) {
 		classes: map[types.QName]*types.ClassInfo{}, insts: map[types.InstanceID]*types.InstanceInfo{},
 		scope: map[*core.Var]bool{}, ids: map[int]*core.Var{}, handles: map[int]bool{}, open: map[int]types.Type{}, exits: map[int]types.Type{}, dicts: map[*core.DictVar]bool{},
 	}
-	for _, d := range m.Data {
-		v.data[d.Name] = d
+	for _, ds := range [][]*types.DataInfo{m.ForeignData, m.Data} {
+		for _, d := range ds {
+			v.data[d.Name] = d
+		}
 	}
-	for _, e := range m.Effects {
-		v.effects[e.Name] = e
+	for _, es := range [][]*types.EffectInfo{m.ForeignEffects, m.Effects} {
+		for _, e := range es {
+			v.effects[e.Name] = e
+		}
+	}
+	for _, c := range m.ForeignClasses {
+		v.classes[c.Name] = c
+	}
+	if !m.Whole {
+		v.home = m.Name
 	}
 	for _, c := range m.Classes {
 		v.classes[c.Info.Name] = c.Info
@@ -71,6 +81,7 @@ func Verify(m *core.Module) (err error) {
 
 type verifier struct {
 	in      string // what is being checked, for messages
+	home    string // the module, whose code may name what others declare; "" for a whole program
 	defs    map[types.QName]*core.Def
 	data    map[types.QName]*types.DataInfo
 	effects map[types.QName]*types.EffectInfo
@@ -249,6 +260,15 @@ func (v *verifier) dict(x any, d core.Dict) {
 		}
 	case *core.DictInst:
 		in := v.insts[d.ID]
+		if in == nil && v.home != "" && d.Module != v.home {
+			in = d.Info
+		}
+		if in == nil && v.home != "" && d.Module != v.home {
+			for _, a := range d.Args {
+				v.dict(x, a)
+			}
+			return // a derived one, known by its name
+		}
 		if in == nil {
 			v.fail(x, "no instance %s", d.ID)
 		}
@@ -280,6 +300,9 @@ func subst(vars []*types.Var, args []types.Type) map[*types.Var]types.Type {
 
 func (v *verifier) global(x core.Expr, g *core.Global, dicts []core.Dict, use types.Type) {
 	d := v.defs[g.Name]
+	if d == nil && away(v.home, g.Name) {
+		d = &core.Def{Name: g.Name, Scheme: g.Scheme, Native: true}
+	}
 	if d == nil {
 		v.fail(x, "no definition of %s", g.Name)
 	}

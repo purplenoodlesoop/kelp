@@ -303,8 +303,10 @@ func updateInPlace(m *core.Module, ids *supply, large map[types.QName]bool) {
 	for _, d := range m.Defs {
 		u.defs[d.Name] = d
 	}
-	for _, d := range m.Data {
-		u.data[d.Name] = d
+	for _, ds := range [][]*types.DataInfo{m.ForeignData, m.Data} {
+		for _, d := range ds {
+			u.data[d.Name] = d
+		}
 	}
 	roots := func() {
 		for _, d := range m.Defs {

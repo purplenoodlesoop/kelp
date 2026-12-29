@@ -13,11 +13,13 @@ import (
 )
 
 const (
-	inlineSize      = 25  // always inlined
-	inlineKnownSize = 120 // inlined where a handler or function is known
-	inlineOnceSize  = 200 // inlined when there is no other use
-	maxDepth        = 40  // of inlining
-	maxFunction     = 4000
+	inlineSize        = 25  // always inlined
+	inlineKnownSize   = 120 // inlined where a handler or function is known
+	inlineOnceSize    = 200 // inlined when there is no other use
+	maxDepth          = 40  // of inlining
+	maxFunction       = 4000
+	maxFunctionHere   = 500 // the same for one module
+	maxFunctionNarrow = 60  // and for one whose handlers are not followed (reduce)
 )
 
 // target is a function that is called and known.
@@ -124,13 +126,13 @@ func (r *reducer) call(x *core.Call, c *ctx, b *builder, k kont) {
 	}
 	lam := f.lam.lam
 	t := &target{
-		name: types.QName{Module: ProgramModule, Name: "fn"}, params: lam.Params, body: lam.Body,
+		name: types.QName{Module: r.in.Name, Name: "fn"}, params: lam.Params, body: lam.Body,
 		typ: f.lam.ctx.typ(lam.Type).(*types.Func), ctx: f.lam.ctx, clo: f.lam,
 	}
 	if f.lam.rec != nil {
 		t.name.Name = f.lam.rec.Name
 	}
-	if f.lam.rec == nil && c.depth < maxDepth && c.fn.size < maxFunction && r.size(lam.Body) <= inlineKnownSize {
+	if f.lam.rec == nil && c.depth < maxDepth && c.fn.size < r.largest && r.size(lam.Body) <= inlineKnownSize {
 		r.inlineCall(x, t, vs, c, b, k)
 		return
 	}
@@ -150,10 +152,7 @@ func (r *reducer) dictFn(x core.Expr, c *ctx) core.Expr {
 }
 
 func (r *reducer) callGlobal(x *core.Call, g *core.Global, vs []*val, c *ctx, b *builder, k kont) {
-	d := r.defs[g.Name]
-	if d == nil {
-		fail("no definition of %s", g.Name)
-	}
+	d := r.def(g)
 	if d.Native && (r.knownItems(x, g, vs, c, b, k) || !r.unfused[x] && r.fuse(x, g, vs, c, b, k)) {
 		return
 	}
@@ -189,7 +188,7 @@ func (r *reducer) callDef(x *core.Call, g *core.Global, d *core.Def, vs []*val, 
 		return
 	}
 	t := &target{name: d.Name, params: d.Params, body: d.Body, typ: d.Scheme.Type.(*types.Func), ctx: &ctx{}, def: d}
-	if !r.recursive[d.Name] && c.depth < maxDepth && c.fn.size < maxFunction && x.Literal == nil {
+	if !r.recursive[d.Name] && c.depth < maxDepth && c.fn.size < r.largest && x.Literal == nil {
 		size := r.size(d.Body)
 		known := slices.ContainsFunc(vs, func(v *val) bool { return v.lam != nil || v.con != nil || v.pipe != nil && v.atom == nil })
 		for _, l := range labelsOf(t.typ) {
@@ -494,7 +493,7 @@ func (r *reducer) copy(t *target, m *remap, n *ctx) *core.Def {
 		return d
 	}
 	r.copies[t.name]++
-	name := t.name
+	name := localName(r.home(), t.name)
 	name.Name += "@" + itoa(r.copies[t.name])
 	row := &types.EffectRow{Labels: append([]types.Type(nil), m.labels...)}
 	for _, l := range canonicalRow(t.typ.Effects).Labels {
@@ -583,7 +582,7 @@ func (r *reducer) exitType(result types.Type, hs []*handlerVal) types.Type {
 	n := len(hs)
 	d := r.exits[n]
 	if d == nil {
-		d = &types.DataInfo{Name: types.QName{Module: ProgramModule, Name: "Exit" + itoa(n)}}
+		d = &types.DataInfo{Name: localName(r.home(), types.QName{Module: ProgramModule, Name: "Exit" + itoa(n)})}
 		for i := range n + 1 {
 			name, v := "Done", &types.Var{Name: "r", ID: 0, Kind: types.KStar}
 			if i > 0 {
@@ -743,7 +742,7 @@ func (r *reducer) perform(x *core.Perform, c *ctx, b *builder, k kont) {
 		return
 	}
 	h := e.static
-	if h != nil && (c.depth >= 4*maxDepth || c.fn.size > 4*maxFunction) {
+	if h != nil && (c.depth >= 4*maxDepth || c.fn.size > 4*r.largest) {
 		r.fallback(h)
 		return
 	}
@@ -1053,7 +1052,8 @@ func (r *reducer) performed(xs []core.Expr, c *ctx) []need {
 			case *core.Call:
 				t := core.TypeOf(x.Fn)
 				if g, ok := x.Fn.(*core.Global); ok {
-					t = types.Subst(r.defs[g.Name].Scheme.Type, subst(r.defs[g.Name].Scheme.Vars, g.TypeArgs))
+					sc := r.def(g).Scheme
+					t = types.Subst(sc.Type, subst(sc.Vars, g.TypeArgs))
 				}
 				row(t)
 			}
@@ -1089,7 +1089,7 @@ func (r *reducer) calledOnly(body core.Expr, v *core.Var) bool {
 			switch fn := x.Fn.(type) {
 			case *core.Local:
 			case *core.Global:
-				d = r.defs[fn.Name]
+				d = r.def(fn)
 				if d.Native {
 					d = r.libraryCopy(d, fn.TypeArgs, x)
 				}

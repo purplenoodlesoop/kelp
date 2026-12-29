@@ -1,0 +1,13 @@
+import LayersEffects (Noise, Tick)
+
+a ticking[r](Int by, a fn[Tick, r]() action) {
+  match action() {
+    Tick.tick() -> by
+  }
+}
+
+a quietly[r](a fn[Noise, r]() action) {
+  match action() {
+    Noise.noise() -> ()
+  }
+}

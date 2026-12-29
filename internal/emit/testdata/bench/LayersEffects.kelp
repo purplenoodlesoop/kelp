@@ -1,0 +1,11 @@
+// The programs of Effects.kelp and State.kelp in modules of their own, one above
+// the other, as larger programs have them: the operations, the code that
+// performs them, the handlers, and what puts them together (Layers.kelp).
+
+effect Tick {
+  Int tick()
+}
+
+effect Noise {
+  noise()
+}

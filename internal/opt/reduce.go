@@ -59,6 +59,8 @@ type reducer struct {
 	exits     map[int]*types.DataInfo
 	library   map[string]*core.Def
 	budget    int
+	narrow    bool // see reduce
+	largest   int  // of a function that others are inlined into
 
 	// For fusion: the calls whose arrays are made after all, the pipes with a
 	// stage that is not total, how often the source uses a variable, and arms
@@ -77,19 +79,37 @@ func reduce(m *core.Module) (*core.Module, *supply) {
 	dynamic, asNative, unfused := map[*core.Handle]bool{}, map[string]bool{}, map[*core.Call]bool{}
 	ids := &supply{vars: 1 << 20, handles: 1 << 20} // apart from those of m
 	numbers := map[any]int{}                        // the same every time, for asNative
+	narrow, steps, largest := false, 200000+2000*len(m.Defs), maxFunction
+	if !m.Whole {
+		steps, largest = moduleSteps(m), maxFunctionHere
+	}
 	for rounds := 0; ; rounds++ {
 		r := &reducer{
 			ids: ids, in: m, defs: map[types.QName]*core.Def{}, made: map[string]*core.Def{}, dynamic: dynamic,
 			asNative: asNative, written: map[*core.Handle]string{}, cellsOf: map[*core.Call]string{}, cellFrom: map[*core.Var]string{},
 			effects: map[types.QName]*types.EffectInfo{}, recursive: map[types.QName]bool{}, uses: map[types.QName]int{},
 			copies: map[types.QName]int{}, numbers: numbers, sizes: map[core.Expr]int{}, free: map[core.Expr][]*core.Var{},
-			onlyCalls: map[callKey]bool{}, exits: map[int]*types.DataInfo{}, library: map[string]*core.Def{}, budget: 200000 + 2000*len(m.Defs),
+			onlyCalls: map[callKey]bool{}, exits: map[int]*types.DataInfo{}, library: map[string]*core.Def{}, budget: steps, narrow: narrow, largest: largest,
 			unfused: unfused, varUses: map[*core.Var]int{}, repeat: map[core.Expr]bool{}, totals: map[totalKey]bool{},
-			out: &core.Module{Name: m.Name, Whole: true, File: m.File, Effects: m.Effects, Tests: m.Tests, Benches: m.Benches},
+			out: &core.Module{
+				Name: m.Name, Whole: m.Whole, Optimized: m.Optimized, File: m.File, Imports: m.Imports, Fields: m.Fields, Effects: m.Effects, Tests: m.Tests, Benches: m.Benches,
+				ForeignData: m.ForeignData, ForeignEffects: m.ForeignEffects, ForeignClasses: m.ForeignClasses,
+			},
 		}
 		before := len(dynamic) + len(asNative) + len(unfused)
 		large := r.try()
 		if r.again && len(dynamic)+len(asNative)+len(unfused) > before {
+			continue
+		}
+		if large && !m.Whole && !narrow {
+			// Followed into its own code and small functions only, the module stays
+			// near its size. The rest is called in the modules that have it.
+			narrow = true
+			steps *= 5
+			largest = maxFunctionNarrow
+			clear(dynamic)
+			clear(asNative)
+			clear(unfused)
 			continue
 		}
 		if large || r.again || rounds > 100 {
@@ -135,10 +155,19 @@ func (r *reducer) run() {
 			r.defs[d.Name] = d
 		}
 	}
-	for _, e := range r.in.Effects {
-		r.effects[e.Name] = e
+	for _, es := range [][]*types.EffectInfo{r.in.ForeignEffects, r.in.Effects} {
+		for _, e := range es {
+			r.effects[e.Name] = e
+		}
 	}
 	r.findRecursive()
+	if r.narrow {
+		for _, d := range r.in.Defs {
+			if away(r.home(), d.Name) && !d.Native && r.size(d.Body) > inlineSize {
+				r.defs[d.Name] = &core.Def{Name: d.Name, Scheme: d.Scheme, Native: true, Elsewhere: true}
+			}
+		}
+	}
 	for _, d := range r.in.Defs {
 		r.countUses(d.Params, d.Body)
 	}
@@ -210,6 +239,12 @@ func (r *reducer) findRecursive() {
 // request makes sure that the program has the definition q itself.
 func (r *reducer) request(q types.QName) {
 	d := r.defs[q]
+	if away(r.home(), q) && (d == nil || !d.Native || d.Elsewhere) {
+		if d != nil {
+			r.made[q.String()] = d
+		}
+		return // its package has it
+	}
 	if d == nil {
 		fail("no definition of %s", q)
 	}
@@ -653,9 +688,11 @@ func (r *reducer) fieldIndex(con *conVal, label string) int {
 			}
 		}
 	case *core.Construct:
-		for _, d := range r.in.Data {
-			if d.Name == n.Data {
-				return d.Ctors[n.Tag].FieldIndex(label)
+		for _, ds := range [][]*types.DataInfo{r.in.Data, r.in.ForeignData} {
+			for _, d := range ds {
+				if d.Name == n.Data {
+					return d.Ctors[n.Tag].FieldIndex(label)
+				}
 			}
 		}
 	}

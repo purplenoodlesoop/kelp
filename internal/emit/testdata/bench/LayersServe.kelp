@@ -1,0 +1,14 @@
+import LayersEdge (Edge)
+
+Int handle[State<Edge>](Int request) {
+  LayersEdge.enroll(request % 1000, request)
+  count = LayersEdge.attempt(request % 50)
+  LayersEdge.publish(request % 16, request)
+  if request % 8 == 0 { LayersEdge.forget((request + 500) % 1000) }
+  Edge now = State.get()
+  count + now.enrolled.length()
+}
+
+Int serveFrom[State<Edge>](Int request, Int answers) {
+  if request == 0 { answers } else { serveFrom(request - 1, answers + handle(request)) }
+}

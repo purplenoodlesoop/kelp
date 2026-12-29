@@ -193,7 +193,7 @@ func (r *reducer) hasTasks() bool {
 	if r.tasks != nil {
 		return *r.tasks
 	}
-	found := false
+	found := r.home() != "" // nobody knows what the program around a module does
 	given := func(x core.Expr) {
 		if x != nil {
 			for _, fn := range functionsIn(core.TypeOf(x)) {

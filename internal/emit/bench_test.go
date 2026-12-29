@@ -122,7 +122,9 @@ func buildBench(t *testing.T, release bool) (bin string, run func(name string, a
 	if err != nil {
 		t.Fatal(err)
 	}
-	if release {
+	if release && os.Getenv("KELP_BENCH_ONE") != "" {
+		mods = oneBuild(t, mods)
+	} else if release {
 		src, mods = releaseBench(t, src, mods)
 	}
 	write := func(rel string, data []byte) {

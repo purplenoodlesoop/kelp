@@ -21,6 +21,7 @@ import (
 	"math"
 	"slices"
 	"sort"
+	"strings"
 
 	"kelp/internal/core"
 	"kelp/internal/scc"
@@ -45,6 +46,11 @@ type specializer struct {
 	keptIn  map[types.InstanceID]bool
 	keptCl  map[types.QName]bool
 	todo    []func()
+
+	// home is the module being made, "" for a whole program, and owns has the
+	// instances that it declares.
+	home string
+	owns map[types.InstanceID]bool
 }
 
 // specialize tries again when a function turns out to have too many copies: it
@@ -80,9 +86,13 @@ func trySpecialize(mods []*core.Module, cfg Config, growing map[string]bool) (m 
 	}()
 	s := &specializer{
 		defs: map[types.QName]*core.Def{}, classes: map[types.QName]*core.Class{}, insts: map[types.InstanceID]*core.Instance{}, seen: map[types.InstanceID]*types.ClassInfo{}, data: map[types.QName]*types.DataInfo{},
-		out:    &core.Module{Name: ProgramModule, Whole: true},
+		out: &core.Module{Name: ProgramModule, Whole: true}, owns: map[types.InstanceID]bool{},
 		copies: map[string]*core.Def{}, named: map[types.QName]int{}, generic: map[types.QName]bool{}, rows: map[string][]*types.EffectRow{},
 		natives: map[types.QName]bool{}, keptIn: map[types.InstanceID]bool{}, keptCl: map[types.QName]bool{},
+	}
+	if h := cfg.home; h != nil {
+		s.home = h.Name
+		s.out.Name, s.out.Whole, s.out.Optimized, s.out.File, s.out.Imports, s.out.Fields = h.Name, false, true, h.File, h.Imports, h.Fields
 	}
 	for _, m := range mods {
 		for _, d := range m.Defs {
@@ -97,6 +107,10 @@ func trySpecialize(mods []*core.Module, cfg Config, growing map[string]bool) (m 
 		for _, in := range m.Instances {
 			s.insts[in.Info.ID] = in
 			s.seen[in.Info.ID] = classIn(m, in.Info.ID.Class)
+			s.owns[in.Info.ID] = m == cfg.home
+		}
+		if cfg.home != nil && m != cfg.home {
+			continue
 		}
 		s.out.Data = append(s.out.Data, m.Data...)
 		for _, d := range m.Data {
@@ -105,6 +119,12 @@ func trySpecialize(mods []*core.Module, cfg Config, growing map[string]bool) (m 
 		s.out.Effects = append(s.out.Effects, m.Effects...)
 	}
 	s.growing = growing
+	if cfg.home != nil {
+		s.foreign(mods, cfg.home)
+		s.roots(cfg.home, cfg.Needed)
+		s.run()
+		return s.out, ""
+	}
 	if cfg.Entry != "" {
 		if s.defs[MainName(cfg.Entry)] == nil {
 			fail("no main in module %s", cfg.Entry)
@@ -140,13 +160,41 @@ func trySpecialize(mods []*core.Module, cfg Config, growing map[string]bool) (m 
 			}
 		}
 	}
+	s.run()
+	return s.out, ""
+}
+
+func (s *specializer) run() {
 	for len(s.todo) > 0 {
 		next := s.todo[0]
 		s.todo = s.todo[1:]
 		next()
 	}
 	s.finish()
-	return s.out, ""
+}
+
+// roots asks for all that the package of a module has to have.
+func (s *specializer) roots(m *core.Module, needed map[string]bool) {
+	named := mentioned(m)
+	for _, d := range m.Defs {
+		if d.Native || named[d.Name] || needed[core.ValueIdent(d.Name.Name)] {
+			s.out.Roots = append(s.out.Roots, d.Name)
+			if d.Native {
+				s.natives[d.Name] = true
+			} else if len(d.Scheme.Vars) > 0 || len(d.Dicts) > 0 {
+				s.keep(d)
+			} else {
+				s.ref(d.Name, nil, nil)
+			}
+		}
+	}
+	for _, c := range m.Classes {
+		s.keepClass(c.Info.Name)
+	}
+	for _, in := range m.Instances {
+		s.keepInstance(in.Info.ID)
+	}
+	s.out.Tests, s.out.Benches = m.Tests, m.Benches
 }
 
 // classIn returns the class as module m has it: a class read from an interface
@@ -195,6 +243,9 @@ func isRow(k types.Kind) bool { return types.ResolveKind(k) == types.Kind(types.
 // dictionaries, and whether it is q itself, still with its type parameters.
 func (s *specializer) ref(q types.QName, targs []types.Type, dicts []core.Dict) (types.QName, bool) {
 	d := s.defs[q]
+	if away(s.home, q) && (d == nil || !d.Native && (d.Body == nil || !d.IsFunc() && len(d.Scheme.Vars) == 0)) {
+		return q, true // it is called where it is
+	}
 	if d == nil {
 		fail("no definition of %s", q)
 	}
@@ -207,7 +258,11 @@ func (s *specializer) ref(q types.QName, targs []types.Type, dicts []core.Dict) 
 		return q, true
 	}
 	return s.copyOf(q, q.String(), d.Span, d.Scheme.Vars, targs, d.Dicts, dicts, func(c *spec) *core.Def {
-		return &core.Def{Scheme: types.Mono(c.typ(d.Scheme.Type)), Params: c.bindAll(d.Params), Body: c.clone(d.Body)}
+		sc := types.Mono(c.typ(d.Scheme.Type))
+		if s.home != "" && len(targs) == 0 {
+			sc = border(d.Scheme)
+		}
+		return &core.Def{Scheme: sc, Params: c.bindAll(d.Params), Body: c.clone(d.Body)}
 	}).Name, false
 }
 
@@ -231,7 +286,10 @@ func (s *specializer) copyOf(q types.QName, growing string, span diagSpan, vars 
 	}
 	name := q
 	if n := s.named[q]; n > 0 || len(targs) > 0 {
+		name = localName(s.home, name)
 		name.Name += "#" + itoa(n+1)
+	} else if strings.Contains(q.Name, ".") { // a method
+		name = localName(s.home, name)
 	}
 	if s.named[q]++; s.named[q] > maxCopies {
 		panic(endlessCopies{growing})
@@ -261,7 +319,7 @@ func (s *specializer) spec() *spec {
 
 // keep adds a definition with its type parameters.
 func (s *specializer) keep(d *core.Def) {
-	if s.generic[d.Name] {
+	if s.generic[d.Name] || away(s.home, d.Name) {
 		return
 	}
 	s.generic[d.Name] = true
@@ -281,7 +339,7 @@ func (s *specializer) keepConstraints(cs []types.Constraint) {
 }
 
 func (s *specializer) keepClass(q types.QName) {
-	if s.keptCl[q] {
+	if s.keptCl[q] || away(s.home, q) {
 		return
 	}
 	s.keptCl[q] = true
@@ -313,7 +371,9 @@ func (s *specializer) keepDict(d core.Dict) {
 	case *core.DictKnown:
 		s.keepClass(types.KnownClass)
 	case *core.DictInst:
-		s.keepInstance(d.ID)
+		if s.home == "" || d.Module == s.home || d.Module == "" && d.ID.Class.Module == s.home {
+			s.keepInstance(d.ID)
+		}
 		for _, a := range d.Args {
 			s.keepDict(a)
 		}
@@ -351,14 +411,23 @@ func (s *specializer) keepInstance(id types.InstanceID) {
 	}
 	for _, m := range in.Methods {
 		k := *m
+		k.Dicts = slices.Clone(m.Dicts)
 		n.Methods = append(n.Methods, &k)
-		if m.Default || m.Viewed {
+		if m.Default || m.Viewed || s.throughCopy(in, &k) {
 			continue
 		}
 		s.todo = append(s.todo, func() {
 			c := s.spec()
 			for i, v := range s.seen[id].Methods[m.Index].Scheme.Vars {
 				c.types[v] = s.classes[id.Class].Info.Methods[m.Index].Scheme.Vars[i]
+			}
+			// What the method's own dictionaries are for is told in these variables too.
+			for i, v := range m.Dicts {
+				if s.home != "" {
+					own := *v
+					own.Constraint.Type = c.typ(v.Constraint.Type)
+					k.Dicts[i], c.dicts[v] = &own, &core.DictRef{Var: &own}
+				}
 			}
 			k.Params, k.Body = c.bindAll(m.Params), c.clone(m.Body)
 		})
@@ -422,6 +491,9 @@ func (s *specializer) inInstance(d *core.DictInst) (*core.Instance, *spec) {
 }
 
 func (s *specializer) super(d *core.DictInst, index int) core.Dict {
+	if s.insts[d.ID] == nil && s.home != "" {
+		return &core.DictSuper{Of: d, Class: d.ID.Class, Index: index}
+	}
 	in, c := s.inInstance(d)
 	sup := c.dict(in.Supers[index])
 	if d.As != nil {
@@ -499,6 +571,9 @@ func (c *spec) global(g *core.Global, info core.Info, dicts []core.Dict) core.Ex
 			sub[v] = targs[i]
 		}
 		n.Scheme = types.Mono(canonical(types.Subst(d.Scheme.Type, sub)))
+		if c.s.home != "" && len(targs) == 0 {
+			n.Scheme = border(d.Scheme)
+		}
 		return n
 	}
 	n := *g
@@ -523,7 +598,7 @@ func (c *spec) method(m *core.Method, info core.Info, own []core.Dict, call *cor
 	for _, d := range own {
 		ownKnown = ownKnown && known(d)
 	}
-	if !known(dict) || !ownKnown || s.growing[methodKey(m, dict)] || s.growing[instKey(dict)] || s.methodCollides(m, dict, targs) || !s.convertible(m, dict) {
+	stay := func() core.Expr {
 		// Stays a method of a dictionary, or a function with type parameters.
 		n := *m
 		n.Info, n.TypeArgs, n.Dict = c.info(m.Info), targs, dict
@@ -539,6 +614,9 @@ func (c *spec) method(m *core.Method, info core.Info, own []core.Dict, call *cor
 			return fn
 		}
 		return &core.Call{Info: c.info(call.Info), Fn: fn, Args: c.list(call.Args), Unique: call.Unique}
+	}
+	if !known(dict) || !ownKnown || s.growing[methodKey(m, dict)] || s.growing[instKey(dict)] || s.openDict(m, dict) && s.methodCollides(m, dict, targs) || !s.convertible(m, dict) {
+		return stay()
 	}
 	if l, ok := dict.(*core.DictKnown); ok {
 		// The only method of Known returns the label.
@@ -560,6 +638,9 @@ func (c *spec) method(m *core.Method, info core.Info, own []core.Dict, call *cor
 			as := c.list(call.Args)
 			return &core.Prim{Info: c.info(call.Info), Op: op, X: as[0], Y: as[1]}
 		}
+	}
+	if !s.open(m, k) {
+		return stay()
 	}
 	d, ft := s.methodCopy(m, k, targs, own)
 	g := &core.Global{Info: core.Info{Span: m.Span, Type: ft}, Name: d.Name, Arity: len(ft.Params), Scheme: types.Mono(ft)}
@@ -598,6 +679,18 @@ func (c *spec) method(m *core.Method, info core.Info, own []core.Dict, call *cor
 	}
 	lam.Body = apply(core.Info{Span: info.Span, Type: vt.Result}, args)
 	return lam
+}
+
+// defaultOf is the default of a method of a class, nil when there is none here.
+func defaultOf(class *core.Class, method string) *core.Def {
+	if class != nil {
+		for _, d := range class.Defaults {
+			if d.Name.Name == core.DefaultMethodName(class.Info.Name.Name, method) {
+				return d
+			}
+		}
+	}
+	return nil
 }
 
 // operator returns the operator of Go that a method of a built-in instance is
@@ -709,12 +802,7 @@ func (s *specializer) methodCopy(m *core.Method, k *core.DictInst, targs []types
 	if impl.Default {
 		plain := *k
 		plain.As = nil
-		var d *core.Def
-		for _, x := range class.Defaults {
-			if x.Name.Name == core.DefaultMethodName(class.Info.Name.Name, m.Name) {
-				d = x
-			}
-		}
+		d := defaultOf(class, m.Name)
 		if d == nil {
 			fail("class %s has no default for %s", class.Info.Name, m.Name)
 		}

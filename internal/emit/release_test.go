@@ -6,6 +6,7 @@ package emit
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -17,6 +18,9 @@ import (
 // optimize makes the whole program of the tests in mods.
 func optimize(t testing.TB, mods []*core.Module, entry string) []*core.Module {
 	t.Helper()
+	if entry == "" && os.Getenv("KELP_ONE") != "" {
+		return oneBuild(t, mods) // the same tests of the other build
+	}
 	cfg := opt.Config{Entry: entry, Large: LargeTypes(mods), Verify: true}
 	if entry == "" {
 		for _, m := range mods {
@@ -30,6 +34,32 @@ func optimize(t testing.TB, mods []*core.Module, entry string) []*core.Module {
 		t.Fatal(err)
 	}
 	return []*core.Module{m}
+}
+
+// oneBuild optimizes every module by itself, with what those below it publish.
+func oneBuild(t testing.TB, mods []*core.Module) []*core.Module {
+	t.Helper()
+	core.KnowAllFields(mods)
+	cfg := opt.Config{Large: LargeTypes(mods), Verify: true}
+	pub := make([]*core.Module, len(mods))
+	for i, m := range mods {
+		data, err := opt.Encode(opt.Publish(m))
+		if err == nil {
+			pub[i], err = opt.Decode(data)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	core.KnowAllFields(append(slices.Clone(pub), mods...))
+	out := make([]*core.Module, len(mods))
+	for i, m := range mods {
+		var err error
+		if out[i], err = opt.Module(m, pub[:i], cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out
 }
 
 // runKelpTestsBoth runs the tests as a development and as a release build,
@@ -47,6 +77,15 @@ func runKelpTestsBoth(t *testing.T, mods []*core.Module) ([]corpusResult, string
 	for i, r := range res {
 		if r != dev[i] {
 			t.Errorf("a release build gives %+v\na development build %+v", r, dev[i])
+		}
+	}
+	one, oneerr := runKelpTests(t, oneBuild(t, mods))
+	if len(one) != len(dev) {
+		t.Fatalf("%d results with every module optimized, %d in a development build\n%s", len(one), len(dev), oneerr)
+	}
+	for i, r := range one {
+		if r != dev[i] {
+			t.Errorf("with every module optimized %+v\na development build gives %+v", r, dev[i])
 		}
 	}
 	return dev, stderr

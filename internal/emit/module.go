@@ -152,7 +152,7 @@ func (e *emitter) module() []byte {
 	}
 	for _, d := range m.Defs {
 		switch {
-		case d.Native && m.Whole:
+		case d.Native && (m.Whole || d.Name.Module != m.Name):
 			// Calls go to the runtime directly.
 		case d.Native:
 			body = append(body, e.native(d))

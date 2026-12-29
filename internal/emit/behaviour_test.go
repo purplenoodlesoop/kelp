@@ -27,6 +27,9 @@ func runKelpMain(t *testing.T, mods []*core.Module) result {
 	if plain(rel) != plain(dev) {
 		t.Errorf("a release build: exit %d\nstdout %q\nstderr %s\na development build: exit %d\nstdout %q\nstderr %s", rel.code, rel.stdout, rel.stderr, dev.code, dev.stdout, dev.stderr)
 	}
+	if one := runKelpMainAs(t, oneBuild(t, mods), false); plain(one) != plain(dev) {
+		t.Errorf("with every module optimized: exit %d\nstdout %q\nstderr %s\na development build: exit %d\nstdout %q\nstderr %s", one.code, one.stdout, one.stderr, dev.code, dev.stdout, dev.stderr)
+	}
 	return dev
 }
 

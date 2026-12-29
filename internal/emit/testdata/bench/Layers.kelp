@@ -1,0 +1,33 @@
+import LayersEdge
+import LayersEffects (Noise, Tick)
+import LayersHandlers
+import LayersLoop
+import LayersServe
+
+Int nest[Tick, Noise](Int k, Int n) {
+  if k == 0 { LayersLoop.loop(n, 0) } else { LayersHandlers.quietly(() -> nest(k - 1, n)) }
+}
+
+Int effectBench(Int depth, Int n) {
+  LayersHandlers.ticking(1, () -> LayersHandlers.quietly(() -> nest(depth - 1, n)))
+}
+
+Int tryFrom(Int i, Int n, Int acc) {
+  if i == n {
+    acc
+  } else {
+    match try(() -> LayersLoop.deep(i)) {
+      Ok(v) -> tryFrom(i + 1, n, acc + v),
+      Err(_) -> tryFrom(i + 1, n, acc)
+    }
+  }
+}
+
+Int tryAll(Int n) {
+  tryFrom(0, n, 0)
+}
+
+Int serve(Int requests) {
+  (answers, edge) = runState(LayersEdge.start(), () -> LayersServe.serveFrom(requests, 0))
+  answers + edge.events
+}

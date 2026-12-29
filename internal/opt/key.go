@@ -70,6 +70,10 @@ func writeKey(b *strings.Builder, t types.Type, external bool) {
 		list("](", t.Params, ")")
 		writeKey(b, t.Result, external)
 	case *types.EffectRow:
+		if len(t.Labels) == 0 && t.Tail != nil {
+			writeKey(b, t.Tail, external) // a row that is only a variable is that variable
+			return
+		}
 		for i, l := range t.Labels {
 			if i > 0 {
 				b.WriteByte(',')

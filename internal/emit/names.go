@@ -104,6 +104,16 @@ func (e *emitter) resolveImports(src string) (string, []string) {
 			imports = append(imports, "_ "+quote(g.Path))
 		}
 	}
+	// And so may one below a Kelp module, whose code can have been copied here
+	// without a call of it.
+	if e.m.Optimized {
+		for _, m := range e.m.Imports {
+			if path := core.PackagePath(e.opt.GenImportPath, m); !seen[path] {
+				seen[path] = true
+				imports = append(imports, "_ "+quote(path))
+			}
+		}
+	}
 	sort.Strings(imports)
 	return b.String(), imports
 }

@@ -176,7 +176,7 @@ func (w *writer) def(d *core.Def, part string, params []*core.Var, result types.
 	for _, p := range params {
 		ft.Params = append(ft.Params, p.Type)
 	}
-	name := d.Name
+	name := localName(w.r.home(), d.Name)
 	name.Name += part + "$" + itoa(w.n)
 	n := &core.Def{Name: name, Span: w.at, Scheme: types.Mono(ft), Params: params}
 	w.r.defs[name] = n

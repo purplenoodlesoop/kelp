@@ -310,8 +310,10 @@ func tagType(d *types.DataInfo) string {
 func LargeTypes(mods []*core.Module) map[types.QName]bool {
 	e := &emitter{data: map[types.QName]*types.DataInfo{}, layouts: map[types.QName]*layout{}}
 	for _, m := range mods {
-		for _, d := range m.Data {
-			e.data[d.Name] = d
+		for _, ds := range [][]*types.DataInfo{m.ForeignData, m.Data} {
+			for _, d := range ds {
+				e.data[d.Name] = d
+			}
 		}
 	}
 	e.computeLayouts()

@@ -40,6 +40,9 @@ type Module struct {
 	// program: it holds the declarations of every module under their own
 	// QNames, and so refers to no other.
 	Whole bool
+	// Optimized is set on a module that the optimizer has made: what is left in
+	// its functions without type variables is what it could not improve.
+	Optimized bool
 	// File is the source file's span name (diag.Span.File).
 	File string
 	// Imports are the direct Kelp imports, sorted, including Std.Prelude
@@ -156,6 +159,10 @@ type Def struct {
 	// B1).
 	Inline bool
 	Total  bool
+
+	// Elsewhere marks a function of another module that the optimizer has no body
+	// of. It is only called.
+	Elsewhere bool
 }
 
 // IsFunc reports whether the definition is a function (see Def).

@@ -39,6 +39,13 @@ type Config struct {
 	Large map[types.QName]bool
 	// Verify checks the program after every pass.
 	Verify bool
+
+	// Needed names, as in Go, functions of a module (Module) that Go code made
+	// elsewhere calls: that of its api package.
+	Needed map[string]bool
+
+	// home is the module that Module makes; nil for a whole program.
+	home *core.Module
 }
 
 // Program optimizes a program given as the core of all its modules. The
