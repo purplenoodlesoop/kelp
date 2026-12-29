@@ -1,0 +1,38 @@
+// Accounts with their balances and the last movements, kept in a value that every
+// change returns anew.
+
+import Std.Array
+import Std.Map (Map)
+
+type Book(Map<Int, Int> balances, Map<Int, Int> refused, Array<Int> latest, Int movements)
+
+Book start(Int accounts) {
+  Book(
+    balances = Map.fromArray(Array.range(0, accounts).map((account) -> (account, 100))),
+    refused = Empty.empty(),
+    latest = Array.repeat(0, 1000),
+    movements = 0
+  )
+}
+
+/// Moves an amount between two accounts and notes it. What the first does not have is
+/// refused, and so is what goes to the account that it comes from.
+Book post(Book book, Int from, Int to, Int amount) {
+  has = book.balances.get(from).getOr(0)
+  isRight = from != to && amount > 0 && has >= amount
+  if isRight {
+    paid = book.balances.insert(from, has - amount)
+    received = paid.insert(to, paid.get(to).getOr(0) + amount)
+    at = book.movements % book.latest.length()
+    Book(
+      ...book,
+      balances = received,
+      latest = book.latest.set(at, amount).getOr(book.latest),
+      movements = book.movements + 1
+    )
+  } else {
+    times = book.refused.get(from).getOr(0) + 1
+    forgotten = if times > 3 { book.refused.remove(from) } else { book.refused.insert(from, times) }
+    Book(...book, refused = forgotten, movements = book.movements + 1)
+  }
+}

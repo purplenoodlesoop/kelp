@@ -24,6 +24,8 @@ import (
 	LMaps "example.org/t/_kelp/gen/Maps"
 	LCalc "example.org/t/_kelp/gen/Calc"
 	LLayers "example.org/t/_kelp/gen/Layers"
+	LLedger "example.org/t/_kelp/gen/Ledger"
+	LLife "example.org/t/_kelp/gen/Life"
 	LList "example.org/t/_kelp/gen/List"
 	LPipeline "example.org/t/_kelp/gen/Pipeline"
 	LPoly "example.org/t/_kelp/gen/Poly"
@@ -343,6 +345,9 @@ func TestSeveralModules(t *testing.T) {
 			t.Errorf("%s is %d, want %d", text, got, want)
 		}
 	}
+	if got := LLife.V_population(30, 20); got != life(30, 20) {
+		t.Errorf("%d cells are alive, want %d", got, life(30, 20))
+	}
 	if got := LRoutes.V_longest(20); got != routes(20) {
 		t.Errorf("the longest way is %d, want %d", got, routes(20))
 	}
@@ -379,6 +384,53 @@ func BenchmarkCalc(b *testing.B) {
 	b.Run("emitted", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
 			sinkI64 = LCalc.V_evaluate(sums)
+		}
+	})
+}
+
+// life is what Life.kelp works out.
+func life(size, turns int64) (alive int64) {
+	board := make([]bool, size*size)
+	for n := range board {
+		board[n] = n*n%7 < 3
+	}
+	for range turns {
+		next := make([]bool, len(board))
+		for y := range size {
+			for x := range size {
+				n := 0
+				for dy := int64(-1); dy <= 1; dy++ {
+					for dx := int64(-1); dx <= 1; dx++ {
+						if (dx != 0 || dy != 0) && board[(y+dy+size)%size*size+(x+dx+size)%size] {
+							n++
+						}
+					}
+				}
+				next[y*size+x] = n == 3 || n == 2 && board[y*size+x]
+			}
+		}
+		board = next
+	}
+	for _, b := range board {
+		if b {
+			alive++
+		}
+	}
+	return alive
+}
+
+func BenchmarkLife(b *testing.B) {
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI64 = LLife.V_population(100, 10)
+		}
+	})
+}
+
+func BenchmarkLedger(b *testing.B) {
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI64 = LLedger.V_move(10000)
 		}
 	})
 }

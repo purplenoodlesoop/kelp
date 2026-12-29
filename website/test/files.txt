@@ -88,6 +88,10 @@ b0c836155cab586c internal/emit/testdata/bench/Effects.kelp
 23324ac13e65314d internal/emit/testdata/bench/LayersHandlers.kelp
 3b2f42c0daf54890 internal/emit/testdata/bench/LayersLoop.kelp
 7ef017dfd4a3b207 internal/emit/testdata/bench/LayersServe.kelp
+baccd2e76d007e46 internal/emit/testdata/bench/Ledger.kelp
+1149adcb2902da0c internal/emit/testdata/bench/LedgerBook.kelp
+3b3aebcdf2d268bb internal/emit/testdata/bench/Life.kelp
+e97c67e6084b6115 internal/emit/testdata/bench/LifeRules.kelp
 1e027916f5c2cd51 internal/emit/testdata/bench/List.kelp
 87603925e5937ef9 internal/emit/testdata/bench/Maps.kelp
 70691a9362b445ac internal/emit/testdata/bench/Pipeline.kelp

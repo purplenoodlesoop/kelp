@@ -1,0 +1,13 @@
+// What becomes of a cell, and where its neighbours are on a board without edges.
+
+/// Whether a cell lives on.
+Bool lives(Bool isAlive, Int neighbours) {
+  neighbours == 3 || isAlive && neighbours == 2
+}
+
+/// The place of a cell in the array of all, in rows of `width`.
+Int place(Int x, Int y, Int width, Int height) {
+  column = if x < 0 { x + width } else if x >= width { x - width } else { x }
+  row = if y < 0 { y + height } else if y >= height { y - height } else { y }
+  row * width + column
+}

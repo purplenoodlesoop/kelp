@@ -150,7 +150,7 @@ let
       {
         kind = if generic then "declaration" else "constant";
         value = generic;
-        inherit text;
+        inherit text before;
         reduced = "${before}= ${absent}";
       }
     else
@@ -306,10 +306,61 @@ let
         has "fn(" i.before
         || has "fn[" i.before
         || handles i.before
-        || stringLength i.text - stringLength i.before <= smallText
+        || changes i.before
+        || bodyLength i <= smallText
+        || bodyLength i <= straightText && straight i
       )
     );
-  smallText = 150;
+  # Whether a function can return what it is given in a changed form, as changing of
+  # internal/opt has it, by the names of the types alone.
+  changes =
+    before:
+    let
+      # The type of the result, and the parameters.
+      parts = match "([^a-z_(]*[A-Z(].*[^A-Za-z0-9_.<(,])_*[a-z][A-Za-z0-9_]*([[][^]]*[]])?([(].*)" (
+        replaceStrings [ "\n" ] [ " " ] before
+      );
+      typesIn = text: filter (w: !isList w && match "[A-Z].*" w != null) (split "[^A-Za-z0-9_]+" text);
+      back = filter (t: !elem t withoutStorage) (typesIn (head parts));
+    in
+    parts != null && back != [ ] && any (t: elem t back) (typesIn (lib.last parts));
+  withoutStorage = [
+    "Bool"
+    "Bytes"
+    "Char"
+    "Date"
+    "Duration"
+    "Float"
+    "Float32"
+    "Instant"
+    "Int"
+    "Int16"
+    "Int32"
+    "Int64"
+    "Int8"
+    "Option"
+    "Result"
+    "String"
+    "UInt16"
+    "UInt32"
+    "UInt64"
+    "UInt8"
+  ];
+  smallText = 250;
+  straightText = 1200;
+  bodyLength = i: stringLength i.text - stringLength i.before;
+  # One that only looks at values and works with numbers. It has no function, no
+  # array and no text that is put together, and it does not call itself.
+  straight =
+    i:
+    let
+      body = substring (stringLength i.before) (stringLength i.text) i.text;
+    in
+    !has "[" body
+    && !has "++" body
+    && !has "\${" body
+    && !has i.name body
+    && match ".*[(=,] ?[(][^()]*[)] ->.*" (replaceStrings [ "\n" ] [ " " ] body) == null;
   # The names in the brackets of a function, and what follows them, or null.
   requirementsOf =
     before:
@@ -347,7 +398,7 @@ let
         && i.kind == "function"
         && startsWith "_" i.name
         && !isTest i.before
-        && stringLength i.text - stringLength i.before <= partText;
+        && bodyLength i <= straightText;
       parts = filter isPart marked;
       called =
         i:
@@ -363,7 +414,6 @@ let
       withParts (
         map (i: if i.out && ready ? ${toString (i.name or "")} then i // { out = false; } else i) marked
       );
-  partText = 1200;
 
   lines = count "\n";
 
@@ -677,9 +727,26 @@ in
       methods,
     }:
     let
+      # A constant that is a function is taken like one.
+      function =
+        i:
+        let
+          name = match ".*[^A-Za-z0-9_](_*[a-z][A-Za-z0-9_]*)[[:space:]]*" (i.before or "");
+        in
+        if i.kind == "constant" && name != null && (has "fn(" i.before || has "fn[" i.before) then
+          i
+          // {
+            kind = "kept";
+            name = head name;
+          }
+        else
+          i;
       marked = withParts (
         map (
-          i:
+          item:
+          let
+            i = function item;
+          in
           i
           // {
             out =

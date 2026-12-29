@@ -42,7 +42,7 @@ func (s *session) optimizer(todo []*unit) func(u *unit) *core.Module {
 			}
 		}
 		cfg := cfg
-		if s.published != nil && isShipped(u.module.module) {
+		if isShipped(u.module.module) && u.ast != nil {
 			// Steps that have no optimizer write derived instances out, with names of
 			// this module's.
 			cfg.Needed = map[string]bool{}

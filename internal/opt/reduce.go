@@ -60,7 +60,8 @@ type reducer struct {
 	library   map[string]*core.Def
 	budget    int
 	narrow    bool // see reduce
-	largest   int  // of a function that others are inlined into
+	changing  *changing
+	largest   int // of a function that others are inlined into
 
 	// For fusion: the calls whose arrays are made after all, the pipes with a
 	// stage that is not total, how often the source uses a variable, and arms
@@ -83,9 +84,11 @@ func reduce(m *core.Module) (*core.Module, *supply) {
 	if !m.Whole {
 		steps, largest = moduleSteps(m), maxFunction
 	}
+	change := newChanging(m.ForeignData, m.Data)
 	for rounds := 0; ; rounds++ {
 		r := &reducer{
-			ids: ids, in: m, defs: map[types.QName]*core.Def{}, made: map[string]*core.Def{}, dynamic: dynamic,
+			changing: change,
+			ids:      ids, in: m, defs: map[types.QName]*core.Def{}, made: map[string]*core.Def{}, dynamic: dynamic,
 			asNative: asNative, written: map[*core.Handle]string{}, cellsOf: map[*core.Call]string{}, cellFrom: map[*core.Var]string{},
 			effects: map[types.QName]*types.EffectInfo{}, recursive: map[types.QName]bool{}, uses: map[types.QName]int{},
 			copies: map[types.QName]int{}, numbers: numbers, sizes: map[core.Expr]int{}, free: map[core.Expr][]*core.Var{},
@@ -163,7 +166,7 @@ func (r *reducer) run() {
 	r.findRecursive()
 	if r.narrow {
 		for _, d := range r.in.Defs {
-			if away(r.home(), d.Name) && !d.Native && r.size(d.Body) > inlineSize {
+			if away(r.home(), d.Name) && !d.Native && r.size(d.Body) > inlineSize && !r.changing.function(d) {
 				r.defs[d.Name] = &core.Def{Name: d.Name, Scheme: d.Scheme, Native: true, Elsewhere: true}
 			}
 		}

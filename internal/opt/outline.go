@@ -472,7 +472,7 @@ func (r *reducer) outline(x *core.Call, t *target, vs []*val, c *ctx, b *builder
 		return
 	}
 	var d *core.Def
-	if !known && t.def != nil {
+	if !known && t.def != nil && !(away(r.home(), t.def.Name) && r.changing.function(t.def)) {
 		r.request(t.def.Name)
 		d = r.made[t.def.Name.String()]
 	} else {

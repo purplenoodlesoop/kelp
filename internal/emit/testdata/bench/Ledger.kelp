@@ -1,0 +1,21 @@
+// A value that a plain function of another module changes in every round of a loop.
+
+import LedgerBook (Book)
+
+Int move(Int rounds) {
+  book = _moved(LedgerBook.start(1000), rounds)
+  book.latest.fold(book.balances.get(7).getOr(0), (sum, amount) -> sum + amount)
+}
+
+Book _moved(Book book, Int rounds) {
+  if rounds == 0 {
+    book
+  } else {
+    changed = LedgerBook.post(book, rounds % 1000, rounds * 7 % 1000, rounds % 13)
+    if rounds % 100 == 0 {
+      _moved(LedgerBook.post(changed, 7, rounds % 1000, 1), rounds - 1)
+    } else {
+      _moved(changed, rounds - 1)
+    }
+  }
+}

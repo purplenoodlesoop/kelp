@@ -1,0 +1,37 @@
+// Conway's Life, whose rules are plain functions of another module: they are called
+// for every cell.
+
+import LifeRules
+import Std.Array
+
+Int population(Int size, Int turns) {
+  start = Array.range(0, size * size).map((n) -> n * n % 7 < 3)
+  _after(start, size, turns).filter((isAlive) -> isAlive).length()
+}
+
+Array<Bool> _after(Array<Bool> board, Int size, Int turns) {
+  if turns == 0 { board } else { _after(_turned(board, size), size, turns - 1) }
+}
+
+Array<Bool> _turned(Array<Bool> board, Int size) {
+  board
+    .indexed()
+    .map(((at, isAlive)) ->
+      LifeRules.lives(isAlive, _neighbours(board, at % size, at / size, size))
+    )
+}
+
+Int _neighbours(Array<Bool> board, Int x, Int y, Int size) {
+  _alive(board, LifeRules.place(x - 1, y - 1, size, size)) +
+    _alive(board, LifeRules.place(x, y - 1, size, size)) +
+    _alive(board, LifeRules.place(x + 1, y - 1, size, size)) +
+    _alive(board, LifeRules.place(x - 1, y, size, size)) +
+    _alive(board, LifeRules.place(x + 1, y, size, size)) +
+    _alive(board, LifeRules.place(x - 1, y + 1, size, size)) +
+    _alive(board, LifeRules.place(x, y + 1, size, size)) +
+    _alive(board, LifeRules.place(x + 1, y + 1, size, size))
+}
+
+Int _alive(Array<Bool> board, Int at) {
+  if board.get(at) == Some(True) { 1 } else { 0 }
+}

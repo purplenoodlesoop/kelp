@@ -23,7 +23,8 @@ import (
 const smallSize = inlineSize
 
 // published reports whether other modules get the body of a function.
-func published(sc *types.Scheme, body core.Expr) bool {
+func published(d *core.Def, change *changing) bool {
+	sc, body := d.Scheme, d.Body
 	if body == nil {
 		return false
 	}
@@ -39,9 +40,38 @@ func published(sc *types.Scheme, body core.Expr) bool {
 			return true
 		}
 	}
+	if change.function(d) {
+		return true
+	}
 	n := 0
 	core.Walk(body, func(core.Expr) { n++ })
-	return n <= smallSize
+	return n <= smallSize || n <= inlineOnceSize && straight(d)
+}
+
+// straight reports whether a function only looks at values and works with numbers.
+// It takes no longer than some calls, and where it runs for every packet or every
+// character, the call of it counts. What makes texts and arrays, goes
+// through them or loops takes so long that its call does not.
+func straight(d *core.Def) bool {
+	ok := true
+	core.Walk(d.Body, func(x core.Expr) {
+		switch x := x.(type) {
+		case *core.Lambda, *core.Array, *core.Handle:
+			ok = false
+		case *core.Global:
+			ok = ok && x.Name != d.Name
+		case *core.Call:
+			made, _ := dataOf(x.Type)
+			ok = ok && made != types.String.Name && made != types.Array.Name
+		case *core.Method:
+			switch x.Class {
+			case types.EqClass, types.OrdClass, types.NumClass, types.IntegralClass, types.FractionalClass:
+			default:
+				ok = false
+			}
+		}
+	})
+	return ok
 }
 
 // partsOfPublished adds to taken the private functions that one place alone calls, in
@@ -82,9 +112,16 @@ func partsOfPublished(m *core.Module, taken map[*core.Def]bool) {
 func Publish(m *core.Module) *core.Module {
 	out := *m
 	out.Tests, out.Benches, out.Defs, out.Instances = nil, nil, nil, nil
-	taken := map[*core.Def]bool{}
+	change := newChanging(m.ForeignData, m.Data)
+	taken, run := map[*core.Def]bool{}, map[types.QName]bool{} // nothing calls a test
+	for _, t := range m.Tests {
+		run[t.Def] = true
+	}
+	for _, b := range m.Benches {
+		run[b.Def] = true
+	}
 	for _, d := range m.Defs {
-		taken[d] = d.Native || published(d.Scheme, d.Body)
+		taken[d] = d.Native || published(d, change) && !run[d.Name]
 	}
 	partsOfPublished(m, taken)
 	for _, d := range m.Defs {

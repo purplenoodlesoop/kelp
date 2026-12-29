@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"maps"
 	"math/rand"
 	"os"
@@ -17,7 +18,9 @@ import (
 	"testing"
 	"time"
 
+	"kelp/internal/core"
 	"kelp/internal/diag"
+	"kelp/internal/opt"
 	"kelp/internal/syntax"
 )
 
@@ -112,14 +115,13 @@ func plans(t *testing.T, versions []map[string]string) []*planned {
 			t.Fatal(err)
 		}
 	}
-	std, _ := filepath.Glob(filepath.Join(root, "std", "Std", "*.kelp"))
-	for i := range std {
-		std[i], _ = filepath.Rel(filepath.Join(root, "std"), std[i])
-	}
 	input := struct {
 		Std      map[string]string   `json:"std"`
 		Projects []map[string]string `json:"projects"`
-	}{Std: modules(filepath.Join(root, "std"), std)}
+	}{Std: map[string]string{}}
+	for _, from := range []string{"std", "lib"} {
+		maps.Copy(input.Std, modules(filepath.Join(root, from), slices.Sorted(maps.Keys(projectFiles(t, filepath.Join(root, from))))))
+	}
 	for i, files := range versions {
 		at := filepath.Join(dir, fmt.Sprint(i))
 		for name, src := range files {
@@ -943,4 +945,78 @@ func TestNixStepsFollowBodies(t *testing.T) {
 			t.Errorf("an edit of %s changes %v, want %v", e.what, changed, e.want)
 		}
 	}
+}
+
+// The Nix library finds the code that others take by the text, and internal/opt by
+// what was checked. Where the first leaves a body out that the second would publish,
+// programs are slower than they have to be.
+func TestNixStepsGiveWhatIsPublished(t *testing.T) {
+	needNix(t)
+	dir := os.Getenv("KELP_PUBLISHED_OF") // another project, with its Go modules at hand
+	files := nixProject()
+	if dir == "" {
+		dir = t.TempDir()
+		formatAll(files)
+		writeProject(t, dir, files)
+	} else {
+		files = projectFiles(t, dir)
+	}
+	s, err := newSession(context.Background(), &Options{Dir: dir}, modeCheck)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.compile(slices.Sorted(maps.Keys(files))); err != nil {
+		t.Fatal(err)
+	}
+	if ds := s.finish(); len(ds) > 0 {
+		t.Fatal(ds)
+	}
+	p := plans(t, []map[string]string{files})[0]
+	if p == nil {
+		t.Fatal("Nix refuses the modules")
+	}
+	published, more := 0, 0
+	for _, name := range p.Names {
+		if isShipped(name) {
+			continue
+		}
+		u := s.units[name]
+		red, ds := syntax.Parse(u.file, []byte(p.Published[name].Reduced))
+		if len(ds) > 0 {
+			t.Fatal(ds)
+		}
+		absent := reducedNames(red)
+		wanted := map[string]bool{}
+		for _, d := range opt.Publish(s.expanded(u)).Defs {
+			ident := core.ValueIdent(d.Name.Name)
+			wanted[ident] = true
+			if published++; slices.Contains(absent, ident) || len(red.Decls) == 0 {
+				t.Errorf("the code of %s is left out", d.Name)
+			}
+		}
+		for _, d := range red.Decls {
+			if f, ok := d.(*syntax.FuncDecl); ok && !absentBlock(f.Body) && !wanted[core.ValueIdent(f.Name.Text)] {
+				more++
+			}
+		}
+	}
+	t.Logf("%d functions are published, and the steps are given %d more", published, more)
+}
+
+// projectFiles reads the modules of a project.
+func projectFiles(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := fs.WalkDir(os.DirFS(dir), ".", func(path string, _ fs.DirEntry, err error) error {
+		if name, ok := strings.CutSuffix(path, ".kelp"); err == nil && ok && modulePath.MatchString(strings.ReplaceAll(name, "/", ".")) {
+			data, err := os.ReadFile(filepath.Join(dir, path))
+			files[path] = string(data)
+			return err
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
 }
