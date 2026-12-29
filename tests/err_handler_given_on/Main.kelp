@@ -1,0 +1,29 @@
+// A handler that needs what its action needs, given to a function and not called: each place where
+// that makes two effects of one says so, and what to write.
+
+import Log (Log)
+import Memory (Memory)
+
+type World<a>(a fn[Log](a fn[Memory, Log]()) around)
+
+World<Int> world = World(around = Memory.run)
+
+Int all[Log](Array<Int fn[Memory, Log]()> jobs) {
+  jobs.map(Memory.run).sum()
+}
+
+(Int, Int) both() {
+  runState(0, () -> {
+    job = () -> {
+      Log.write("job")
+      Memory.read()
+    }
+    match all([job, job]) + (world.around)(job) {
+      Log.write(_) -> State.update((n) -> n + 1)
+    }
+  })
+}
+
+everyLineIsWritten[Test]() {
+  Test.assertEqual((3, 6), both())
+}

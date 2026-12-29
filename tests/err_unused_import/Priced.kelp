@@ -1,4 +1,4 @@
-import Shop.Stock (Size)
+import Stock (Size)
 
 type Offer = Half | Whole
 

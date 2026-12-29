@@ -16,7 +16,7 @@
         "file": "Main.kelp",
         "line": 10,
         "col": 1,
-        "message": "Shop.Stock is imported and not used"
+        "message": "Stock is imported and not used"
       },
       {
         "code": "E0224",

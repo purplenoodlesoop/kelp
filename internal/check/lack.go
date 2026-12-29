@@ -238,7 +238,8 @@ func (c *checker) handlersOf(lt types.Type) []handler {
 	}
 	if q.Module == c.name {
 		for _, td := range c.defs {
-			if td.scheme != nil && td.fn != nil {
+			itself := c.body != nil && c.body.owner == td // it lacks the effect, and does not handle it
+			if td.scheme != nil && td.fn != nil && !itself {
 				add(td.name, td.scheme, true)
 			}
 		}

@@ -3124,3 +3124,65 @@ Int f(Array<Int> xs) {
     else -> 0
   }
 }
+
+== a handler with an effect of its action, given to map
+effect Log {
+  write(String line)
+}
+
+effect Memory {
+  Int read()
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read() -> {
+      Log.write("read")
+      1
+    }
+  }
+}
+
+Int all[Log](Array<Int fn[Memory, Log]()> jobs) {
+  jobs.map(run).sum()
+}
+
+== a handler with an effect of its action, in a field
+effect Log {
+  write(String line)
+}
+
+effect Memory {
+  Int read()
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read() -> {
+      Log.write("read")
+      1
+    }
+  }
+}
+
+type World<a>(a fn[Log](a fn[Memory, Log]()) around)
+
+World<Int> world = World(around = run)
+
+== a handler that lacks an effect which its action has
+effect Log {
+  write(String line)
+}
+
+effect Memory {
+  Int read()
+}
+
+a run[r](a fn[Memory, Log, r]() action) {
+  match action() {
+    Memory.read() -> {
+      Log.write("read")
+      1
+    }
+  }
+}

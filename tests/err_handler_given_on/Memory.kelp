@@ -1,0 +1,14 @@
+import Log (Log)
+
+effect Memory {
+  Int read()
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read() -> {
+      Log.write("read")
+      1
+    }
+  }
+}

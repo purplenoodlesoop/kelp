@@ -1,0 +1,3 @@
+effect Log {
+  write(String line)
+}

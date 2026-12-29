@@ -2408,3 +2408,27 @@ Main.kelp:2:3: error[E0450]: this match does not cover every case: [..., False] 
 Main.kelp:3:6: error[E0132]: the pattern of an array has one "..."
 3 |     [...before, 0, ...after] -> before.length() + after.length(),
   |      ^~~~~~~~~
+== a handler with an effect of its action, given to map
+Main.kelp:19:12: error[E0400]: run requires Log itself, and the function that it is given requires a second one
+19 |   jobs.map(run).sum()
+   |            ^~~
+Main.kelp:9:3: note: run requires Log itself
+    note: each needs a handler, and there is one here
+    note: to make them one, name Log in the type of the parameter of run, too: a fn[Log, Memory, r]()
+    fix: name Log in the parameter of run
+== a handler with an effect of its action, in a field
+Main.kelp:20:35: error[E0400]: run requires Log itself, and the function that it is given requires a second one
+20 | World<Int> world = World(around = run)
+   |                                   ^~~
+Main.kelp:9:3: note: run requires Log itself
+    note: each needs a handler, and there is one here
+    note: to make them one, name Log in the type of the parameter of run, too: a fn[Log, Memory, r]()
+    fix: name Log in the parameter of run
+== a handler that lacks an effect which its action has
+Main.kelp:10:9: error[E0400]: the effect Log is not handled: run does not require it
+10 |   match action() {
+   |         ^~~~~~~~
+Main.kelp:9:6: note: run may perform only [Memory, r]
+Main.kelp:12:7: note: run performs Log, too
+    note: or handle it here: match action() with an arm for each operation: Log.write(_) -> ...
+    fix: add Log to the requirements of run

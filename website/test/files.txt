@@ -336,6 +336,10 @@ f5b635079bc27210 tests/err_fields_by_position/steps/1/Main.kelp
 3ff3418ceea86dd8 tests/err_go_pure/lib/Lib/Bad.kelp
 29a12034befc61e5 tests/err_go_slices/Main.kelp
 18bd0f0d7b4d0238 tests/err_go_values/Main.kelp
+c641ef97a3b77148 tests/err_handler_given_on/Log.kelp
+51208155b54f9faf tests/err_handler_given_on/Main.kelp
+5e71bbf39a54a4f9 tests/err_handler_given_on/Memory.kelp
+cd597cb13fe18f7f tests/err_handler_given_on/steps/1/Memory.kelp
 5c4673680e30cf21 tests/err_import_cycle/A.kelp
 323fdef0ed3c3560 tests/err_import_cycle/B.kelp
 9296a0e87f587644 tests/err_import_cycle/Main.kelp
@@ -370,10 +374,10 @@ ee5c82a7b5abb40b tests/err_type_mismatch/Main.kelp
 34fa4726a99eea40 tests/err_unhandled_effect/Main.kelp
 8d9bbdbe4b3196f3 tests/err_unknown_effect/Main.kelp
 69b812a4d287fe9e tests/err_unknown_go_member/Main.kelp
-2212bcba732ff66f tests/err_unused_import/Main.kelp
-9bafa956e9a742d5 tests/err_unused_import/Priced.kelp
-a27adcdbae6645a3 tests/err_unused_import/Shop/Stock.kelp
-87af66c3ff0737b2 tests/err_unused_import/steps/1/Main.kelp
+39296b29e8c30700 tests/err_unused_import/Main.kelp
+2354368768dc1078 tests/err_unused_import/Priced.kelp
+a27adcdbae6645a3 tests/err_unused_import/Stock.kelp
+b503c0f424519b39 tests/err_unused_import/steps/1/Main.kelp
 2280ad3f3b279eb2 tests/err_visible_mentions_private/Main.kelp
 fe37a3d4c83b1af5 tests/err_with_second/Main.kelp
 d42b0ee119fbf053 tests/err_with_second/steps/1/Main.kelp
