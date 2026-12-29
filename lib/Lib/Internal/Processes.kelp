@@ -160,8 +160,9 @@ _send[Go, Fail<Go.Error>](Go.Ptr<Exec.Cmd> process, Syscall.Signal signal) {
 // The program itself is gone, and those that it started may still be ending. After the deadline they
 // are killed. One that the system cannot kill, since it waits for a disk, is not waited for.
 _awaitEnd[Go](Go.Ptr<Exec.Cmd> process, GoTime.Time deadline) {
-  // Nothing is sent: the signal 0 asks whether anybody is there.
-  isThere = try(() -> _send(process, 0)).toOption() != None && !_isDead(process)
+  // Nothing is sent: the signal 0 asks whether anybody is there. One that did not start never was.
+  isThere =
+    process.Process.any((_) -> try(() -> _send(process, 0)).toOption() != None) && !_isDead(process)
   late = GoTime.Since(deadline)
   if isThere && late < GoTime.Second {
     if late > 0 { signal(process, Syscall.SIGKILL) }

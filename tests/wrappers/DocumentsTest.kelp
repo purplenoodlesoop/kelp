@@ -1,0 +1,275 @@
+// The wrappers that read and write documents: Lib.Html, Lib.Xml, Lib.Yaml, Lib.Markdown, Lib.Zip and
+// Lib.Gzip.
+
+import Lib.Gzip (GzipError)
+import Lib.Html (MediaType)
+import Lib.Markdown (Block, Inline, Item)
+import Lib.Markup (Node)
+import Lib.Xml (XmlError)
+import Lib.Yaml (Yaml, YamlError, YamlValue)
+import Lib.Zip (Packed, ZipError)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Json (Json)
+import Std.String
+
+// HTML
+
+aPageIsATree[Test]() {
+  page = Html.parse("<title>T</title><p class=big>one<br>two</P><!-- no --><a href='/x'>there</a>")
+  Test.assertEqual("Tonetwothere", Markup.words(page))
+  Test.assertEqual(
+    [
+      Element(
+        name = "p",
+        attributes = [("class", "big")],
+        children =
+          [Words("one"), Element(name = "br", attributes = [], children = []), Words("two")]
+      )
+    ],
+    Markup.named(page, "p")
+  )
+  Test.assertEqual(
+    [Some("/x"), None],
+    Markup.named(page, "a").flatMap((link) ->
+      ["href", "id"].map((name) -> Markup.attribute(link, name))
+    )
+  )
+  Test.assertEqual(
+    ["html"],
+    Html.parse("").map((node) -> match node {
+      Element(name, ...) -> name,
+      Words(text) -> text
+    })
+  )
+}
+
+aLongPageIsReadInTime[Test]() {
+  page = Html.parse("<p>a</p>".repeat(50_000))
+  Test.assertEqual(50_000, Markup.named(page, "p").length())
+}
+
+aPageOfTooManyElementsInEachOtherHasOnlyWords[Test]() {
+  page = Html.parse("a${"<div>".repeat(100_000)}<script id=x>c</script>b<p>d")
+  script = Element(name = "script", attributes = [("id", "x")], children = [Words("c")])
+  Test.assertEqual([script], Markup.named(page, "script"))
+  Test.assertEqual("abd", Markup.words(page.filter((node) -> node != script)))
+}
+
+aPageIsReadInItsOwnEncoding[Test]() {
+  kind = (String text) -> Textual.parse(text)
+  shalom = Bytes.fromArray([0xF9, 0xEC, 0xE5, 0xED])
+  Test.assertEqual("שלום", Html.decode(shalom, kind("text/html; charset=windows-1255")))
+  marked = Bytes.fromString("<meta charset=windows-1251>") ++ Bytes.fromArray([0xC4, 0xE0])
+  Test.assertEqual("<meta charset=windows-1251>Да", Html.decode(marked, kind("text/html")))
+  Test.assertEqual("д", Html.decode(Bytes.fromString("д"), None))
+  Test.assertEqual("é", Html.decode(Bytes.fromArray([0xE9]), None))
+}
+
+// XML
+
+whatIsWrittenReadsBackTheSame[Test]() {
+  Array<Node> page = [
+    Element(
+      name = "ac:link",
+      attributes = [("ri:title", "a \"b\" <c>\n&")],
+      children = [Words("x & y\n<z>"), Element(name = "br", attributes = [], children = [])]
+    )
+  ]
+  Test.assertEqual(Ok(page), try(() -> Xml.parse(Xml.write(page))))
+  Test.assertEqual(
+    Ok([Words("a\u{a0}—")]),
+    try(() -> Xml.parse("<?xml version=\"1.0\"?><!-- c -->a&nbsp;&mdash;"))
+  )
+}
+
+brokenXmlIsRefused[Test]() {
+  refused = (String text) -> match try(() -> Xml.parse(text)) {
+    Ok(_) -> "read",
+    Err(error) -> error.errorMessage()
+  }
+  Test.assertEqual(
+    ["<a> does not end", "</b> ends nothing", "</a> ends nothing"],
+    ["<a>", "<a></b>", "</a>"].map(refused)
+  )
+  Test.assertEqual("it has a document type definition", refused("<!DOCTYPE x []><x/>"))
+  Test.assertNotEqual("read", refused("<a>&nothing;</a>"))
+  Test.assertEqual("its elements are nested too deep", refused("<a>".repeat(100_000)))
+}
+
+aLongDocumentIsReadInTime[Test]() {
+  rows = try(() -> Xml.parse("<t>${"<r a=\"1\">x</r>".repeat(50_000)}</t>")).toOption().getOr([])
+  Test.assertEqual(50_000, Markup.named(rows, "r").length())
+}
+
+// YAML
+
+valuesKnowTheirLines[Test]() {
+  text = """
+    # a view
+    from: places
+    where:
+      - since: 2026-12-22
+      - open: true
+        most: 3
+        part: 0.5
+        nothing:
+    """
+  scalar = (Int line, Json json) -> Yaml(line, value = Scalar(json))
+  Test.assertEqual(
+    Ok(Yaml(
+      line = 2,
+      value = Mapping([
+        ("from", scalar(2, JsonString("places"))),
+        (
+          "where",
+          Yaml(
+            line = 4,
+            value = Sequence([
+              Yaml(line = 4, value = Mapping([("since", scalar(4, JsonString("2026-12-22")))])),
+              Yaml(
+                line = 5,
+                value = Mapping([
+                  ("open", scalar(5, JsonBool(True))),
+                  ("most", scalar(6, JsonInt(3))),
+                  ("part", scalar(7, JsonFloat(0.5))),
+                  ("nothing", scalar(8, JsonNull))
+                ])
+              )
+            ])
+          )
+        )
+      ])
+    )),
+    try(() -> Yaml.parse(text))
+  )
+  Test.assertEqual(Ok(JsonNull), try(() -> Yaml.parse("")).map(Yaml.toJson))
+}
+
+type View(String from, Option<Int> most)
+
+yamlIsReadAsAType[Test]() {
+  Test.assertEqual(
+    Ok(View(from = "places", most = Some(3))),
+    try(() -> Yaml.decode("from: places\nmost: 3"))
+  )
+  Result<YamlError, View> wrong = try(() -> Yaml.decode("from: 1"))
+  Test.assertEqual(None, wrong.toOption())
+}
+
+aFaultNamesItsLine[Test]() {
+  said = (String text) -> match try(() -> Yaml.parse(text)) {
+    Ok(_) -> "read",
+    Err(error) -> error.errorMessage()
+  }
+  Test.assertEqual("line 3: a stands twice", said("a: 1\nb: 2\na: 3"))
+  Test.assertEqual("line 2: an alias is not read", said("a: &x 1\nb: *x"))
+  Test.assertEqual("line 1: a key is not a text", said("[a]: 1"))
+  Test.assert(said("a: [1").startsWith("line "))
+  Test.assertEqual("there is more than one document", said("a: 1\n---\nb: 2"))
+}
+
+// Markdown
+
+blocksAreRead[Test]() {
+  Test.assertEqual(
+    [
+      Heading(level = 2, words = [Plain("Plan")]),
+      List(
+        start = None,
+        items = [
+          Item(isDone = Some(True), blocks = [Paragraph([Plain("one")])]),
+          Item(
+            isDone = None,
+            blocks = [
+              Paragraph([Plain("two")]),
+              List(
+                start = Some(1),
+                items = [Item(isDone = None, blocks = [Paragraph([Plain("deep")])])]
+              )
+            ]
+          )
+        ]
+      ),
+      Code(language = "sh", text = "ls <a>\n"),
+      Code(language = "", text = "plain\n"),
+      Table(heads = [[Plain("a")], [Plain("b")]], rows = [[[Plain("1")], [Mono("x|y")]]]),
+      Rule,
+      Quote([Paragraph([Plain("said")])]),
+      Raw(html = "<div>x</div>")
+    ],
+    Markdown.parse("""
+      ## Plan
+      - [x] one
+      - two
+        1. deep
+
+      ```sh
+      ls <a>
+      ```
+
+      ```
+      plain
+      ```
+
+      | a | b |
+      |---|---|
+      | 1 | `x\\|y` |
+
+      ---
+      > said
+
+      <div>x</div>
+      """)
+  )
+}
+
+wordsLoseTheirMarksAndEscapes[Test]() {
+  words = (String text) -> match Markdown.parse(text) {
+    [Paragraph(inlines)] -> inlines,
+    else -> []
+  }
+  Test.assertEqual(
+    [
+      Emphasised([Plain("a")]),
+      Plain(" "),
+      Strong([Plain("b")]),
+      Plain(" "),
+      Struck([Plain("c")]),
+      Plain(" "),
+      Link(address = "https://example.org/?a=1&b=2", words = [Plain("d")])
+    ],
+    words("*a* **b** ~~c~~ [d](https://example.org/?a=1&amp;b=2)")
+  )
+  Test.assertEqual("5 * 3 < 20 & \"q\"", Markdown.plain(words("5 \\* 3 < 20 &amp; \"q\"")))
+  Test.assertEqual([Plain("a"), Break, Plain("b\nc")], words("a  \nb\nc"))
+  Test.assertEqual(
+    [Link(address = "mailto:ann@example.org", words = [Plain("ann@example.org")])],
+    words("<ann@example.org>")
+  )
+  Test.assertEqual(
+    [Image(address = "a.png", words = [Plain("cat")]), RawInline(html = "<b>")],
+    words("![cat](a.png)<b>")
+  )
+}
+
+// Archives
+
+whatIsPackedIsUnpackedUpToALimit[Test]() {
+  files = [
+    Packed(path = "a/a.xml", content = Bytes.fromString("<a/>")),
+    Packed(path = "b", content = Bytes.fromArray([0, 255]))
+  ]
+  Test.assertEqual(Ok(files), try(() -> Zip.unpack(Zip.pack(files), 6)))
+  Test.assertEqual(Err(ZipTooLarge(limit = 5)), try(() -> Zip.unpack(Zip.pack(files), 5)))
+  Test.assertEqual(None, try(() -> Zip.unpack(Bytes.fromString("no zip"), 5)).toOption())
+}
+
+gzipUnpacksUpToALimit[Test]() {
+  words = Bytes.fromString("words ".repeat(1000))
+  packed = Gzip.pack(words)
+  Test.assert(packed.length() < 100)
+  Test.assertEqual(Ok(words), try(() -> Gzip.unpack(packed, 6000)))
+  Test.assertEqual(Err(GzipTooLarge(limit = 5999)), try(() -> Gzip.unpack(packed, 5999)))
+  Test.assertEqual(None, try(() -> Gzip.unpack(packed.slice(0, 20), 6000)).toOption())
+}

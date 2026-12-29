@@ -1,0 +1,47 @@
+/// Bytes packed with gzip, over Go's `compress/gzip`. `Lib.Http` unpacks the answers of servers by
+/// itself.
+
+import Std.Bytes (Bytes)
+import Std.Go
+import go "bytes" as GoBytes
+import go "compress/gzip" as GoGzip
+import go "io" as Io
+
+type GzipError =
+  | GzipMalformed(String message)
+  /// Unpacked there are more than so many bytes.
+  | GzipTooLarge(Int limit)
+
+Bytes pack(Bytes bytes) {
+  Go.pure("writes a copy of immutable bytes into a buffer of its own", () -> {
+    buffer = Go.ptr(GoBytes.Buffer())
+    Go.sure("a buffer in memory takes every byte", () -> {
+      writer = GoGzip.NewWriter(buffer)
+      _ = writer.Write(Go.fromBytes(bytes))
+      writer.Close()
+    })
+    buffer.Bytes().toBytes()
+  })
+}
+
+/// The bytes that were packed, at most `limit`.
+Bytes unpack[Fail<GzipError>](Bytes packed, Int limit) {
+  room = Ord.max(0, limit)
+  bytes = Go.pure("reads a copy of immutable bytes", () -> mapError(
+    (error) -> GzipMalformed(message = error.errorMessage()),
+    () -> {
+      reader = GoGzip.NewReader(GoBytes.NewReader(Go.fromBytes(packed)))
+      Io.ReadAll(Io.LimitReader(reader, room + 1)).toBytes()
+    }
+  ))
+  if bytes.length() > room { fail(GzipTooLarge(limit = room)) }
+  bytes
+}
+
+/// One line for people.
+String errorMessage(GzipError error) {
+  match error {
+    GzipMalformed(message) -> message,
+    GzipTooLarge(limit) -> "unpacked it has more than ${limit} bytes"
+  }
+}

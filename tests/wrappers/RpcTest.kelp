@@ -406,12 +406,15 @@ aRouteDecidesWhatAWrongMessageGets[Test, Go, Async]() {
   )
 }
 
-// The check has the headers and the path, and no answer begins without it.
+// Of every kind of method, no answer begins without the check, which has the headers.
 aGuardedRouteAsksFirst[Test, Go, Async]() {
   left = Chan.make(100)
-  known = (Server.Call call, String path) -> match Http.valueOf(call, own.xAsk) {
-    Some("the key") -> (),
-    else -> fail(RpcError(status = Unauthenticated, message = "not for ${path}"))
+  known = (Server.Call call) -> match Http.valueOf(call, own.xAsk) {
+    Some("the key") -> None,
+    else -> Some(Server.Refusal(
+      error = RpcError(status = Unauthenticated, message = "not known"),
+      details = []
+    ))
   }
   routes = talk(left).map((route) -> route.guarded(known))
   answers = try(() -> Server.serve(Plain(here), Server.usual, routes, (address) -> {
@@ -438,9 +441,7 @@ aGuardedRouteAsksFirst[Test, Go, Async]() {
     }
     (asWith(None), asWith(Some("the key")), asWith(Some("another key")))
   }))
-  refusedAll = ["Echo", "Count", "Sum", "Double"].map((name) ->
-    Err(RpcError(status = Unauthenticated, message = "not for /everything.v1.Talk/${name}"))
-  )
+  refusedAll = Array.repeat(Err(RpcError(status = Unauthenticated, message = "not known")), 4)
   Test.assertEqual(
     Ok((
       refusedAll,

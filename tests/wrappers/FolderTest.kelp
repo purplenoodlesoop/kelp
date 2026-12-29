@@ -1,0 +1,167 @@
+// Lib.Folder, and what Lib.Unix knows of files that Std.File does not.
+
+import Lib.Folder (Folder, Kind)
+import Lib.Unix (Access, Mode)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.File (FileError)
+import Std.String
+
+Bytes bytes(String text) {
+  Bytes.fromString(text)
+}
+
+// Runs the action with an open folder and the path above it, where there is a secret that no path
+// may lead to.
+a inside[Go, Fail<FileError>, r](a fn[Go, Fail<FileError>, r](Folder, String) action) {
+  with above = File.temporary()
+  File.write("${above}/secret", "secret")
+  File.createFolder("${above}/in")
+  Unix.link("${above}/in/out", "../secret")
+  Unix.link("${above}/in/far", above)
+  Unix.link("${above}/in/near", "a/b.txt")
+  with folder = Folder.open("${above}/in")
+  action(folder, above)
+}
+
+aFileIsWrittenWholeAndReadBack[Test, Go]() {
+  Test.assertEqual(
+    Ok(()),
+    try(() -> inside((folder, _) -> {
+      folder.replace("a/b.txt", bytes("one"))
+      folder.replace("a/b.txt", bytes("two"))
+      folder.append("a/b.txt", bytes(" three"))
+      Test.assertEqual(bytes("two three"), folder.read("a/b.txt"))
+      Test.assertEqual(bytes("two three"), folder.read("near"))
+      Test.assertEqual(bytes("thr"), folder.readPart("a/b.txt", 4, 3))
+      Test.assertEqual(bytes(""), folder.readPart("a/b.txt", 40, 3))
+      Test.assertEqual(["b.txt"], folder.list("a").map(((name, _)) -> name))
+      folder.cut("a/b.txt", 3)
+      folder.cut("a/b.txt", 30)
+      Test.assertEqual(bytes("two"), folder.read("a/b.txt"))
+      folder.move("a/b.txt", "c/d/e.txt")
+      Test.assertEqual((None, bytes("two")), (folder.kind("a/b.txt"), folder.read("c/d/e.txt")))
+      folder.remove("c")
+      folder.remove("c")
+      Test.assertEqual(None, folder.kind("c"))
+    }))
+  )
+}
+
+nothingLeadsOut[Test, Go]() {
+  Test.assertEqual(
+    Ok(()),
+    try(() -> inside((folder, above) -> {
+      paths = ["out", "far/secret", "../secret", "${above}/secret"]
+      paths.forEach((path) -> {
+        Test.assertEqual((path, None), (path, try(() -> folder.read(path)).toOption()))
+        Test.assertEqual(
+          (path, None),
+          (path, try(() -> folder.append(path, bytes("x"))).toOption())
+        )
+        Test.assertEqual((path, None), (path, try(() -> folder.cut(path, 0)).toOption()))
+      })
+      // A new file takes the place of the link itself.
+      folder.replace("out", bytes("mine"))
+      Test.assertEqual(None, try(() -> folder.replace("far/secret", bytes("x"))).toOption())
+      folder.remove("far")
+      Test.assertEqual("secret", File.read("${above}/secret"))
+    }))
+  )
+}
+
+nobodyWaitsForAPipe[Test, Go]() {
+  Test.assertEqual(
+    Ok(()),
+    try(() -> inside((folder, above) -> {
+      path = "${above}/in/pipe"
+      Unix.createPipe(path, Unix.private)
+      Test.assertEqual((Some(Special), Unix.private), (folder.kind("pipe"), Unix.mode(path)))
+      Test.assertEqual(None, try(() -> folder.read("pipe")).toOption())
+      Test.assertEqual(None, try(() -> folder.append("pipe", bytes("x"))).toOption())
+      Test.assertEqual(None, try(() -> Unix.overwrite(path, bytes("x"), Unix.private)).toOption())
+    }))
+  )
+}
+
+whatAWriterBeganAndDidNotFinishIsNotThere[Test, Go]() {
+  Test.assertEqual(
+    Ok(()),
+    try(() -> inside((folder, _) -> {
+      folder.replace("a.txt", bytes("old"))
+      broken = try(() -> folder.replaceBy("a.txt", (write) -> {
+        write(bytes("ne"))
+        fail(FileFailed(path = "source", message = "gone"))
+      }))
+      Test.assertEqual(Err(FileFailed(path = "source", message = "gone")), broken)
+      Test.assertEqual(bytes("old"), folder.read("a.txt"))
+      Test.assertEqual(["a.txt", "far", "near", "out"], folder.list(".").map(((name, _)) -> name))
+    }))
+  )
+}
+
+aMissingFolderOrFileIsNotFound[Test, Go]() {
+  Test.assertEqual(
+    Err(FileNotFound(path = "/no/such")),
+    try(() -> Folder.open("/no/such", (_) -> ()))
+  )
+  Test.assertEqual(
+    Err(FileNotFound(path = "none")),
+    try(() -> inside((folder, _) -> { _ = folder.read("none") }))
+  )
+}
+
+eachThingInAFolderIsWhatItIs[Test, Go]() {
+  Test.assertEqual(
+    Ok(()),
+    try(() -> inside((_, above) -> {
+      File.write("${above}/in/a", "four")
+      kinds = Unix.kinds("${above}/in").map(((name, kind)) -> match kind {
+        PlainFile(size, ...) -> (name, "${size}"),
+        else -> (name, "${kind}")
+      })
+      Test.assertEqual([("a", "4"), ("far", "Link"), ("near", "Link"), ("out", "Link")], kinds)
+      Test.assertEqual((Some(Directory), None), (Unix.kind(above), Unix.kind("${above}/none")))
+      info = File.info("${above}/in/a").map((info) ->
+        PlainFile(size = info.size, modified = info.modified)
+      )
+      Test.assertEqual(info, Unix.kind("${above}/in/a"))
+    }))
+  )
+}
+
+aFileKeepsItsModeWhenItIsWrittenInItsPlace[Test, Go]() {
+  shared = Mode(owner = ReadWrite, group = Read, others = Nothing)
+  Test.assertEqual(
+    Ok(()),
+    try(() -> File.temporary((folder) -> {
+      path = "${folder}/x"
+      Unix.overwrite(path, bytes("longer"), shared)
+      Test.assertEqual(shared, Unix.mode(path))
+      Unix.setMode(path, Unix.private)
+      Unix.overwrite(path, bytes("one"), shared)
+      Test.assertEqual((Unix.private, "one"), (Unix.mode(path), File.read(path)))
+      Unix.link("${folder}/link", "x")
+      refused = try(() -> Unix.overwrite("${folder}/link", bytes("two"), shared))
+      Test.assertEqual((None, "one"), (refused.toOption(), File.read(path)))
+    }))
+  )
+}
+
+aFolderIsMadeWithItsModeAndMoved[Test, Go]() {
+  passing = Mode(owner = Everything, group = Execute, others = Execute)
+  Test.assertEqual(
+    Ok(()),
+    try(() -> File.temporary((folder) -> {
+      Unix.createFolder("${folder}/a/b", passing)
+      Test.assertEqual(passing, Unix.mode("${folder}/a/b"))
+      Unix.createFolder("${folder}/a/b", Unix.privateFolder)
+      Unix.move("${folder}/a/b", "${folder}/c")
+      Test.assertEqual(Unix.privateFolder, Unix.mode("${folder}/c"))
+      Test.assertEqual(
+        Err(FileNotFound(path = "${folder}/a/b")),
+        try(() -> Unix.move("${folder}/a/b", "${folder}/d"))
+      )
+    }))
+  )
+}

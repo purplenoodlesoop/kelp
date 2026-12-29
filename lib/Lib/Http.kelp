@@ -6,12 +6,12 @@
 /// ```
 
 import Lib.Base64
-import Lib.Certificate (Certificate)
 import Lib.Hash
 import Lib.Hex
 import Lib.Internal.Connections
 import Lib.Internal.Names
-import Lib.Internal.Trust
+import Lib.Internal.Stream (Connection)
+import Lib.Ip (Ip)
 import Lib.Query (Queried)
 import Lib.Url (Url)
 import Std.Bytes (Bytes)
@@ -23,6 +23,7 @@ import Std.String
 import Std.Task
 import Std.Time (Duration)
 import go "bytes" as GoBytes
+import go "compress/gzip" as Gzip
 import go "context" as Context
 import go "errors" as Errors
 import go "io" as Io
@@ -33,7 +34,8 @@ import go "net/url" as GoUrl
 import go "sync/atomic" as Atomic
 import go "time" as GoTime
 
-export import Lib.Internal.Messages (Content, Headers, MediaType, NoAnswer, Parts)
+export import Lib.Internal.Messages (Content, Headers, MediaType, NoAnswer, Parts, Relay)
+export import Lib.Internal.Trust (Security)
 
 type Method = Get | Head | Post | Put | Patch | Delete | Options
 
@@ -258,6 +260,29 @@ instance Message<Incoming> {
   changed(incoming, headers) { Incoming(...incoming, headers) }
 }
 
+/// The message with all these headers, in place of those that it had by their names, as another
+/// program wrote them: for one that passes messages on. `None` when a name or a value cannot be that
+/// of a header.
+Option<m> withAll[Message<m>](m message, Array<(String, String)> headers) {
+  areFit = headers.all(((name, value)) ->
+    _isName(name) &&
+    value.toArray().all((letter) -> letter == '\t' || letter >= ' ' && letter != '\u{7f}')
+  )
+  if areFit { Some(message.changed(message.headers().replacedAll(headers))) } else { None }
+}
+
+Bool _isName(String name) {
+  name != "" &&
+    name
+      .toArray()
+      .all((letter) ->
+        letter >= 'a' && letter <= 'z' ||
+        letter >= 'A' && letter <= 'Z' ||
+        letter >= '0' && letter <= '9' ||
+        "!#$%&'*+-.^_`|~".contains(String.fromArray([letter]))
+      )
+}
+
 // Headers
 
 /// A header whose value is an `a`. The usual ones are here; `headers` makes those of a program's own.
@@ -337,15 +362,7 @@ class OwnHeader<a> {
 
 instance OwnHeader<Header<a>>[Textual<a>] {
   named(name) {
-    isFit = name
-      .toArray()
-      .all((letter) ->
-        letter >= 'a' && letter <= 'z' ||
-        letter >= 'A' && letter <= 'Z' ||
-        letter >= '0' && letter <= '9' ||
-        "!#$%&'*+-.^_`|~".contains(String.fromArray([letter]))
-      )
-    if name == "" || !isFit { unreachable("no header can have the name \"${name}\"") }
+    if !_isName(name) { unreachable("no header can have the name \"${name}\"") }
     _header(name)
   }
 }
@@ -611,20 +628,19 @@ type ClientOptions(
   Int redirects,
   /// Which servers are believed over `https`: `SystemCertificates`.
   Security security,
+  /// Which addresses are connected to, once a name has led to them: all. With this no proxy is asked,
+  /// for that would look the name up by itself. For a program that fetches what others tell it to,
+  /// which must not reach the servers beside it.
+  Option<Bool fn(Ip)> admits,
   /// The path of a Unix socket that every request goes to, whatever host its address names: none.
   Option<String> socket
 )
-
-type Security =
-  /// A server whose certificate the system trusts for its host.
-  | SystemCertificates
-  /// TLS 1.3 to the one server that has this certificate.
-  | Pinned(Certificate)
 
 ClientOptions usual = ClientOptions(
   largest = 10 * 1024 * 1024,
   redirects = 10,
   security = SystemCertificates,
+  admits = None,
   socket = None
 )
 
@@ -710,6 +726,66 @@ a exchange[HttpStreams, Async, Fail<NoAnswer>, r](
   })
 }
 
+/// One request over a connection that is open, in HTTP/1.1, and the action on its answer while the body
+/// arrives. It is sent once, whatever happens, and no redirect is followed. The patience is for the
+/// beginning of the answer. The connection is of no use for anything after it.
+///
+/// For a server that is reached in a way of its own: through a tunnel, or at an address that was
+/// looked at before. The address of the request says only what is asked, so TLS is for `Lib.Tls`.
+a over[Go, Async, Fail<NoAnswer>, r](
+  Request request,
+  Connection connection,
+  Patience patience,
+  a fn[Async, Fail<NoAnswer>, r](Incoming) action
+) {
+  outgoing = _brokenOff(() -> request._outgoing(request._whole()))
+  Go.update(outgoing, (Close = True))
+  isPackedByUs = outgoing.Header.Get("Accept-Encoding") == ""
+  if isPackedByUs { outgoing.Header.Set("Accept-Encoding", "gzip") }
+  // A server may answer before it has read everything.
+  with Task.race(() -> {
+    _ = try(() -> connection.sending(() -> outgoing.Write(connection.goConnection())))
+    Task.forever()
+  })
+  (response, body) = orRaise(patience._patiently(() -> _brokenOff(() -> connection.receiving(() -> {
+    response = _answerOver(connection, outgoing)
+    isPacked =
+      isPackedByUs &&
+      response.Header.Get("Content-Encoding").toLower() == "gzip" &&
+      request.method != Head &&
+      response.ContentLength != 0
+    if isPacked {
+      response.Header.Del("Content-Encoding")
+      response.Header.Del("Content-Length")
+      Io.Reader unpacked = Gzip.NewReader(response.Body)
+      (response, unpacked)
+    } else {
+      Io.Reader whole = response.Body
+      (response, whole)
+    }
+  }))))
+  (status, headers) = (_statusOf(response), _headersOf(response))
+  Messages.arriving(
+    body,
+    // Nothing is read on the connection after this.
+    () -> { _ = try(() -> connection.goConnection().SetReadDeadline(Stream.past())) },
+    (parts) -> action(Incoming(status, headers, parts))
+  )
+}
+
+// After what a server may say before its answer, such as that it listens.
+Go.Ptr<GoHttp.Response> _answerOver[Go, Fail<Go.Error>](
+  Connection connection,
+  Go.Ptr<GoHttp.Request> request
+) {
+  response = GoHttp.ReadResponse(connection.reader(), request)
+  if response.StatusCode < 200 { _answerOver(connection, request) } else { response }
+}
+
+a _brokenOff[Fail<NoAnswer>, r](a fn[Fail<Go.Error>, r]() action) {
+  mapError((error) -> BrokenOff(message = error.errorMessage()), action)
+}
+
 // The client
 
 Result<NoAnswer, a> _patiently[Async, r](
@@ -734,6 +810,15 @@ a _withClient[Go, r](ClientOptions options, a fn[Go, r](Go.Ptr<GoHttp.Client>) a
   finally(() -> Connections.close(transport), () -> action(client))
 }
 
+/// Runs the action with a way to other servers, to hand requests on to them
+/// (`Lib.Http.Server.handOn`). Of the options, `security`, `admits` and `socket` count: the body has
+/// no limit, and a redirect goes back to who asked. Connections are kept for the next request and
+/// closed at the end.
+a relaying[Go, r](ClientOptions options, a fn[Go, r](Relay) action) {
+  transport = options._transport()
+  finally(() -> Connections.close(transport), () -> action(Messages.relayOver(transport)))
+}
+
 Go.Ptr<GoHttp.Transport> _transport[Go](ClientOptions options) {
   dialer = Go.ptr(Net.Dialer(Timeout = 30 * GoTime.Second, KeepAlive = 30 * GoTime.Second))
   transport = GoHttp.Transport(
@@ -747,8 +832,18 @@ Go.Ptr<GoHttp.Transport> _transport[Go](ClientOptions options) {
   )
   match options.security {
     SystemCertificates -> (),
-    Pinned(certificate) -> Go.update(transport, (TLSClientConfig = Trust.pinned(certificate)))
+    else known -> Go.update(transport, (TLSClientConfig = Trust.config(known)))
   }
+  options.admits.forEach((admits) -> {
+    careful = Go.ptr(Net.Dialer(
+      ...dialer.deref(),
+      Control = (_, address, _) ->
+        if !Stream.endpointOf(address).any((server) -> admits(server.ip)) {
+          fail(Errors.New("the address of the server is not one to connect to"))
+        }
+    ))
+    Go.update(transport, (Proxy = Go.nil, DialContext = careful.DialContext))
+  })
   match options.socket {
     None -> (),
     // No proxy stands between this machine and itself.

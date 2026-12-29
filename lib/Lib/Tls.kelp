@@ -1,0 +1,44 @@
+/// TLS over a connection that is open, over Go's `crypto/tls`: straight after connecting, or where a
+/// protocol goes over to it in the middle. `Lib.Http` and `Lib.Rpc` do it by themselves.
+///
+/// ```
+/// with connection = Tcp.connect(Host(name = "example.org", port = 443))
+/// secure = Tls.secure(connection, "example.org", SystemCertificates)
+/// ```
+
+export import Lib.Internal.Stream (Connection)
+export import Lib.Internal.Trust (Security)
+import Std.Go
+import go "crypto/tls" as GoTls
+import go "errors" as Errors
+
+/// The server did not prove to be the one that is believed, or speaks no TLS.
+type TlsError(String message)
+
+/// The connection from here on as one that nobody else reads or changes, with a server that has
+/// proved to be the host, as a certificate names it. Only the new one is used after this, and closing
+/// it closes the other. When it fails, the connection is of no use any more.
+Connection secure[Go, Async, Fail<TlsError>](
+  Connection connection,
+  String host,
+  Security security
+) {
+  config = Trust.config(security)
+  Go.update(config, (ServerName = host))
+  secured = GoTls.Client(connection.goConnection(), config)
+  mapError(
+    (error) -> TlsError(message = error.errorMessage()),
+    () -> {
+      // What came before the TLS could be from anybody.
+      if connection.reader().Buffered() > 0 {
+        fail(Errors.New("the server had sent more before the TLS began"))
+      }
+      secured.HandshakeContext()
+    }
+  )
+  Stream.of(secured)
+}
+
+String errorMessage(TlsError error) {
+  error.message
+}

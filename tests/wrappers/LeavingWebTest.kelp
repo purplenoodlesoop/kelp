@@ -1,0 +1,204 @@
+// The clients and servers of Lib.Http and Lib.Rpc are cancelled at any moment, and nothing stays.
+
+import ConnectionTest
+import Everything (Everything, Inner)
+import HttpTest
+import Leaving
+import LeavingTest
+import Lib.Http (Method, Patience, Request, Status)
+import Lib.Http.Server as Web
+import Lib.Http.Testing
+import Lib.Rpc (Address, Calling)
+import Lib.Rpc.Client (Connection, Security)
+import Lib.Rpc.Server (Listen)
+import Lib.Ip (Endpoint)
+import Lib.Tcp
+import Lib.Url (Url)
+import RpcTest
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Chan
+import Std.Go
+import Std.Task
+import Std.Time
+
+// An answer that never comes, one that never ends, one that reads for ever, and one that ends.
+Array<Web.Route<r>> routes() {
+  part = Bytes.fromArray(Array.repeat(7, 50_000))
+  flooding = (fn[Async, Fail<Http.NoAnswer>](Bytes) send) -> {
+    send(part)
+    send(part)
+    send(part)
+    Task.forever()
+  }
+  [
+    Web.at("never", [Web.on(Get, (_) -> Task.forever())]),
+    Web.at("endless", [Web.streaming(Get, (_, _) -> Web.inParts(Okay, flooding))]),
+    Web.at(
+      "listening",
+      [Web.streaming(Post, (_, parts) -> Web.inParts(Okay, (_) -> Http.forEach(parts, (_) -> ())))]
+    ),
+    Web.at(
+      "soon",
+      [Web.on(Get, (_) -> Http.answer(Okay, Http.bytes(Http.mediaType("a", "b"), part)))]
+    )
+  ]
+}
+
+// Every way to ask.
+Array<fn[Go, Async](Url)> asks = [
+  (url) -> fetched(Http.get(url.to(["never"]))),
+  (url) -> fetched(Http.get(url.to(["soon"]))),
+  (url) -> fetched(Http.get(url.to(["endless"]))),
+  (url) -> Http.usual.run(() -> {
+    _ = try(() -> Http.get(url.to(["endless"])).download(AsLongAsItTakes, (incoming) ->
+      Http.forEach(incoming.parts, (_) -> ())
+    ))
+  }),
+  (url) -> Http.usual.run(() -> {
+    _ = try(() -> Http.post(url.to(["listening"]), Http.nothing).exchange(
+      AsLongAsItTakes,
+      (send) -> flood(send),
+      (incoming) -> Http.forEach(incoming.parts, (_) -> ())
+    ))
+  })
+]
+
+fetched[Go, Async](Request request) {
+  Http.usual.run(() -> { _ = try(() -> request.fetch(AsLongAsItTakes)) })
+}
+
+flood[Async](Bool fn[Async](Bytes) send) {
+  if send(LeavingTest.much) { flood(send) }
+}
+
+aWebClientLeavesNothing[Test, Go, Async]() {
+  Testing.served(routes(), (url) -> asks.forEach((ask) -> Leaving.nothingStays(() -> {
+    ask(url)
+    Task.forever()
+  })))
+}
+
+aWebClientOfASilentServerLeavesNothing[Test, Go, Async]() {
+  done = try(() -> Tcp.serve(
+    ConnectionTest.anyPort,
+    100,
+    (one, _) -> LeavingTest.silent(one),
+    (bound) -> {
+      url = Url.http("${bound.ip}", []).onPort(bound.port)
+      asks.forEach((ask) -> Leaving.nothingStays(() -> {
+        ask(url)
+        Task.forever()
+      }))
+    }
+  ))
+  Test.assertEqual(Ok(()), done)
+}
+
+aRequestOverAConnectionLeavesNothing[Test, Go, Async]() {
+  Testing.served(routes(), (url) -> {
+    server = ConnectionTest.anyPort
+    ["never", "soon", "endless"].forEach((path) -> Leaving.nothingStays(() -> {
+      _ = try(() -> Tcp.connect(Tcp.At(Endpoint(...server, port = url.port())), (connection) -> {
+        _ = try(() -> Http.get(url.to([path])).over(connection, AsLongAsItTakes, (incoming) ->
+          Http.forEach(incoming.parts, (_) -> ())
+        ))
+      }))
+      Task.forever()
+    }))
+  })
+}
+
+aServerThatHandsOnLeavesNothing[Test, Go, Async]() {
+  Testing.served(routes(), (other) -> asks.forEach((ask) -> Leaving.nothingStays(() -> {
+    with relay = Http.relaying(Http.usual)
+    on = (Method method) -> Web.handOn(method, relay, (request) ->
+      Ok(Request(...request, url = other.to(request.url.path())))
+    )
+    _ = try(() ->
+      Web.serve(HttpTest.anyPort, hasty, [Web.rest((_) -> [on(Get), on(Post)])], (bound) -> {
+        ask(Web.url(bound))
+        Task.forever()
+      })
+    )
+  })))
+}
+
+// It is told to stop with its clients in the middle, and does not wait for them.
+Web.Limits hasty = Web.Limits(...Web.usual, grace = Time.milliseconds(5))
+
+aWebServerLeavesNothing[Test, Go, Async]() {
+  asks.forEach((ask) -> Leaving.nothingStays(() -> {
+    _ = try(() -> Web.serve(HttpTest.anyPort, hasty, routes(), (bound) -> {
+      ask(Web.url(bound))
+      Task.forever()
+    }))
+  }))
+}
+
+// Every kind of call, to answers that wait, stream for ever and listen for ever.
+Array<fn[Calling](Connection)> calls = [
+  (connection) -> { _ = connection.call(Everything.talkFail, Inner(value = 101), RpcTest.options) },
+  (connection) -> {
+    _ = connection.call(Everything.talkEcho, RpcTest.saying("a"), RpcTest.options)
+  },
+  (connection) ->
+    connection.receive(Everything.talkCount, Inner(value = 1_000_000_000), RpcTest.options, (_) ->
+      ()
+    ),
+  (connection) -> {
+    _ = connection.upload(Everything.talkSum, RpcTest.options, (send) ->
+      RpcTest.sendUpTo(1_000_000_000, send)
+    )
+  },
+  (connection) -> connection.exchange(
+    Everything.talkDouble,
+    RpcTest.options,
+    (send) -> RpcTest.sendUpTo(1_000_000_000, send),
+    (_) -> ()
+  )
+]
+
+called[Go, Async](Address address, fn[Calling](Connection) call) {
+  _ = try(() -> Client.Target(to = Client.At(address), security = Plaintext).connect(call))
+}
+
+aClientOfCallsLeavesNothing[Test, Go, Async]() {
+  // Room for what each call says of its end.
+  left = Chan.make(100_000)
+  limits = Server.usual
+  done = try(() -> Server.serve(HttpTest.anyPort, limits, RpcTest.talk(left), (address) ->
+    calls.forEach((call) -> Leaving.nothingStays(() -> {
+      called(address, call)
+      Task.forever()
+    }))
+  ))
+  Test.assertEqual(Ok(()), done)
+}
+
+aClientOfASilentServiceLeavesNothing[Test, Go, Async]() {
+  done = try(() -> Tcp.serve(
+    ConnectionTest.anyPort,
+    100,
+    (one, _) -> LeavingTest.silent(one),
+    (bound) -> {
+      address = Rpc.Host(host = "${bound.ip}", port = bound.port)
+      calls.forEach((call) -> Leaving.nothingStays(() -> {
+        called(address, call)
+        Task.forever()
+      }))
+    }
+  ))
+  Test.assertEqual(Ok(()), done)
+}
+
+aServerOfCallsLeavesNothing[Test, Go, Async]() {
+  left = Chan.make(100_000)
+  limits = Server.Limits(...Server.usual, grace = Time.milliseconds(5))
+  calls.forEach((call) -> Leaving.nothingStays(() -> {
+    _ = try(() -> Server.serve(HttpTest.anyPort, limits, RpcTest.talk(left), (address) -> {
+      called(address, call)
+      Task.forever()
+    }))
+  }))
+}

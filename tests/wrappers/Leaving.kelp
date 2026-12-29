@@ -1,0 +1,45 @@
+/// What stays behind when something that waits is cancelled: goroutines, and open files and
+/// connections.
+
+import Std.Array
+import Std.File
+import Std.Go
+import Std.Random (Random)
+import Std.Task
+import Std.Time
+import go "runtime" as Runtime
+
+/// Runs the action 300 times, 10 at once, and cancels each run at another moment: at once, while it
+/// begins, or when it waits. Nothing may be left of them in the end.
+nothingStays[Test, Go, Async](fn[Go, Async]() action) {
+  cancelled = () -> {
+    // From a microsecond to 33 milliseconds, short ones as often as long ones.
+    most = Random.run(() -> [1, 8, 64, 512, 4096, 32_768].get(Random.between(0, 6)).getOr(1))
+    moment = Time.nanoseconds(Random.run(() -> Random.between(0, most * 1000)))
+    _ = Task.timeout(moment, action)
+  }
+  // What the first ones open stays for the others, such as threads that wait for the network.
+  Array.range(0, 10).forEach((_) -> cancelled())
+  before = settled(0, 10)
+  _ = Task.all(Array.range(0, 300), 10, (_) -> cancelled())
+  // Go's own threads and timers come and go.
+  after = settled(before + 6, 1500)
+  Test.assertEqual("nothing stays", if after <= before + 6 {
+    "nothing stays"
+  } else {
+    "${before} goroutines and files before, and ${after} in the end"
+  })
+}
+
+/// How many goroutines and open files there are, once there are no more than these, or after so many
+/// looks.
+Int settled[Go, Async](Int most, Int looks) {
+  files = try(() -> File.list("/dev/fd")).toOption().map(Array.length).getOr(0)
+  now = Runtime.NumGoroutine() + files
+  if now <= most || looks == 0 {
+    now
+  } else {
+    Task.sleep(Time.milliseconds(20))
+    settled(most, looks - 1)
+  }
+}

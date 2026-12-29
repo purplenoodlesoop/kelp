@@ -10,6 +10,7 @@ import go "bytes" as GoBytes
 import go "connectrpc.com/connect" as Connect
 import go "context" as Context
 import go "errors" as Errors
+import go "google.golang.org/protobuf/proto" as Proto
 import go "io" as Io
 
 /// A message in bytes, which is all that connect sees of it.
@@ -18,7 +19,7 @@ Go.Ptr<GoBytes.Buffer> buffer[Go](Bytes bytes) {
 }
 
 /// A form of messages: what makes the bytes that are sent from a buffer, and what a buffer gets of
-/// those that come.
+/// those that come. The one message of connect's own is the status of a call that failed with details.
 Connect.Codec codec[Go](
   String name,
   Go.Bytes fn[Go, Fail<Go.Error>](Go.Bytes) write,
@@ -28,11 +29,13 @@ Connect.Codec codec[Go](
     Name = () -> name,
     Marshal = (message) -> match message {
       Go.Ptr<GoBytes.Buffer> buffer -> write(buffer.Bytes()),
-      else -> unreachable("every message here is a buffer")
+      Proto.Message own -> Proto.Marshal(own),
+      else -> unreachable("a message is a buffer, or one of connect's own")
     },
     Unmarshal = (data, message) -> match message {
       Go.Ptr<GoBytes.Buffer> buffer -> { _ = buffer.Write(read(data)) },
-      else -> unreachable("every message here is a buffer")
+      Proto.Message own -> Proto.Unmarshal(data, own),
+      else -> unreachable("a message is a buffer, or one of connect's own")
     }
   )
 }

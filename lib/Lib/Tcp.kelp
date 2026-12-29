@@ -1,0 +1,101 @@
+/// Bytes between programs over the network, over Go's `net`. `Lib.Connection` has what is done with a
+/// connection, and `Lib.Tls` makes it one that nobody else reads.
+///
+/// ```
+/// Tcp.connect(Host(name = "example.org", port = 13), (connection) -> connection.receiveLine(100))
+/// ```
+
+import Lib.Connection
+export import Lib.Internal.Stream (Connection)
+import Lib.Ip (Endpoint)
+import Std.Go
+import Std.Int
+import go "net" as Net
+import go "runtime" as Runtime
+import go "syscall" as Syscall
+import go "time" as GoTime
+
+/// Whom to connect to.
+type Server =
+  | At(Endpoint)
+  /// A host by its name. Its addresses are tried until one answers.
+  | Host(String name, UInt16 port)
+
+/// Nobody can be reached there, or nobody can listen there.
+type TcpError(String message)
+
+/// Runs the action with a connection to the server, and closes it afterwards. Connecting may take as
+/// long as the system tries, which is minutes: `Task.timeout` ends it.
+a connect[Go, Async, Fail<TcpError>, r](Server server, a fn[Fail<TcpError>, r](Connection) action) {
+  using(() -> open(server), Connection.close, action)
+}
+
+/// A connection to the server, for whoever closes it: `connect` does it by itself.
+///
+/// It breaks when the other side is silent for a minute though it is asked whether it is there, and
+/// on Linux when what was sent stays half a minute without an answer.
+Connection open[Go, Async, Fail<TcpError>](Server server) {
+  dialer =
+    Go.ptr(Net.Dialer(KeepAliveConfig = _asking, Control = (_, _, socket) -> _limited(socket)))
+  place = match server {
+    At(endpoint) -> endpoint.formatEndpoint(),
+    Host(name, port) -> Net.JoinHostPort(name, "${port}")
+  }
+  _failing(() -> Stream.of(dialer.DialContext("tcp", place)))
+}
+
+/// Runs `answer` with each connection and where it comes from, in a task of its own, and closes the
+/// connection after it. At most `connections` are open at once, and more wait; a number below 1
+/// counts as 1.
+///
+/// It serves while the action runs, which gets where the server listens: with port 0 the system
+/// chooses one. When the action ends or is cancelled, so does every answer. Fails when it cannot
+/// listen, and when an answer fails.
+a serve[Go, Async, Fail<TcpError>, r](
+  Endpoint endpoint,
+  Int connections,
+  fn[r](Connection, Endpoint) answer,
+  a fn[Go, Async, Fail<TcpError>, r](Endpoint) action
+) {
+  settings = Go.ptr(Net.ListenConfig(KeepAliveConfig = _asking))
+  using(
+    () -> _failing(() -> settings.Listen("tcp", endpoint.formatEndpoint())),
+    (listener) -> { _ = try(() -> listener.Close()) },
+    (listener) -> Stream.answering(
+      listener,
+      connections,
+      (connection) -> {
+        from = connection.goConnection().RemoteAddr().String()
+        // One that is gone already comes from nowhere.
+        Stream.endpointOf(from).forEach((caller) -> answer(connection, caller))
+      },
+      () -> action(Stream.endpointOf(listener.Addr().String()).getOr(endpoint))
+    )
+  )
+}
+
+String errorMessage(TcpError error) {
+  error.message
+}
+
+Net.KeepAliveConfig _asking = Net.KeepAliveConfig(
+  Enable = True,
+  Idle = 30 * GoTime.Second,
+  Interval = 10 * GoTime.Second,
+  Count = 3
+)
+
+// Only Linux has `TCP_USER_TIMEOUT`, option 18 of the protocol 6: how long what was sent may stay
+// without an answer, in milliseconds.
+_limited[Go, Fail<Go.Error>](Syscall.RawConn socket) {
+  if Runtime.GOOS == "linux" {
+    socket.Control((number) -> Int.fromUInt64(number).forEach((known) -> {
+      // Without it the connection is as good, only noticed later.
+      _ = try(() -> Syscall.SetsockoptInt(known, 6, 18, 30_000))
+    }))
+  }
+}
+
+a _failing[Fail<TcpError>, r](a fn[Fail<Go.Error>, r]() action) {
+  mapError((error) -> TcpError(message = error.errorMessage()), action)
+}

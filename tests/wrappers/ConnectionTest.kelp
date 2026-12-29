@@ -1,0 +1,272 @@
+// Lib.Connection over TCP, TLS and a Unix socket, with Lib.Tcp, Lib.Tls and Lib.Dns.
+
+import Lib.Certificate (Authority, Identity)
+import Lib.Dns (Resolver)
+import Lib.Http.Server as Web
+import Lib.Ip (Endpoint)
+import Lib.LocalSocket
+import Lib.Tcp (Connection, Server, TcpError)
+import Lib.Tls (Security, TlsError)
+import Lib.Unix (Callers)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Chan
+import Std.File (FileError)
+import Std.String
+import Std.Task
+import Std.Time
+import HttpTest
+
+Bytes bytes(String text) {
+  Bytes.fromString(text)
+}
+
+Endpoint anyPort = Endpoint(
+  ip = match Ip.parse("127.0.0.1") {
+    Some(ip) -> ip,
+    None -> unreachable("an address")
+  },
+  port = 0
+)
+
+// Runs the action with a connection to a server that answers it like this.
+Result<TcpError, a> served[Go, Async, r](
+  fn[Go, Async, r](Connection) answer,
+  a fn[Go, Async, Fail<TcpError>, r](Connection) action
+) {
+  try(() -> Tcp.serve(
+    anyPort,
+    4,
+    (connection, _) -> answer(connection),
+    (bound) -> Tcp.connect(At(bound), action)
+  ))
+}
+
+echo[Go, Async](Connection connection) {
+  match connection.receiveSome(1000) {
+    Some(part) -> {
+      connection.send(part)
+      echo(connection)
+    },
+    None -> ()
+  }
+}
+
+bytesComeInEveryForm[Test, Go, Async]() {
+  said = (Connection connection) ->
+    connection.send(bytes("one\r\ntwo\nthree is too long\nabcdefrest"))
+  heard = served(said, (connection) -> {
+    lines = [connection.receiveLine(5), connection.receiveLine(100)]
+    tooLong = connection.receiveLine(5)
+    // The line that was refused is still there.
+    rest = connection.receiveLine(100)
+    (
+      lines,
+      tooLong,
+      rest,
+      connection.receive(3),
+      connection.receiveSome(2),
+      connection.receiveAll(5)
+    )
+  })
+  Test.assertEqual(
+    Ok((
+      [Some(bytes("one\r\n")), Some(bytes("two\n"))],
+      None,
+      Some(bytes("three is too long\n")),
+      Some(bytes("abc")),
+      Some(bytes("de")),
+      Some(bytes("frest"))
+    )),
+    heard
+  )
+}
+
+aLineMayBeLongerThanWhatIsReadAtOnce[Test, Go, Async]() {
+  line = bytes("x".repeat(100_000) ++ "\n")
+  heard = served(
+    (connection) -> connection.send(line),
+    (connection) -> (connection.receiveLine(100_001) == Some(line), connection.receiveLine(10))
+  )
+  Test.assertEqual(Ok((True, None)), heard)
+}
+
+whoeverHasFinishedStillHears[Test, Go, Async]() {
+  answer = (Connection connection) -> {
+    all = connection.receiveAll(1000).getOr(Empty.empty())
+    connection.send(bytes("heard: ") ++ all)
+  }
+  heard = served(answer, (connection) -> {
+    connection.send(bytes("hello"))
+    connection.finish()
+    (connection.offer(bytes("more")), connection.receiveAll(1000), connection.receive(1))
+  })
+  Test.assertEqual(Ok((False, Some(bytes("heard: hello")), None)), heard)
+}
+
+moreThanIsWantedIsNothing[Test, Go, Async]() {
+  heard = served(
+    (connection) -> connection.send(bytes("12345")),
+    (connection) -> connection.receiveAll(4)
+  )
+  Test.assertEqual(Ok(None), heard)
+}
+
+// A server in the middle passes on what comes, and that a side has finished.
+joinedConnectionsCarryBothWays[Test, Go, Async]() {
+  far = (Connection connection) -> {
+    all = connection.receiveAll(1000).getOr(Empty.empty())
+    connection.send(bytes("far heard ") ++ all)
+  }
+  heard = try(() -> Tcp.serve(
+    anyPort,
+    4,
+    (connection, _) -> far(connection),
+    (end) -> {
+      middle = (Connection connection) -> {
+        _ = try(() -> Tcp.connect(At(end), (other) -> connection.join(other)))
+      }
+      Tcp.serve(
+        anyPort,
+        4,
+        (connection, _) -> middle(connection),
+        (bound) -> Tcp.connect(At(bound), (connection) -> {
+          connection.send(bytes("near"))
+          connection.finish()
+          connection.receiveAll(1000)
+        })
+      )
+    }
+  ))
+  Test.assertEqual(Ok(Some(bytes("far heard near"))), heard)
+}
+
+theServerKnowsWhereACallerIs[Test, Go, Async]() {
+  heard = try(() -> Tcp.serve(
+    anyPort,
+    4,
+    (connection, caller) -> connection.send(bytes("${caller.ip}")),
+    (bound) -> Tcp.connect(Host(name = "localhost", port = bound.port), (connection) ->
+      connection.receiveAll(100)
+    )
+  ))
+  Test.assertEqual(Ok(Some(bytes("127.0.0.1"))), heard)
+}
+
+whereNobodyListensNothingConnects[Test, Go, Async]() {
+  port = try(() -> Tcp.serve(anyPort, 1, (_, _) -> (), (bound) -> bound)).toOption()
+  Test.assertEqual(
+    Some(None),
+    port.map((bound) -> try(() -> Tcp.connect(At(bound), (_) -> ())).toOption())
+  )
+}
+
+aPortIsTakenOnce[Test, Go, Async]() {
+  second = try(() -> Tcp.serve(
+    anyPort,
+    1,
+    (_, _) -> (),
+    (bound) -> try(() -> Tcp.serve(bound, 1, (_, _) -> (), (_) -> ())).toOption()
+  ))
+  Test.assertEqual(Ok(None), second)
+}
+
+// The action begins when others can connect.
+aLocalSocketServesDuringAnAction[Test, Go, Async]() {
+  heard = try(() -> File.temporary((folder) -> {
+    listen = LocalSocket.Listen(path = "${folder}/s", callers = OwnUser)
+    try(() -> LocalSocket.serveDuring(
+      listen,
+      4,
+      (connection, _) -> echo(connection),
+      () -> LocalSocket.connect(listen.path, (connection) -> {
+        connection.send(bytes("abc"))
+        isMine = LocalSocket.peer(connection).map((peer) -> peer.user) == Some(Unix.effectiveUser())
+        (isMine, connection.receive(3))
+      })
+    ))
+  }))
+  Test.assertEqual(Ok(Ok((True, Some(bytes("abc"))))), heard)
+}
+
+hostsAreLookedUp[Test, Go, Async]() {
+  Test.assert(Dns.addresses(ThisMachine, "localhost").contains(anyPort.ip))
+  Test.assertEqual([], Dns.addresses(ThisMachine, "no-such-host.invalid"))
+  // Nobody answers there.
+  Test.assertEqual(
+    None,
+    Task.timeout(Time.milliseconds(50), () ->
+      Dns.addresses(NameServer(anyPort), "example.org")
+    ).flatMap((found) -> found.get(0))
+  )
+}
+
+thisMachineKnowsItsOwnAddresses[Test, Go]() {
+  own = Ip.own().getOr([]).map(Ip.address)
+  Test.assert(own.contains(anyPort.ip))
+}
+
+// TLS
+
+// Runs the action with the authority that signed the certificate of a server for example.org, and the
+// server's address.
+a behindTls[Go, Async, r](a fn[Go, Async, r](Authority, Endpoint) action) {
+  now = Time.runClock(() -> Time.Clock.now())
+  authority = Certificate.authority("tests", now, Time.minutes(10))
+  own = authority.issue(["example.org", "127.0.0.1"], now, Time.minutes(10))
+  done = try(() -> File.temporary((folder) -> {
+    File.write("${folder}/cert.pem", own.certificate.format())
+    File.write("${folder}/key.pem", own.privateKey.expose())
+    listen = HttpTest.secured("${folder}/cert.pem", "${folder}/key.pem")
+    try(() -> Web.serve(listen, Web.usual, [], (bound) -> match bound {
+      Web.Tls(endpoint, ...) -> action(authority, endpoint),
+      else -> unreachable("it listens with TLS")
+    }))
+  }))
+  match done {
+    Ok(Ok(result)) -> result,
+    Ok(Err(error)) -> unreachable(error.errorMessage()),
+    Err(error) -> unreachable(error.errorMessage())
+  }
+}
+
+// The first line of an answer, or that the server is not believed.
+Option<Bytes> asked[Go, Async](Endpoint server, String host, Security security) {
+  done = try(() -> Tcp.connect(At(server), (connection) -> try(() -> {
+    secure = Tls.secure(connection, host, security)
+    secure.send(bytes("GET / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n"))
+    secure.receiveLine(100)
+  })))
+  match done {
+    Ok(Ok(line)) -> line,
+    else -> None
+  }
+}
+
+aServerProvesToBeTheHost[Test, Go, Async]() {
+  found = Some(bytes("HTTP/1.1 404 Not Found\r\n"))
+  behindTls((authority, server) -> {
+    mine = SignedBy([authority.identity().certificate])
+    Test.assertEqual(found, asked(server, "example.org", mine))
+    Test.assertEqual(found, asked(server, "127.0.0.1", mine))
+    Test.assertEqual(None, asked(server, "other.example.org", mine))
+    Test.assertEqual(None, asked(server, "example.org", SystemCertificates))
+    Test.assertEqual(None, asked(server, "example.org", SignedBy([])))
+    other = Certificate.authority("tests", Time.fromUnix(0), Time.minutes(10))
+    Test.assertEqual(None, asked(server, "example.org", SignedBy([other.identity().certificate])))
+  })
+}
+
+anAuthorityIsKeptByItsIdentity[Test, Go]() {
+  now = Time.fromUnix(1_000_000_000)
+  authority = Certificate.authority("tests", now, Time.minutes(10))
+  leaf = authority.issue(["example.org"], now, Time.minutes(10))
+  same = authority.identity().authorityOf().map((again) -> again.identity().certificate)
+  Test.assertEqual(Some(authority.identity().certificate), same)
+  isNone = (Identity identity) -> match identity.authorityOf() {
+    None -> True,
+    Some(_) -> False
+  }
+  Test.assert(isNone(leaf))
+  Test.assert(isNone(Identity(...authority.identity(), privateKey = leaf.privateKey)))
+}

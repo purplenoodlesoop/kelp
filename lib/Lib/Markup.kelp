@@ -1,0 +1,45 @@
+/// A tree of elements and words, which HTML (`Lib.Html`) and XML (`Lib.Xml`) both are, and looking
+/// through it. Comments and the like are not in it.
+
+import Std.Array
+import Std.String
+
+type Node =
+  | Element(String name, Array<(String, String)> attributes, Array<Node> children)
+  | Words(String)
+
+/// The value of an attribute, `None` when the element does not state it.
+Option<String> attribute(Node node, String name) {
+  match node {
+    Element(attributes, ...) ->
+      attributes.find(((other, _)) -> other == name).map(((_, value)) -> value),
+    Words(_) -> None
+  }
+}
+
+Array<Node> children(Node node) {
+  match node {
+    Element(children = inside, ...) -> inside,
+    Words(_) -> []
+  }
+}
+
+/// Every element of that name, however deep, in the order in which they begin.
+Array<Node> named(Array<Node> nodes, String name) {
+  nodes.flatMap((node) -> match node {
+    Element(name = own, children = inside, ...) ->
+      if own == name { [node] ++ named(inside, name) } else { named(inside, name) },
+    Words(_) -> []
+  })
+}
+
+/// All the words, as they stand, with nothing between them.
+String words(Array<Node> nodes) {
+  String.join(
+    nodes.map((node) -> match node {
+      Words(text) -> text,
+      Element(children = inside, ...) -> words(inside)
+    }),
+    ""
+  )
+}

@@ -1,0 +1,30 @@
+// Lib.Http.Testing.
+
+import Lib.Http (ClientOptions, Method, Patience, Security, Status)
+import Lib.Http.Server as Server
+import Lib.Http.Testing
+import Lib.Url (Url)
+import Std.Task
+import Std.Time
+
+Result<(), Status> status[Go, Async](Url url, Security security) {
+  options = ClientOptions(...Http.usual, security)
+  match try(() -> options.run(() -> Http.get(url).fetch(Within(Time.seconds(10))).status)) {
+    Ok(status) -> Ok(status),
+    Err(_) -> Err(())
+  }
+}
+
+aServerForAMoment[Test, Go, Async]() {
+  routes = [Server.at("a", [Server.on(Get, (_) -> Http.answer(Created, Http.nothing))])]
+  Testing.served(routes, (url) -> {
+    Test.assertEqual(Ok(Created), status(url.to(["a"]), SystemCertificates))
+    Test.assertEqual(Ok(NotFound), status(url, SystemCertificates))
+  })
+  Testing.servedTls(routes, ["localhost"], (url, authority) -> {
+    Test.assertEqual(Ok(Created), status(url.to(["a"]), SignedBy([authority])))
+    Test.assertEqual(Err(()), status(url.to(["a"]), SystemCertificates))
+    other = Url.https("127.0.0.1", ["a"]).onPort(url.port())
+    Test.assertEqual(Err(()), status(other, SignedBy([authority])))
+  })
+}

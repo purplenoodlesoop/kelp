@@ -1,0 +1,23 @@
+/// What is done with a connection to another program, however it was made: over TCP (`Lib.Tcp`), TLS
+/// (`Lib.Tls`) or a socket of this machine (`Lib.LocalSocket`).
+///
+/// ```
+/// connection.send(Bytes.fromString("time\n"))
+/// answer = connection.receiveLine(1000)
+/// ```
+///
+/// One task may receive while another sends. What waits ends when its task is cancelled.
+
+export import Lib.Internal.Stream (
+  Connection,
+  receive,
+  receiveSome,
+  receiveLine,
+  receiveAll,
+  drain,
+  send,
+  offer,
+  finish,
+  join,
+  close
+)

@@ -1,0 +1,114 @@
+/// Pages of the web as a tree, over `golang.org/x/net/html`.
+///
+/// ```
+/// page = Html.parse(Html.decode(bytes, response.valueOf(Http.contentType)))
+/// links = page.named("a").filterMap((link) -> link.attribute("href"))
+/// ```
+
+export import Lib.Internal.Messages (MediaType)
+export import Lib.Markup (Node)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.Set (Set)
+import Std.String
+import go "golang.org/x/net/html" as GoHtml
+import go "golang.org/x/net/html/charset" as Charset
+import go "strings" as Strings
+
+/// The tree of a page, read as forgivingly as a browser does it: every text is a page, and one
+/// without `html`, `head` and `body` gets them. Names are in lower case.
+///
+/// Nobody writes elements in 500 others but to do harm. Such a page comes flat: each element beside
+/// the words that were in it, and only a script and the like still has its own.
+Array<Node> parse(String text) {
+  Go.pure("reads an immutable text into a tree of its own", () ->
+    match try(() -> GoHtml.Parse(Strings.NewReader(text))) {
+      Ok(root) -> _childrenOf(root),
+      Err(_) -> _flat(GoHtml.NewTokenizer(Strings.NewReader(text)), None, Go.arrayToSlice([]))
+    }
+  )
+}
+
+/// The text of a page in its own encoding: the one that `kind` names, which is what the server says
+/// of it, or the page itself, and UTF-8 or that of Western Europe when neither does. What does not
+/// read in it becomes `\u{fffd}`.
+String decode(Bytes page, Option<MediaType> kind) {
+  Go.pure("reads copies of immutable bytes", () -> {
+    said = kind.map(Textual.toText).getOr("")
+    (encoding, _, isStated) = Charset.DetermineEncoding(Go.fromBytes(page.slice(0, 1024)), said)
+    match String.fromBytes(page) {
+      Some(text) if !isStated -> text,
+      else -> {
+        read = try(() -> encoding.NewDecoder().Bytes(Go.fromBytes(page)))
+        read.toOption().getOr(Go.fromBytes(page)).bytesToString()
+      }
+    }
+  })
+}
+
+Array<Node> _childrenOf[Go](Go.Ptr<GoHtml.Node> node) {
+  _following(Go.optional(node.FirstChild), Go.arrayToSlice([]))
+}
+
+Array<Node> _following[Go](Option<Go.Ptr<GoHtml.Node>> next, Go.Slice<Node> before) {
+  match next {
+    None -> before.sliceToArray(),
+    Some(node) -> _following(Go.optional(node.NextSibling), match _nodeOf(node) {
+      Some(own) -> before.sliceAppend(own),
+      None -> before
+    })
+  }
+}
+
+// The elements whose content is no HTML but text of their own, which a reader mostly does not see.
+Set<String> _apart = Set.fromArray("iframe noembed noframes noscript script style title".words())
+
+// `apart` is such an element that has begun.
+Array<Node> _flat[Go](Go.Ptr<GoHtml.Tokenizer> tokens, Option<Node> apart, Go.Slice<Node> before) {
+  kind = tokens.Next()
+  token = tokens.Token()
+  done = match apart {
+    Some(waiting) -> before.sliceAppend(match waiting {
+      Element(name, attributes, ...) if kind == GoHtml.TextToken ->
+        Element(name, attributes, children = [Words(token.Data)]),
+      else -> waiting
+    }),
+    None -> if kind == GoHtml.TextToken { before.sliceAppend(Words(token.Data)) } else { before }
+  }
+  if kind == GoHtml.ErrorToken {
+    done.sliceToArray()
+  } else if kind == GoHtml.StartTagToken || kind == GoHtml.SelfClosingTagToken {
+    element = Element(name = token.Data, attributes = _attributesOf(token.Attr), children = [])
+    if _apart.contains(token.Data) {
+      _flat(tokens, Some(element), done)
+    } else {
+      _flat(tokens, None, done.sliceAppend(element))
+    }
+  } else {
+    _flat(tokens, None, done)
+  }
+}
+
+Array<(String, String)> _attributesOf[Go](Go.Slice<GoHtml.Attribute> attributes) {
+  attributes
+    .sliceToArray()
+    .map((one) -> {
+      name = if one.Namespace == "" { one.Key } else { "${one.Namespace}:${one.Key}" }
+      (name, one.Val)
+    })
+}
+
+Option<Node> _nodeOf[Go](Go.Ptr<GoHtml.Node> node) {
+  if node.Type == GoHtml.TextNode {
+    Some(Words(node.Data))
+  } else if node.Type == GoHtml.ElementNode {
+    Some(Element(
+      name = node.Data,
+      attributes = _attributesOf(node.Attr),
+      children = _childrenOf(node)
+    ))
+  } else {
+    None
+  }
+}

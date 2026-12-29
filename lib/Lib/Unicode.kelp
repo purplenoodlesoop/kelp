@@ -1,0 +1,33 @@
+/// What Unicode knows of letters that can be written in more than one way, over
+/// `golang.org/x/text/unicode/norm`.
+
+import Std.Go
+import go "golang.org/x/text/unicode/norm" as Norm
+import go "unicode" as GoUnicode
+
+/// How letters are written that have several ways.
+type Form =
+  /// `é` as one character: the usual form, NFC.
+  | Composed
+  /// `é` as an `e` and its accent, NFD.
+  | Decomposed
+  /// Composed, and what is only another look of a letter is that letter: `ﬁ`, `Ａ` and `①` are
+  /// `fi`, `A` and `1`. NFKC.
+  | PlainComposed
+  /// The same decomposed, NFKD.
+  | PlainDecomposed
+
+/// The text in this form. Two texts that are written differently and mean the same are equal in it.
+String inForm(String text, Form form) {
+  Go.pure("reads an immutable text and Go's tables", () -> match form {
+    Composed -> Norm.NFC.String(text),
+    Decomposed -> Norm.NFD.String(text),
+    PlainComposed -> Norm.NFKC.String(text),
+    PlainDecomposed -> Norm.NFKD.String(text)
+  })
+}
+
+/// Whether the character stands over, under or around another one, as an accent does.
+Bool isMark(Char character) {
+  GoUnicode.IsMark(character)
+}

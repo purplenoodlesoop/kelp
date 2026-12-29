@@ -122,6 +122,17 @@ Bool isBeside(Url url, Url other) {
   (url.scheme, url.host, url.port) == (other.scheme, other.host, other.port)
 }
 
+/// A text as one part of the path of an address, as `to` writes it: `a%2Fb` for `a/b`. For a program
+/// that has to do with addresses as others write them.
+String formatPart(String part) {
+  _part(part)
+}
+
+/// What a part of a path means, without its escapes. `None` when one of them is malformed.
+Option<String> parsePart(String part) {
+  try(() -> GoUrl.PathUnescape(part)).toOption()
+}
+
 Option<Url> parse(String text) {
   Textual.parse(text)
 }

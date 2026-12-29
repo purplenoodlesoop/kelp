@@ -43,6 +43,13 @@ Headers replaced(Headers headers, String name, String value) {
   Headers(fields = others ++ [(name, value)])
 }
 
+/// The headers with these in place of those of their names.
+Headers replacedAll(Headers headers, Array<(String, String)> fields) {
+  new = headersOf(fields)
+  others = headers.fields.filter(((name, _)) -> !new.fields.any(((other, _)) -> other == name))
+  Headers(fields = others ++ new.fields)
+}
+
 Content contentOf(Option<MediaType> kind, Bytes bytes) {
   Content(kind, bytes)
 }
@@ -92,6 +99,17 @@ Parts partsOf(Chan<Result<NoAnswer, Bytes>> arriving) {
 
 Option<Result<NoAnswer, Bytes>> receive[Async](Parts parts) {
   parts.arriving.receive()
+}
+
+/// A way to other servers, by which requests are handed on to them.
+opaque type Relay(Go.Ptr<GoHttp.Transport> transport)
+
+Relay relayOver(Go.Ptr<GoHttp.Transport> transport) {
+  Relay(transport)
+}
+
+Go.Ptr<GoHttp.Transport> transportOf(Relay relay) {
+  relay.transport
 }
 
 /// Hands over a body part by part as it arrives, until its end or until nobody takes more.

@@ -7,6 +7,7 @@ import Lib.Http.Server as WebServer
 import Lib.Internal.JsonForm (JsonForm)
 import Lib.Internal.Messages (Headers)
 import Lib.Internal.Rpc as Shared
+import Lib.Protobuf.Any (Any)
 import Lib.Protobuf (Described, Message, ProtobufError, Schema)
 import Lib.Rpc (
   Address,
@@ -28,6 +29,7 @@ import go "bytes" as GoBytes
 import go "connectrpc.com/connect" as Connect
 import go "context" as Context
 import go "errors" as Errors
+import go "google.golang.org/protobuf/types/known/anypb" as Anypb
 import go "io" as Io
 import go "net/http" as Http
 import go "sync" as Sync
@@ -52,6 +54,10 @@ type _Method<r>(
   _Forms fn[Go]() forms,
   // What the caller gets for a message that cannot be read.
   _Refusal refusal,
+  // Bytes in one message, when it is not what the server's limits say.
+  Option<Int> message,
+  // Asked before anything of a call is read.
+  Option<Refusal> fn[Go, Async, r](Call) turnedAway,
   // Each answer gets the refusal of its route first.
   _Answer<r> answer
 )
@@ -145,6 +151,8 @@ Route<r> _route(String path, Schema<q> asked, Schema<a> given, _Answer<r> answer
     path,
     forms = () -> _Forms(request = asked.of(), response = given.of()),
     refusal = (error) -> RpcError(status = InvalidArgument, message = Protobuf.errorMessage(error)),
+    message = None,
+    turnedAway = (_) -> None,
     answer
   ))
 }
@@ -168,34 +176,31 @@ Route<r> refusing(Route<r> route, RpcError fn(ProtobufError) refusal) {
   }
 }
 
-/// The route behind a check, which gets the call and the path of the method, `/shop.v1.Orders/Place`,
-/// before each answer. It lets the call pass by returning, and fails otherwise. For what holds for
-/// every method, as who may call: `routes.map((route) -> route.guarded(known))`. One of the web stays
-/// as it is.
-Route<r> guarded(Route<r> route, fn[Calling, r](Call, String) check) {
+/// Why a call is turned away: the error, and what its program is told besides. A detail is a message
+/// with its name:
+///
+/// `Any(typeUrl = "type.googleapis.com/shop.v1.Outdated", value = Protobuf.encode(outdated))`
+type Refusal(RpcError error, Array<Any> details)
+
+/// The route for the calls alone that `refusal` has nothing against. It is asked before anything of a
+/// call is read but its headers, so that whoever may not call costs nothing:
+///
+/// `Server.unary(orders, answer).guarded((call) -> if isKnown(call) { None } else { Some(unknown) })`
+///
+/// One of the web stays as it is.
+Route<r> guarded(Route<r> route, Option<Refusal> fn[Go, Async, r](Call) refusal) {
   match route {
-    _Web(_) -> route,
-    _Called(method) -> _Called(_Method(
-      ...method,
-      answer = match method.answer {
-        _One(answer) -> _One((refusal, call, request) -> {
-          check(call, method.path)
-          answer(refusal, call, request)
-        }),
-        _Many(answer) -> _Many((refusal, call, request, send) -> {
-          check(call, method.path)
-          answer(refusal, call, request, send)
-        }),
-        _Gathered(answer) -> _Gathered((refusal, call, next) -> {
-          check(call, method.path)
-          answer(refusal, call, next)
-        }),
-        _Both(answer) -> _Both((refusal, call, next, send) -> {
-          check(call, method.path)
-          answer(refusal, call, next, send)
-        })
-      }
-    ))
+    _Called(method) -> _Called(_Method(...method, turnedAway = refusal)),
+    _Web(_) -> route
+  }
+}
+
+/// The route with a limit of its own on the bytes in one message, in place of that of the server. One
+/// of the web stays as it is.
+Route<r> atMost(Route<r> route, Int message) {
+  match route {
+    _Called(method) -> _Called(_Method(...method, message = Some(message))),
+    _Web(_) -> route
   }
 }
 
@@ -223,6 +228,9 @@ type Limits(
   Int connections,
   /// How long a connection may be idle: 5 minutes.
   Duration idle,
+  /// How long a client of HTTP/2 may be silent until it is asked whether it is there: 30 s. One that
+  /// does not answer for as long again has gone without a word, and what is done for it ends.
+  Duration silence,
   /// How long the one message of a call may take to arrive: 30 s. A stream has no such limit.
   Duration arrival,
   /// How long calls may go on once the server is stopping: 5 s.
@@ -235,6 +243,7 @@ Limits usual = Limits(
   headers = 16 * 1024,
   connections = 256,
   idle = Time.minutes(5),
+  silence = Time.seconds(30),
   arrival = Time.seconds(30),
   grace = Time.seconds(5)
 )
@@ -255,11 +264,15 @@ b serve[Calling, r](
     headers = limits.headers,
     connections = limits.connections,
     idle = limits.idle,
+    silence = limits.silence,
     grace = limits.grace
   )
   mux = Http.NewServeMux()
   routes.forEach((route) -> match route {
-    _Called(method) -> mux.Handle(method.path, limits._answered(method)),
+    _Called(method) -> {
+      own = Limits(...limits, message = method.message.getOr(limits.message))
+      mux.Handle(method.path, method._admitting(own._answered(method)))
+    },
     _Web(_) -> ()
   })
   pages = routes.filterMap((route) -> match route {
@@ -289,6 +302,45 @@ type _Answering(
   Bytes fn[Go, Fail<RpcError>](Bytes) incoming,
   Connect.HandlerOption options
 )
+
+Http.Handler _admitting[Go, r](_Method<r> method, Http.Handler handler) {
+  words = Connect.NewErrorWriter()
+  Http.Handler(ServeHTTP = (writer, request) -> {
+    turnedAway = method.turnedAway
+    call = Call(
+      caller = Server.callerAt(request.RemoteAddr),
+      headers = Messages.received(request.Header)
+    )
+    refusal = match Task.attempt(() -> turnedAway(call)) {
+      Ok(asked) -> asked,
+      Err(crash) -> {
+        _logCrash(method.path, "${crash.location}: ${crash.message}")
+        error = RpcError(status = Internal, message = "internal error")
+        Some(Refusal(error, details = []))
+      }
+    }
+    match refusal {
+      None -> handler.ServeHTTP(writer, request),
+      // Nobody is left to tell when it cannot be written.
+      Some(refused) -> { _ = try(() -> words.Write(writer, request, refused._goError())) }
+    }
+  })
+}
+
+Go.Error _goError[Go](Refusal refusal) {
+  RpcError(status, message) = refusal.error
+  error = Connect.NewError(Shared.codeOf(status), Errors.New(message))
+  refusal.details.forEach((detail) -> {
+    // One that Go does not know by its name is told all the same.
+    _ = try(() -> error.AddDetail(Connect.NewErrorDetail(
+      Anypb.Any(TypeUrl = detail.typeUrl, Value = Go.fromBytes(detail.value))
+    )))
+  })
+  match Errors.Join(error) {
+    Some(joined) -> joined,
+    None -> unreachable("joining an error gives one")
+  }
+}
 
 Http.Handler _answered[Go, r](Limits limits, _Method<r> route) {
   // Made at the first call in JSON: many servers never get one.
@@ -412,6 +464,8 @@ Http.Handler _piped[Go, r](Go.Ptr<Connect.Handler> fn[Go, r](fn[Go]()) handler) 
       () -> {
         _closed(() -> Http.NewResponseController(writer).Flush())
         Server.endReading(writer, request)
+        // Connect may turn a call away before the answer runs, and then nobody reads the pipe.
+        _closed(() -> reader.Close())
         copying.await()
       },
       () -> handler(() -> _closed(() -> reader.Close())).ServeHTTP(writer, request)

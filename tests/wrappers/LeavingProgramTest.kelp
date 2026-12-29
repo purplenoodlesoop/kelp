@@ -1,0 +1,127 @@
+// Programs, datagrams and the bus: what waits for them is cancelled at any moment, and nothing stays.
+
+import Leaving
+import LeavingTest
+import Lib.Command (Command, Commands)
+import Lib.DBus (BusError, DBus, Method)
+import Lib.Ip
+import Lib.LocalSocket
+import Lib.Program (Program, Size, Variables)
+import Lib.Terminal
+import Lib.Udp
+import Lib.Unix (Callers)
+import Std.Array
+import Std.File
+import Std.Go
+import Std.Map
+import Std.Task
+import Std.Time
+import go "net" as Net
+import go "os" as Os
+import go "syscall" as Syscall
+
+Program shell(String script) {
+  Program(
+    program = "/bin/sh",
+    arguments = ["-c", script],
+    variables = Besides(Empty.empty()),
+    folder = None
+  )
+}
+
+// No program that was started is left either, not even as one that nobody asked how it ended.
+noProgramStays[Test, Go, Async](fn[Go, Async]() action) {
+  Leaving.nothingStays(action)
+  // The system knows none that it could tell about.
+  none = try(() -> Syscall.Wait4(-1, Go.nil, Syscall.WNOHANG, Go.nil))
+  Test.assertEqual(None, none.toOption())
+}
+
+Array<String> scripts =
+  ["exec cat", "exec sleep 300", "cat /dev/zero", "exit 0", "sleep 300 & wait"].map(withPrograms)
+
+// The checks of Nix have no search path, and bring these programs.
+String withPrograms(String script) {
+  "PATH=$KELP_TEST_FILES:$PATH; ${script}"
+}
+
+aCommandLeavesNothing[Test, Go, Async]() {
+  scripts.forEach((script) -> noProgramStays(() -> Command.run(() -> {
+    asked = Command(...Command.of("/bin/sh", ["-c", script]), input = LeavingTest.much)
+    _ = Commands.run(asked)
+    Task.forever()
+  })))
+}
+
+aProgramLeavesNothing[Test, Go, Async]() {
+  scripts.forEach((script) -> {
+    noProgramStays(() -> {
+      _ = try(() -> shell(script).overPipes((running) -> {
+        _ = running.write(LeavingTest.much)
+        _ = running.errors()
+        _ = running.output()
+        running.ended()
+      }))
+      Task.forever()
+    })
+    noProgramStays(() -> {
+      _ = try(() -> shell(script).inTerminal(Size(columns = 80, rows = 24), (running) -> {
+        _ = running.output()
+        _ = running.write(LeavingTest.much)
+        running.ended()
+      }))
+      Task.forever()
+    })
+  })
+}
+
+aProgramAtTheTerminalLeavesNothing[Test, Go, Async]() {
+  noProgramStays(() -> {
+    _ = try(() -> Terminal.watched("/bin/sh", ["-c", withPrograms("exec sleep 300")], None))
+    Task.forever()
+  })
+}
+
+// It never was there, so nobody waits for its end.
+aProgramThatIsNotThereIsToldAtOnce[Test, Go, Async]() {
+  asked =
+    Task.timeout(Time.seconds(4), () -> try(() -> Terminal.watched("/no/such/program", [], None)))
+  Test.assertEqual(Some(Err(Program.CommandNotFound(program = "/no/such/program"))), asked)
+}
+
+aQuestionLeavesNothing[Test, Go, Async]() {
+  using(
+    () -> Go.sure("a port is free", () -> Net.ListenPacket("udp", "127.0.0.1:0")),
+    (silent) -> { _ = try(() -> silent.Close()) },
+    (silent) -> {
+      port = Ip.parseEndpoint(silent.LocalAddr().String()).map((at) -> at.port).getOr(0)
+      Udp.address("127.0.0.1", port).forEach((server) -> Leaving.nothingStays(() -> {
+        _ = try(() -> server.ask(LeavingTest.much.slice(0, 100)))
+        Task.forever()
+      }))
+    }
+  )
+}
+
+type Names(Array<String>)
+
+type Bus(Method<(), Names> listNames)
+
+// The bus takes the connection and says nothing.
+aSilentBusLeavesNothing[Test, Go, Async]() {
+  done = try(() -> File.temporary((folder) -> {
+    listen = LocalSocket.Listen(path = "${folder}/s", callers = OwnUser)
+    variable = "DBUS_SYSTEM_BUS_ADDRESS"
+    Go.sure("a variable can be set", () -> Os.Setenv(variable, "unix:path=${listen.path}"))
+    try(() -> listen.serveDuring(
+      100,
+      (one, _) -> LeavingTest.silent(one),
+      () -> Leaving.nothingStays(() -> DBus.run(() -> {
+        Bus bus = DBus.interface(DBus.main("org.example.Bus"))
+        Result<BusError, Names> _ = try(() -> bus.listNames.call(()))
+        Task.forever()
+      }))
+    ))
+  }))
+  Test.assertEqual(Ok(Ok(())), done)
+}

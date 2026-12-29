@@ -1,9 +1,36 @@
 /// How the clients of wrappers know a server.
 
 import Lib.Certificate (Certificate)
+import Std.Array
 import Std.Go
 import go "crypto/tls" as GoTls
+import go "crypto/x509" as X509
 import go "errors" as Errors
+
+/// Which servers are believed over TLS.
+type Security =
+  /// A server whose certificate the system trusts for its host.
+  | SystemCertificates
+  /// A server whose certificate for its host is one of these, or signed by one of them, as those of
+  /// `Certificate.issue` are.
+  | SignedBy(Array<Certificate>)
+  /// TLS 1.3 to the one server that has this certificate.
+  | Pinned(Certificate)
+
+/// Go's settings for a client that believes in these.
+Go.Ptr<GoTls.Config> config[Go](Security security) {
+  match security {
+    SystemCertificates -> GoTls.Config(),
+    SignedBy(certificates) -> GoTls.Config(RootCAs = _pool(certificates)),
+    Pinned(certificate) -> pinned(certificate)
+  }
+}
+
+Go.Ptr<X509.CertPool> _pool[Go](Array<Certificate> certificates) {
+  pool = X509.NewCertPool()
+  certificates.forEach((one) -> { _ = pool.AppendCertsFromPEM(Go.stringToBytes(one.format())) })
+  pool
+}
 
 /// TLS 1.3 to the one server that has this certificate. The certificate itself is what
 /// the caller knows, not who signed it, so this takes the place of Go's own check.

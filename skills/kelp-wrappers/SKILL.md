@@ -6,50 +6,46 @@ description: How to design and write a Kelp wrapper library over a Go library - 
 # Wrapper libraries
 
 The standard library is small on purpose. Everything else comes from Go, and
-application code never sees Go: it uses a wrapper with Kelp types and effects.
+application code never sees Go: it uses a wrapper with Kelp types and effects. A wrapper that is
+missing, or lacks something, is added to Kelp and not gone round with `import go`.
 
 1. **Wrap an existing Go library.** Never write your own database driver,
-   parser, protocol or cryptography, and never use raw Go calls in application
-   code.
-2. **Propose the library first.** Before writing anything, tell the person you
-   work for: two or three candidates (Go's standard library first), what each
+   parser, protocol or cryptography.
+2. **Ask first, or not.** In the projects of Kelp's own owner, add what is missing without
+   asking, and ask only before a Go dependency that Kelp does not have yet. For everybody else,
+   propose it first: two or three candidates (Go's standard library first), what each
    costs, how well it is maintained, and your recommendation.
-3. **Show the interface**, as calls in an application, then write it, with tests.
+3. **Begin with the interface**, as calls in an application, then write the wrapper, with tests.
+   Whom you asked sees the interface before the inside.
 4. **Send it to the Kelp repository** (`github.com/purplenoodlesoop/kelp`), so
-   that nobody writes it again. Ask before a pull request: it publishes
-   the code.
+   that nobody writes it again. A pull request publishes the code: ask before you open one,
+   except in the owner's projects.
 
-These exist and ship with the compiler, imported as `Lib.Name`; `nix build .#doc` writes
+These ship with the compiler, imported as `Lib.Name`; `nix build .#doc` writes
 `result/Lib.Name.txt`:
 
-- Text and bytes: `Lib.Regex` (patterns as data), `Lib.Hex`, `Lib.Base64`.
-- Other programs: `Lib.Command`, or `Lib.Program` to talk with one that runs, over pipes or a terminal.
-  Own command line: `Lib.Flags`, and who types there: `Lib.Terminal`.
-- Users, the modes and owners of files, and who may connect to a socket: `Lib.Unix`.
-- QR codes: `Lib.Qr`.
+- Bytes and text: `Lib.Regex`, `Lib.Hex`, `Lib.Base64`, `Lib.Packed` (numbers and records in bytes),
+  `Lib.Gzip`, `Lib.Unicode` (forms of letters), `Lib.Qr`.
+- Documents: `Lib.Html` and `Lib.Xml`, trees of `Lib.Markup`; `Lib.Markdown`, `Lib.Yaml`, `Lib.Zip`.
+- Other programs: `Lib.Command`, or `Lib.Program` to talk with one that runs.
+  This one: `Lib.Flags` (its command line), `Lib.Terminal` (who types there), `Lib.Memory`.
+- Files: `Lib.Unix` (users, modes, owners, links, pipes), `Lib.Folder` (one that no path leads out of).
 - A database in a file: `Lib.Sqlite`.
-- The web: `Lib.Http` (messages and a client), `Lib.Http.Server` (routes and a server), both with
-  TLS, Unix sockets and bodies in parts; `Lib.Url` (addresses), `Lib.Query` (a type as the query
-  of an address or the body of a form).
+- The web: `Lib.Http` (messages and a client), `Lib.Http.Server` (routes, and handing requests on),
+  with TLS, Unix sockets and bodies in parts; `Lib.Http.Testing`; `Lib.Url`, `Lib.Query` (a type as
+  the query of an address or the body of a form).
 - Remote calls: `Lib.Rpc.Server` (gRPC, gRPC-Web and Connect), `Lib.Rpc.Client` (gRPC, or
-  Connect for a server without HTTP/2) and `Lib.Rpc`, the methods and errors of both, with the
-  messages of `Lib.Protobuf`. `protoc-gen-kelp` writes the types from a `.proto`; a
-  file of types beside it gives fields types of Kelp's, `island.v1.Peer.address =
-  Lib.Ip.Ip`, or `Option<...>` for one that may be missing. A number that is 0 counts as
-  missing unless the field is `optional` in the `.proto`. Google's messages are
-  `Lib.Protobuf.Timestamp` and so on, and a `Timestamp` can be a `Std.Time.Instant`.
-- Addresses: `Lib.Ip` (IP addresses, networks, endpoints).
-- A Linux machine's network: `Lib.Network` (interfaces, addresses, routes and their
-  changes), `Lib.WireGuard`, `Lib.Firewall`, all by `Lib.InterfaceName`. The rules of the
-  last are `Lib.PacketRules`, which decides about a packet on any system.
-- Other programs of the machine: `Lib.DBus` (the system bus of Linux: a service is a type
-  whose fields are its methods and signals),
-  `Lib.LocalSocket` (bytes over a Unix socket, with who calls),
-  `Lib.Udp` (a question and its answer in datagrams).
-- Cryptography: `Lib.Hash` (SHA-256), `Lib.Key` (shared keys, HMAC, HKDF),
+  Connect for a server without HTTP/2) and `Lib.Rpc`, with the messages of `Lib.Protobuf`.
+  `protoc-gen-kelp` writes the types from a `.proto` (`references/protobuf.md`).
+- Connections: `Lib.Tcp`, `Lib.Tls` over it, `Lib.LocalSocket` over a Unix socket, with who calls;
+  `Lib.Connection` is what all three give. `Lib.Udp`: a question and its answer.
+- Addresses: `Lib.Ip`, `Lib.Dns` (those of a host), `Lib.Idna` (names of hosts in any script).
+- A Linux machine: `Lib.Network` (interfaces, addresses, routes), `Lib.WireGuard`, `Lib.Firewall`,
+  all by `Lib.InterfaceName`; `Lib.PacketRules`, the rules of the last on any system; `Lib.DBus`.
+- Cryptography: `Lib.Hash` (SHA-256, comparing secrets), `Lib.Key` (shared keys, HMAC, HKDF),
   `Lib.Sealing` (encrypting under a key), `Lib.X25519`, `Lib.Ed25519`,
   `Lib.MlKem`, `Lib.MlDsa`, `Lib.Ssh` (keys and certificates), `Lib.Certificate`
-  (TLS certificates that sign themselves), `Lib.Bip39` (keys as words).
+  (TLS certificates, an authority of one's own), `Lib.Bip39` (keys as words).
 
 `Lib.Ip`, `Lib.Key` and `Lib.X25519` are good to learn from.
 
@@ -80,13 +76,9 @@ private part, and must not be guessable from the visible one.
    function for each case. What two functions share is a function. What a caller writes
    the same way every time belongs in the wrapper.
 6. **No way around it.** There is no `raw`, `unsafe` or `other(String)` that takes what the
-   types do not say. When something is missing, the wrapper grows; ask when it would
-   take much.
+   types do not say. When something is missing, the wrapper grows.
 7. **Errors say what to do.** A variant for each thing a caller can act on, with what it
    is about in typed fields, and one for the rest with the message.
-
-Show the person you work for the interface, as calls in an application, before
-you write the inside.
 
 **The mistakes are tests.** For each kind of mistake that the interface rules out
 (a wrong type, a misspelled name, a missing part), add a program that must not
@@ -107,6 +99,7 @@ come in an order; `unreachable` behind an argument; the same text in two places.
 | It talks to the network, a disk or a database. | `service.md` |
 | How does the private part hold Go values, wait, release, stay pure? | `go-side.md` |
 | Where does the file go, what about `go.mod`, what before sending it? | `publishing.md` |
+| What do fields of a `.proto` become in Kelp? | `protobuf.md` |
 
 ## Shape of a wrapper
 

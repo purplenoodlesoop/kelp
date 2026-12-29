@@ -1,0 +1,42 @@
+/// Names of hosts in any script, `bücher.example`, and as the network knows them,
+/// `xn--bcher-kva.example`. Over `golang.org/x/net/idna`.
+
+import Std.Array
+import Std.Go
+import Std.String
+import go "golang.org/x/net/idna" as GoIdna
+
+/// The name as it is looked up, in lower case. `None` when no host can have it.
+Option<String> toAscii(String host) {
+  // Names that only machines use have what those of people cannot, such as `_dmarc.example.org`.
+  if host.toArray().all((letter) -> letter > ' ' && letter < '\u{7f}') {
+    Some(host.toLower())
+  } else {
+    try(() -> Go.pure("reads an immutable text and tables that nobody changes", () ->
+      GoIdna.Lookup.ToASCII(host)
+    )).toOption()
+  }
+}
+
+/// The name as people read it. A part that does not read stays as it is.
+///
+/// Another name can look the same, `аpple.com` with a letter of another script: show it only beside
+/// what the network calls it.
+String toUnicode(String host) {
+  String.join(
+    host
+      .split(".")
+      .map((part) ->
+        if part.toLower().startsWith("xn--") {
+          try(() -> Go.pure("reads an immutable text and tables that nobody changes", () ->
+            GoIdna.Punycode.ToUnicode(part.toLower())
+          ))
+            .toOption()
+            .getOr(part)
+        } else {
+          part
+        }
+      ),
+    "."
+  )
+}
