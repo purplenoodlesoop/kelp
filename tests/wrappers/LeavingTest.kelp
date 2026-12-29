@@ -1,0 +1,118 @@
+// What waits is cancelled at any moment, and nothing of it stays. The other side is silent, or talks
+// all the time.
+
+import ConnectionTest
+import Lib.Connection
+import Lib.LocalSocket
+import Lib.Tcp (Connection, Server)
+import Lib.Tls (Security)
+import Lib.Unix (Callers)
+import Leaving
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Chan
+import Std.File
+import Std.Task
+import Std.Time
+
+Bytes much = Bytes.fromArray(Array.repeat(7, 3_000_000))
+
+flood[Go, Async](Connection connection) {
+  if connection.offer(much) { flood(connection) }
+}
+
+// Takes nothing for as long as the other side stays at most, and then only looks whether it is gone.
+silent[Go, Async](Connection connection) {
+  Task.sleep(Time.milliseconds(50))
+  connection.drain()
+}
+
+// Every way to wait on a connection.
+Array<fn[Go, Async](Connection)> waits = [
+  (connection) -> { _ = connection.receive(10) },
+  (connection) -> { _ = connection.receiveSome(10) },
+  (connection) -> { _ = connection.receiveLine(10) },
+  (connection) -> { _ = connection.receiveAll(10) },
+  (connection) -> connection.drain(),
+  flood
+]
+
+aTcpConnectionLeavesNothing[Test, Go, Async]() {
+  done = try(() -> Tcp.serve(
+    ConnectionTest.anyPort,
+    100,
+    (one, _) -> silent(one),
+    (bound) -> waits.forEach((wait) -> Leaving.nothingStays(() -> {
+      _ = try(() -> Tcp.connect(At(bound), wait))
+      Task.forever()
+    }))
+  ))
+  Test.assertEqual(Ok(()), done)
+}
+
+aLocalSocketLeavesNothing[Test, Go, Async]() {
+  done = try(() -> File.temporary((folder) -> {
+    listen = LocalSocket.Listen(path = "${folder}/s", callers = OwnUser)
+    try(() -> listen.serveDuring(
+      100,
+      (one, _) -> silent(one),
+      () -> waits.forEach((wait) -> Leaving.nothingStays(() -> {
+        _ = try(() -> LocalSocket.connect(listen.path, wait))
+        Task.forever()
+      }))
+    ))
+  }))
+  Test.assertEqual(Ok(Ok(())), done)
+}
+
+joinedConnectionsLeaveNothing[Test, Go, Async]() {
+  done = try(() -> Tcp.serve(
+    ConnectionTest.anyPort,
+    100,
+    (one, _) -> flood(one),
+    (bound) -> Leaving.nothingStays(() -> {
+      _ = try(() ->
+        Tcp.connect(At(bound), (one) -> Tcp.connect(At(bound), (other) -> one.join(other)))
+      )
+      Task.forever()
+    })
+  ))
+  Test.assertEqual(Ok(()), done)
+}
+
+// The server neither answers the TLS nor closes.
+aHandshakeLeavesNothing[Test, Go, Async]() {
+  done = try(() -> Tcp.serve(
+    ConnectionTest.anyPort,
+    100,
+    (one, _) -> silent(one),
+    (bound) -> Leaving.nothingStays(() -> {
+      _ = try(() -> Tcp.connect(At(bound), (connection) -> {
+        _ = try(() -> Tls.secure(connection, "example.org", SystemCertificates))
+      }))
+      Task.forever()
+    })
+  ))
+  Test.assertEqual(Ok(()), done)
+}
+
+serversLeaveNothing[Test, Go, Async]() {
+  Leaving.nothingStays(() -> {
+    _ = try(() -> Tcp.serve(
+      ConnectionTest.anyPort,
+      8,
+      (one, _) -> one.drain(),
+      (bound) -> Tcp.connect(At(bound), flood)
+    ))
+  })
+  Leaving.nothingStays(() -> {
+    _ = try(() -> File.temporary((folder) -> {
+      listen = LocalSocket.Listen(path = "${folder}/s", callers = OwnUser)
+      _ = try(() -> listen.serveDuring(
+        8,
+        (one, _) -> one.drain(),
+        () -> LocalSocket.connect(listen.path, flood)
+      ))
+    }))
+  })
+}

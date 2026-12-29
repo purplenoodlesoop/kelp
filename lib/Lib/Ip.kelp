@@ -1,11 +1,14 @@
-/// IP addresses, networks and endpoints, over Go's `net/netip`. Everything here is pure.
+/// IP addresses, networks and endpoints, over Go's `net/netip`. Everything here is pure but `own`.
 ///
 /// Reading accepts only the usual spelling, the one that `format` writes: no leading zeros, no long
 /// form of IPv6, no zone. So two texts are the same address only when they are the same text.
 
+import Std.Array
 import Std.Bytes (Binary, Bytes)
+import Std.Go
 import Std.Int
 import Std.String
+import go "net" as Net
 import go "net/netip" as Netip
 
 /// An IPv4 or IPv6 address. IPv4 sorts before IPv6, each in the order of its bits.
@@ -90,6 +93,12 @@ Option<Endpoint> parseEndpoint(String text) {
 
 String formatEndpoint(Endpoint endpoint) {
   endpoint.toText()
+}
+
+/// The addresses of this machine, each with its network. `None` when the system does not tell them.
+Option<Array<Prefix>> own[Go]() {
+  found = try(() -> Net.InterfaceAddrs().sliceToArray()).toOption()
+  found.map((addresses) -> addresses.filterMap((one) -> parsePrefix(one.String())))
 }
 
 Int _width(Ip ip) {

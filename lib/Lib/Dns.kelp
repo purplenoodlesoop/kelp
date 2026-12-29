@@ -1,0 +1,28 @@
+/// The addresses of hosts, over Go's `net`. A program that only connects to a host by its name needs
+/// none of this.
+
+import Lib.Ip (Endpoint, Ip)
+import Std.Array
+import Std.Go
+import go "net" as Net
+
+/// Who is asked.
+type Resolver =
+  /// What this machine asks, its own list of hosts included.
+  | ThisMachine
+  /// The name server there, usually at port 53, and nobody else.
+  | NameServer(Endpoint)
+
+/// The IPv4 and IPv6 addresses of a host, none when it is not known or nobody answers. Waiting takes
+/// some seconds at most for each server.
+Array<Ip> addresses[Go, Async](Resolver resolver, String host) {
+  asked = match resolver {
+    ThisMachine -> Net.Resolver(),
+    NameServer(server) -> Net.Resolver(
+      PreferGo = True,
+      Dial = (network, _) -> Go.ptr(Net.Dialer()).DialContext(network, server.formatEndpoint())
+    )
+  }
+  found = try(() -> asked.LookupNetIP("ip", host).sliceToArray())
+  found.toOption().getOr([]).filterMap((address) -> Ip.parse(address.Unmap().String()))
+}

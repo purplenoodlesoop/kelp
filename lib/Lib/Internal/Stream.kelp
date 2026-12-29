@@ -1,0 +1,230 @@
+/// Connections that carry bytes both ways, with what only the wrappers may do. `Lib.Connection` is
+/// what programs see of it.
+
+import Lib.Internal.Waiting
+import Lib.Ip (Endpoint)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.Task
+import Std.Time
+import go "bufio" as Bufio
+import go "bytes" as GoBytes
+import go "crypto/tls" as GoTls
+import go "errors" as Errors
+import go "io" as Io
+import go "net" as Net
+import go "net/netip" as Netip
+import go "time" as GoTime
+
+/// Bytes both ways between two programs. The two ends are alike.
+opaque type Connection(Net.Conn connection, Go.Ptr<Bufio.Reader> from)
+
+Connection of[Go](Net.Conn connection) {
+  Connection(connection, from = Bufio.NewReaderSize(connection, 16 * 1024))
+}
+
+Net.Conn goConnection(Connection connection) {
+  connection.connection
+}
+
+/// What was read from the connection and not used yet, and then what comes.
+Go.Ptr<Bufio.Reader> reader(Connection connection) {
+  connection.from
+}
+
+/// Runs a Go call that waits on the connection. When the task is cancelled the call ends, and nothing
+/// more is sent or received.
+a waiting[Go, Async, Fail<Go.Error>, r](Connection connection, a fn[Fail<Go.Error>, r]() call) {
+  Waiting.endedBy(() -> connection.connection.SetDeadline(past()), call)
+}
+
+/// A deadline that is over ends a call that waits, and every later one.
+GoTime.Time past[Go]() {
+  GoTime.Unix(1, 0)
+}
+
+/// The address and port that Go names for an end of a connection, `None` for a Unix socket.
+Option<Endpoint> endpointOf[Go](String address) {
+  match try(() -> Netip.ParseAddrPort(address)) {
+    // Go adds the zone of a link-local address, and writes IPv4 as IPv6 when a server listens on
+    // both.
+    Ok(found) -> Ip.parseEndpoint(
+      Netip.AddrPortFrom(found.Addr().WithZone("").Unmap(), found.Port()).String()
+    ),
+    Err(_) -> None
+  }
+}
+
+// Receiving
+
+/// The next bytes, exactly so many, waiting for them. `None` when the other end closed before it
+/// sent them all. When the task is cancelled while it waits, nothing more is received on the
+/// connection, since some of the bytes may be gone.
+Option<Bytes> receive[Go, Async](Connection connection, Int count) {
+  // It grows as the bytes come: a length that somebody announced is no reason to have the room ready.
+  buffer = Go.ptr(GoBytes.Buffer())
+  connection
+    ._receiving(() -> Io.CopyN(buffer, connection.from, Ord.max(0, count)))
+    .map((_) -> buffer.Bytes().toBytes())
+}
+
+/// What has arrived, at least a byte and at most so many, waiting for the first. `None` at the end.
+Option<Bytes> receiveSome[Go, Async](Connection connection, Int most) {
+  connection._receiving(() -> {
+    _ = connection.from.Peek(1)
+    connection._taken(connection.from.Buffered().min(most.max(1)))
+  })
+}
+
+/// The next line with the `\n` at its end, waiting for it. `None` when the other end closed before
+/// the line ended, and when it is longer than so many bytes.
+Option<Bytes> receiveLine[Go, Async](Connection connection, Int most) {
+  buffer = Go.ptr(GoBytes.Buffer())
+  isWhole = connection._receiving(() -> connection._lineInto(buffer, most))
+  if isWhole == Some(True) { Some(buffer.Bytes().toBytes()) } else { None }
+}
+
+/// Everything until the other end sends nothing more. `None` when that is more than so many bytes,
+/// or the connection broke.
+Option<Bytes> receiveAll[Go, Async](Connection connection, Int most) {
+  room = Ord.max(0, most)
+  connection
+    ._receiving(() -> Io.ReadAll(Io.LimitReader(connection.from, room + 1)).toBytes())
+    .flatMap((all) -> if all.length() <= room { Some(all) } else { None })
+}
+
+/// Waits until the other end sends nothing more, and drops what comes until then.
+drain[Go, Async](Connection connection) {
+  _ = connection._receiving(() -> Io.Copy(Io.Discard, connection.from))
+}
+
+// False when the line is longer.
+Bool _lineInto[Go, Fail<Go.Error>](Connection connection, Go.Ptr<GoBytes.Buffer> line, Int most) {
+  _ = connection.from.Peek(1)
+  there = connection.from.Peek(connection.from.Buffered())
+  end = GoBytes.IndexByte(there, 10)
+  size = if end < 0 { there.bytesLength() } else { end + 1 }
+  if line.Len() + size > most {
+    False
+  } else {
+    _ = Io.CopyN(line, connection.from, size)
+    end >= 0 || connection._lineInto(line, most)
+  }
+}
+
+Bytes _taken[Go, Fail<Go.Error>](Connection connection, Int size) {
+  part = connection.from.Peek(size).toBytes()
+  _ = connection.from.Discard(size)
+  part
+}
+
+Option<a> _receiving[Go, Async](Connection connection, a fn[Go, Fail<Go.Error>]() call) {
+  // A deadline that comes late meets a connection on which nothing more is received anyway.
+  toOption(try(() -> Waiting.endedBy(() -> connection.connection.SetReadDeadline(past()), call)))
+}
+
+// Sending
+
+/// Sends the bytes, waiting while the other end takes none. It does nothing when the other end is
+/// gone; `offer` tells. When the task is cancelled while it waits, nothing more is sent on the
+/// connection, since the other end may have a part of them.
+send[Go, Async](Connection connection, Bytes bytes) {
+  _ = connection.offer(bytes)
+}
+
+/// Sends the bytes as `send` does, waiting in the same way, and returns whether they were sent:
+/// False when the other end is gone.
+Bool offer[Go, Async](Connection connection, Bytes bytes) {
+  // A deadline that comes late meets a connection on which nothing more is sent anyway.
+  sent = try(() -> Waiting.endedBy(
+    () -> connection.connection.SetWriteDeadline(past()),
+    () -> connection.connection.Write(Go.fromBytes(bytes))
+  ))
+  sent.toOption() != None
+}
+
+/// Tells the other end that nothing more is sent, while it may still send. Nothing can be sent after
+/// it.
+finish[Go](Connection connection) {
+  // Nothing is left to tell when the other end is gone.
+  _ = try(() -> match connection.connection {
+    Go.Ptr<Net.TCPConn> tcp -> tcp.CloseWrite(),
+    Go.Ptr<Net.UnixConn> local -> local.CloseWrite(),
+    Go.Ptr<GoTls.Conn> secure -> secure.CloseWrite(),
+    else other -> other.Close()
+  })
+}
+
+// Both ways
+
+/// Passes on what comes from either connection to the other, until both have finished. Either may
+/// finish sending while the other goes on. When one breaks, both are closed.
+join[Go, Async](Connection one, Connection other) {
+  with Task.scope()
+  Task.start(() -> one._pass(other))
+  other._pass(one)
+}
+
+_pass[Go, Async](Connection from, Connection to) {
+  passed = try(() -> from.waiting(() -> to.waiting(() -> Io.Copy(to.connection, from.from))))
+  match passed {
+    Ok(_) -> to.finish(),
+    Err(_) -> {
+      from.close()
+      to.close()
+    }
+  }
+}
+
+/// Closes the connection. What waits on it, here or at the other end, ends. For one that was opened
+/// with `open`; the others are closed by themselves.
+close[Go](Connection connection) {
+  // One that is closed already says so.
+  _ = try(() -> connection.connection.Close())
+}
+
+// Serving
+
+/// Answers connections while the action runs, each in a task of its own that ends with the action.
+/// At most so many are open at once, and more wait.
+b answering[Go, Async, r](
+  Net.Listener listener,
+  Int connections,
+  fn[Go, Async, r](Connection) answer,
+  b fn[Go, Async, r]() action
+) {
+  count = Ord.max(1, connections)
+  Task.race(action, () -> {
+    _ = Task.all(Array.range(0, count), count, (_) -> _answerAll(listener, answer))
+    Task.forever()
+  })
+}
+
+// Accepting is what acquires a connection, so that none is left open when the task is cancelled just
+// then.
+_answerAll[Go, Async, r](Net.Listener listener, fn[Go, Async, r](Connection) answer) {
+  isAnswered = using(
+    () -> _accepted(listener),
+    (connection) -> connection.forEach(close),
+    (connection) -> match connection {
+      Some(open) -> {
+        answer(open)
+        True
+      },
+      None -> False
+    }
+  )
+  // The system is out of something, which passes.
+  if !isAnswered { Task.sleep(Time.milliseconds(100)) }
+  _answerAll(listener, answer)
+}
+
+Option<Connection> _accepted[Go, Async](Net.Listener listener) {
+  // The server is over when its task is, so closing the listener late does no harm.
+  match try(() -> Waiting.endedBy(() -> listener.Close(), () -> listener.Accept())) {
+    Ok(connection) -> Some(of(connection)),
+    // Another task of the server was cancelled first, and this one is next.
+    Err(error) -> if Errors.Is(error, Net.ErrClosed) { Task.forever() } else { None }
+  }
+}

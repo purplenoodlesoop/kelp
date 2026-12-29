@@ -1,6 +1,10 @@
-/// TLS certificates that sign themselves, over Go's `crypto/x509`: for a server whose clients know
-/// the certificate itself, as `Pinned` of `Lib.Http` and `Lib.Rpc.Client` does, and not who signed it.
+/// TLS certificates without a public authority, over Go's `crypto/x509`: one that signs itself, for a
+/// server whose clients know the certificate itself, as `Pinned` of `Lib.Http` and `Lib.Rpc.Client`
+/// does, and those of an authority of one's own, for clients that believe whatever it signed, as
+/// `SignedBy` does.
 
+import Lib.Ip
+import Std.Array
 import Std.Bytes (Binary, Bytes)
 import Std.Go
 import Std.String
@@ -8,10 +12,12 @@ import Std.Time (Duration, Instant)
 import go "crypto/ecdsa" as Ecdsa
 import go "crypto/elliptic" as Elliptic
 import go "crypto/rand" as Rand
+import go "crypto/tls" as GoTls
 import go "crypto/x509" as X509
 import go "crypto/x509/pkix" as Pkix
 import go "encoding/pem" as Pem
 import go "math/big" as Big
+import go "net" as Net
 import go "time" as GoTime
 
 /// It is equal to another when they have the same bytes.
@@ -23,19 +29,84 @@ type Identity(Certificate certificate, Secret<String> privateKey)
 /// A new ECDSA key on P-256 and a certificate for it, valid from now on. It says nothing but its
 /// name, not even the host it is for, so it is only for clients that pin it.
 Identity selfSigned[Go](String name, Instant now, Duration lifetime) {
+  _made(None, () -> _template(name, now, lifetime))
+}
+
+/// Who signs certificates for others.
+opaque type Authority(Identity identity)
+
+/// A new authority, which clients know by the certificate of its `identity`.
+Authority authority[Go](String name, Instant now, Duration lifetime) {
+  Authority(identity = _made(None, () -> X509.Certificate(
+    ..._template(name, now, lifetime),
+    IsCA = True,
+    BasicConstraintsValid = True,
+    KeyUsage = X509.KeyUsageCertSign
+  )))
+}
+
+/// The certificate and the key of an authority, to be kept.
+Identity identity(Authority authority) {
+  authority.identity
+}
+
+/// The authority with this certificate and key, `None` when they are none's or do not belong together.
+Option<Authority> authorityOf(Identity identity) {
+  read = try(() -> Go.pure("reads copies of immutable texts", () -> {
+    _ = GoTls.X509KeyPair(
+      Go.stringToBytes(identity.certificate.format()),
+      Go.stringToBytes(identity.privateKey.expose())
+    )
+    X509.ParseCertificate(Go.fromBytes(identity.certificate.der)).IsCA
+  }))
+  if read.toOption() == Some(True) { Some(Authority(identity)) } else { None }
+}
+
+/// A new key and a certificate for it that the authority signs, for a server with these hosts, which
+/// are names, `*.example.org`, or IP addresses.
+Identity issue[Go](Authority authority, Array<String> hosts, Instant now, Duration lifetime) {
+  (names, addresses) = hosts.fold(([], []), ((names, addresses), host) -> match Ip.parse(host) {
+    Some(ip) -> (names, addresses ++ [ip]),
+    None -> (names ++ [host], addresses)
+  })
+  _made(Some(authority), () -> X509.Certificate(
+    ..._template(hosts.get(0).getOr(""), now, lifetime),
+    DNSNames = Go.arrayToSlice(names),
+    IPAddresses = Go.arrayToSlice(addresses.filterMap((ip) -> Net.ParseIP(ip.format()))),
+    KeyUsage = X509.KeyUsageDigitalSignature,
+    ExtKeyUsage = Go.arrayToSlice([X509.ExtKeyUsageServerAuth])
+  ))
+}
+
+X509.Certificate _template[Go, Fail<Go.Error>](String name, Instant now, Duration lifetime) {
+  X509.Certificate(
+    SerialNumber = _serial(),
+    Subject = Pkix.Name(CommonName = name),
+    NotBefore = _goTime(now),
+    NotAfter = _goTime(now.add(lifetime)),
+    SignatureAlgorithm = X509.ECDSAWithSHA256
+  )
+}
+
+// Signed by the authority, or by itself without one.
+Identity _made[Go](
+  Option<Authority> authority,
+  X509.Certificate fn[Go, Fail<Go.Error>]() describe
+) {
   Go.sure(
     "the randomness is the system's, and a program chooses times before the year 10000",
     () -> {
       key = Ecdsa.GenerateKey(Elliptic.P256(), Rand.Reader)
-      template = Go.ptr(X509.Certificate(
-        SerialNumber = _serial(),
-        Subject = Pkix.Name(CommonName = name),
-        NotBefore = _goTime(now),
-        NotAfter = _goTime(now.add(lifetime)),
-        SignatureAlgorithm = X509.ECDSAWithSHA256
-      ))
-      der =
-        X509.CreateCertificate(Rand.Reader, template, template, Go.any(key.Public()), Go.any(key))
+      template = Go.ptr(describe())
+      (parent, signer) = match authority {
+        None -> (template, Go.any(key)),
+        Some(Authority(identity = Identity(certificate, privateKey))) -> {
+          (block, _) = Pem.Decode(Go.stringToBytes(privateKey.expose()))
+          signing = X509.ParsePKCS8PrivateKey(block.Bytes)
+          (X509.ParseCertificate(Go.fromBytes(certificate.der)), signing)
+        }
+      }
+      der = X509.CreateCertificate(Rand.Reader, template, parent, Go.any(key.Public()), signer)
       Identity(
         certificate = Certificate(der = der.toBytes()),
         privateKey = secret(_block("PRIVATE KEY", X509.MarshalPKCS8PrivateKey(Go.any(key))))

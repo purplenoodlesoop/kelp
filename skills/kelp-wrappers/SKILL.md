@@ -39,18 +39,18 @@ These exist and ship with the compiler, imported as `Lib.Name`; `nix build .#doc
   Lib.Ip.Ip`, or `Option<...>` for one that may be missing. A number that is 0 counts as
   missing unless the field is `optional` in the `.proto`. Google's messages are
   `Lib.Protobuf.Timestamp` and so on, and a `Timestamp` can be a `Std.Time.Instant`.
-- Addresses: `Lib.Ip` (IP addresses, networks, endpoints).
+- Addresses: `Lib.Ip` (IP addresses, networks, endpoints), `Lib.Dns` (those of a host).
+- Bytes both ways: `Lib.Tcp`, `Lib.Tls` over it, and `Lib.LocalSocket` over a Unix socket, with
+  who calls. `Lib.Connection` is what all three give. `Lib.Udp`: a question and its answer.
 - A Linux machine's network: `Lib.Network` (interfaces, addresses, routes and their
   changes), `Lib.WireGuard`, `Lib.Firewall`, all by `Lib.InterfaceName`. The rules of the
   last are `Lib.PacketRules`, which decides about a packet on any system.
 - Other programs of the machine: `Lib.DBus` (the system bus of Linux: a service is a type
-  whose fields are its methods and signals),
-  `Lib.LocalSocket` (bytes over a Unix socket, with who calls),
-  `Lib.Udp` (a question and its answer in datagrams).
+  whose fields are its methods and signals).
 - Cryptography: `Lib.Hash` (SHA-256), `Lib.Key` (shared keys, HMAC, HKDF),
   `Lib.Sealing` (encrypting under a key), `Lib.X25519`, `Lib.Ed25519`,
   `Lib.MlKem`, `Lib.MlDsa`, `Lib.Ssh` (keys and certificates), `Lib.Certificate`
-  (TLS certificates that sign themselves), `Lib.Bip39` (keys as words).
+  (TLS certificates that sign themselves, and an authority of one's own), `Lib.Bip39` (keys as words).
 
 `Lib.Ip`, `Lib.Key` and `Lib.X25519` are good to learn from.
 

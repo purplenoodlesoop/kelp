@@ -23,8 +23,9 @@ How Go is called at all is in `references/go.md` of the `kelp` skill.
 - A Go call that waits for somebody else and takes no context does not end when its task is
   cancelled, and then neither does the scope. End it from beside: `Task.race` with
   `finally(end, () -> Task.forever())`, where `end` closes what it waits on or sets a
-  deadline that is over (`Lib.LocalSocket`, `Lib.Udp`). Test it against a silent peer
-  under `Task.timeout`.
+  deadline that is over (`Lib.Internal.Stream`, `Lib.Udp`). Test it against a silent peer
+  under `Task.timeout`, and cancel it at random moments with `Leaving.nothingStays` of
+  `tests/wrappers`, which counts the goroutines and connections that are left.
 - Secrets that pass through take and keep `Secret<String>`, and `expose` them
   only in the call that needs the text.
 - Configuration is a value of a Kelp type given to `run`, not environment

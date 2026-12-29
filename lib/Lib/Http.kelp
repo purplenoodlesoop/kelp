@@ -6,12 +6,10 @@
 /// ```
 
 import Lib.Base64
-import Lib.Certificate (Certificate)
 import Lib.Hash
 import Lib.Hex
 import Lib.Internal.Connections
 import Lib.Internal.Names
-import Lib.Internal.Trust
 import Lib.Query (Queried)
 import Lib.Url (Url)
 import Std.Array
@@ -35,6 +33,7 @@ import go "sync/atomic" as Atomic
 import go "time" as GoTime
 
 export import Lib.Internal.Messages (Content, Headers, MediaType, NoAnswer, Parts)
+export import Lib.Internal.Trust (Security)
 
 type Method = Get | Head | Post | Put | Patch | Delete | Options
 
@@ -616,12 +615,6 @@ type ClientOptions(
   Option<String> socket
 )
 
-type Security =
-  /// A server whose certificate the system trusts for its host.
-  | SystemCertificates
-  /// TLS 1.3 to the one server that has this certificate.
-  | Pinned(Certificate)
-
 ClientOptions usual = ClientOptions(
   largest = 10 * 1024 * 1024,
   redirects = 10,
@@ -748,7 +741,7 @@ Go.Ptr<GoHttp.Transport> _transport[Go](ClientOptions options) {
   )
   match options.security {
     SystemCertificates -> (),
-    Pinned(certificate) -> Go.update(transport, (TLSClientConfig = Trust.pinned(certificate)))
+    else known -> Go.update(transport, (TLSClientConfig = Trust.config(known)))
   }
   match options.socket {
     None -> (),

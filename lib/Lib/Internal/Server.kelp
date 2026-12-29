@@ -1,6 +1,7 @@
 /// Go's HTTP server as every wrapper that serves uses it: listening, limits on connections, and
 /// stopping in good order. What a request means is the wrapper's own.
 
+import Lib.Internal.Stream
 import Lib.Ip (Endpoint)
 import Lib.Unix (Callers)
 import Std.Chan (Chan)
@@ -16,7 +17,6 @@ import go "io" as Io
 import go "log" as GoLog
 import go "net" as Net
 import go "net/http" as Http
-import go "net/netip" as Netip
 import go "os" as Os
 import go "path/filepath" as Filepath
 import go "sync" as Sync
@@ -115,20 +115,9 @@ endReading[Go](Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
 
 /// Who is at the address that Go gives for the other end of a connection.
 Caller callerAt[Go](String address) {
-  match _endpointOf(address) {
+  match Stream.endpointOf(address) {
     Some(endpoint) -> Remote(endpoint),
     None -> Local
-  }
-}
-
-Option<Endpoint> _endpointOf[Go](String address) {
-  match try(() -> Netip.ParseAddrPort(address)) {
-    // Go adds the zone of a link-local address, and writes IPv4 as IPv6 when the server listens
-    // on both.
-    Ok(found) -> Ip.parseEndpoint(
-      Netip.AddrPortFrom(found.Addr().WithZone("").Unmap(), found.Port()).String()
-    ),
-    Err(_) -> None
   }
 }
 
