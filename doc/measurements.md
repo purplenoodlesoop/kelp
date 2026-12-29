@@ -122,7 +122,7 @@ what else the machine does.
 ## Benchmarks of development builds
 
 Produced by
-`KELP_BENCH_DEV=1 nix develop -c go test ./internal/emit -run TestEmittedBenchmarks -emitbench -v`:
+`KELP_BENCH_BUILD=checked nix develop -c go test ./internal/emit -run TestEmittedBenchmarks -emitbench -v`:
 the programs of `internal/emit/testdata/bench` compiled as a development build,
 next to the prototype's hand-written development form and idiomatic Go.
 Medians of five runs, Apple M1 Pro, 10 logical CPUs, Go 1.27, while other work

@@ -54,7 +54,11 @@ func Publish(m *core.Module) *core.Module {
 			out.Defs = append(out.Defs, d)
 		}
 	}
+	named := map[types.InstanceID]bool{}
 	for _, in := range m.Instances {
+		if in.Unnamed {
+			continue // other modules have their own
+		}
 		n := *in
 		n.Methods = nil
 		for _, mi := range in.Methods {
@@ -73,7 +77,80 @@ func Publish(m *core.Module) *core.Module {
 		}
 		out.Instances = append(out.Instances, &n)
 	}
+	// But for those that this code names: whoever takes it makes them too.
+	eachBody(&out, func(x core.Expr) { namedInstances(x, named) })
+	for _, in := range out.Instances {
+		instancesIn(in, named)
+	}
+	for more := true; more; {
+		more = false
+		for _, in := range m.Instances {
+			if in.Unnamed && named[in.Info.ID] && !slices.Contains(out.Instances, in) {
+				more = true
+				out.Instances = append(out.Instances, in)
+				instancesIn(in, named)
+			}
+		}
+	}
 	return &out
+}
+
+// eachBody calls fn for the bodies of the module's functions, defaults and
+// methods.
+func eachBody(m *core.Module, fn func(core.Expr)) {
+	for _, d := range m.Defs {
+		fn(d.Body)
+	}
+	for _, c := range m.Classes {
+		for _, d := range c.Defaults {
+			fn(d.Body)
+		}
+	}
+	for _, in := range m.Instances {
+		for _, mi := range in.Methods {
+			fn(mi.Body)
+		}
+	}
+}
+
+// namedInstances adds those that the dictionaries in x are of.
+func namedInstances(x core.Expr, named map[types.InstanceID]bool) {
+	core.Walk(x, func(x core.Expr) {
+		switch x := x.(type) {
+		case *core.Method:
+			namedIn(x.Dict, named)
+		case *core.DictApp:
+			for _, d := range x.Dicts {
+				namedIn(d, named)
+			}
+		}
+	})
+}
+
+func namedIn(d core.Dict, named map[types.InstanceID]bool) {
+	switch d := d.(type) {
+	case *core.DictInst:
+		named[d.ID] = true
+		for _, a := range d.Args {
+			namedIn(a, named)
+		}
+	case *core.DictSuper:
+		namedIn(d.Of, named)
+	}
+}
+
+func instancesIn(in *core.Instance, named map[types.InstanceID]bool) {
+	for _, d := range in.Supers {
+		namedIn(d, named)
+	}
+	if v := in.Derived; v != nil {
+		namedIn(v.Dict, named)
+		namedInstances(v.To, named)
+		namedInstances(v.From, named)
+	}
+	for _, mi := range in.Methods {
+		namedInstances(mi.Body, named)
+	}
 }
 
 // Without returns m without the bodies of the functions and the methods named: its
@@ -110,27 +187,13 @@ func Without(m *core.Module, functions map[string]bool, methods map[types.Instan
 // visible ones, and those that published bodies call.
 func mentioned(m *core.Module) map[types.QName]bool {
 	out := map[types.QName]bool{}
-	see := func(x core.Expr) {
+	eachBody(Publish(m), func(x core.Expr) {
 		core.Walk(x, func(x core.Expr) {
 			if g, ok := x.(*core.Global); ok && g.Name.Module == m.Name {
 				out[g.Name] = true
 			}
 		})
-	}
-	p := Publish(m)
-	for _, d := range p.Defs {
-		see(d.Body)
-	}
-	for _, c := range p.Classes {
-		for _, d := range c.Defaults {
-			see(d.Body)
-		}
-	}
-	for _, in := range p.Instances {
-		for _, mi := range in.Methods {
-			see(mi.Body)
-		}
-	}
+	})
 	for _, d := range m.Defs {
 		if d.Exported || d.Name.Name == core.LibraryStart {
 			out[d.Name] = true
@@ -267,7 +330,7 @@ func (s *specializer) open(m *core.Method, k *core.DictInst) bool {
 	}
 	mi := in.Method(m.Index)
 	if mi == nil {
-		return in.Derived != nil && s.owns[k.ID]
+		return in.Derived != nil && (in.Unnamed || s.owns[k.ID])
 	}
 	if !mi.Default {
 		return mi.Body != nil

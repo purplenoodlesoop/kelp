@@ -2,7 +2,7 @@ List 1000000
 Pipeline 2000
 RecordsPipeline 0
 RecordsSimulate 2
-Tree 2057055
+Tree 2057057
 PolySumInt 0
 PolyMapArray 2
 PolyMapOption 1
@@ -12,6 +12,8 @@ Effects/depth20 0
 Try 0
 Service 926
 State 10064
+Calc 1
+Routes 160706
 Layers/depth1 0
 Layers/depth5 0
 Layers/depth20 0
@@ -31,9 +33,9 @@ MapLookUp/1000-atonce 0
 MapLookUp/100000-grown 0
 MapLookUp/100000-atonce 0
 MapCount 45
-SortedMap/grow 1643310
+SortedMap/grow 1643311
 SortedMap/atonce 100005
 Json/decode 6512
-Json/encode 2025
+Json/encode 2028
 ChatLog/fields 6184
 ChatLog/search 0

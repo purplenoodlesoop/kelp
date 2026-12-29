@@ -76,6 +76,9 @@ c04a921f5637aaf8 internal/check/testdata/way/method_end/Main.kelp
 e5c95126bd6916bb internal/check/testdata/way/up_to_main/Main.kelp
 7d9259b997523ced internal/check/testdata/way/up_to_main/Sums.kelp
 4cdfd4b4edb6e020 internal/emit/testdata/bench/Arrays.kelp
+e81b03383531ffcc internal/emit/testdata/bench/Calc.kelp
+7b8b1ba6358d7fc7 internal/emit/testdata/bench/CalcInput.kelp
+6fb2a4385979069f internal/emit/testdata/bench/CalcParser.kelp
 d354b5f625cc365d internal/emit/testdata/bench/ChatLog.kelp
 b0c836155cab586c internal/emit/testdata/bench/Effects.kelp
 5207436aa6346d25 internal/emit/testdata/bench/JsonUsers.kelp
@@ -90,6 +93,8 @@ b0c836155cab586c internal/emit/testdata/bench/Effects.kelp
 70691a9362b445ac internal/emit/testdata/bench/Pipeline.kelp
 3b5f73c1fea8d891 internal/emit/testdata/bench/Poly.kelp
 46666d7730dc60b2 internal/emit/testdata/bench/Records.kelp
+1dfb614ed8e601db internal/emit/testdata/bench/Routes.kelp
+ed11fa4dfef2adf6 internal/emit/testdata/bench/RoutesSearch.kelp
 dc2349291e7ad461 internal/emit/testdata/bench/Service.kelp
 4980ac8e0925cd98 internal/emit/testdata/bench/State.kelp
 9680c05ee5dfd09c internal/emit/testdata/bench/Tree.kelp

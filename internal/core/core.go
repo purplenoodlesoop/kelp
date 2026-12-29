@@ -195,9 +195,12 @@ type Instance struct {
 	// Methods holds one entry per class method, in the class's method
 	// order. A derived instance has those that internal/derive wrote out.
 	Methods []*MethodImpl
-	// Derived is set for an instance the compiler derived. Each module has
-	// its own of those it uses; they are in no interface.
+	// Derived is set for an instance the compiler derived, until internal/derive
+	// has written all of its methods out.
 	Derived *Derived
+	// Unnamed is set for one that the module does not declare. Each module has
+	// its own of those it uses; they are in no interface.
+	Unnamed bool
 }
 
 // Method returns the implementation of the class's method index, nil when it

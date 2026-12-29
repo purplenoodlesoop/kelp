@@ -1,0 +1,81 @@
+// Sums, products and parentheses, worked out while they are read.
+
+import CalcInput (Input)
+import Std.Int
+
+type Problem = Unexpected(Option<Char>) | DividedByZero
+
+Int whole[Input, Fail<Problem>]() {
+  value = expression()
+  match CalcInput.next() {
+    None -> value,
+    else other -> fail(Unexpected(other))
+  }
+}
+
+Int expression[Input, Fail<Problem>]() {
+  _sums(_product())
+}
+
+Int _sums[Input, Fail<Problem>](Int left) {
+  match CalcInput.next() {
+    Some('+') -> {
+      Input.skip()
+      _sums(left + _product())
+    },
+    Some('-') -> {
+      Input.skip()
+      _sums(left - _product())
+    },
+    else -> left
+  }
+}
+
+Int _product[Input, Fail<Problem>]() {
+  _factors(_factor())
+}
+
+Int _factors[Input, Fail<Problem>](Int left) {
+  match CalcInput.next() {
+    Some('*') -> {
+      Input.skip()
+      _factors(left * _factor())
+    },
+    Some('/') -> {
+      Input.skip()
+      right = _factor()
+      if right == 0 { fail(DividedByZero) } else { _factors(left / right) }
+    },
+    else -> left
+  }
+}
+
+Int _factor[Input, Fail<Problem>]() {
+  match CalcInput.next() {
+    Some('(') -> {
+      Input.skip()
+      value = expression()
+      _close()
+      value
+    },
+    Some(digit) if digit >= '0' && digit <= '9' -> _number(0),
+    else other -> fail(Unexpected(other))
+  }
+}
+
+_close[Input, Fail<Problem>]() {
+  match CalcInput.next() {
+    Some(')') -> Input.skip(),
+    else other -> fail(Unexpected(other))
+  }
+}
+
+Int _number[Input](Int before) {
+  match Input.peek() {
+    Some(digit) if digit >= '0' && digit <= '9' -> {
+      Input.skip()
+      _number(before * 10 + Int.fromChar(digit) - 48)
+    },
+    else -> before
+  }
+}

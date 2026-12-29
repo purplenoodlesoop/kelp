@@ -1,0 +1,34 @@
+// The shortest ways from a node to all others, whatever nodes are.
+
+import Std.Map (Map)
+import Std.SortedMap (SortedMap)
+
+effect Graph<k> {
+  Array<(k, Int)> edges(k node)
+}
+
+Map<k, Int> distances[Ord<k>, Hash<k>, Graph<k>](k from) {
+  _search(SortedMap.fromArray([((0, from), ())]), Map.fromArray([(from, 0)]))
+}
+
+Map<k, Int> _search[Ord<k>, Hash<k>, Graph<k>](SortedMap<(Int, k), ()> open, Map<k, Int> known) {
+  match open.first() {
+    None -> known,
+    Some(((distance, node), _)) -> {
+      rest = open.remove((distance, node))
+      if known.get(node).getOr(distance) < distance {
+        _search(rest, known)
+      } else {
+        (more, better) = Graph.edges(node).fold((rest, known), ((waiting, found), (to, length)) -> {
+          there = distance + length
+          if found.get(to).all((before) -> there < before) {
+            (waiting.insert((there, to), ()), found.insert(to, there))
+          } else {
+            (waiting, found)
+          }
+        })
+        _search(more, better)
+      }
+    }
+  }
+}

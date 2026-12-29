@@ -67,6 +67,7 @@ func (c *checker) checkBodies() *core.Module {
 	}
 	for _, in := range c.derivedInsts {
 		c.finishDerived(in)
+		in.Unnamed = true
 		mod.Instances = append(mod.Instances, in)
 	}
 	if c.cfg.Library {

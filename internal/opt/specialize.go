@@ -192,7 +192,9 @@ func (s *specializer) roots(m *core.Module, needed map[string]bool) {
 		s.keepClass(c.Info.Name)
 	}
 	for _, in := range m.Instances {
-		s.keepInstance(in.Info.ID)
+		if !in.Unnamed || needed[core.InstanceIdent(in.Info.ID)] {
+			s.keepInstance(in.Info.ID)
+		}
 	}
 	s.out.Tests, s.out.Benches = m.Tests, m.Benches
 }
@@ -396,14 +398,18 @@ func (s *specializer) keepInstance(id types.InstanceID) {
 	}
 	s.keepClass(id.Class)
 	s.keepConstraints(in.Info.Context)
-	n := &core.Instance{Info: in.Info, Span: in.Span, Context: in.Context, Supers: in.Supers}
+	n := &core.Instance{Info: in.Info, Span: in.Span, Context: in.Context, Supers: s.spec().dictList(in.Supers), Unnamed: in.Unnamed}
+	if s.home != "" && in.Info.Module != s.home {
+		own := *in.Info
+		n.Info, own.Module = &own, s.home
+	}
 	s.out.Instances = append(s.out.Instances, n)
-	for _, d := range in.Supers {
+	for _, d := range n.Supers {
 		s.keepDict(d)
 	}
 	if v := in.Derived; v != nil {
-		s.keepDict(v.Dict)
-		n.Derived = &core.Derived{View: v.View, Dict: v.Dict, To: v.To, From: v.From}
+		n.Derived = &core.Derived{View: v.View, Dict: s.spec().dict(v.Dict), To: v.To, From: v.From}
+		s.keepDict(n.Derived.Dict)
 		s.todo = append(s.todo, func() {
 			c := s.spec()
 			n.Derived.To, n.Derived.From = c.clone(v.To).(*core.Lambda), c.clone(v.From).(*core.Lambda)
@@ -452,6 +458,11 @@ func (c *spec) dict(d core.Dict) core.Dict {
 		}
 		if d.Derived != nil {
 			n.Derived = c.typ(d.Derived)
+		}
+		if h := c.s.home; h != "" && d.Module != h {
+			if in := c.s.insts[d.ID]; in != nil && in.Unnamed {
+				n.Module = h // which has its own
+			}
 		}
 		return &n
 	case *core.DictSuper:

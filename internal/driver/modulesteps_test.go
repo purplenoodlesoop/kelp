@@ -421,6 +421,76 @@ func TestStepsOfRandomPrograms(t *testing.T) {
 	}
 }
 
+// Modules that handle what the functions of others require: their code is followed
+// from one to the next, and what it calls lies in packages that the module does not
+// import.
+func TestStepsFollowHandlers(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	for seed := int64(1); seed <= 3; seed++ {
+		t.Run(fmt.Sprintf("seed%d", seed), func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{}
+			for name, src := range randprog.Modules(seed, 8) {
+				if name == "Main" {
+					src = "import Std.Process\n" + src + "main[Go]() {\n  Process.print(\"made\")\n}\n"
+				}
+				files[name+".kelp"] = src
+			}
+			sameInSteps(t, files)
+		})
+	}
+}
+
+// An instance that the compiler derived in a module is in no interface, and code
+// that others take of the module can name it.
+func TestStepsTakeCodeWithDerivedInstances(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	got := sameInSteps(t, map[string]string{
+		"Task.kelp": "type Task(String title, Option<Int> due)\n",
+		"Store.kelp": `import Task (Task)
+import Std.Json
+import Std.Map (Map)
+
+type _Kept(Array<Task> tasks, Map<String, Int> counts)
+
+effect Store {
+  save(Array<Task> tasks)
+}
+
+a inText[r](a fn[Store, r]() action) {
+  (result, _) = runState("", () -> match action() {
+    Store.save(tasks) -> State.update((_) -> Json.encode(_Kept(tasks, counts = Map.fromArray([("all", tasks.length())]))))
+  })
+  result
+}
+
+String written(Array<Task> tasks) {
+  Json.encode(_Kept(tasks, counts = Empty.empty()))
+}
+`,
+		"Main.kelp": `import Store (Store)
+import Task (Task)
+import Std.Process
+
+main[Go]() {
+  tasks = [Task(title = "one", due = Some(3))]
+  Process.print(Store.inText(() -> {
+    Store.save(tasks)
+    "saved"
+  }))
+  Process.print(Store.written(tasks))
+}
+`,
+	})
+	if want := "saved\n{\"tasks\":[{\"title\":\"one\",\"due\":3}],\"counts\":{}}\n"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
 // twin has the number 11 in everything that can be mixed up.
 const twin = `
 import Std.String

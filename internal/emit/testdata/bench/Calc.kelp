@@ -1,0 +1,13 @@
+// A parser over a handler of another module, with failures of a third.
+
+import CalcInput
+import CalcParser (Problem)
+
+Int evaluate(String text) {
+  Result<Problem, Int> result = try(() -> CalcInput.reading(text.toArray(), CalcParser.whole))
+  match result {
+    Ok(value) -> value,
+    Err(DividedByZero) -> -1,
+    Err(Unexpected(_)) -> -2
+  }
+}

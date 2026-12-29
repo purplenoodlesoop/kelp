@@ -22,11 +22,13 @@ import (
 	rt "example.org/t/_kelp/gen/rt"
 	LJson "example.org/t/_kelp/gen/JsonUsers"
 	LMaps "example.org/t/_kelp/gen/Maps"
+	LCalc "example.org/t/_kelp/gen/Calc"
 	LLayers "example.org/t/_kelp/gen/Layers"
 	LList "example.org/t/_kelp/gen/List"
 	LPipeline "example.org/t/_kelp/gen/Pipeline"
 	LPoly "example.org/t/_kelp/gen/Poly"
 	LRecords "example.org/t/_kelp/gen/Records"
+	LRoutes "example.org/t/_kelp/gen/Routes"
 	LService "example.org/t/_kelp/gen/Service"
 	LState "example.org/t/_kelp/gen/State"
 	LPrelude "example.org/t/_kelp/gen/Std/Prelude"
@@ -331,6 +333,60 @@ func BenchmarkState(b *testing.B) {
 	b.Run("go", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
 			sinkI64 = state.Serve(10000)
+		}
+	})
+}
+
+func TestSeveralModules(t *testing.T) {
+	for text, want := range map[string]int64{"(1 + 23) * 4 - 56 / 7 + 2 * (3 + 4 * (5 - 6))": 86, "1 / 0": -1, "1 +": -2} {
+		if got := LCalc.V_evaluate(text); got != want {
+			t.Errorf("%s is %d, want %d", text, got, want)
+		}
+	}
+	if got := LRoutes.V_longest(20); got != routes(20) {
+		t.Errorf("the longest way is %d, want %d", got, routes(20))
+	}
+}
+
+// routes is what Routes.kelp works out, by trying all edges until nothing changes.
+func routes(size int64) int64 {
+	at := make([]int64, size*size)
+	for i := range at {
+		at[i] = 1 << 40
+	}
+	at[0] = 0
+	for changed := true; changed; {
+		changed = false
+		for x := range size {
+			for y := range size {
+				for _, to := range [][2]int64{{x + 1, y}, {x - 1, y}, {x, y + 1}, {x, y - 1}} {
+					if to[0] < 0 || to[1] < 0 || to[0] >= size || to[1] >= size {
+						continue
+					}
+					if d := at[x*size+y] + 1 + (x*7+y*13)%5; d < at[to[0]*size+to[1]] {
+						at[to[0]*size+to[1]], changed = d, true
+					}
+				}
+			}
+		}
+	}
+	return slices.Max(at)
+}
+
+var sums = strings.Repeat("(1 + 23) * 4 - 56 / 7 + 2 * (3 + 4 * (5 - 6)) + ", 1000) + "1"
+
+func BenchmarkCalc(b *testing.B) {
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI64 = LCalc.V_evaluate(sums)
+		}
+	})
+}
+
+func BenchmarkRoutes(b *testing.B) {
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI64 = LRoutes.V_longest(100)
 		}
 	})
 }

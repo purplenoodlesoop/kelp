@@ -1,0 +1,26 @@
+// Text that is read a character at a time.
+
+effect Input {
+  Option<Char> peek(),
+  skip()
+}
+
+a reading[r](Array<Char> text, a fn[Input, r]() action) {
+  (result, _) = runState(0, () -> match action() {
+    Input.peek() -> text.get(State.get()),
+    Input.skip() -> State.update((at) -> at + 1)
+  })
+  result
+}
+
+skipSpaces[Input]() {
+  if Input.peek() == Some(' ') {
+    Input.skip()
+    skipSpaces()
+  }
+}
+
+Option<Char> next[Input]() {
+  skipSpaces()
+  Input.peek()
+}

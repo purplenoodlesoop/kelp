@@ -38,8 +38,8 @@ func benchGoMod(t testing.TB) string {
 //
 //	go test ./internal/emit -run TestEmittedBenchmarks -emitbench -v
 //
-// The emitted form is a release build, or with KELP_BENCH_DEV=1 a development
-// build. KELP_BENCH selects some of the benchmarks, as -bench does, and
+// KELP_BENCH_BUILD says how the emitted form is made: "optimized", as programs
+// are, "release" or "checked". KELP_BENCH selects some of the benchmarks, as -bench does, and
 // KELP_BENCH_ROUNDS is how often each runs, and KELP_BENCH_LOG how many megabytes
 // ChatLog reads. KELP_BENCH_HASKELL is the program of
 // bench/haskell, which then takes its turn too; `nix run .#bench` builds it.
@@ -47,7 +47,7 @@ func TestEmittedBenchmarks(t *testing.T) {
 	if !*emitBench {
 		t.Skip("pass -emitbench to run the benchmarks")
 	}
-	bin, run := buildBench(t, os.Getenv("KELP_BENCH_DEV") == "")
+	bin, run := buildBench(t, cmp.Or(os.Getenv("KELP_BENCH_BUILD"), optimizedBuild))
 	run(bin, "-test.run", ".")
 	pattern, rounds := cmp.Or(os.Getenv("KELP_BENCH"), "."), 10
 	if n, err := strconv.Atoi(os.Getenv("KELP_BENCH_ROUNDS")); err == nil {
@@ -71,8 +71,8 @@ func TestEmittedBenchmarks(t *testing.T) {
 	}
 }
 
-// TestBenchmarkAllocations runs the benchmark programs as release builds,
-// compares their results with those of the Go forms, and their allocations with
+// TestBenchmarkAllocations runs the benchmark programs, compares their results
+// with those of the Go forms, and their allocations with
 // testdata/bench/allocations.txt. More than there is a failure, and so are far
 // fewer: then the file is out of date, which -update cures. Unlike times,
 // allocations do not depend on what else the machine does.
@@ -80,7 +80,13 @@ func TestBenchmarkAllocations(t *testing.T) {
 	if _, err := os.Stat(filepath.Join("..", "..", "bench", "go.mod")); err != nil {
 		t.Skip("the Go forms in bench/ are not here")
 	}
-	bin, run := buildBench(t, true)
+	for _, build := range []string{optimizedBuild, releaseBuild} {
+		t.Run(build, func(t *testing.T) { benchmarkAllocations(t, build) })
+	}
+}
+
+func benchmarkAllocations(t *testing.T, build string) {
+	bin, run := buildBench(t, build)
 	run(bin, "-test.run", ".")
 	out := run(bin, "-test.run", "^$", "-test.bench", ".", "-test.benchmem", "-test.benchtime", "10x")
 	line := regexp.MustCompile(`(?m)^Benchmark(\S+?)/emitted(\S*?)(?:-\d+)?\s.*?(\d+) allocs/op$`)
@@ -104,28 +110,40 @@ func TestBenchmarkAllocations(t *testing.T) {
 			t.Errorf("%s: %d allocations, want %d", name, n, w)
 		}
 	}
-	if *update {
+	if *update && build == optimizedBuild {
 		if err := os.WriteFile(file, []byte(now.String()), 0o644); err != nil {
 			t.Fatal(err)
 		}
-	} else if seen != len(want) {
+	} else if !*update && seen != len(want) {
 		t.Errorf("%d benchmarks, want %d\n%s", seen, len(want), out)
 	}
 }
 
+// The builds that the benchmark programs are measured as: with every module
+// optimized, as a release build, and as they are checked.
+const (
+	optimizedBuild = "optimized"
+	releaseBuild   = "release"
+	checkedBuild   = "checked"
+)
+
 // buildBench compiles the benchmark programs with their harness and returns the
 // test binary and a function that runs programs next to it.
-func buildBench(t *testing.T, release bool) (bin string, run func(name string, args ...string) string) {
+func buildBench(t *testing.T, build string) (bin string, run func(name string, args ...string) string) {
 	goTool(t)
 	mods, dir := compileBench(t)
 	src, err := os.ReadFile(filepath.Join("testdata", "bench", "harness.go.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if release && os.Getenv("KELP_BENCH_ONE") != "" {
+	switch build {
+	case optimizedBuild:
 		mods = oneBuild(t, mods)
-	} else if release {
+	case releaseBuild:
 		src, mods = releaseBench(t, src, mods)
+	case checkedBuild:
+	default:
+		t.Fatalf("no build %q", build)
 	}
 	write := func(rel string, data []byte) {
 		p := filepath.Join(dir, filepath.FromSlash(rel))

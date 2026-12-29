@@ -41,6 +41,17 @@ func (s *session) optimizer(todo []*unit) func(u *unit) *core.Module {
 				its = append(its, b)
 			}
 		}
+		cfg := cfg
+		if s.published != nil && isShipped(u.module.module) {
+			// Steps that have no optimizer write derived instances out, with names of
+			// this module's.
+			cfg.Needed = map[string]bool{}
+			if views := s.fe.Views(s.config(u, s.reader(u)), u.ast); views != nil {
+				for id := range views.Named {
+					cfg.Needed[core.InstanceIdent(id)] = true
+				}
+			}
+		}
 		var err error
 		if d := guard("optimize", u.module.module, u.file, func() { out, err = s.fe.Optimize(m, its, cfg) }); d != nil {
 			s.bug(*d)
