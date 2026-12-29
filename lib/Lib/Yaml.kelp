@@ -1,0 +1,141 @@
+/// YAML whose values know on which line they stand, so that a program can say where a file is wrong,
+/// over `go.yaml.in/yaml`.
+
+import Std.Array
+import Std.Float
+import Std.Go
+import Std.Int
+import Std.Json (FromJson, Json)
+import Std.Map
+import Std.Set
+import Std.String
+import go "errors" as Errors
+import go "go.yaml.in/yaml/v3" as GoYaml
+import go "io" as Io
+import go "strings" as Strings
+
+/// A value and the line that it begins on, from 1.
+type Yaml(Int line, YamlValue value)
+
+type YamlValue =
+  /// A text, a number, a yes or no, or nothing. A date is a text.
+  | Scalar(Json)
+  | Sequence(Array<Yaml>)
+  | Mapping(Array<(String, Yaml)>)
+
+/// What is wrong, and on which line where that is known.
+type YamlError(Option<Int> line, String message)
+
+/// The one document of a text; an empty text is nothing, `JsonNull`. A key that stands twice is an
+/// error, and so is an alias (`*name`), with which a small text can become a huge one.
+Yaml parse[Fail<YamlError>](String text) {
+  Go.pure("reads an immutable text into a tree of its own", () -> {
+    decoder = GoYaml.NewDecoder(Strings.NewReader(text))
+    match _document(decoder) {
+      None -> Yaml(line = 1, value = Scalar(JsonNull)),
+      Some(document) -> {
+        if _document(decoder) != None {
+          fail(YamlError(line = None, message = "there is more than one document"))
+        }
+        document
+      }
+    }
+  })
+}
+
+/// The document as a value of a type, by the rules of `Std.Json`.
+a decode[FromJson<a>, Fail<YamlError>](String text) {
+  json = toJson(parse(text))
+  mapError(
+    (error) -> YamlError(line = None, message = error.errorMessage()),
+    () -> Json.decode(Json.encode(json))
+  )
+}
+
+/// The value without its lines.
+Json toJson(Yaml yaml) {
+  match yaml.value {
+    Scalar(json) -> json,
+    Sequence(items) -> JsonArray(items.map(toJson)),
+    Mapping(entries) ->
+      JsonObject(Map.fromArray(entries.map(((key, value)) -> (key, value.toJson()))))
+  }
+}
+
+/// One line for people: `line 3: name stands twice`.
+String errorMessage(YamlError error) {
+  match error.line {
+    Some(line) -> "line ${line}: ${error.message}",
+    None -> error.message
+  }
+}
+
+// The next document, `None` when there is none.
+Option<Yaml> _document[Go, Fail<YamlError>](Go.Ptr<GoYaml.Decoder> decoder) {
+  root = Go.ptr(GoYaml.Node())
+  match try(() -> decoder.Decode(Go.any(root))) {
+    Ok(_) -> _content(root).get(0).map(_value),
+    Err(error) -> if Errors.Is(error, Io.EOF) { None } else { fail(_errorOf(error.errorMessage())) }
+  }
+}
+
+// Go says `yaml: line 3: did not find expected key`.
+YamlError _errorOf(String message) {
+  said = message.stripPrefix("yaml: ").getOr(message)
+  placed = said
+    .stripPrefix("line ")
+    .flatMap((rest) -> rest.splitOnce(": "))
+    .flatMap(((line, what)) ->
+      Int.parse(line).map((number) -> YamlError(line = Some(number), message = what))
+    )
+  placed.getOr(YamlError(line = None, message = said))
+}
+
+Yaml _value[Go, Fail<YamlError>](Go.Ptr<GoYaml.Node> node) {
+  line = node.Line
+  value = if node.Kind == GoYaml.ScalarNode {
+    Scalar(_scalar(node))
+  } else if node.Kind == GoYaml.SequenceNode {
+    Sequence(_content(node).map(_value))
+  } else if node.Kind == GoYaml.MappingNode {
+    Mapping(_entries(_content(node)))
+  } else {
+    fail(YamlError(line = Some(line), message = "an alias is not read"))
+  }
+  Yaml(line, value)
+}
+
+Array<(String, Yaml)> _entries[Go, Fail<YamlError>](Array<Go.Ptr<GoYaml.Node>> content) {
+  (entries, _) = runState(Set.fromArray([]), () ->
+    content
+      .chunk(2)
+      .filterMap((pair) -> match pair {
+        [name, value] -> {
+          key = name.Value
+          refuse = (String why) -> fail(YamlError(line = Some(name.Line), message = why))
+          if name.Kind != GoYaml.ScalarNode { refuse("a key is not a text") }
+          isTwice = State.modify((seen) -> (seen.contains(key), seen.insert(key)))
+          if isTwice { refuse("${key} stands twice") }
+          Some((key, _value(value)))
+        },
+        else -> None
+      })
+  )
+  entries
+}
+
+Json _scalar[Go](Go.Ptr<GoYaml.Node> node) {
+  text = node.Value
+  written = JsonString(text)
+  match node.ShortTag() {
+    "!!null" -> JsonNull,
+    "!!bool" -> JsonBool(text.toLower() == "true"),
+    "!!int" -> Int.parse(text).map(JsonInt).getOr(written),
+    "!!float" -> Float.parse(text).map(JsonFloat).getOr(written),
+    else -> written
+  }
+}
+
+Array<Go.Ptr<GoYaml.Node>> _content[Go](Go.Ptr<GoYaml.Node> node) {
+  node.Content.sliceToArray()
+}

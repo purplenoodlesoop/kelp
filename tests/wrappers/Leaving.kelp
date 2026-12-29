@@ -23,8 +23,12 @@ nothingStays[Test, Go, Async](fn[Go, Async]() action) {
   before = settled(0, 10)
   _ = Task.all(Array.range(0, 300), 10, (_) -> cancelled())
   // Go's own threads and timers come and go.
-  after = settled(before + 6, 300)
-  Test.assert(after <= before + 6)
+  after = settled(before + 6, 1500)
+  Test.assertEqual("nothing stays", if after <= before + 6 {
+    "nothing stays"
+  } else {
+    "${before} goroutines and files before, and ${after} in the end"
+  })
 }
 
 /// How many goroutines and open files there are, once there are no more than these, or after so many

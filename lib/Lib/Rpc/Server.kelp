@@ -457,6 +457,8 @@ Http.Handler _piped[Go, r](Go.Ptr<Connect.Handler> fn[Go, r](fn[Go]()) handler) 
       () -> {
         _closed(() -> Http.NewResponseController(writer).Flush())
         Server.endReading(writer, request)
+        // Connect may turn a call away before the answer runs, and then nobody reads the pipe.
+        _closed(() -> reader.Close())
         copying.await()
       },
       () -> handler(() -> _closed(() -> reader.Close())).ServeHTTP(writer, request)

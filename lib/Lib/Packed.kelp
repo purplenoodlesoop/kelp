@@ -1,0 +1,43 @@
+/// Numbers and records of numbers as the bytes that a file or a protocol has for them, over Go's
+/// `encoding/binary`:
+///
+/// ```
+/// type Head(UInt16 version, UInt32 count)
+///
+/// Option<Head> head = file.slice(0, 6).decode(LittleEndian)
+/// Option<Array<Float32>> vector = Packed.decodeAll(rest, LittleEndian)
+/// ```
+///
+/// The fields stand one after the other with nothing between them, each as long as its type says: an
+/// `Int` and a `Float` have 8 bytes. What has a length of its own, such as a text, is no part of a
+/// record: its bytes are taken and given with `slice` and `++`.
+
+export import Lib.Internal.Packing (Order, Packed)
+import Std.Array
+import Std.Bytes (Bytes)
+
+/// The bytes of a value.
+Bytes encode[Packed<a>](a value, Order order) {
+  value.write(order)
+}
+
+/// The value with these bytes, `None` when it has more or fewer.
+Option<a> decode[Packed<a>](Bytes bytes, Order order) {
+  match decodeAll(bytes, order) {
+    Some([value]) -> Some(value),
+    else -> None
+  }
+}
+
+/// The bytes of all the values, one after the other.
+Bytes encodeAll[Packed<a>](Array<a> values, Order order) {
+  Packed.writeAll(values, order)
+}
+
+/// All the values in the bytes, `None` when the last one is not whole.
+Option<Array<a>> decodeAll[Packed<a>](Bytes bytes, Order order) {
+  Option<a> none = None
+  size = Packed.width(none)
+  // A type without fields has no bytes that could be counted.
+  if size > 0 && bytes.length() % size == 0 { Some(Packed.readAll(bytes, order)) } else { None }
+}

@@ -1,0 +1,205 @@
+/// Markdown as GitHub reads it, with tables, struck words and boxes to tick, as a tree, over
+/// `github.com/yuin/goldmark`.
+
+import Std.Array
+import Std.Go
+import Std.String
+import go "bufio" as Bufio
+import go "bytes" as GoBytes
+import go "github.com/yuin/goldmark" as Goldmark
+import go "github.com/yuin/goldmark/ast" as Ast
+import go "github.com/yuin/goldmark/extension" as Extension
+import go "github.com/yuin/goldmark/extension/ast" as Extended
+import go "github.com/yuin/goldmark/renderer/html" as Renderer
+import go "github.com/yuin/goldmark/text" as GoText
+import go "html" as GoHtml
+
+type Block =
+  /// The level is 1 to 6, 1 the largest.
+  | Heading(Int level, Array<Inline> words)
+  | Paragraph(Array<Inline>)
+  /// Fenced or indented. The language is empty where none is stated.
+  | Code(String language, String text)
+  | Quote(Array<Block>)
+  /// The first number of a numbered list, `None` for one with bullets.
+  | List(Option<Int> start, Array<Item> items)
+  | Table(Array<Array<Inline>> heads, Array<Array<Array<Inline>>> rows)
+  | Rule
+  /// HTML in the middle of the text, as it was written. Nobody has looked whether it is harmless.
+  | Raw(String html)
+
+/// Whether it is done, for one that begins with a box.
+type Item(Option<Bool> isDone, Array<Block> blocks)
+
+type Inline =
+  | Plain(String)
+  | Emphasised(Array<Inline>)
+  | Strong(Array<Inline>)
+  | Struck(Array<Inline>)
+  | Mono(String)
+  | Link(String address, Array<Inline> words)
+  | Image(String address, Array<Inline> words)
+  /// A new line that the writer meant.
+  | Break
+  | RawInline(String html)
+
+/// The blocks of a text. Every text is Markdown.
+Array<Block> parse(String text) {
+  Go.pure("reads a copy of an immutable text into a tree of its own", () -> {
+    source = Go.stringToBytes(text)
+    parser = Goldmark.New(Goldmark.WithExtensions(Extension.GFM)).Parser()
+    _blocks(parser.Parse(GoText.NewReader(source)), source)
+  })
+}
+
+/// The words without their marks, as a reader hears them.
+String plain(Array<Inline> words) {
+  String.join(
+    words.map((word) -> match word {
+      Plain(text) | Mono(text) -> text,
+      Emphasised(inside) | Strong(inside) | Struck(inside) -> plain(inside),
+      Link(words = inside, ...) | Image(words = inside, ...) -> plain(inside),
+      Break -> "\n",
+      RawInline(...) -> ""
+    }),
+    ""
+  )
+}
+
+Array<Block> _blocks[Go](Ast.Node node, Go.Bytes source) {
+  _children(node).filterMap((child) -> _block(child, source))
+}
+
+Option<Block> _block[Go](Ast.Node node, Go.Bytes source) {
+  match node {
+    Go.Ptr<Ast.Heading> heading ->
+      Some(Heading(level = heading.Level, words = _inlines(node, source))),
+    Go.Ptr<Ast.Paragraph> _ -> Some(Paragraph(_inlines(node, source))),
+    Go.Ptr<Ast.TextBlock> _ -> Some(Paragraph(_inlines(node, source))),
+    Go.Ptr<Ast.FencedCodeBlock> code -> {
+      language = Go.optional(code.Language(source)).map(Go.bytesToString).getOr("")
+      Some(Code(language, text = _lines(node, source)))
+    },
+    Go.Ptr<Ast.CodeBlock> _ -> Some(Code(language = "", text = _lines(node, source))),
+    Go.Ptr<Ast.Blockquote> _ -> Some(Quote(_blocks(node, source))),
+    Go.Ptr<Ast.List> list -> Some(List(
+      start = if list.IsOrdered() { Some(list.Start) } else { None },
+      items = _children(node).map((item) -> _item(item, source))
+    )),
+    Go.Ptr<Extended.Table> _ -> Some(match _children(node).map((row) -> _cells(row, source)) {
+      [heads, ...rows] -> Table(heads, rows),
+      [] -> Table(heads = [], rows = [])
+    }),
+    Go.Ptr<Ast.ThematicBreak> _ -> Some(Rule),
+    Go.Ptr<Ast.HTMLBlock> html -> {
+      end = if html.HasClosure() { html.ClosureLine.Value(source).bytesToString() } else { "" }
+      Some(Raw(html = _lines(node, source) ++ end))
+    },
+    else -> None
+  }
+}
+
+Array<Array<Inline>> _cells[Go](Ast.Node row, Go.Bytes source) {
+  _children(row).map((cell) -> _inlines(cell, source))
+}
+
+// The box stands before the words of the first paragraph.
+Item _item[Go](Ast.Node node, Go.Bytes source) {
+  box = _children(node).get(0).flatMap((first) -> _children(first).get(0))
+  Item(
+    isDone = box.flatMap((inline) -> match inline {
+      Go.Ptr<Extended.TaskCheckBox> found -> Some(found.IsChecked),
+      else -> None
+    }),
+    blocks = _blocks(node, source)
+  )
+}
+
+Array<Inline> _inlines[Go](Ast.Node node, Go.Bytes source) {
+  _joined(_children(node).flatMap((child) -> _inline(child, source)))
+}
+
+// goldmark parts words at every character that might have been a mark.
+Array<Inline> _joined(Array<Inline> words) {
+  words
+    .indexed()
+    .flatMap(((index, word)) -> match (word, if index == 0 { None } else { words.get(index - 1) }) {
+      // It is in the one that began.
+      (Plain(_), Some(Plain(_))) -> [],
+      (Plain(_), _) -> [Plain(String.join(_plainFrom(words, index, []), ""))],
+      else -> [word]
+    })
+}
+
+Array<String> _plainFrom(Array<Inline> words, Int index, Array<String> before) {
+  match words.get(index) {
+    Some(Plain(text)) -> _plainFrom(words, index + 1, before ++ [text]),
+    else -> before
+  }
+}
+
+Array<Inline> _inline[Go](Ast.Node node, Go.Bytes source) {
+  match node {
+    Go.Ptr<Ast.Text> text -> {
+      words = Plain(_unescaped(text.Segment.Value(source)))
+      if text.HardLineBreak() {
+        [words, Break]
+      } else if text.SoftLineBreak() {
+        [words, Plain("\n")]
+      } else {
+        [words]
+      }
+    },
+    Go.Ptr<Ast.String> text -> [Plain(text.Value.bytesToString())],
+    Go.Ptr<Ast.Emphasis> mark -> {
+      inside = _inlines(node, source)
+      [if mark.Level == 1 { Emphasised(inside) } else { Strong(inside) }]
+    },
+    Go.Ptr<Extended.Strikethrough> _ -> [Struck(_inlines(node, source))],
+    Go.Ptr<Ast.CodeSpan> _ -> [
+      Mono(String.join(
+        _children(node).map((part) -> match part {
+          Go.Ptr<Ast.Text> text -> text.Segment.Value(source).bytesToString().replace("\n", " "),
+          else -> ""
+        }),
+        ""
+      ))
+    ],
+    Go.Ptr<Ast.Link> link ->
+      [Link(address = _unescaped(link.Destination), words = _inlines(node, source))],
+    Go.Ptr<Ast.AutoLink> link -> {
+      words = link.Label(source).bytesToString()
+      address = link.URL(source).bytesToString()
+      isMail = link.AutoLinkType == Ast.AutoLinkEmail && !address.startsWith("mailto:")
+      [Link(address = if isMail { "mailto:${address}" } else { address }, words = [Plain(words)])]
+    },
+    Go.Ptr<Ast.Image> image ->
+      [Image(address = _unescaped(image.Destination), words = _inlines(node, source))],
+    Go.Ptr<Ast.RawHTML> html -> [RawInline(html = html.Segments.Value(source).bytesToString())],
+    else -> []
+  }
+}
+
+// goldmark undoes escapes and named characters only as it writes HTML.
+String _unescaped[Go](Go.Bytes raw) {
+  buffer = Go.ptr(GoBytes.Buffer())
+  writer = Bufio.NewWriter(buffer)
+  Renderer.DefaultWriter.Write(writer, raw)
+  Go.sure("a buffer in memory takes every byte", () -> writer.Flush())
+  GoHtml.UnescapeString(buffer.Bytes().bytesToString())
+}
+
+String _lines[Go](Ast.Node node, Go.Bytes source) {
+  node.Lines().Value(source).bytesToString()
+}
+
+Array<Ast.Node> _children[Go](Ast.Node node) {
+  _following(Go.optional(node.FirstChild()), Go.arrayToSlice([]))
+}
+
+Array<Ast.Node> _following[Go](Option<Ast.Node> next, Go.Slice<Ast.Node> before) {
+  match next {
+    None -> before.sliceToArray(),
+    Some(node) -> _following(Go.optional(node.NextSibling()), before.sliceAppend(node))
+  }
+}

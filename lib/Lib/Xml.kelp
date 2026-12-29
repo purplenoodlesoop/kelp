@@ -1,0 +1,116 @@
+/// XML as it is written, with the prefixes of its names, over Go's `encoding/xml`.
+
+export import Lib.Markup (Node)
+import Std.Array
+import Std.Go
+import Std.String
+import go "encoding/xml" as GoXml
+import go "errors" as Errors
+import go "io" as Io
+import go "strings" as Strings
+
+type XmlError =
+  | XmlMalformed(String message)
+  /// It has a document type definition, with which a small document can become a huge one, or read
+  /// the files of this machine.
+  | XmlWithDefinitions
+
+/// The nodes of a document, or of a part of one. HTML's named characters, `&nbsp;`, are read too.
+/// Comments and instructions are left out. Elements in more than 1000 others are malformed.
+Array<Node> parse[Fail<XmlError>](String text) {
+  Go.pure("reads an immutable text into a tree of its own", () -> {
+    decoder = GoXml.NewDecoder(Strings.NewReader(text))
+    Go.update(decoder, (Entity = GoXml.HTMLEntity))
+    _inside(decoder, None, 0, Go.arrayToSlice([]))
+  })
+}
+
+/// The nodes as XML, which `parse` reads back the same. A name is written as it is.
+String write(Array<Node> nodes) {
+  String.join(
+    nodes.map((node) -> match node {
+      Words(text) -> _escaped(text),
+      Element(name, attributes, children) -> {
+        stated = attributes.map(((label, value)) -> " ${label}=\"${_escaped(value)}\"")
+        begun = "<${name}${String.join(stated, "")}"
+        if children == [] { "${begun}/>" } else { "${begun}>${write(children)}</${name}>" }
+      }
+    }),
+    ""
+  )
+}
+
+/// One line for people.
+String errorMessage(XmlError error) {
+  match error {
+    XmlMalformed(message) -> message,
+    XmlWithDefinitions -> "it has a document type definition"
+  }
+}
+
+// What stands in an element, up to its end, or in the whole text.
+Array<Node> _inside[Go, Fail<XmlError>](
+  Go.Ptr<GoXml.Decoder> decoder,
+  Option<String> element,
+  Int depth,
+  Go.Slice<Node> before
+) {
+  match (_next(decoder), element) {
+    (None, None) -> before.sliceToArray(),
+    (None, Some(name)) -> fail(XmlMalformed(message = "<${name}> does not end")),
+    (Some(token), _) -> match token {
+      GoXml.StartElement start -> {
+        if depth > 1000 { fail(XmlMalformed(message = "its elements are nested too deep")) }
+        name = _nameOf(start.Name)
+        attributes = start.Attr.sliceToArray().map((one) -> (_nameOf(one.Name), one.Value))
+        children = _inside(decoder, Some(name), depth + 1, Go.arrayToSlice([]))
+        node = Element(name, attributes, children)
+        _inside(decoder, element, depth, before.sliceAppend(node))
+      },
+      GoXml.EndElement end -> {
+        name = _nameOf(end.Name)
+        if element != Some(name) { fail(XmlMalformed(message = "</${name}> ends nothing")) }
+        before.sliceToArray()
+      },
+      GoXml.CharData words -> {
+        node = Words(Go.underlying(words).bytesToString())
+        _inside(decoder, element, depth, before.sliceAppend(node))
+      },
+      GoXml.Directive _ -> fail(XmlWithDefinitions),
+      else -> _inside(decoder, element, depth, before)
+    }
+  }
+}
+
+// `None` at the end. Raw, since Go otherwise puts an address in the place of each prefix.
+Option<GoXml.Token> _next[Go, Fail<XmlError>](Go.Ptr<GoXml.Decoder> decoder) {
+  match try(() -> decoder.RawToken()) {
+    Ok(token) -> Some(token),
+    Err(error) -> if Errors.Is(error, Io.EOF) {
+      None
+    } else {
+      fail(XmlMalformed(message = error.errorMessage()))
+    }
+  }
+}
+
+String _nameOf(GoXml.Name name) {
+  if name.Space == "" { name.Local } else { "${name.Space}:${name.Local}" }
+}
+
+// In words and in attributes alike. A plain end of a line would be a space in an attribute.
+String _escaped(String text) {
+  Foldable.fold(
+    [
+      ("&", "&amp;"),
+      ("<", "&lt;"),
+      (">", "&gt;"),
+      ("\"", "&quot;"),
+      ("\r", "&#13;"),
+      ("\n", "&#10;"),
+      ("\t", "&#9;")
+    ],
+    text,
+    (written, (plain, escaped)) -> written.replace(plain, escaped)
+  )
+}

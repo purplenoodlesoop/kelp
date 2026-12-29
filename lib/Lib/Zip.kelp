@@ -1,0 +1,69 @@
+/// Zip archives, over Go's `archive/zip`.
+
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.String
+import go "archive/zip" as GoZip
+import go "bytes" as GoBytes
+import go "io" as Io
+
+/// A file in an archive. The path is what the archive says, which may lead anywhere, `../a`: files
+/// are written with `Lib.Folder`.
+type Packed(String path, Bytes content)
+
+type ZipError =
+  | ZipMalformed(String message)
+  /// Its files are larger than so many bytes together.
+  | ZipTooLarge(Int limit)
+
+/// The files of an archive in its order, which are at most `limit` bytes together. Folders are left
+/// out.
+Array<Packed> unpack[Fail<ZipError>](Bytes archive, Int limit) {
+  Go.pure("reads a copy of immutable bytes", () -> {
+    from = GoBytes.NewReader(Go.fromBytes(archive))
+    reader = _failing(() -> GoZip.NewReader(from, archive.length()))
+    (files, _) = runState(limit, () ->
+      reader.File
+        .sliceToArray()
+        .filter((file) -> !file.Name.endsWith("/"))
+        .map((file) -> {
+          room = State.get()
+          content = _failing(() -> using(
+            () -> file.Open(),
+            (open) -> { _ = try(() -> open.Close()) },
+            (open) -> Io.ReadAll(Io.LimitReader(open, room + 1)).toBytes()
+          ))
+          if content.length() > room { fail(ZipTooLarge(limit)) }
+          State.update((_) -> room - content.length())
+          Packed(path = file.Name, content)
+        })
+    )
+    files
+  })
+}
+
+/// An archive of the files, without the times of anything.
+Bytes pack(Array<Packed> files) {
+  Go.pure("writes copies of immutable bytes into a buffer of its own", () -> {
+    buffer = Go.ptr(GoBytes.Buffer())
+    Go.sure("a buffer in memory takes every byte", () -> {
+      writer = GoZip.NewWriter(buffer)
+      files.forEach((file) -> { _ = writer.Create(file.path).Write(Go.fromBytes(file.content)) })
+      writer.Close()
+    })
+    buffer.Bytes().toBytes()
+  })
+}
+
+/// One line for people.
+String errorMessage(ZipError error) {
+  match error {
+    ZipMalformed(message) -> message,
+    ZipTooLarge(limit) -> "unpacked it has more than ${limit} bytes"
+  }
+}
+
+a _failing[Fail<ZipError>, r](a fn[Fail<Go.Error>, r]() action) {
+  mapError((error) -> ZipMalformed(message = error.errorMessage()), action)
+}

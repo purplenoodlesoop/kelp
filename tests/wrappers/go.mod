@@ -7,6 +7,9 @@ require (
 	github.com/makiuchi-d/gozxing v0.1.1
 	github.com/spf13/pflag v1.1.0
 	github.com/tailscale/peercred v0.0.0-20250107143737-35a0c7bd7edc
+	github.com/godbus/dbus/v5 v5.2.4
+	github.com/yuin/goldmark v1.7.13
+	go.yaml.in/yaml/v3 v3.0.5
 	golang.org/x/net v0.65.0
 	golang.org/x/term v0.49.0
 	google.golang.org/grpc v1.86.0
@@ -26,7 +29,7 @@ require (
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	golang.org/x/crypto v0.62.0
 	golang.org/x/sys v0.51.0
-	golang.org/x/text v0.45.0 // indirect
+	golang.org/x/text v0.45.0
 	golang.org/x/xerrors v0.0.0-20200804184101-5ec99f83aff1 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260921155816-b14227669459 // indirect
 	modernc.org/libc v1.80.1 // indirect

@@ -1,0 +1,94 @@
+// The wrappers over what is small: Lib.Unicode, Lib.Idna, Lib.Packed, Lib.Memory, and the
+// comparison of secrets.
+
+import Lib.Hash
+import Lib.Idna
+import Lib.Memory
+import Lib.Packed (Order)
+import Lib.Unicode (Form)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.String
+import Std.Test
+
+lettersHaveForms[Test]() {
+  Test.assertEqual("é", Unicode.inForm("é", Composed))
+  Test.assertEqual("é", Unicode.inForm("é", Decomposed))
+  Test.assertEqual("fi①".replace("①", "1"), Unicode.inForm("ﬁ①", PlainComposed))
+  Test.assertEqual("ﬁ", Unicode.inForm("ﬁ", Composed))
+  Test.assertEqual("éA", Unicode.inForm("éＡ", PlainDecomposed))
+  Test.assertEqual([True, False], ['́', 'e'].map(Unicode.isMark))
+}
+
+hostsHaveTwoNames[Test]() {
+  Test.assertEqual(
+    [
+      Some("example.org"),
+      Some("xn--e1afmkfd.xn--p1ai"),
+      Some("xn--bcher-kva.example"),
+      Some("_dmarc.example.org"),
+      None,
+      None
+    ],
+    [
+      "Example.org",
+      "Пример.рф",
+      "bücher.example",
+      "_dmarc.example.org",
+      "two words",
+      "é\0"
+    ].map(Idna.toAscii)
+  )
+  Test.assertEqual(
+    ["пример.рф", "example.org", "xn--\0.org"],
+    ["xn--e1afmkfd.XN--p1ai", "example.org", "xn--\0.org"].map(Idna.toUnicode)
+  )
+}
+
+type Head(UInt16 version, Int32 change, Float32 part)
+
+numbersHaveBytes[Test]() {
+  head = Head(version = 0x0102, change = -2, part = 1.0)
+  little = Bytes.fromArray([2, 1, 0xFE, 0xFF, 0xFF, 0xFF, 0, 0, 0x80, 0x3F])
+  big = Bytes.fromArray([1, 2, 0xFF, 0xFF, 0xFF, 0xFE, 0x3F, 0x80, 0, 0])
+  Test.assertEqual(
+    [little, big],
+    [LittleEndian, BigEndian].map((order) -> Packed.encode(head, order))
+  )
+  Test.assertEqual(Some(head), Packed.decode(little, LittleEndian))
+  Test.assertEqual(Some(head), Packed.decode(big, BigEndian))
+  Option<Head> short = Packed.decode(big.slice(0, 9), BigEndian)
+  Test.assertEqual(None, short)
+  Test.assertEqual(Some([head, head]), Packed.decodeAll(little ++ little, LittleEndian))
+  Test.assertEqual(little ++ little, Packed.encodeAll([head, head], LittleEndian))
+}
+
+everyNumberReadsBack[Test]() {
+  Test.forAll((Array<(Int, Float, UInt8)> rows) -> [LittleEndian, BigEndian].forEach((order) -> {
+    // By their bytes, since no NaN is equal to another.
+    bytes = Packed.encodeAll(rows, order)
+    Option<Array<(Int, Float, UInt8)>> read = Packed.decodeAll(bytes, order)
+    Test.assertEqual(Some(bytes), read.map((again) -> Packed.encodeAll(again, order)))
+  }))
+  Array<Float32> vector = Array.repeat(0.25, 100_000)
+  Test.assert(Packed.decodeAll(Packed.encodeAll(vector, BigEndian), BigEndian) == Some(vector))
+  Option<Array<UInt64>> half = Packed.decodeAll(Bytes.fromArray([1, 2, 3]), LittleEndian)
+  Test.assertEqual(None, half)
+}
+
+secretsAreCompared[Test]() {
+  same = (String one, String other) -> Hash.isSame(secret(one), secret(other))
+  Test.assertEqual(
+    [True, False, False, False],
+    [same("abc", "abc"), same("abc", "abd"), same("abc", "ab"), same("", "a")]
+  )
+}
+
+theProgramKnowsItsMemory[Test, Go]() {
+  usage = Memory.usage()
+  Test.assert(usage.values > 0 && usage.given > 0)
+  Memory.allowGarbage(25)
+  Memory.giveBack()
+  Test.assert(Memory.usage().given > 0)
+  Memory.allowGarbage(100)
+}

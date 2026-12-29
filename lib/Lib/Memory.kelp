@@ -1,0 +1,45 @@
+/// How much memory this program takes, over Go's `runtime`.
+
+import Std.Go
+import Std.Int
+import go "runtime" as Runtime
+import go "runtime/debug" as Debug
+
+// Go says this number when there is no limit.
+Int _most = 9_223_372_036_854_775_807
+
+/// In bytes.
+type Usage(
+  /// What values take, those included that nobody holds any more and that were not yet cleared away.
+  Int values,
+  /// What the system gave the program and has not got back. This is what the limit is about.
+  Int given,
+  /// How much it may be, `None` without a limit: the variable `GOMEMLIMIT` sets one, `512MiB`. The
+  /// program clears away more often when it comes near, and goes over it when that is not enough.
+  Option<Int> limit
+)
+
+Usage usage[Go]() {
+  stats = Go.ptr(Runtime.MemStats())
+  Runtime.ReadMemStats(stats)
+  number = (UInt64 bytes) -> Int.fromUInt64(bytes).getOr(_most)
+  // Asks, and changes nothing.
+  limit = Debug.SetMemoryLimit(-1)
+  Usage(
+    values = number(stats.HeapAlloc),
+    given = number(stats.Sys - stats.HeapReleased),
+    limit = if limit == _most { None } else { Some(limit) }
+  )
+}
+
+/// Lets what nobody holds any more grow to so many percent of what is held before it is cleared away:
+/// 100 when nothing is said. Less takes less memory and more time.
+allowGarbage[Go](Int percent) {
+  _ = Debug.SetGCPercent(percent.max(1))
+}
+
+/// Clears away what nobody holds and gives the system back all it can, which takes a while. After
+/// something large that does not come again.
+giveBack[Go]() {
+  Debug.FreeOSMemory()
+}

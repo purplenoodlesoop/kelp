@@ -2,8 +2,16 @@
 
 import Std.Bytes (Bytes)
 import go "crypto/sha256" as Sha256
+import go "crypto/subtle" as Subtle
 
 /// The 32-byte SHA-256 of the bytes.
 Bytes sha256(Bytes bytes) {
   Bytes.fromArray(Sha256.Sum256(bytes.toArray()).fixedToArray())
+}
+
+/// Whether the two are the same, in a time that tells nothing of how much of them is. For a token
+/// that somebody shows, against the one that is known: with `==` it can be found out letter by letter.
+Bool isSame(Secret<String> known, Secret<String> given) {
+  hashed = (Secret<String> one) -> sha256(Bytes.fromString(one.expose())).toArray()
+  Subtle.ConstantTimeCompare(hashed(known), hashed(given)) == 1
 }
