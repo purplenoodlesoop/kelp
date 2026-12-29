@@ -503,34 +503,39 @@ let
     in
     if as != null then head as else lib.last (lib.splitString "." (importOf item.line).path);
 
-  # The names of functions that a text may mention: those of its own module, those
-  # after the name of a module, as [ module name ], and those after a value.
+  # The names of functions that a text may mention, as sets: those of its own module,
+  # those after the name of a module, as "Module.name", and those after a value.
   mentionedIn =
     text:
     let
-      words = lib.partition (has ".") (filter (w: !isList w) (split "[^A-Za-z0-9_.]+" text));
-      calls = lib.partition (c: match "[A-Z].*" (head c) != null) (
+      setOf =
+        names:
+        builtins.listToAttrs (
+          map (name: {
+            inherit name;
+            value = null;
+          }) names
+        );
+      # Each once, before anything is asked of it.
+      words = lib.partition (has ".") (
+        builtins.attrNames (setOf (filter builtins.isString (split "[^A-Za-z0-9_.]+" text)))
+      );
+      calls = lib.partition (c: match "[A-Z].*" c != null) (
         concatMap (
           w:
           let
-            parts = filter (p: !isList p) (split "[.]" w);
+            parts = filter builtins.isString (split "[.]" w);
           in
-          filter (c: match "_*[a-z].*" (elemAt c 1) != null) (
-            lib.zipListsWith (before: name: [
-              before
-              name
-            ]) parts (lib.tail parts)
+          filter (c: match "[^.]*[.]_*[a-z].*" c != null) (
+            lib.zipListsWith (before: name: "${before}.${name}") parts (lib.tail parts)
           )
-        ) (lib.unique words.right)
+        ) words.right
       );
     in
     {
-      own = words.wrong ++ map (w: head (split "[.]" w)) words.right;
-      qualified = map (c: {
-        before = head c;
-        name = elemAt c 1;
-      }) calls.right;
-      others = lib.unique (map (c: elemAt c 1) calls.wrong);
+      own = setOf (words.wrong ++ map (w: head (split "[.]" w)) words.right);
+      qualified = setOf calls.right;
+      others = setOf (map (c: elemAt (split "[.]" c) 2) calls.wrong);
     };
 
   # Leaves out the imports that nothing else of these items uses.
@@ -650,7 +655,9 @@ text:
 let
   parts = partsOf text;
   items = map (i: i // { mentioned = mentionedIn i.text; }) (itemsOf parts);
-  inAll = lib.zipAttrsWith (_: lib.concatLists) ([ (mentionedIn "") ] ++ map (i: i.mentioned) coded);
+  inAll = lib.foldl' (
+    all: i: lib.mapAttrs (kind: names: names // i.mentioned.${kind}) all
+  ) (mentionedIn "") coded;
   coded = filter (i: i.kind != "import" && i.kind != "comment") items;
   strays =
     # The left-out bodies are written with the name of the prelude.

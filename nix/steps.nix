@@ -3,6 +3,7 @@
 { lib }:
 let
   inherit (builtins)
+    attrNames
     concatMap
     concatStringsSep
     filter
@@ -250,24 +251,26 @@ in
         module: mentioned:
         let
           of = known.${module};
+          here = p: p.module == module || hasAttr p.module below.${module};
           anywhere =
-            name:
-            concatMap (filter (p: p.module == module || hasAttr p.module below.${module})) (
-              naming.${name} or [ ]
-            );
+            names: concatMap (concatMap (filter here)) (lib.attrValues (builtins.intersectAttrs names naming));
         in
-        concatMap (name: named.${module}.${name} or [ ]) mentioned.own
-        ++ concatMap anywhere mentioned.others
+        lib.concatLists (lib.attrValues (builtins.intersectAttrs mentioned.own (named.${module} or { })))
+        ++ anywhere mentioned.others
         ++ concatMap (
-          c:
+          call:
           let
-            from = of.qualified.${c.before} or null;
+            parts = lib.splitString "." call;
+            before = head parts;
+            name = lib.last parts;
+            from = of.qualified.${before} or null;
+            everywhere = anywhere { ${name} = null; };
           in
           if from == null then
-            lib.optionals (hasAttr c.before classes) (anywhere c.name)
+            lib.optionals (hasAttr before classes) everywhere
           else
-            named.${from}.${c.name} or (lib.optionals (known.${from}.exports or [ ] != [ ]) (anywhere c.name))
-        ) mentioned.qualified;
+            named.${from}.${name} or (lib.optionals (known.${from}.exports or [ ] != [ ]) everywhere)
+        ) (attrNames mentioned.qualified);
       takes = mapAttrs (
         module: ps: lib.listToAttrs (map (p: lib.nameValuePair p.key (taken module p.piece.mentioned)) ps)
       ) pieces;
@@ -299,7 +302,7 @@ in
             operator = p: next p takes.${p.module}.${p.piece};
           };
         in
-        lib.naturalSort (filter (m: m != name) (lib.unique (map (p: p.module) reached)));
+        attrNames (removeAttrs (lib.genAttrs (map (p: p.module) reached) (_: null)) [ name ]);
 
       interface = mapAttrs (
         name: m:
