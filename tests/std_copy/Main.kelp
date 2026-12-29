@@ -32,7 +32,7 @@ Int heldBy[Go](Int fn(Int) wholeOf, a fn(Int) part, Int fn(a) lengthOf) {
 
 aSliceKeepsTheWholeAndACopyDoesNot[Test, Go]() {
   size = (number) -> 100_000 + number
-  // Sorted, as a release build makes no more of a plain range than the part that is asked for.
+  // Sorted, as the optimizer makes no more of a plain range than the part that is asked for.
   array = (Int length) -> Array.range(0, length / 8).sort((number) -> number).slice(3, 8)
   bytes = (Int length) -> Bytes.fromString("x\n".repeat(length / 2)).slice(3, 8)
   text = (Int length) -> "x\n".repeat(length / 2).slice(3, 8)

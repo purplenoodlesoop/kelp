@@ -23,6 +23,10 @@ choices are listed in `decisions.md`.
                │   all modules in parallel, each with its transitive deps' interfaces
                ├──► check.Check(cfg, ast) ──► *core.Module + diagnostics
                │
+               ├──► opt.Publish ──► what the modules above take of a module's code
+               │
+               ├──► opt.Module, each with what those below it publish ──► *core.Module that runs faster
+               │
                ├──► emit.Module / emit.Runtime / emit.Main / emit.TestMain ──► <out>/gen/**.go
                │
                └──► go build (project go.mod) ──► binary / test binary ──► JSON test results
@@ -44,6 +48,7 @@ printed once by the driver in the human or `--json` format.
 | `internal/core` | shared shape; checker produces, emitter consumes | typed core IR, dumper, Go name mangling |
 | `internal/goimport` | importer engineer | Go package information as `types.Go*` values |
 | `internal/derive` | checker engineer | derived instances written out, core to core |
+| `internal/opt` | emitter engineer | the optimizer, core to core, one module at a time |
 | `internal/emit`, `rt/` | emitter engineer | core to Go, runtime library, natives |
 | `internal/driver`, `cmd/kelp` | driver engineer | module graph, orchestration, CLI (including `kelp fmt`), test runner, end-to-end tests |
 | `std/` | checker engineer (Kelp code), emitter engineer (natives in `rt`) | the modules of `doc/std-api/` |
@@ -94,6 +99,12 @@ func New(cfg Config) Importer
 func KelpType(t types.GoType) (types.Type, error)
 func GoTypeOf(t types.Type) (types.GoType, bool)
 
+// opt
+func Publish(m *core.Module) *core.Module
+func Encode(m *core.Module) ([]byte, error) // a file of what Publish returned
+func Decode(data []byte) (*core.Module, error)
+func Module(m *core.Module, below []*core.Module, cfg Config) (*core.Module, error)
+
 // emit
 func Module(m *core.Module, opt Options) ([]File, error)
 func Runtime() []File
@@ -114,7 +125,9 @@ func Fmt(ctx context.Context, opt *Options, paths []string, check bool) (changed
 ```
 
 The checker never receives another module's AST or core, only interfaces.
-The emitter receives only core and options; everything it needs about other
+The optimizer is given the published core of the modules below, whole or only that of
+the modules whose code is mentioned: with less it does less, and what comes of it does the
+same. The emitter receives only core and options; everything it needs about other
 modules is copied into core (`Global.Arity`, `Global.Dicts`,
 `DictInst.Module`).
 

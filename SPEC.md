@@ -24,7 +24,7 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned
 | Types | Hindley-Milner inference, algebraic data types, type classes, higher-kinded types; a declared type is distinct, an anonymous record type is structural |
 | Data | One form for every product: a list of fields in parentheses, named or unnamed, with or without a type name in front (section 4, "Products") |
 | Syntax | C-family surface: braces, commas between members, newline-separated steps, type before name, result type first, data in parentheses, requirements in brackets before the parameters, no semicolons or colons |
-| Type classes | Dictionary passing in development builds; automatic whole-program specialization in release builds |
+| Type classes | Specialized to the types that code is used with, also those of other modules; dictionaries where a type is not known when compiling |
 | Modules | One file is one module. Every top-level function states its types. A name that begins with `_` is private to its module; every other top-level name is visible |
 | Numbers | `Int` is 64-bit, `Int32` is 32-bit, `Float` is 64-bit |
 | Strings | `String` is an abstract Unicode string, represented as the backend's native string |
@@ -1086,7 +1086,7 @@ that works with any such type. The one is made of the other.
 
 **Speed.** The compiler writes a derived instance out: what runs compares,
 prints or encodes the fields one after another, as if it had been written by
-hand, in development builds too. A method for which it cannot goes through the
+hand. A method for which it cannot goes through the
 view at run time, with the same result. That is one that gives a view, or a part
 of one with further fields or variants, to code outside the class's module,
 such as `Functor.map` or `try`. A class author who wants speed therefore hands
@@ -1598,8 +1598,8 @@ Only `internal/emit` and `rt` know how Kelp values are represented. "Build
 modes" and "Performance requirements" below say what the representation must
 achieve, and `doc/typed-representation.md` how.
 
-- One Go package per module, and one for the runtime. In a release a program is one
-  package. The project's `go.mod` supplies third-party packages.
+- One Go package per module, and one for the runtime. The project's `go.mod` supplies
+  third-party packages.
 - Emitted code is deterministic, passes `gofmt`, and carries `//line`
   directives pointing back at the `.kelp` source.
 
@@ -1693,34 +1693,46 @@ by default, with sizes growing from small to large, and the count can be set
 per call. Failing inputs are shrunk. The seed is `testSeed` of the project, so a failure
 comes back until the program or the seed changes.
 
-### Build modes
+### Builds
 
-`nix build` and the tests make a development build; `nix build .#release`
-makes a release build. The two have identical behaviour, which strictness and
-purity guarantee; they differ only in how the program is compiled. That they
-agree is the compiler's responsibility and is tested in this repository. The checks of
-a project run its tests in a development build; `nix build .#test.release` runs them in a
-release build.
+There is one kind of build. Every module is compiled by itself, against the interfaces of
+the modules below it, and optimized with the code that those publish. No step has the
+whole program.
 
-| | Development | Release |
-|---|---|---|
-| Goal | Sub-second incremental builds | Run-time speed |
-| Unit | One module at a time, against interfaces | The whole program |
-| Type classes | Dictionaries | Specialized away |
-| Polymorphism | Go generics where they can express it, boxed values where they cannot (higher kinds) | One copy per concrete type |
-| Effects | Handler passed as a typed hidden argument | Calls to a statically known handler are direct calls; the rest as in development |
-| Optimizations | Tail calls to loops, for a function calling itself and for functions calling each other; an array that a fold or a loop appends to grows in place | Inlining, specialization, fusion of pure array pipelines, match of known variant, in-place update of values proved unique |
+A module publishes the bodies of its functions that
+
+- have type variables or class constraints, or take a function or a handler: whoever
+  calls one makes a version for what it gives, and so on into the functions that this one
+  calls, through any number of modules;
+- are small, or only look at values and work with numbers, so that a call takes as long
+  as they do;
+- can return what they are given in a changed form, so that it is changed in place where
+  nobody uses the old value.
+
+What a module takes of these becomes its own code. All else it calls in the package of
+the other module. The optimizer specializes classes and polymorphism to the types that
+code is used with, turns the calls of a statically known handler into direct ones,
+inlines, fuses pipelines of pure arrays, resolves the match of a known variant, and
+updates in place what is proved unique. Tail calls become loops, for a function calling
+itself and for functions calling each other. What stays polymorphic is Go generics where
+they can express it, and boxed values where they cannot (higher kinds); a handler that is
+not known is passed as a typed hidden argument. The work on one module is limited by the
+size of its code and of what it takes, so a module that holds a large program many times,
+as tests may, is followed less far and called more.
+
+The optimizer never changes what a program does, which strictness and purity guarantee.
+That is the compiler's responsibility and is tested in this repository, whose programs
+run with it and without.
 
 ### Performance requirements
 
 The design in `doc/typed-representation.md` is approved, including that `abort`
-and higher-kinded code are slower in development builds. Both kinds of build use
-the same layouts.
+and higher-kinded code are slower where the optimizer cannot follow them.
 
 The uniform boxed representation of stage 0 is a stepping stone; section 12
 says which stage replaces it.
 
-- Typed representation in both modes: `Int` is `int64`, `Float` is `float64`
+- Typed representation: `Int` is `int64`, `Float` is `float64`
   and so on with no boxing; `Array<Int>` is `[]int64`; closed records are Go
   structs with typed fields passed by value; tuples are structs; functions
   have typed parameters and results; pure functions take no hidden context.
@@ -1746,7 +1758,7 @@ says which stage replaces it.
 - Benchmarks are part of the repository. For each, a hand-written idiomatic Go
   version and a Haskell version (GHC `-O2`) are kept alongside. `nix flake
   check` compares their results and counts allocations, which do not depend on
-  the machine; `nix run .#bench` measures time. Targets for release builds: within 1.5x of the Go version
+  the machine; `nix run .#bench` measures time. Targets: within 1.5x of the Go version
   on every benchmark, and no slower than the Haskell version on at least the
   service-shaped ones (parsing, JSON, maps, request handling). A benchmark
   that misses its target is a defect to be explained in
@@ -1785,12 +1797,12 @@ bugs; nothing is left to a final hardening pass.
 | # | Stage | Done when |
 |---|---|---|
 | 0 | Vertical slice (section 11) | Done |
-| 1 | Typed foundation: 64-bit `Int` with `Int32`; distinct declared types with their conversions and recursion; `unreachable`; trailing commas accepted; the syntax revision (result type first, `()` for `Unit`, requirements in brackets after the name, function types with `fn`, operations and methods called through their effect or class, one form for products, in parentheses, with `...` for the rest, variants separated by `|`, `_` for private names in place of `export`); then typed, unboxed code in development builds, and the boxed emitter is deleted | All tests pass on typed code only |
+| 1 | Typed foundation: 64-bit `Int` with `Int32`; distinct declared types with their conversions and recursion; `unreachable`; trailing commas accepted; the syntax revision (result type first, `()` for `Unit`, requirements in brackets after the name, function types with `fn`, operations and methods called through their effect or class, one form for products, in parentheses, with `...` for the rest, variants separated by `|`, `_` for private names in place of `export`); then typed, unboxed code, and the boxed emitter is deleted | All tests pass on typed code only |
 | 2 | Language completeness: numeric types and `Char`, derivation with `Each`, automatic `Eq`/`Ord`/`Show`, `Lazy`, the approved checker rules | Every construct in this document has conformance tests |
 | 3 | Standard library, including decoder depth limits, `Debug.log`, and `using` for abort, failure and crash | Tested, and used by the examples, including one small real tool written in Kelp and kept in `examples/`, whose purpose is to change the language where use shows it is wrong |
 | 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |
 | 5 | Concurrency: structured concurrency, channels, goroutines; cancellation and `abort` from inside a task; crashes failing the task and `Task.attempt`; atomic `State`; `using` completed for cancellation | Concurrent examples pass under Go's race detector |
-| 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold or are explained, and `nix flake check` holds the allocations; this repository's own conformance programs are built in both modes and give identical results |
+| 6 | The optimizer: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold or are explained, and `nix flake check` holds the allocations; this repository's own conformance programs are built with and without it and give identical results |
 | 7 | Tooling: a Nix check for each pure test, property testing, the `lib/` mechanism, per-module Nix derivations, documentation, `nix run .#deps`, benchmarks | Green on Linux and macOS; incremental build time measured on a large synthetic codebase |
 | 8 | Skills | The skills describe the finished language and are its reference |
 
@@ -1800,10 +1812,9 @@ starts empty and is populated by the rewrites that need each wrapper.
 
 Requirements of stages 1 to 7, and where each is specified:
 
-- Performance: the typed representation, the variant layouts, release builds
-  with whole-program specialization, and the benchmark suite with its Go and
-  Haskell counterparts (section 10, "Build modes" and "Performance
-  requirements"). Stage 1 replaces the uniform boxed representation of stage
+- Performance: the typed representation, the variant layouts, the optimizer, and the
+  benchmark suite with its Go and Haskell counterparts (section 10, "Builds" and
+  "Performance requirements"). Stage 1 replaces the uniform boxed representation of stage
   0 with the typed one, and is measured.
 - Complete Go coverage, purity and cgo (section 9).
 - Structured concurrency (section 15).
@@ -2115,10 +2126,10 @@ underneath where the Go function is pure.
   object per piece. A file that does not parse is coloured too.
   `doc/highlighting.md` lists the kinds; every other highlighter for Kelp is
   held to what this command says.
-- A release can be built for another system than that of the machine,
+- A program can be built for another system than that of the machine,
   `nix build .#cross.<system>.<program>`, since Go compiles for any. Not when one of its
-  Go packages needs C (E0018): that takes a machine of the system, as development
-  builds, tests and checks do.
+  Go packages needs C (E0018): that takes a machine of the system, as tests and checks
+  do.
 - Go's tools do not read Kelp. `nix run .#deps` tells them what Kelp code
   imports, without a file in the project.
 
@@ -2183,7 +2194,7 @@ island.v1.Peer.seen = Option<Std.Time.Instant>
 
 A Kelp project is a flake, and Nix is the only supported way to get and to use
 Kelp. Kelp relies on Nix for what Nix already does: pinning, fetching, building,
-running, caching results, development shells, C libraries and releases. It has no
+running, caching results, development shells and C libraries. It has no
 second mechanism for any of them. A
 project is a flake with one call:
 
@@ -2201,9 +2212,8 @@ project is a flake with one call:
 ```
 
 It gives the flake's outputs for every supported system: the program as the
-default package and app, in a development and a release build; a check for each
-test, for the types and for the formatting; and a development shell with
-Kelp and the C libraries. Kelp brings the Go that it
+default package and app; a check for each test, for the types and for the formatting;
+and a development shell with Kelp and the C libraries. Kelp brings the Go that it
 was built with and uses no other, whatever the PATH and GOROOT say. A project
 without `main` can be a Kelp package: another one names it in `packages`, which makes its modules
 a source root. `nix flake init -t github:purplenoodlesoop/kelp` starts a
@@ -2212,15 +2222,14 @@ from a binary cache, which the template's flake names. `go.mod` stays, since Go'
 own tools need it, and Nix fetches what it names.
 
 - `main` may name several programs, `main = { server = "Server"; ctl = "Ctl";
-  }`. Each is a package, with `<name>-release` beside it; `default` and
-  `release` hold all of them.
+  }`. Each is a package, and `default` holds all of them.
 - The result is an ordinary set, so a flake built some other way can take
   its parts from it, `.packages.<system>` and the others. The commands for work on the
   project ("Per-module Nix" below) stand in `.legacyPackages.<system>`.
 - `libraries` names Go packages made of Kelp modules (section 9, "Kelp called from
   Go"), `libraries.edge = { module = "Edge"; path = "example.org/app/edge"; c = "wg"; }`,
-  where `path` and `c` may be left out. Each is a package of the flake, with
-  `edge-release` beside it, and a check that it compiles.
+  where `path` and `c` may be left out. Each is a package of the flake, and has a check
+  that it compiles.
 - A package is named by the module path of its `go.mod`. A program and its
   packages share one set of module names, and a name taken twice is an error
   that names both. A package does not see the project's modules. The Go modules
@@ -2244,14 +2253,16 @@ own tools need it, and Nix fetches what it names.
 
 ### Per-module Nix
 
-`kelp.lib.project` reads the project's files while evaluating and makes up to three
+`kelp.lib.project` reads the project's files while evaluating and makes up to four
 derivations per module: its interface, which is what importers depend on; its
-generic functions, if it has any; and its implementation. They keep the Go source
-and the compiled Go archive, and a final derivation links. An edit of a function's
-body rebuilds that module's implementation and links again. An edit of a generic
-function's body also rebuilds what mentions a generic function of the module, and
-one of a class's default, or of an instance for a type with variables, all
-importers: such bodies are compiled into those.
+generic functions, if it has any; the code that other modules take of it (section 10,
+"Builds"), if any does; and its implementation. A final derivation links. An edit of a
+function's body rebuilds that module's implementation and links again. An edit of a body
+that others take also rebuilds the implementations of the modules that take code of the
+module, which are those that mention a function it publishes, themselves or through code
+that they take. So does an edit that moves such a body to another line, since a crash in
+it names the line. An edit of a class's default, or of an instance for a type with
+variables, rebuilds all importers: such bodies are compiled into those.
 A module's interface is built from the modules that its declarations mention: its
 types, signatures, classes and instances.
 Its implementation is built from the interfaces of the modules it imports. What
@@ -2268,7 +2279,8 @@ links its tests, runs them all and keeps the results: they share the program the
 in, so whatever reaches one of them reaches all. A test that fails fails every check of
 its module, and the log names it. When a file of the project changes that is no module,
 the modules that have tests with effects run all of theirs again. Go dependencies are vendored and compiled once,
-`cgoInputs` gives the C libraries, and a release build is one derivation. There is no import-from-derivation and no generated
+`cgoInputs` gives the C libraries. A library that Go calls, the benchmarks of a module
+and a program for another system are one derivation each. There is no import-from-derivation and no generated
 file to commit.
 
 These are for work on the project, beside the programs (`nix run . -- a b`) and checks:
@@ -2278,11 +2290,10 @@ These are for work on the project, beside the programs (`nix run . -- a b`) and 
 | `nix build .#check` | the errors of all modules at once |
 | `nix build .#test.<Module>` | the tests of one module; `.#test.<Module>.<test>` runs one |
 | `nix build .#test` | the tests of all modules |
-| `nix build .#test.release`, `.#test.release.<Module>` | the same tests in a release build, which `nix flake check` does not run |
-| `nix build .#check.results`, `.#test.results`, `.#test.release.results`, both with a module after it too | the same as JSON lines in `errors.jsonl` and `results.jsonl`, without failing |
+| `nix build .#check.results`, `.#test.results`, which also takes a module after it | the same as JSON lines in `errors.jsonl` and `results.jsonl`, without failing |
 | `nix build .#doc` | the documentation of every module, those of the packages and of Kelp too, `<Module>.txt` and `<Module>.jsonl`, and the uses of `Go.pure` in `trusted.txt` |
-| `nix build .#cross.<system>.<program>` | a release of a program for another of the project's systems |
-| `nix run .#bench.<Module>` | runs the benchmarks of a module, in a release build; takes `--json`, `--filter` and `--benchtime` |
+| `nix build .#cross.<system>.<program>` | a program for another of the project's systems |
+| `nix run .#bench.<Module>` | runs the benchmarks of a module; takes `--json`, `--filter` and `--benchtime` |
 
 `check` is one derivation, which checks the whole project from nothing each time. It
 gets all modules in one file, and does not wait for the interfaces and

@@ -1,4 +1,4 @@
-// Array pipelines that crash. A release build makes one loop of a pipeline only
+// Array pipelines that crash. The optimizer makes one loop of a pipeline only
 // where the crash stays the same one.
 
 

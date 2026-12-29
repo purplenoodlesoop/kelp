@@ -54,8 +54,7 @@ one pass. `SortedSet<a>` is a `SortedMap<a, ()>`.
 
 ## In place, for the optimizer
 
-Development builds never change a value in place. A release build may where a
-map is not shared. `insert`, `remove` and `update` need no second version for
+The optimizer changes a map in place where it is not shared. `insert`, `remove` and `update` need no second version for
 this; they are compiled again with other natives, for a map that is *owned*:
 the caller proves that no reference to it is used after the call.
 

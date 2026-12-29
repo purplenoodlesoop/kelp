@@ -24,8 +24,7 @@ nix build -L .#check              # the errors of all modules
 nix build -L .#test.CartTests     # the tests of a module
 nix run . -- a b                  # the program; .#ctl when there are several
 nix build --out-link jobs         # only build: jobs/bin/<name>, to run as a process of its own
-nix build .#release               # through the optimiser
-nix build .#cross.aarch64-darwin.jobs   # the same for another system; not with Go packages that need C
+nix build .#cross.aarch64-darwin.jobs   # the program for another system; not with Go packages that need C
 nix fmt                           # the one layout
 nix run .#deps                    # after importing a new Go package, or a wrapper that needs one
 nix flake check                   # every test, the types and the layout: before you finish

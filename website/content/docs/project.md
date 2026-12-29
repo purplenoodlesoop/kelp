@@ -12,7 +12,6 @@ A project is a folder with a `flake.nix`, and everything you do with it goes thr
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `nix run . -- a b`               | runs the program with the arguments `a` and `b`                                                             |
 | `nix build`                      | builds it into `result/bin`                                                                                 |
-| `nix build .#release`            | the same, for others: it takes longer to build and runs faster                                              |
 | `nix build .#check`              | shows every error of the project                                                                            |
 | `nix build .#test.Shop`          | runs the tests of the module `Shop`                                                                         |
 | `nix build .#test.Shop.sellsTea` | runs one of them                                                                                            |
@@ -24,27 +23,11 @@ A project is a folder with a `flake.nix`, and everything you do with it goes thr
 | `nix run .#deps`                 | brings `go.mod` up to date after you import a new Go package                                                |
 | `nix flake check`                | runs all the checks                                                                                         |
 
-Nix builds for the kind of machine it runs on. A release can also be made for another, `nix build .#cross.aarch64-darwin.shop` for a Mac with an Apple processor, unless one of its Go packages needs C. Tests and all else need a machine of that kind.
+Nix builds for the kind of machine it runs on. A program can also be made for another, `nix build .#cross.aarch64-darwin.shop` for a Mac with an Apple processor, unless one of its Go packages needs C. Tests and all else need a machine of that kind.
 
 Nix sees only the files that git knows, so run `git add` on a new one.
 
 When something is wrong, Nix shows the last 25 lines of what was said, and with `nix build -L` all of them. Where a build says nothing, nothing is wrong. What has not changed since the last time isn’t built or tested again.
-
-## Tests of the release
-
-The checks run your tests in a development build, which behaves the same as a release. If you want to see it for yourself, `nix build .#test.release` runs them all in a release build, and `.#test.release.Shop` those of the module `Shop`. To have them among the checks, add them to the project’s:
-
-```nix
-project
-// {
-  checks = builtins.mapAttrs (
-    system: checks:
-    checks // { release-tests = project.legacyPackages.${system}.test.release; }
-  ) project.checks;
-};
-```
-
-`project` is what `kelp.lib.project` gives.
 
 ## When the flake is more than Kelp
 

@@ -42,10 +42,10 @@ Kelp's own time for a cold build is mostly the go command loading the type
 information of `fmt`; it has varied from 0.3 to 1.5 seconds between runs, for
 both compilers.
 
-## Release builds against Go and Haskell
+## Against Go and Haskell
 
 Produced by `nix run .#bench`: the programs of `internal/emit/testdata/bench`
-as release builds, next to idiomatic Go (`bench/`) and Haskell
+next to idiomatic Go (`bench/`) and Haskell
 (`bench/haskell/Main.hs`, GHC 9.12 with `-O2`). Medians of nine rounds in which
 the three take turns, Apple M1 Pro, 10 logical CPUs, Go 1.27, while other work
 ran on the machine, so a ratio can be off by a tenth. Allocations are exact.
@@ -111,7 +111,7 @@ Not in the table: `traverse` over an array with `Option` (555 µs, 30,000
 allocations), which has no Go form here; it copies n log n items. A
 `SortedMap` made at once takes 14 ms, against 5 ms for sorting a Go slice.
 
-What the layouts of release builds could still give was looked at and not
+What other layouts could still give was looked at and not
 built: `Option` of a pointer as a pointer that may be nil saves 8 bytes for each
 in an array, and no benchmark has such an array or loses time there.
 
@@ -119,11 +119,46 @@ in an array, and no benchmark has such an array or loses time there.
 (`internal/emit/testdata/bench/allocations.txt`), but not their times, which depend on
 what else the machine does.
 
-## Benchmarks of development builds
+### Modules optimized one at a time
+
+Until 2026-12-29 a release build optimized the whole program at once, and a development
+build not at all. Both gave way to one that optimizes each module with what those below it
+publish. The programs of `internal/emit/testdata/bench` in both, medians of 12 runs in
+turns on GitHub's machines (x86-64 and ARM Linux, macOS), as the time of the new build
+divided by that of the release build. The last six rows are programs of several modules. `Calc`,
+`Routes` and `Life` were not looked at when the rules for what a module publishes were
+chosen; `Life` calls plain functions of another module for every cell. `Ledger` has a
+large value changed by a plain function of another module, which took 1.7 times as long
+until such functions were published.
+
+| Benchmark | x86-64 | ARM | macOS |
+|---|---|---|---|
+| List | 0.96 | 1.02 | 1.07 |
+| Pipeline | 0.98 | 1.01 | 0.89 |
+| Records, simulate | 1.02 | 1.01 | 1.11 |
+| Service | 1.04 | 0.99 | 0.98 |
+| State | 1.00 | 0.99 | 1.02 |
+| JSON, decode and encode | 1.01, 1.01 | 1.00, 1.01 | 0.96, 0.95 |
+| Map, 1e6 insertions | 1.01 | 1.06 | 0.94 |
+| Two fields of a chat log | 1.03 | 0.99 | 0.98 |
+| `Layers`: an effect through 4 modules, 20 deep | 1.00 | 1.00 | 1.07 |
+| `Layers`: failures, State | 1.44, 1.03 | 0.94, 1.00 | 0.99, 0.95 |
+| `Calc`: a parser over a handler | 1.01 | 0.99 | 1.07 |
+| `Routes`: shortest ways over a handler | 1.00 | 0.99 | 0.91 |
+| `Life` | 0.99 | 0.90 | 0.91 |
+| `Ledger` | 0.94 | 0.96 | 1.15 |
+
+Allocations are the same in all of them. The machines differ by as much from one run to
+the next; loops of a few instructions, such as that of the failures, take 60 or 90 µs
+depending on where they lie, in either build. The packet filter of a network program, a
+library that Go calls, takes 66 ns for a packet that
+leaves and 29 ns for one that arrives, where it took 66 and 30.
+
+## Benchmarks without the optimizer
 
 Produced by
 `KELP_BENCH_BUILD=checked nix develop -c go test ./internal/emit -run TestEmittedBenchmarks -emitbench -v`:
-the programs of `internal/emit/testdata/bench` compiled as a development build,
+the programs of `internal/emit/testdata/bench` compiled without the optimizer,
 next to the prototype's hand-written development form and idiomatic Go.
 Medians of five runs, Apple M1 Pro, 10 logical CPUs, Go 1.27, while other work
 ran on the machine. `Int` is 64-bit here, and the hand-written versions were
@@ -182,7 +217,7 @@ the functions it keeps inside the container are converted by reflection.
 
 ### Maps and JSON
 
-`Emitted` is a development build. `In place` is what the optimizer should make
+`Emitted` is without the optimizer. `In place` is what the optimizer should make
 of `Std.Map` where a map is not shared (`doc/collections.md`), written by hand;
 its target is 1.5 times Go. Medians of five runs, on machines that did other
 work at the same time.
@@ -222,7 +257,7 @@ A `SortedMap` of 100,000 entries grown one by one and looked up takes 71 ms,
 against 177 ms for the hand-written unbalanced tree of `bench/tree`; made at
 once it takes 20 ms, against 5 ms for sorting a Go slice.
 
-Development builds have no speed target.
+Code without the optimizer has no speed target.
 
 ### Two fields of a chat log
 
@@ -449,9 +484,30 @@ again after the last two edits. Counted by evaluation over all 226 modules of
 kelp-island, an interface step has 10.4 of them below it on average where it had 17.0, an
 implementation step 14.3. Its cold build is not held up by Nix: a step takes 2 s of
 processor time, and the project is not deep.
+Since 2026-12-29 every module is optimized with code that others publish. That costs a
+step for each module that others take code of, and an edit of such code reaches those who
+take it. 2,000 modules in layers, before and after on GitHub's machines, which were not
+equally fast (all tests of the modules, which are the same work, took 454 s and 356 s of
+real time there):
+
+| Step | Before | derivations | Now | derivations |
+|---|---|---|---|---|
+| Cold build | 202 s | 4,403 | 262 s | 6,403 |
+| Evaluation again | 3.4 s | | 6.3 s | |
+| One-line edit of a body in a module of the lowest layer | 6.7 s | 2 | 8.7 s | 15 |
+| A new constant in a module of the highest layer | 6.9 s | 4 | 8.5 s | 5 |
+| Program with no edit | 3.6 s | 0 | 5.8 s | 0 |
+
+An implementation step takes 100 ms where it took 77, a step that publishes 14 ms.
+Counted by evaluation over a network program of 242 modules and 1,639 functions, an
+edited function makes 11 modules again on average, of the 17 above it, and 1 before;
+its evaluation takes 1.2 s instead of 0.7 on an Apple laptop. A test module that holds
+that whole program compiles in 14 s with 2 GB at the peak; the release build of it took
+112 s and 3.4 GB.
+
 ## A library that Go calls
 
-`go test ./tests -run 'TestLibrary$' -librarybench -v` on linux/amd64, i5-13400F, Go
+`go test ./tests -run 'TestLibrary$' -librarybench -v` on an Apple M1 Pro, Go
 1.27.4: the filter of `tests/library`, a Go interface made in Kelp that reads the
 `State` of the library and compares two bytes of each packet in place. Medians of 7
 runs, in ns for a packet; the machine had other work. `Device` is the test device
@@ -459,27 +515,25 @@ alone, and `Go` the same filter written in Go with a read lock. None of them
 allocates; before `rt.CrossFailing` each call of a function that may fail
 allocated 4 times (136 bytes).
 
-| Packets in a call | Device | Go | Kelp, release | Kelp, development |
-|---|---|---|---|---|
-| 1 | 4.8 | 18.5 | 30.2 | 58.1 |
-| 32 | 3.0 | 4.3 | 7.3 | 35.0 |
+| Packets in a call | Device | Go | Kelp |
+|---|---|---|---|
+| 1 | 4.9 | 18.9 | 31.7 |
+| 32 | 3.0 | 4.4 | 7.5 |
 
 ## A service over HTTP
 
 `tests/load/each.sh`: what one request costs the server of `examples/uptime`, and
 the same service written in plain Go (`tests/load/plain`), over 16 connections on
-an M-series Mac with three processors for each program, on 2026-12-23. Bytes and
+an M-series Mac that did other work too, on 2026-12-29. Bytes and
 number of allocations, and processor time.
 
-| | Development | Release | Go |
-|---|---|---|---|
-| `/health` | 8.6 kB, 98, 35 us | 6.9 kB, 66, 30 us | 3.6 kB, 34, 23 us |
-| `DELETE`, through the owner task | 11.8 kB, 156, 41 us | 9.1 kB, 103, 37 us | 3.8 kB, 37, 26 us |
-| `/sites`, 25 kB of JSON | 70 kB, 216, 136 us | 68 kB, 184, 137 us | 44 kB, 633, 168 us |
+| | Kelp | Go |
+|---|---|---|
+| `/health` | 8.2 kB, 94, 44 us | 3.6 kB, 34, 32 us |
+| `DELETE`, through the owner task | 10.6 kB, 135, 63 us | 3.8 kB, 37, 35 us |
+| `/sites`, 100 sites as JSON | 111 kB, 422, 385 us | 53 kB, 636, 283 us |
 
 Before handlers were rebound at their lookup (`doc/decisions-emit.md`, "Handlers
-that cross") a request for `/health` allocated 953 times in development and 452 in
-release. Before JSON wrote into a buffer that is used again, and a text shared its
+that cross") a request for `/health` allocated 452 times. Before JSON wrote into a buffer that is used again, and a text shared its
 bytes, `/sites` took 182 kB. Processor times vary by about a fifth between runs;
-the allocations do not. The Go service uses `encoding/json` as it comes, which is
-why Kelp needs less time where the answer is large.
+the allocations do not. The Go service uses `encoding/json` as it comes.

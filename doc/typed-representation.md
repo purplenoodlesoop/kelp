@@ -1,20 +1,23 @@
 # Typed representation (milestone 2 design)
 
 This document designs the typed, unboxed Go representation that replaces
-the uniform boxed one of milestone 1 (SPEC.md section 10, "Build modes" and
-"Performance requirements"; section 12). The design is backed by a
+the uniform boxed one of milestone 1 (SPEC.md section 10, "Performance
+requirements"; section 12). The design is backed by a
 measurement prototype in `bench/`: for seven programs, Go code written by
 hand according to the rules below (development and release forms) next to
 idiomatic Go, measured with `testing.B`. The numbers are in
 `doc/measurements.md`, section "Typed representation prototype".
 
-Status: proposal. Nothing here is implemented in `internal/emit`, `rt` or
-`internal/core` yet. The core additions in section 11 are a proposal to the
-contract owner.
+Status: built. It was written when there were to be two kinds of build, a development
+build without an optimizer and a release build that sees the whole program. There is
+one now: every module is optimized, with the code that those below it publish
+(`decisions-emit.md`, "The optimizer"). What is said here of release builds holds of
+code that the optimizer has gone through, and what is said of development builds of
+code that it cannot follow and of the reference that the tests compare with.
 
 Rules are named so that the prototype's comments can cite them: `T` for type
-mapping, `L` for variant layouts, `D` for development builds, `R` for
-release-build optimizations, `G` for Go interop, `B` for behavioural
+mapping, `L` for variant layouts, `D` for code without the optimizer, `R` for
+what the optimizer does, `G` for Go interop, `B` for behavioural
 identity.
 
 ## 1. What the measurements say
@@ -191,9 +194,7 @@ use.
   `arrayFold`). Expanding natives with lambda literals into loops is a local
   rewrite that development builds could adopt cheaply (stage S3b below).
 
-## 5. Polymorphism in release builds
-
-A release build sees the whole program (`emit.Program`, section 11).
+## 5. Polymorphism in optimized code
 
 - R1. Specialization: one copy of each function per tuple of concrete type
   arguments, dictionary arguments (dictionaries disappear), statically known
@@ -201,8 +202,7 @@ A release build sees the whole program (`emit.Program`, section 11).
   variables. Specialization runs to a fixpoint over the call graph from
   `main` and the tests. Polymorphic recursion (rare, and impossible to
   specialize finitely) is detected by a growth bound and falls back to the
-  development form for that function. That is why release builds keep the
-  development representation available.
+  form of section 4 for that function.
 - Higher kinds and open rows vanish under R1: every `f<t>` and every record
   type is concrete.
 
@@ -279,10 +279,10 @@ Typed code removes most of the conversion table of milestone 1:
 - Go generic functions remain out of reach in v0, but typed code makes them
   feasible later, since the emitter knows the Go type arguments.
 
-## 8. The release optimizer
+## 8. The optimizer
 
-The optimizer works on core, between checking and emission, over the whole
-program. Purity and tracked effects give it a licence Go's own optimizer
+The optimizer works on core, between checking and emission, over one module and what
+those below it publish. Purity and tracked effects give it a licence Go's own optimizer
 lacks: it may inline, reorder and duplicate pure expressions, and fuse array
 pipelines. Order, iterated where stated:
 
@@ -342,17 +342,17 @@ with call-site summaries:
   - bound again by a pattern;
   - passed to Go, a native not marked as consuming, or a handler clause;
   - returned while also used.
-- A parameter is unique if every call site in the program passes a unique
-  argument (whole program, so this can be checked). Summaries ("consumes
+- A function has a version of its own for callers that pass a unique argument.
+  Summaries ("consumes
   parameter i", "returns fresh") are computed bottom-up to a fixpoint;
   recursion starts optimistic and is checked.
 - A self tail call that passes the updated array keeps it unique, so
   `simulate(step(items), k - 1)` updates in place on every iteration.
 
-Development builds never update in place. Mutation of provably unshared
-values is unobservable, so the two modes agree (B3).
+Mutation of provably unshared values is unobservable, so optimized and plain code
+agree (B3).
 
-## 10. Behavioural identity of development and release builds
+## 10. Behavioural identity of optimized and plain code
 
 - B1. The optimizer never removes, duplicates or reorders an expression
   that performs an effect, and it removes a pure expression only if it is
@@ -367,7 +367,7 @@ values is unobservable, so the two modes agree (B3).
 - B3. In-place update only of values proved unique (section 9).
 - B4. Native maps and sets iterate in a deterministic order in both modes.
   Go's map iteration is random.
-- B5. Differential testing: every end-to-end test runs in both modes and
+- B5. Differential testing: every end-to-end test runs with and without the optimizer and
   must produce identical output, test results included.
 
 ## 11. Proposed additions to `internal/core`
@@ -402,15 +402,10 @@ known".
    `Module.ForeignEffects []*types.EffectInfo` and `Module.ForeignClasses
    []*types.ClassInfo`. The emitter types handler structs and dictionary
    fields from them.
-5. Optional optimizer facts, written only by the release optimizer:
+5. Optional optimizer facts, written only by the optimizer:
    - `Call.Unique []bool` per argument and `Update.InPlace bool` (R8);
    - `Def.Inline bool`;
    - `Def.Total bool` (B1).
-6. A new boundary in `emit`, `Program(mods []*core.Module, opt Options)
-   ([]File, error)`, for release builds over the whole program, next to the
-   per-module `Module`. It needs no further core change, since the release
-   build has every module's core.
-
 Nothing else is needed. Arity and dictionary counts are already copied
 into `Global`, and the instantiated effect row of a call is in
 `Info.Type` of the callee expression.

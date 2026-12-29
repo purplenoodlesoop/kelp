@@ -33,7 +33,7 @@ and its test runs on every change. The language is specified in
   classes with higher-kinded parameters, algebraic effects.
 - **Effects you can answer.** A handler is a `match`: a file in production,
   three lines in a test, and the function between them does not know.
-- **The speed of Go.** Release builds optimize the whole program. Over 25
+- **The speed of Go.** Every module is optimized with the code of those below it. Over 25
   [benchmarks](doc/measurements.md) the median is 1.05 times the time of
   idiomatic Go, and about half that of Haskell in the 19 written in both. Ten
   million calls of an effect take as long as the same loop in plain Go.
@@ -118,7 +118,7 @@ network.
 | **Tools** | Checking, building, running, testing, benchmarks and documentation, all through Nix; `kelp fmt` and `kelp highlight` | Works |
 | | Property tests with shrinking and replay; a Nix check for each pure test | Works |
 | | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |
-| **Release builds** | `nix build .#release`: the whole program optimized, and compared with development builds on random programs | Works |
+| **Optimizer** | One kind of build, module by module and as fast as if the whole program were compiled at once; random programs behave the same with it and without | Works |
 | **Skills** | The language's documentation, for agents | Works |
 | **In use** | [`examples/todo`](examples/todo), a small tool; [`island`](https://github.com/purplenoodlesoop/island), a mesh network whose servers and command line are in Kelp: it runs a real network; [`loop`](https://github.com/purplenoodlesoop/loop), which gives tickets on a board to coding agents | Works |
 
@@ -140,7 +140,7 @@ nix build -L .#check                # every error of the project
 nix build -L .#test.GreetingTests   # the tests of a module
 nix fmt                             # the one layout
 nix run .#deps                      # after importing a new Go package or wrapper library
-nix build .#release                 # the program for others, as ./result
+nix build                           # the program, as ./result
 nix flake check                     # types, every test, formatting
 ```
 

@@ -53,7 +53,7 @@ const speeds = [
 ] as const;
 
 const built = [
-  "A compiler that optimizes the whole program, and is tested against itself on random programs",
+  "A compiler that optimizes across modules, and is tested against itself on random programs",
   "Tests, property tests, benchmarks, a formatter, and errors that bring their own fix",
   "A private network that runs on it: server, agents and command line, 409 tests",
 ] as const;

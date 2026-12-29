@@ -33,7 +33,7 @@ ab17dd219e793674 doc/std-api/UInt64.kelp
 e7732026d866897e doc/std-api/samples/Orders.kelp
 13d0b9f452a8c945 doc/std-api/samples/Slug.kelp
 8e103ef25c7dcfe1 doc/std-api/samples/WordCount.kelp
-4d8c38868bec2871 examples/filter/Filter.kelp
+f11ae3e91a482f7c examples/filter/Filter.kelp
 f8b3dc6f92b0b542 examples/greeter/Greet.kelp
 c0f50ffe2e9dfed2 examples/greeter/GreetAll.kelp
 caef7f695261ca41 examples/greeter/GreetAllTests.kelp
@@ -104,13 +104,13 @@ dc2349291e7ad461 internal/emit/testdata/bench/Service.kelp
 9680c05ee5dfd09c internal/emit/testdata/bench/Tree.kelp
 4b11c0992a1d3677 internal/emit/testdata/concurrent/aborts.kelp
 5c234c7c29c3b45b internal/emit/testdata/concurrent/callbacks.kelp
-696c8d3361f8ec15 internal/emit/testdata/concurrent/cancel.kelp
+34297f6050101623 internal/emit/testdata/concurrent/cancel.kelp
 4bc6f3031e0664aa internal/emit/testdata/concurrent/channels.kelp
-daf2a4d9e5d03667 internal/emit/testdata/concurrent/deeper.kelp
+f4e3ccb2af8cd010 internal/emit/testdata/concurrent/deeper.kelp
 66375aa097724342 internal/emit/testdata/concurrent/interop.kelp
 539ccb4817cb929e internal/emit/testdata/concurrent/programs.kelp
 8c4c5af2b67271d9 internal/emit/testdata/concurrent/scopes.kelp
-9201229163fdb0e9 internal/emit/testdata/concurrent/shared.kelp
+350cdbaad1e1734a internal/emit/testdata/concurrent/shared.kelp
 37a750eae8a6b137 internal/emit/testdata/concurrent/slice.kelp
 d95fccbab8d74126 internal/emit/testdata/concurrent/state.kelp
 3c4209c0875fb813 internal/emit/testdata/corpus/basics.kelp
@@ -130,7 +130,7 @@ acb58de154878736 internal/emit/testdata/corpus/duplabels.kelp
 d82ad672c9ee4058 internal/emit/testdata/corpus/each/Main.kelp
 203d3fcdfc25ceec internal/emit/testdata/corpus/effects.kelp
 e141821884800a47 internal/emit/testdata/corpus/functions.kelp
-b566992356e05428 internal/emit/testdata/corpus/fusion.kelp
+b0bb02be0f6bd976 internal/emit/testdata/corpus/fusion.kelp
 e3654b6603e9d8b4 internal/emit/testdata/corpus/gointerop.kelp
 3af2d9aa13a4cc0b internal/emit/testdata/corpus/gonumbers.kelp
 a00e292477092f0e internal/emit/testdata/corpus/handlers.kelp
@@ -527,7 +527,7 @@ d9a5c08ee4e50d1a tests/std_collections/Maps.kelp
 61dcbd2fbbe69f8d tests/std_collections/Sets.kelp
 162e35ecd8526ed5 tests/std_collections/SortedMaps.kelp
 6df5830864a562e9 tests/std_collections/SortedSets.kelp
-c85fd541d0d36467 tests/std_copy/Main.kelp
+28ea542d7b40438c tests/std_copy/Main.kelp
 2c2ea747298e58f6 tests/std_date/Main.kelp
 64240f79699df8e5 tests/std_debug/Main.kelp
 6f151a8938b31f45 tests/std_file/Main.kelp
@@ -560,7 +560,7 @@ ca0fe1d1e565f32a tests/std_uint32/Main.kelp
 4b27c49a7e0aeedb tests/test_async/Checks.kelp
 2485625e947a2480 tests/test_crash/Crash.kelp
 6967d53ba2b035ff tests/test_failing/Checks.kelp
-4e04496ebe962943 tests/test_fusion/Main.kelp
+b4d56a503c7be787 tests/test_fusion/Main.kelp
 972b49c9c5c4cfe3 tests/test_timeout/Slow.kelp
 c5c1b131a59f7874 tests/test_timeout/Waits.kelp
 2eee79e1c25ebd71 tests/unused_handlers/Main.kelp

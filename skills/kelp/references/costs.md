@@ -1,7 +1,7 @@
 # What costs what
 
 For code whose input can be large: a file, a list that grows, an answer from a server. *n* is
-the length of what is asked. The times are of a release build on a laptop, to compare.
+the length of what is asked. The times are of a laptop, to compare.
 
 | | Constant, no copy | Goes through all of it | Makes a new one of *n* items |
 |---|---|---|---|

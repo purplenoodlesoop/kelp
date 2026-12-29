@@ -249,7 +249,7 @@ libraries.names = {
 ```
 
 ```sh
-nix build .#names-release --out-link names   # the Go package example.org/app/names, in its place
+nix build .#names --out-link names   # the Go package example.org/app/names, in its place
 ```
 
 - The import path is the library's name in the module of the project's `go.mod`. For
