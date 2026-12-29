@@ -25,7 +25,8 @@ These exist and ship with the compiler, imported as `Lib.Name`; `nix build .#doc
 - Text and bytes: `Lib.Hex`, `Lib.Base64`.
 - Other programs: `Lib.Command`, or `Lib.Program` to talk with one that runs, over pipes or a terminal.
   Own command line: `Lib.Flags`, and who types there: `Lib.Terminal`.
-- Users, the modes and owners of files, and who may connect to a socket: `Lib.Unix`.
+- Users, the modes and owners of files, links and pipes, and who may connect to a socket:
+  `Lib.Unix`. A folder that no path leads out of: `Lib.Folder`.
 - QR codes: `Lib.Qr`.
 - A database in a file: `Lib.Sqlite`.
 - The web: `Lib.Http` (messages and a client), `Lib.Http.Server` (routes and a server), both with

@@ -1,0 +1,47 @@
+/// What the wrappers of files share: the failures of Go's `os`, and what a path leads to.
+
+import Std.File (FileError)
+import Std.Go
+import Std.Time (Instant)
+import go "errors" as Errors
+import go "io/fs" as Fs
+import go "time" as GoTime
+
+/// What a path leads to.
+type Kind =
+  /// A file with so many bytes, and when they were last changed.
+  | PlainFile(Int size, Instant modified)
+  | Directory
+  | Link
+  /// A named pipe, a socket or a device, whose bytes come from another program.
+  | Special
+
+Kind kindOf[Go](Fs.FileInfo info) {
+  if info.IsDir() {
+    Directory
+  } else if info.Mode().IsRegular() {
+    changed = info.ModTime().UTC()
+    PlainFile(
+      size = info.Size(),
+      modified = Time.parse(changed.Format(GoTime.RFC3339Nano)).getOr(Time.fromUnix(changed.Unix()))
+    )
+  } else if Go.underlying(info.Mode().Type()) == Go.underlying(Fs.ModeSymlink) {
+    Link
+  } else {
+    Special
+  }
+}
+
+/// Runs the action, whose failures are about this path.
+a about[Go, Fail<FileError>, r](String path, a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> if Errors.Is(error, Fs.ErrNotExist) {
+      fail(FileNotFound(path))
+    } else if Errors.Is(error, Fs.ErrPermission) {
+      fail(FileDenied(path))
+    } else {
+      fail(FileFailed(path, message = error.errorMessage()))
+    }
+  }
+}

@@ -1,0 +1,208 @@
+/// A folder that nothing leads out of, over Go's `os.Root`: for what others may have put files,
+/// links or names in.
+///
+/// ```
+/// with outbox = Folder.open("/var/lib/app/out")
+/// picture = outbox.read("2026/cat.png")
+/// ```
+///
+/// A path is one below the folder. `..` and links are followed as long as they stay in the folder;
+/// one that leads out fails, also one that was put there a moment ago. A file is never waited for: a
+/// named pipe or a device at a path fails too.
+
+export import Lib.Internal.Files (Kind)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.File (FileError)
+import Std.Go
+import go "crypto/rand" as Rand
+import go "errors" as Errors
+import go "io" as Io
+import go "os" as Os
+import go "path/filepath" as Filepath
+import go "syscall" as Syscall
+
+/// A folder that is open, for as long as the action of `open` runs.
+opaque type Folder(Go.Ptr<Os.Root> root)
+
+/// Opens the folder at the path for the action.
+a open[Go, Fail<FileError>, r](String path, a fn[Go, Fail<FileError>, r](Folder) action) {
+  using(
+    () -> Files.about(path, () -> Os.OpenRoot(path)),
+    (root) -> { _ = try(() -> root.Close()) },
+    (root) -> action(Folder(root))
+  )
+}
+
+/// What is at the path, `None` when nothing is. A link is a `Link`, wherever it leads.
+Option<Kind> kind[Go, Fail<FileError>](Folder folder, String path) {
+  match try(() -> Files.about(path, () -> Files.kindOf(folder.root.Lstat(path)))) {
+    Ok(found) -> Some(found),
+    Err(FileNotFound(...)) -> None,
+    Err(error) -> fail(error)
+  }
+}
+
+/// What is in the folder at the path, by name; `.` is the folder itself. What vanishes meanwhile is
+/// not there.
+Array<(String, Kind)> list[Go, Fail<FileError>](Folder folder, String path) {
+  with Files.about(path)
+  with opened = _opened(() -> folder.root.Open(path))
+  opened
+    .ReadDir(-1)
+    .sliceToArray()
+    .filterMap((entry) -> toOption(try(() -> (entry.Name(), Files.kindOf(entry.Info())))))
+    .sort(((name, _)) -> name)
+}
+
+/// The whole file.
+Bytes read[Go, Fail<FileError>](Folder folder, String path) {
+  with Files.about(path)
+  with file = folder._plain(path)
+  Io.ReadAll(file).toBytes()
+}
+
+/// The bytes from `start` on, at most `length` of them; none where the file has ended.
+Bytes readPart[Go, Fail<FileError>](Folder folder, String path, Int start, Int length) {
+  folder.reading(path, (part) -> part(start, length))
+}
+
+/// Runs the action with what gives parts of one file, by where they start and how long they are, as
+/// `readPart` does: `folder.reading(path, (part) -> part(0, 4))`.
+a reading[Go, Fail<FileError>, r](
+  Folder folder,
+  String path,
+  a fn[Go, Fail<FileError>, r](Bytes fn[Go, Fail<FileError>](Int, Int)) action
+) {
+  using(
+    () -> Files.about(path, () -> folder._openPlain(path)),
+    _close,
+    (file) -> action((start, length) -> Files.about(path, () ->
+      Io.ReadAll(Io.NewSectionReader(file, Ord.max(0, start), Ord.max(0, length))).toBytes()
+    ))
+  )
+}
+
+/// Makes the bytes the whole content of the file, and the folders above it that are missing. A
+/// reader finds the old content or the new, and it is on the disk when this returns.
+///
+/// Files and folders that this module makes are read by everybody and changed by their owner.
+replace[Go, Fail<FileError>](Folder folder, String path, Bytes bytes) {
+  folder.replaceBy(path, (write) -> write(bytes))
+}
+
+/// `replace` for a content that is written piece by piece. When the action fails the old content
+/// stays.
+a replaceBy[Go, Fail<FileError>, r](
+  Folder folder,
+  String path,
+  a fn[Go, Fail<FileError>, r](fn[Go, Fail<FileError>](Bytes)) action
+) {
+  above = folder._foldersOf(path)
+  beside = Filepath.Join(above, ".${Rand.Text()}.partial")
+  flags = Os.O_WRONLY + Os.O_CREATE + Os.O_EXCL
+  // Gone already when all went well.
+  with finally(() -> { _ = try(() -> folder.root.Remove(beside)) })
+  result = using(
+    () -> Files.about(path, () -> folder.root.OpenFile(beside, flags, 0o644)),
+    _close,
+    (file) -> {
+      written = action((piece) -> Files.about(path, () -> { _ = file.Write(Go.fromBytes(piece)) }))
+      Files.about(path, () -> {
+        file.Chmod(0o644)
+        file.Sync()
+      })
+      written
+    }
+  )
+  Files.about(path, () -> {
+    folder.root.Rename(beside, path)
+    folder._flush(above)
+  })
+  result
+}
+
+/// Adds to the end of the file in one write, which another writer cannot part, and makes it and the
+/// folders above it when they are missing.
+append[Go, Fail<FileError>](Folder folder, String path, Bytes bytes) {
+  _ = folder._foldersOf(path)
+  flags = Os.O_APPEND + Os.O_CREATE + Os.O_WRONLY + Syscall.O_NONBLOCK
+  with Files.about(path)
+  with file = _opened(() -> _regular(folder.root.OpenFile(path, flags, 0o644)))
+  _ = file.Write(Go.fromBytes(bytes))
+}
+
+/// Drops what the file has behind so many bytes. A shorter one stays as it is.
+cut[Go, Fail<FileError>](Folder folder, String path, Int length) {
+  with Files.about(path)
+  flags = Os.O_WRONLY + Syscall.O_NONBLOCK
+  with file = _opened(() -> _regular(folder.root.OpenFile(path, flags, 0)))
+  most = Ord.max(0, length)
+  if file.Stat().Size() > most { file.Truncate(most) }
+}
+
+/// Gives a file or folder another path in the folder, and makes the folders above that. A file that
+/// has it is replaced.
+move[Go, Fail<FileError>](Folder folder, String from, String to) {
+  above = folder._foldersOf(to)
+  Files.about(from, () -> {
+    folder.root.Rename(from, to)
+    folder._flush(above)
+  })
+}
+
+/// Creates the folder and those above it. Nothing happens when it exists.
+createFolder[Go, Fail<FileError>](Folder folder, String path) {
+  Files.about(path, () -> folder.root.MkdirAll(path, 0o755))
+}
+
+/// Removes a file, or a folder with all that is in it. A link itself goes, and not what it leads to.
+/// Nothing happens when nothing is there.
+remove[Go, Fail<FileError>](Folder folder, String path) {
+  Files.about(path, () -> folder.root.RemoveAll(path))
+}
+
+// Makes the folders above the path, and gives the nearest.
+String _foldersOf[Go, Fail<FileError>](Folder folder, String path) {
+  above = Filepath.Dir(path)
+  folder.createFolder(above)
+  above
+}
+
+// The name of a new file is on the disk once its folder is.
+_flush[Go, Fail<Go.Error>](Folder folder, String path) {
+  with opened = _opened(() -> folder.root.Open(path))
+  opened.Sync()
+}
+
+a _plain[Go, Fail<Go.Error>, r](
+  Folder folder,
+  String path,
+  a fn[Go, Fail<Go.Error>, r](Go.Ptr<Os.File>) action
+) {
+  _opened(() -> folder._openPlain(path), action)
+}
+
+// A pipe is opened without waiting for its other end.
+Go.Ptr<Os.File> _openPlain[Go, Fail<Go.Error>](Folder folder, String path) {
+  _regular(folder.root.OpenFile(path, Syscall.O_NONBLOCK, 0))
+}
+
+Go.Ptr<Os.File> _regular[Go, Fail<Go.Error>](Go.Ptr<Os.File> file) {
+  if !file.Stat().Mode().IsRegular() {
+    _close(file)
+    fail(Errors.New("not a plain file"))
+  }
+  file
+}
+
+a _opened[Go, Fail<Go.Error>, r](
+  Go.Ptr<Os.File> fn[Go, Fail<Go.Error>]() open,
+  a fn[Go, Fail<Go.Error>, r](Go.Ptr<Os.File>) action
+) {
+  using(open, _close, action)
+}
+
+_close[Go](Go.Ptr<Os.File> file) {
+  _ = try(() -> file.Close())
+}

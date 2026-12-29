@@ -3,6 +3,7 @@
 /// Users and groups are those of `/etc/passwd` and `/etc/group`. One that comes from elsewhere, such
 /// as a directory on the network, is not found.
 
+export import Lib.Internal.Files (Kind)
 import Std.Array
 import Std.Bits (Bits)
 import Std.Bytes (Bytes)
@@ -11,7 +12,6 @@ import Std.Go
 import Std.Int
 import Std.UInt32
 import go "errors" as Errors
-import go "io/fs" as Fs
 import go "os" as Os
 import go "os/user" as GoUser
 import go "path/filepath" as Filepath
@@ -80,16 +80,60 @@ Option<GroupId> groupNamed[Go](String name) {
 
 /// The path of the program that runs.
 String ownPath[Go, Fail<FileError>]() {
-  _about("this program", () -> Os.Executable())
+  Files.about("this program", () -> Os.Executable())
 }
 
 Mode mode[Go, Fail<FileError>](String path) {
-  bits = Int.fromUInt32(_about(path, () -> Go.underlying(Os.Stat(path).Mode().Perm())))
+  bits = Int.fromUInt32(Files.about(path, () -> Go.underlying(Os.Stat(path).Mode().Perm())))
   Mode(owner = _accessOf(bits / 64), group = _accessOf(bits / 8), others = _accessOf(bits))
 }
 
 setMode[Go, Fail<FileError>](String path, Mode mode) {
-  _about(path, () -> Os.Chmod(path, mode._goMode()))
+  Files.about(path, () -> Os.Chmod(path, mode._goMode()))
+}
+
+/// What is at the path, `None` when nothing is. A link is a `Link`, wherever it leads.
+Option<Kind> kind[Go, Fail<FileError>](String path) {
+  match try(() -> Files.about(path, () -> Files.kindOf(Os.Lstat(path)))) {
+    Ok(found) -> Some(found),
+    Err(FileNotFound(...)) -> None,
+    Err(error) -> fail(error)
+  }
+}
+
+/// What is in a folder, by name. What vanishes meanwhile is not there.
+Array<(String, Kind)> kinds[Go, Fail<FileError>](String folder) {
+  entries = Files.about(folder, () -> Os.ReadDir(folder).sliceToArray())
+  entries.filterMap((entry) -> toOption(try(() -> (entry.Name(), Files.kindOf(entry.Info())))))
+}
+
+/// Creates the folder with this mode, and those above it that are missing. One that exists gets the
+/// mode too.
+createFolder[Go, Fail<FileError>](String path, Mode mode) {
+  Files.about(path, () -> {
+    Os.MkdirAll(path, executable._goMode())
+    Os.Chmod(path, mode._goMode())
+  })
+}
+
+/// Creates a symbolic link at the path that leads to the target. A target without a `/` at its
+/// beginning goes from the folder that the link is in.
+link[Go, Fail<FileError>](String path, String target) {
+  Files.about(path, () -> Os.Symlink(target, path))
+}
+
+/// Creates a named pipe that a program writes to and another reads.
+createPipe[Go, Fail<FileError>](String path, Mode mode) {
+  Files.about(path, () -> {
+    Syscall.Mkfifo(path, 0)
+    Os.Chmod(path, mode._goMode())
+  })
+}
+
+/// Gives a file or folder another path on the same disk. A file that has it is replaced, and
+/// nobody finds the path empty meanwhile.
+move[Go, Fail<FileError>](String from, String to) {
+  Files.about(from, () -> Os.Rename(from, to))
 }
 
 /// Whether the user of this program may run the file, or enter the folder. False when nothing is there.
@@ -111,7 +155,7 @@ Bool _allows[Go](String path, Int what) {
 /// it points at.
 setOwner[Go, Fail<FileError>](String path, User owner) {
   User(id = UserId(user), group = GroupId(group), ...) = owner
-  _about(path, () -> Os.Lchown(path, Int.fromUInt32(user), Int.fromUInt32(group)))
+  Files.about(path, () -> Os.Lchown(path, Int.fromUInt32(user), Int.fromUInt32(group)))
 }
 
 /// Lets these connect to the socket at the path, and nobody else.
@@ -122,15 +166,17 @@ admit[Go, Fail<FileError>](String path, Callers callers) {
     Everybody -> (Mode(owner = ReadWrite, group = ReadWrite, others = ReadWrite), None),
     ByMode(mode, group) -> (mode, group)
   }
-  group.forEach((GroupId(number)) -> _about(path, () -> Os.Chown(path, -1, Int.fromUInt32(number))))
+  group.forEach((GroupId(number)) ->
+    Files.about(path, () -> Os.Chown(path, -1, Int.fromUInt32(number)))
+  )
   setMode(path, mode)
 }
 
 /// Makes the bytes the whole content of a file with this mode, creating it when it is missing. It is
 /// never found half written, nor with another mode: a new file takes the place of the old one, or of
-/// a link. It belongs to the user of this program.
+/// a link. It belongs to the user of this program, and is on the disk when this returns.
 replace[Go, Fail<FileError>](String path, Bytes bytes, Mode mode) {
-  _about(path, () -> {
+  Files.about(path, () -> {
     file = Os.CreateTemp(Filepath.Dir(path), ".${Filepath.Base(path)}.")
     written = try(() -> {
       using(
@@ -143,6 +189,7 @@ replace[Go, Fail<FileError>](String path, Bytes bytes, Mode mode) {
         }
       )
       Os.Rename(file.Name(), path)
+      _flush(Filepath.Dir(path))
     })
     match written {
       Ok(_) -> (),
@@ -151,6 +198,32 @@ replace[Go, Fail<FileError>](String path, Bytes bytes, Mode mode) {
         fail(error)
       }
     }
+  })
+}
+
+// The name of a new file is on the disk once its folder is.
+_flush[Go, Fail<Go.Error>](String folder) {
+  with opened = using(() -> Os.Open(folder), (opened) -> { _ = try(() -> opened.Close()) })
+  opened.Sync()
+}
+
+/// Makes the bytes the whole content of the file in its place, so that it keeps its owner and its
+/// mode, creating it with this mode when it is missing. Who reads it meanwhile may find a part. It
+/// is on the disk when this returns. A link is not followed and fails.
+overwrite[Go, Fail<FileError>](String path, Bytes bytes, Mode mode) {
+  Files.about(path, () -> {
+    isNew = try(() -> { _ = Os.Lstat(path) }).toOption() == None
+    // Not to wait where a pipe is.
+    flags = Os.O_WRONLY + Os.O_CREATE + Syscall.O_NOFOLLOW + Syscall.O_NONBLOCK
+    with file = using(
+      () -> Os.OpenFile(path, flags, private._goMode()),
+      (file) -> { _ = try(() -> file.Close()) }
+    )
+    if !file.Stat().Mode().IsRegular() { fail(Errors.New("not a plain file")) }
+    if isNew { file.Chmod(mode._goMode()) }
+    _ = file.Write(Go.fromBytes(bytes))
+    file.Truncate(bytes.length())
+    file.Sync()
   })
 }
 
@@ -169,17 +242,4 @@ Access _accessOf(Int bits) {
 Os.FileMode _goMode(Mode mode) {
   number = (Access access) -> _accesses.findIndex((one) -> one == access).getOr(0)
   Os.FileMode(Num.fromInt(number(mode.owner) * 64 + number(mode.group) * 8 + number(mode.others)))
-}
-
-a _about[Go, Fail<FileError>, r](String path, a fn[Fail<Go.Error>, r]() action) {
-  match try(action) {
-    Ok(value) -> value,
-    Err(error) -> if Errors.Is(error, Fs.ErrNotExist) {
-      fail(FileNotFound(path))
-    } else if Errors.Is(error, Fs.ErrPermission) {
-      fail(FileDenied(path))
-    } else {
-      fail(FileFailed(path, message = error.errorMessage()))
-    }
-  }
 }
