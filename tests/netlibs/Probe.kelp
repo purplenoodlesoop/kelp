@@ -3,7 +3,6 @@
 import Lib.InterfaceName (InterfaceName)
 import Names
 import Std.Array
-import Std.Bits (Bits)
 import Std.Bytes (Bytes)
 import Std.Go
 import Std.Int

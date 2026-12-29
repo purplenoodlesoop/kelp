@@ -3,7 +3,6 @@
 // root.
 
 import Lib.Firewall (Firewall, FirewallError, Table)
-import Lib.InterfaceName (InterfaceName)
 import Lib.Ip (Prefix)
 import Lib.PacketRules (IcmpMessage, Packets, Protocol, Rule, TcpFlag)
 import Names
