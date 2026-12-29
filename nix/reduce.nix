@@ -336,6 +336,35 @@ let
     && any (n: n == "Test" || n == "Bench") r.names
     && match "[)][[:space:]]*" r.after != null;
 
+  # A private function that one place alone calls, in a function that is taken, is a
+  # part of it with a name.
+  withParts =
+    marked:
+    let
+      isPart =
+        i:
+        i.out
+        && i.kind == "function"
+        && startsWith "_" i.name
+        && !isTest i.before
+        && stringLength i.text - stringLength i.before <= partText;
+      parts = filter isPart marked;
+      called =
+        i:
+        let
+          users = filter (u: u.kind != "comment" && has i.name u.text && u.text != i.text) marked;
+        in
+        length users == 1 && !(head users).out && keepsBody (head users);
+      ready = lib.genAttrs (map (i: i.name) (filter called parts)) (_: null);
+    in
+    if parts == [ ] || ready == { } then
+      marked
+    else
+      withParts (
+        map (i: if i.out && ready ? ${toString (i.name or "")} then i // { out = false; } else i) marked
+      );
+  partText = 1200;
+
   lines = count "\n";
 
   importsOf =
@@ -428,22 +457,29 @@ let
   mentionedIn =
     text:
     let
-      words = lib.unique (filter (w: !isList w && w != "") (split "[^A-Za-z0-9_.]+" text));
-      small = name: name != "" && match "_*[a-z].*" name != null;
-      dotted = concatMap (
-        w:
-        let
-          parts = lib.splitString "." w;
-        in
-        lib.zipListsWith (before: name: { inherit before name; }) parts (lib.tail parts)
-      ) (filter (has ".") words);
-      calls = filter (c: small c.name) dotted;
-      ofModule = c: match "[A-Z].*" c.before != null;
+      words = lib.partition (has ".") (filter (w: !isList w) (split "[^A-Za-z0-9_.]+" text));
+      calls = lib.partition (c: match "[A-Z].*" (head c) != null) (
+        concatMap (
+          w:
+          let
+            parts = filter (p: !isList p) (split "[.]" w);
+          in
+          filter (c: match "_*[a-z].*" (elemAt c 1) != null) (
+            lib.zipListsWith (before: name: [
+              before
+              name
+            ]) parts (lib.tail parts)
+          )
+        ) (lib.unique words.right)
+      );
     in
     {
-      own = filter small (map (w: head (lib.splitString "." w)) words);
-      qualified = lib.unique (filter ofModule calls);
-      others = lib.unique (map (c: c.name) (filter (c: !ofModule c) calls));
+      own = words.wrong ++ map (w: head (split "[.]" w)) words.right;
+      qualified = map (c: {
+        before = head c;
+        name = elemAt c 1;
+      }) calls.right;
+      others = lib.unique (map (c: elemAt c 1) calls.wrong);
     };
 
   # Leaves out the imports that nothing else of these items uses.
@@ -562,7 +598,9 @@ in
 text:
 let
   parts = partsOf text;
-  items = itemsOf parts;
+  items = map (i: i // { mentioned = mentionedIn i.text; }) (itemsOf parts);
+  inAll = lib.zipAttrsWith (_: lib.concatLists) ([ (mentionedIn "") ] ++ map (i: i.mentioned) coded);
+  coded = filter (i: i.kind != "import" && i.kind != "comment") items;
   strays =
     # The left-out bodies are written with the name of the prelude.
     any (i: i.kind == "import" && has "Prelude" i.line) items
@@ -639,15 +677,17 @@ in
       methods,
     }:
     let
-      marked = map (
-        i:
-        i
-        // {
-          out =
-            (i.kind == "function" || i.kind == "kept" && i.generic or false) && !published i
-            || i.kind == "bodies" && i.reduced != null && i.class != null && simple (classOf i);
-        }
-      ) items;
+      marked = withParts (
+        map (
+          i:
+          i
+          // {
+            out =
+              (i.kind == "function" || i.kind == "kept" && i.generic or false) && !published i
+              || i.kind == "bodies" && i.reduced != null && i.class != null && simple (classOf i);
+          }
+        ) items
+      );
       left = withoutImports { inherit variants methods; } marked;
       pieces = map (i: {
         names =
@@ -655,7 +695,7 @@ in
             if i.class == null || elem (classOf i) operatorClasses then [ ] else methods (classOf i)
           else
             lib.optional (i.name != null) i.name;
-        mentioned = mentionedIn i.text;
+        inherit (i) mentioned;
       }) (filter keepsBody marked);
     in
     if strays then
@@ -665,7 +705,7 @@ in
         pieces = [
           {
             names = map (i: i.name) (filter (i: i.name or null != null) items);
-            mentioned = mentionedIn text;
+            mentioned = inAll;
           }
         ];
       }
@@ -677,7 +717,7 @@ in
         imports = importsOf (filter (i: !(i.dropped or false)) left);
         inherit pieces;
       };
-  mentioned = mentionedIn text;
+  mentioned = inAll;
   # The modules that are imported, by the names that they have here.
   qualified = lib.listToAttrs (
     filter (i: i.value != null) (

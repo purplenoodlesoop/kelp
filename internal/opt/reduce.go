@@ -81,7 +81,7 @@ func reduce(m *core.Module) (*core.Module, *supply) {
 	numbers := map[any]int{}                        // the same every time, for asNative
 	narrow, steps, largest := false, 200000+2000*len(m.Defs), maxFunction
 	if !m.Whole {
-		steps, largest = moduleSteps(m), maxFunctionHere
+		steps, largest = moduleSteps(m), maxFunction
 	}
 	for rounds := 0; ; rounds++ {
 		r := &reducer{

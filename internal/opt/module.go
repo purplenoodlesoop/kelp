@@ -44,13 +44,51 @@ func published(sc *types.Scheme, body core.Expr) bool {
 	return n <= smallSize
 }
 
+// partsOfPublished adds to taken the private functions that one place alone calls, in
+// a function that is taken: they are a part of it with a name.
+func partsOfPublished(m *core.Module, taken map[*core.Def]bool) {
+	uses, user := map[types.QName]int{}, map[types.QName]*core.Def{}
+	see := func(d *core.Def, x core.Expr) {
+		core.Walk(x, func(x core.Expr) {
+			if g, ok := x.(*core.Global); ok && g.Name.Module == m.Name {
+				uses[g.Name]++
+				user[g.Name] = d
+			}
+		})
+	}
+	for _, d := range m.Defs {
+		see(d, d.Body)
+	}
+	rest := *m
+	rest.Defs = nil
+	eachBody(&rest, func(x core.Expr) { see(nil, x) })
+	for more := true; more; {
+		more = false
+		for _, d := range m.Defs {
+			if taken[d] || d.Exported || d.Body == nil || !d.IsFunc() || uses[d.Name] != 1 || !taken[user[d.Name]] {
+				continue
+			}
+			size := 0
+			core.Walk(d.Body, func(core.Expr) { size++ })
+			if size <= inlineOnceSize {
+				taken[d], more = true, true
+			}
+		}
+	}
+}
+
 // Publish returns what the modules above m need to make versions of its code for
 // themselves: its declarations, and the bodies that published names. Others are nil.
 func Publish(m *core.Module) *core.Module {
 	out := *m
 	out.Tests, out.Benches, out.Defs, out.Instances = nil, nil, nil, nil
+	taken := map[*core.Def]bool{}
 	for _, d := range m.Defs {
-		if d.Native || published(d.Scheme, d.Body) {
+		taken[d] = d.Native || published(d.Scheme, d.Body)
+	}
+	partsOfPublished(m, taken)
+	for _, d := range m.Defs {
+		if taken[d] {
 			out.Defs = append(out.Defs, d)
 		}
 	}
@@ -399,15 +437,17 @@ func (r *reducer) home() string {
 }
 
 // moduleSteps is how much work the optimizer may do on one module: so much for
-// every node of its own code, and some for a small one. What it makes grows with
-// it, so that a module that holds a whole program under known handlers, as tests
-// of a server do, does not become a copy of that program for each of them.
+// every node of its code and of what it takes from others. What it makes grows with
+// it, so that a module that holds a whole program under known handlers many times
+// over, as tests of a server do, does not become as many copies of that program.
 func moduleSteps(m *core.Module) int {
-	own := 0
+	n := 0
 	for _, d := range m.Defs {
-		if d.Body != nil && d.Name.Module == m.Name {
-			core.Walk(d.Body, func(core.Expr) { own++ })
+		if d.Body != nil {
+			core.Walk(d.Body, func(core.Expr) { n++ })
 		}
 	}
-	return 1000 + own
+	return 1000 + stepsPerNode*n
 }
+
+const stepsPerNode = 2

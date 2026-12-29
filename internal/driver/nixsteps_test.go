@@ -49,10 +49,16 @@ type planned struct {
 		Reduced  string
 		Generics []string
 	}
+	Published map[string]struct {
+		Deps    []string
+		SeesGo  bool
+		Reduced string
+	}
 	Implementation map[string]struct {
-		Deps     []string
-		SeesGo   bool
-		Generics []string
+		Deps      []string
+		SeesGo    bool
+		Generics  []string
+		Published []string // the modules whose code it is given
 	}
 }
 
@@ -68,7 +74,7 @@ let
       names = steps.checked known [ "Main" ];
       all = steps.plan { inherit known; whole = steps.shipped; };
       # The rest of a module that is whole is its source, as it was read.
-      only = lib.mapAttrs (_: builtins.intersectAttrs { deps = 0; seesGo = 0; foreign = 0; reduced = 0; without = 0; generics = 0; });
+      only = lib.mapAttrs (_: builtins.intersectAttrs { deps = 0; seesGo = 0; foreign = 0; reduced = 0; without = 0; generics = 0; published = 0; });
       of = builtins.intersectAttrs (lib.genAttrs names (_: 0));
     in
     {
@@ -77,6 +83,7 @@ let
       usesGo = lib.any (n: known.${n}.go != [ ]) (lib.filter (n: !steps.shipped n) names);
       interface = only (of all.interface);
       generic = only (of all.generic);
+      published = only (of all.published);
       implementation = only (of all.implementation);
     };
 in
@@ -348,6 +355,32 @@ func buildPlanned(t *testing.T, p *planned, files map[string]string, goDir strin
 		apis[name] = r
 		return r
 	}
+	published := map[string]*stepResult{}
+	publish := func(name string) *stepResult {
+		if r, ok := published[name]; ok {
+			return r
+		}
+		published[name] = nil
+		given := p.Published[name]
+		a := api(name)
+		deps, ok := all(given.Deps)
+		if a == nil || !ok {
+			return nil
+		}
+		inputs, args, ok := flags([]string{"publish", a.key}, []string{"--api", a.dir}, deps, given.SeesGo)
+		if !ok {
+			return nil
+		}
+		r := runOnce(t, inputs, given.Reduced, "", func(out string) []string {
+			return append([]string{"publish", "--out", out}, args...)
+		})
+		if r.code != 0 {
+			out.failed[name] = r
+			return nil
+		}
+		published[name] = r
+		return r
+	}
 	var list strings.Builder
 	inputs := []string{"link", runtime.key}
 	complete := true
@@ -371,6 +404,14 @@ func buildPlanned(t *testing.T, p *planned, files map[string]string, goDir strin
 		in, args, ok := flags([]string{"impl", a.key}, []string{"--api", a.dir}, deps, given.SeesGo)
 		if ok {
 			in, args, ok = parts(in, args, given.Generics)
+		}
+		for _, m := range given.Published {
+			if ok {
+				c := publish(m)
+				if ok = c != nil; ok {
+					in, args = append(in, "published", c.key), append(args, "--published", c.dir)
+				}
+			}
 		}
 		if _, own := p.Generic[name]; own && ok {
 			g := generic(name)
@@ -791,7 +832,16 @@ func inputsOf(p *planned, files map[string]string) map[string][]string {
 		if g, ok := p.Generic[name]; ok {
 			out["generic "+name] = step(g.Reduced, all(append([]string{name}, g.Deps...)), g.Generics)
 		}
-		out["impl "+name] = step(files[strings.ReplaceAll(name, ".", "/")+".kelp"], all(append([]string{name}, p.Implementation[name].Deps...)), p.Implementation[name].Generics)
+		if c, ok := p.Published[name]; ok {
+			out["published "+name] = step(c.Reduced, all(append([]string{name}, c.Deps...)), nil)
+		}
+		deps := append([]string{name}, p.Implementation[name].Deps...)
+		var code []string
+		for _, m := range p.Implementation[name].Published {
+			deps = append(append(deps, m), p.Published[m].Deps...)
+			code = append(code, "published "+m+"\n"+p.Published[m].Reduced)
+		}
+		out["impl "+name] = append(step(files[strings.ReplaceAll(name, ".", "/")+".kelp"], all(deps), p.Implementation[name].Generics), code...)
 	}
 	return out
 }
@@ -834,7 +884,7 @@ func TestNixStepsStayNarrow(t *testing.T) {
 			changed = append(changed, step)
 		}
 	}
-	want = []string{"api " + module, "generic " + module, "impl " + module}
+	want = []string{"api " + module, "generic " + module, "impl " + module, "published " + module}
 	for name, src := range large {
 		if strings.Contains(src, "import "+module+"\n") {
 			want = append(want, "impl "+strings.ReplaceAll(strings.TrimSuffix(name, ".kelp"), "/", "."))
@@ -847,11 +897,11 @@ func TestNixStepsStayNarrow(t *testing.T) {
 	}
 }
 
-// An edit of a body changes the steps that compile it in, and no others.
+// An edit of a body changes the steps that take it, and no others.
 func TestNixStepsFollowBodies(t *testing.T) {
 	needNix(t)
 	files := nixProject()
-	files["Bystander.kelp"] = "import Shapeless\n\nInt aside() {\n  Shapeless.down(3)\n}\n"
+	files["Bystander.kelp"] = "import Shapeless\n\nInt aside() {\n  Shapeless.down(3)\n}\n\nString inWords(Int n) {\n  match n {\n    0 -> \"nothing at all\",\n    1 -> \"one\",\n    2 -> \"a pair\",\n    6 -> \"half of twelve\",\n    12 -> \"twelve\",\n    20 -> \"a score\",\n    else -> \"some number that has no word of its own\"\n  }\n}\n"
 	files["Main.kelp"] = strings.Replace(files["Main.kelp"], "import ", "import Bystander\nimport ", 1)
 	formatAll(files)
 	edits := []struct {
@@ -859,11 +909,12 @@ func TestNixStepsFollowBodies(t *testing.T) {
 		want                 []string
 	}{
 		{"a generic function that another module uses, and one more through it", "Shapeless", "items ++ items", "items ++ items ++ []",
-			[]string{"generic Shapeless", "impl Shapeless", "generic Fourfold", "impl Fourfold"}},
+			[]string{"generic Shapeless", "published Shapeless", "impl Shapeless", "generic Fourfold", "impl Fourfold", "impl Bystander", "impl Main"}},
 		{"a method of an instance for a type without variables", "Shapeless", "m + 15", "m + 16", []string{"impl Shapeless"}},
-		{"a plain function", "Bystander", "down(3)", "down(4)", []string{"impl Bystander"}},
+		{"a small function that nothing uses", "Bystander", "down(3)", "down(4)", []string{"published Bystander", "impl Bystander"}},
+		{"a long plain function", "Bystander", "\"twelve\"", "\"a dozen\"", []string{"impl Bystander"}},
 		{"a plain function that a generic one is on a cycle with", "Shapeless", "{ 11 }", "{ 12 }",
-			[]string{"generic Shapeless", "impl Shapeless", "generic Fourfold", "impl Fourfold"}},
+			[]string{"generic Shapeless", "published Shapeless", "impl Shapeless", "generic Fourfold", "impl Fourfold", "impl Bystander", "impl Main"}},
 	}
 	versions := []map[string]string{files}
 	for _, e := range edits {

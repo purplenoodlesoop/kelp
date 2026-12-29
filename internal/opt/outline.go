@@ -18,8 +18,7 @@ const (
 	inlineOnceSize    = 200 // inlined when there is no other use
 	maxDepth          = 40  // of inlining
 	maxFunction       = 4000
-	maxFunctionHere   = 500 // the same for one module
-	maxFunctionNarrow = 60  // and for one whose handlers are not followed (reduce)
+	maxFunctionNarrow = 60 // in a module whose handlers are not followed (reduce)
 )
 
 // target is a function that is called and known.
