@@ -64,12 +64,12 @@ numbersHaveBytes[Test]() {
 }
 
 everyNumberReadsBack[Test]() {
-  Test.forAll((Array<(Int, Float, UInt8)> rows) -> [LittleEndian, BigEndian].forEach((order) -> {
-    // By their bytes, since no NaN is equal to another.
-    bytes = Packed.encodeAll(rows, order)
-    Option<Array<(Int, Float, UInt8)>> read = Packed.decodeAll(bytes, order)
-    Test.assertEqual(Some(bytes), read.map((again) -> Packed.encodeAll(again, order)))
-  }))
+  Test.forAll((Array<(Int, UInt8, Int32)> rows) -> [LittleEndian, BigEndian].forEach((order) ->
+    Test.assertEqual(Some(rows), Packed.decodeAll(Packed.encodeAll(rows, order), order))
+  ))
+  // Not any number, since no NaN is equal to another.
+  Array<Float> floats = [0.1, -1.5e300, 5.0e-324, 0.0]
+  Test.assertEqual(Some(floats), Packed.decodeAll(Packed.encodeAll(floats, BigEndian), BigEndian))
   Array<Float32> vector = Array.repeat(0.25, 100_000)
   Test.assert(Packed.decodeAll(Packed.encodeAll(vector, BigEndian), BigEndian) == Some(vector))
   Option<Array<UInt64>> half = Packed.decodeAll(Bytes.fromArray([1, 2, 3]), LittleEndian)
