@@ -403,7 +403,7 @@ func TestNixStepsCheckLayouts(t *testing.T) {
 	}{
 		{name: "nothing", code: 0},
 		{name: "empty", files: map[string]string{"A.kelp": ""}, code: 0},
-		{name: "no line end", files: map[string]string{"A.kelp": "Int one = 1", "B.kelp": "import A"}, code: 0},
+		{name: "no line end", files: map[string]string{"A.kelp": "Int one = 1", "B.kelp": "import A\n\nInt two = A.one"}, code: 0},
 		{name: "directories", files: map[string]string{"A.kelp": "import B.C.D\n", "B.kelp": right, "B/C/D.kelp": wrong}, code: 1},
 		{name: "the order of a file and a directory", files: map[string]string{"A.kelp": wrong, "A/B.kelp": wrong, "AB.kelp": wrong, "A0/C.kelp": wrong}, code: 1},
 		{name: "names of no module", files: map[string]string{"a.kelp": wrong, "lower/B.kelp": wrong, "A-b.kelp": wrong, "Std/Own.kelp": wrong, "Lib/Own.kelp": wrong, "Rt/A.kelp": wrong, ".kelp": wrong, "Ä.kelp": wrong}, code: 1},
