@@ -56,7 +56,6 @@ rest is not built: two fields of 100 MB of JSON lines take 0.16 s and 25 MB of m
 0.35 s and 300 MB as a tree of `Json`.
 
 ```kelp
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Json (JsonError)
 import Std.String

@@ -1,8 +1,13 @@
 // Durations, instants, RFC 3339 text and the Clock effect.
 
-import Std.Array
+import Std.Chan (Chan)
 import Std.Task
-import Std.Time (Clock, Duration, Instant)
+import Std.Time (
+  Clock,
+  // What it gives and takes.
+  Duration,
+  Instant
+)
 
 Int longest = Bounded.maximum()
 
@@ -240,5 +245,122 @@ theSystemsClock[Test, Go, Async]() {
     end = Clock.now()
     Test.assert(start > at("2026-01-01T00:00:00Z"))
     Test.assert(start.elapsed(end) < Time.minutes(1))
+  })
+}
+
+// The seconds of a clock, and what a limit of three of them gave.
+(Int, Option<a>) limited[Async, r](a fn[Clock, Async, r]() action) {
+  Time.fromUnix(0).runClockFrom(() -> {
+    given = Time.timeout(Time.seconds(3), action)
+    (Clock.now().toUnix(), given)
+  })
+}
+
+aLimitGoesByTheClockThatIsHandled[Test, Async]() {
+  Test.assertEqual(
+    (2, Some("done")),
+    limited(() -> {
+      Clock.sleep(Time.seconds(2))
+      "done"
+    })
+  )
+  // What comes when the time is up comes too late.
+  Test.assertEqual(
+    (3, None),
+    limited(() -> {
+      Clock.sleep(Time.seconds(3))
+      "done"
+    })
+  )
+  Test.assertEqual((0, Some(1)), limited(() -> 1))
+}
+
+nothingFollowsTheSleepThatPassesTheLimit[Test, Async]() {
+  (given, steps) = runState(0, () -> limited(() -> {
+    go = () -> {
+      Clock.sleep(Time.seconds(1))
+      State.update((count) -> count + 1)
+      go()
+    }
+    go()
+  }))
+  Test.assertEqual((3, None), given)
+  Test.assertEqual(2, steps)
+}
+
+aSleepInAnyTaskMovesTheLimit[Test, Async]() {
+  // The action waits for ever, and a task outside moves the clock.
+  ended = Time.fromUnix(0).runClockFrom(() -> {
+    Chan<()> ready = Chan.make(0)
+    Task.race(
+      () -> Time.timeout(Time.hours(1), () -> {
+        ready.send(())
+        Task.forever()
+      }),
+      () -> {
+        _ = ready.receive()
+        Clock.sleep(Time.minutes(59))
+        Clock.sleep(Time.minutes(1))
+        Task.forever()
+      }
+    )
+  })
+  Test.assertEqual(None, ended)
+}
+
+aLimitInALimit[Test, Async]() {
+  within = (Int outer, Int inner) -> Time.fromUnix(0).runClockFrom(() ->
+    Time.timeout(Time.seconds(outer), () -> {
+      given = Time.timeout(Time.seconds(inner), () -> Clock.sleep(Time.seconds(5)))
+      (given, Clock.now().toUnix())
+    })
+  )
+  Test.assertEqual(Some((None, 5)), within(6, 2))
+  Test.assertEqual(None, within(2, 6))
+  Test.assertEqual(None, within(5, 2))
+}
+
+aLimitOfNoTimeRunsNothing[Test, Async]() {
+  given = Time.fromUnix(0).runClockFrom(() ->
+    Time.timeout(Time.seconds(0), () -> unreachable("it is not begun"))
+  )
+  Test.assertEqual(None, given)
+}
+
+aFailurePassesThroughALimit[Test, Async]() {
+  Result<String, (Int, Option<()>)> given = try(() -> limited(() -> fail("no")))
+  Test.assertEqual(Err("no"), given)
+}
+
+// A clock of its own, which tells nobody that it was moved.
+aClockOfOnesOwnIsAskedAtTheEnd[Test, Async]() {
+  sleeping = (Duration long) -> {
+    (given, _) = runState(Time.fromUnix(0), () ->
+      match Time.timeout(Time.seconds(3), () -> Clock.sleep(long)) {
+        Clock.now() -> State.get(),
+        Clock.sleep(duration) -> State.update((now) -> now.add(duration))
+      }
+    )
+    given
+  }
+  Test.assertEqual([Some(()), None], [sleeping(Time.seconds(2)), sleeping(Time.seconds(3))])
+}
+
+// One that stands still never passes a limit, however often its time goes by outside.
+aClockThatStandsPassesNoLimit[Test, Async]() {
+  given = match Time.timeout(Time.milliseconds(1), () -> Task.sleep(Time.milliseconds(30))) {
+    Clock.now() -> Time.fromUnix(0),
+    Clock.sleep(_) -> ()
+  }
+  Test.assertEqual(Some(()), given)
+}
+
+aLimitByTheSystemsClock[Test, Go, Async]() {
+  Time.runClock(() -> {
+    start = Clock.now()
+    Test.assertEqual(None, Time.timeout(Time.milliseconds(30), () -> Task.forever()))
+    took = start.elapsed(Clock.now())
+    Test.assert(took >= Time.milliseconds(30) && took < Time.seconds(10))
+    Test.assertEqual(Some(5), Time.timeout(Time.minutes(1), () -> 5))
   })
 }

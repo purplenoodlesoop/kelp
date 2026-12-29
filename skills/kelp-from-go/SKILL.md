@@ -53,6 +53,8 @@ rewritten part a library that Go calls (`references/go.md` of the `kelp` skill).
 | `[]T` | `Array<T>`, immutable |
 | `fmt.Sprintf("%d", n)` | `"${n}"` |
 | `strings.X` | `String.X` |
+| `math.X` | `Math.sine`, `Math.logarithm`; `x.squareRoot()`, `x.floor()` |
+| `string(b)`; of bytes that may be anything | `String.fromBytes`, an `Option`; `String.fromBytesLossy` |
 | `strconv.Atoi` | `Int.parse`, an `Option` |
 | a loop over `select` with state | one owner task (`references/programs.md` of the `kelp` skill) |
 | `context.Context` | nothing to write: tasks are cancelled, Go functions get one |
@@ -85,7 +87,6 @@ func Total(lines []string) (int, error) {
 Kelp:
 
 ```kelp
-import Std.Array
 import Std.Int
 
 type BadLine(Int number, String text)

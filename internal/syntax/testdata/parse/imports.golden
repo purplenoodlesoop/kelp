@@ -1,4 +1,4 @@
-(Module 1:1-15:1 File="imports.kelp"
+(Module 1:1-20:1 File="imports.kelp"
   Imports: [
     (Import 2:1-2:15 Kind=module Path="Std.Map" PathSpan=2:8-2:15)
     (Import 4:1-4:20 Kind=alias Path="Std.Map" PathSpan=4:8-4:15 Alias="M" AliasSpan=4:19-4:20)
@@ -13,28 +13,35 @@
       Names: [
         (Name 7:24-7:27 Text="Set")
         (Name 7:29-7:38 Text="fromArray")])
-    (Import 8:1-8:29 Kind=go Path="net/http" PathSpan=8:11-8:21 Alias="Http" AliasSpan=8:25-8:29)
-    (Import 9:1-9:43 Kind=go Path="github.com/google/uuid" PathSpan=9:11-9:35 Alias="Uuid" AliasSpan=9:39-9:43)
-    (Import 10:1-10:29 Kind=js Path="preact" PathSpan=10:11-10:19 Alias="Preact" AliasSpan=10:23-10:29)]
+    (Import 8:1-12:2 Kind=names Path="Std.Text" PathSpan=8:8-8:16
+      Names: [
+        (Name 9:3-9:8 Text="First")
+        (Name 11:3-11:9 Text="Second")])
+    (Import 13:1-13:29 Kind=go Path="net/http" PathSpan=13:11-13:21 Alias="Http" AliasSpan=13:25-13:29)
+    (Import 14:1-14:43 Kind=go Path="github.com/google/uuid" PathSpan=14:11-14:35 Alias="Uuid" AliasSpan=14:39-14:43)
+    (Import 15:1-15:29 Kind=js Path="preact" PathSpan=15:11-15:19 Alias="Preact" AliasSpan=15:23-15:29)]
   Decls: [
-    (FuncDecl 12:1-14:2
-      Name: (Name 12:1-12:5 Text="main")
-      Reqs: (Requirements 12:5-12:9
+    (FuncDecl 17:1-19:2
+      Name: (Name 17:1-17:5 Text="main")
+      Reqs: (Requirements 17:5-17:9
         Items: [
-          (TypeName 12:6-12:8
-            Name: (QualName 12:6-12:8 Name="Go" NameSpan=12:6-12:8))])
+          (TypeName 17:6-17:8
+            Name: (QualName 17:6-17:8 Name="Go" NameSpan=17:6-17:8))])
       Params: []
-      Body: (Block 12:12-14:2
+      Body: (Block 17:12-19:2
         Stmts: []
-        Result: (Call 13:3-13:53
-          Fn: (Ident 13:3-13:22
-            Name: (QualName 13:3-13:22 Qualifier="Http" QualSpan=13:3-13:7 Name="ListenAndServe" NameSpan=13:8-13:22))
+        Result: (Call 18:3-18:53
+          Fn: (Ident 18:3-18:22
+            Name: (QualName 18:3-18:22 Qualifier="Http" QualSpan=18:3-18:7 Name="ListenAndServe" NameSpan=18:8-18:22))
           Args: [
-            (Arg 13:23-13:30
-              Value: (StringLit 13:23-13:30 Value=":8080"))
-            (Arg 13:32-13:52
-              Value: (Ident 13:32-13:52
-                Name: (QualName 13:32-13:52 Qualifier="Http" QualSpan=13:32-13:36 Name="DefaultServeMux" NameSpan=13:37-13:52)))])))]
+            (Arg 18:23-18:30
+              Value: (StringLit 18:23-18:30 Value=":8080"))
+            (Arg 18:32-18:52
+              Value: (Ident 18:32-18:52
+                Name: (QualName 18:32-18:52 Qualifier="Http" QualSpan=18:32-18:36 Name="DefaultServeMux" NameSpan=18:37-18:52)))])))]
   Comments: [
     (Comment 1:1-1:67 Text="// Every import form, with comments and blank lines in the header.")
-    (Comment 4:21-4:32 Text="// an alias")])
+    (Comment 4:21-4:32 Text="// an alias")
+    (Comment 9:10-9:16 Text="// one")
+    (Comment 10:3-10:9 Text="// two")
+    (Comment 12:3-12:10 Text="// done")])

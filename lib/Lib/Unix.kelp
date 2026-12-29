@@ -3,7 +3,6 @@
 /// Users and groups are those of `/etc/passwd` and `/etc/group`. One that comes from elsewhere, such
 /// as a directory on the network, is not found.
 
-import Std.Array
 import Std.Bits (Bits)
 import Std.Bytes (Bytes)
 import Std.File (FileError)

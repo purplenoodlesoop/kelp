@@ -12,6 +12,10 @@ import go "net/http" as Http
 instance Show<Http.Request> {
   show(value) { "b" }
 }
+
+Int two = 2
 -- Main.kelp --
 import A
 import B
+
+Int x = B.two

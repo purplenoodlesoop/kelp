@@ -1,6 +1,5 @@
 // Std.Test: the generators, the instances of the built-in types and what forAll does.
 
-import Std.Array
 import Std.Map (Map)
 import Std.Set (Set)
 import Std.SortedMap (SortedMap)

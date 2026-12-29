@@ -13,7 +13,6 @@ export import Lib.Internal.Packets (IcmpMessage, Packets, Protocol, Rule, TcpFla
 import Lib.Internal.PacketConditions (Comparison, Condition, Family, Field)
 import Std.Array
 import Std.Bits (Bits)
-import Std.Bytes (Bytes)
 import Std.Int
 
 /// The first packet of a TCP connection, by which one end asks the other for it.

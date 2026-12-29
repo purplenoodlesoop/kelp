@@ -8,24 +8,24 @@
         "test": "crashesInTheFirstStage",
         "pure": true,
         "status": "fail",
-        "line": 7,
-        "message": "Main.kelp:8: integer divide by zero"
+        "line": 6,
+        "message": "Main.kelp:7: integer divide by zero"
       },
       {
         "module": "Main",
         "test": "crashesBeforeTheLoop",
         "pure": true,
         "status": "fail",
-        "line": 12,
-        "message": "Main.kelp:13: integer divide by zero"
+        "line": 11,
+        "message": "Main.kelp:12: integer divide by zero"
       },
       {
         "module": "Main",
         "test": "crashesAlthoughUnused",
         "pure": true,
         "status": "fail",
-        "line": 16,
-        "message": "Main.kelp:17: integer divide by zero"
+        "line": 15,
+        "message": "Main.kelp:16: integer divide by zero"
       }
     ],
     "diagnostics": []

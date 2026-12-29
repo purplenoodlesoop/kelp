@@ -58,7 +58,8 @@ func (p *patch) before(lines *diag.LineIndex, s diag.Span) diag.Span {
 			if at < start || end && at == start {
 				break
 			}
-			if at < start+len(c.text) || !end && at == start {
+			// What begins where something was removed stood after it.
+			if at < start+len(c.text) {
 				if end {
 					return c.to
 				}

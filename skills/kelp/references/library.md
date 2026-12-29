@@ -1,7 +1,7 @@
 # The standard library
 
-To find the module that has what you need. `nix build .#doc` then has its
-signatures with their documentation in `result/Std.<Module>.txt`; these lists are only an index.
+Which module has what you need. `nix build .#doc` writes its signatures and documentation into
+`result/Std.<Module>.txt`; these lists are only an index.
 
 What takes a value of the module's type first is called after a dot and needs no import:
 `xs.length()`, `text.trim()`. For the rest import the module: `import Std.Array`, then
@@ -45,7 +45,7 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
   (end left out), `Array.repeat`. Join with `++`, map with `xs.map(f)`.
 - `Std.String`, counts characters: `String.length`, `String.isEmpty`,
   `String.get`, `String.slice`, `String.copy`, `String.toArray`, `String.fromArray`,
-  `String.fromBytes`, `String.contains`, `String.startsWith`,
+  `String.fromBytes`, `String.fromBytesLossy`, `String.contains`, `String.startsWith`,
   `String.endsWith`, `String.stripPrefix`, `String.stripSuffix`,
   `String.split`, `String.splitOnce`, `String.lines`, `String.words`,
   `String.join`, `String.replace`, `String.trim`, `String.toUpper`,
@@ -80,6 +80,8 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
   `Std.UInt64` also `parse`. A smaller type that always fits converts directly:
   `UInt32.fromUInt16`, `Int32.fromInt8`, `Float.fromInt32`.
 - `Std.Float32`: `Float32.fromFloat`.
+- `Std.Math`: `Math.pi`, `Math.sine`, `Math.arcTangent2(y, x)`, `Math.radians`, `Math.logarithm`,
+  `Math.exponential` and so on. Roots and powers are `Fractional`.
 - `Std.Bits`, after `import Std.Bits (Bits)`: `Bits.and`, `Bits.or`,
   `Bits.xor`, `Bits.not`, `Bits.shiftLeft`, `Bits.shiftRight`,
   `Bits.countOnes`.
@@ -96,16 +98,15 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
   `File.replace` (never half written: for state that must not be lost),
   `File.writePrivate`, `File.appendPrivate` and `File.createPrivateFolder` (only the owner can read:
   for keys), `File.append`, `File.list`, `File.info`, `File.createFolder`,
-  `File.remove`, `File.temporary`, `File.errorMessage`. Other new files have the
-  usual permissions; setting others, renaming, streaming and walking a tree are
-  for a wrapper over Go's `os`.
+  `File.remove`, `File.temporary`, `File.errorMessage`. Setting other permissions, renaming,
+  streaming and walking a tree are for a wrapper over Go's `os`.
 - `Std.Time`, after `import Std.Time (Clock)`: `Clock.now()` and
   `Clock.sleep(duration)`, handled by `Time.runClock`, and in a test by
-  `start.runClockFrom(action)`, where a sleep moves the clock and takes no time; `Time.milliseconds`, `Time.seconds`, `Time.minutes`,
+  `start.runClockFrom(action)`, where a sleep takes no time; a limit by that clock, `Time.timeout`; `Time.milliseconds`, `Time.seconds`, `Time.minutes`,
   `Time.hours`, `Time.toMilliseconds`, `Time.nanoseconds`, `Time.toNanoseconds`, `Time.elapsed`, `Time.add`,
   `Time.parse`, `Time.format`, `Time.fromUnix`, `Time.toUnix`. An `Instant` is a
   moment; a calendar day is a `Date`: `Time.parseDate` (`2026-12-22`),
-  `Time.formatDate`, `Time.year`, `Time.month`, `Time.day`, `Time.addDays`, `Time.daysBetween`, `zone.today()`,
+  `Time.formatDate`, `Time.year`, `Time.month`, `Time.day`, `date.weekday()` (`Monday` to `Sunday`), `Time.addDays`, `Time.daysBetween`, `zone.today()`,
   `instant.dateIn(zone)`, `instant.formatIn(zone)`
   (`2026-12-22T18:30:00+02:00`), `date.at(hour, minute, zone)`, with
   `Time.utc`, `Time.zone("Europe/Kyiv")` (an `Option`) and `Time.localZone()`.
@@ -124,7 +125,6 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
 `Std.SortedMap` and `Std.SortedSet` in key order.
 
 ```kelp
-import Std.Array
 import Std.Map (Map)
 
 type UserId(Int)
@@ -195,7 +195,6 @@ Instant noonOn(Date date) {
 import Std.File (FileError)
 import Std.Int
 import Std.Process
-import Std.String
 
 // The pure part: text in, text out.
 String report(String text) {

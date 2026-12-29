@@ -1,6 +1,5 @@
-// Every function and instance of Std.Bytes, and String.fromBytes.
+// Every function and instance of Std.Bytes, and String.fromBytes and String.fromBytesLossy.
 
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Int
 import Std.String
@@ -83,6 +82,14 @@ joiningAndEmpty[Test]() {
   left = of([1, 9]).slice(0, 1)
   Test.assertEqual(of([1, 2]), left ++ of([2]))
   Test.assertEqual(of([1, 3]), left ++ of([3]))
+}
+
+lossyTextReplacesWhatIsNotValid[Test]() {
+  Test.assertEqual("ж😀", String.fromBytesLossy(Bytes.fromString("ж😀")))
+  Test.assertEqual("", String.fromBytesLossy(of([])))
+  Test.assertEqual("a��b", String.fromBytesLossy(of([97, 255, 254, 98])))
+  // A character that is cut short is replaced byte by byte.
+  Test.assertEqual("��", String.fromBytesLossy(of([240, 159])))
 }
 
 textFromValidBytes[Test]() {

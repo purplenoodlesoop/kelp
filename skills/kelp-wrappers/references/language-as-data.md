@@ -3,12 +3,11 @@
 Go's `regexp` takes a text in a language of its own, which can be malformed, and in
 which `.` in a name matches anything. Written as data, a pattern cannot be malformed,
 so there is no error to handle, and a text in it is only that text.
+`Lib.Regex` is this in full; here is how one begins.
 
 ```kelp pattern/Pattern.kelp
 /// Finding text by its form, over Go's `regexp`.
 
-import Std.Array
-import Std.Go
 import Std.String
 import go "regexp" as Regexp
 

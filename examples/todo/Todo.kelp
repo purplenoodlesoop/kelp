@@ -1,7 +1,5 @@
 /// Tasks and what can be done to a list of them. Nothing here reads, writes or asks the time.
 
-import Std.Array
-import Std.String
 import Std.Time (Date, Instant)
 
 /// A thing to do, maybe by a day; `completed` is when it was done.

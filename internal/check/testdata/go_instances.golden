@@ -14,4 +14,4 @@ B.kelp:3:15: error[E0208]: there is already an instance Show<Http.Request>
     note: the other instance is declared in module A
     note: there can be at most one instance per class and type constructor
 == Main.kelp
-(module Main (import A) (import B) (import Std.Prelude))
+(module Main (import A) (import B) (import Std.Prelude) (def Main.x : Int exported (global B.two)))

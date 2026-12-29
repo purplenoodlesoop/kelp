@@ -1,7 +1,6 @@
 // What a failing property reports: the smallest input found, the place of the failing assertion
 // and what replays it. The seed is fixed, so the numbers are the same on every platform.
 
-import Std.Array
 import Std.Map
 import Std.Test
 

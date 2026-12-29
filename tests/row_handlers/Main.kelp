@@ -3,7 +3,6 @@
 /// between (SPEC.md section 7, "Handlers and row variables").
 
 import Std.Chan
-import Std.String
 import Std.Task
 import Std.Go
 import go "errors" as Errors

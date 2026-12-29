@@ -1,0 +1,113 @@
+// Arrays matched from their end: the rest may stand anywhere in the pattern.
+
+import Std.Test
+
+(Array<a>, Option<a>) split(Array<a> items) {
+  match items {
+    [] -> ([], None),
+    [...before, last] -> (before, Some(last))
+  }
+}
+
+theLastAndWhatIsBeforeIt[Test]() {
+  Test.assertEqual(([1, 2], Some(3)), split([1, 2, 3]))
+  Test.assertEqual(([], Some("a")), split(["a"]))
+  Array<Int> none = []
+  Test.assertEqual((none, None), split(none))
+}
+
+String ends(Array<String> words) {
+  match words {
+    [first, ...middle, last] -> "${first}, ${middle.length()} more, ${last}",
+    [only] -> only,
+    [] -> "nobody"
+  }
+}
+
+bothEnds[Test]() {
+  Test.assertEqual("nobody", ends([]))
+  Test.assertEqual("Ann", ends(["Ann"]))
+  Test.assertEqual("Ann, 0 more, Bo", ends(["Ann", "Bo"]))
+  Test.assertEqual("Ann, 2 more, Di", ends(["Ann", "Bo", "Cy", "Di"]))
+}
+
+// Beginnings and ends that overlap in a short array.
+Int kind(Array<Int> xs) {
+  match xs {
+    [1, 2, ...] -> 1,
+    [..., 2, 3] -> 2,
+    [..., 1 | 5] -> 3,
+    [7] -> 4,
+    [7, _, ..., 9] | [8, ..., 9, _] -> 5,
+    [...rest, _] if rest.sum() > 100 -> 6,
+    [_, _, _] -> 7,
+    else -> 0
+  }
+}
+
+everyPlaceIsLookedAtInItsOwnArray[Test]() {
+  given = [
+    [1, 2],
+    [2, 3],
+    [1, 2, 3],
+    [5],
+    [2, 1],
+    [7],
+    [7, 9],
+    [7, 0, 9],
+    [7, 0, 0, 9],
+    [8, 9, 0],
+    [8, 9],
+    [100, 1, 2],
+    [100, 0, 9],
+    [0, 0, 0],
+    []
+  ]
+  Test.assertEqual([1, 2, 1, 3, 3, 4, 0, 5, 5, 5, 0, 6, 7, 7, 0], given.map(kind))
+}
+
+type Step = Go(Int) | Stop
+
+Option<Int> stopped(Array<Step> steps) {
+  match (steps, True) {
+    ([...before, Go(by), Stop], True) -> Some(before.length() * 10 + by),
+    ([..., Go(...)] | [], _) -> None,
+    else -> Some(-1)
+  }
+}
+
+insideOtherPatterns[Test]() {
+  Test.assertEqual(Some(12), stopped([Go(1), Go(2), Stop]))
+  Test.assertEqual(None, stopped([Stop, Go(1)]))
+  Test.assertEqual(None, stopped([]))
+  Test.assertEqual(Some(-1), stopped([Stop]))
+}
+
+// What is added to the rest takes no place of the array that it is a part of.
+theArrayStaysAsItWas[Test]() {
+  Array<Int> all = [1, 2, 3].map((n) -> n * 2)
+  changed = match all {
+    [...before, _] -> before ++ [0],
+    [] -> []
+  }
+  Test.assertEqual(([2, 4, 0], [2, 4, 6]), (changed, all))
+}
+
+// Down from the end, in a loop.
+Int fromTheEnd(Array<Int> digits, Int unit) {
+  match digits {
+    [] -> 0,
+    [...higher, digit] -> digit * unit + fromTheEnd(higher, unit * 10)
+  }
+}
+
+theWholeArray[Test]() {
+  Test.assertEqual(4096, fromTheEnd([4, 0, 9, 6], 1))
+  Test.forAll((Array<Int> items) -> {
+    (before, last) = split(items)
+    Test.assertEqual(items, match last {
+      Some(item) -> before ++ [item],
+      None -> before
+    })
+  })
+}

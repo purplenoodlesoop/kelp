@@ -261,7 +261,7 @@ func TestFixes(t *testing.T) {
 		"Int64":                      {CodeUnknownName, "Int64 n = 1\n"},
 		"missing import":             {CodeUnknownName, "Int f(Array<Int> xs) {\n  Array.length(xs)\n}\n"},
 		"missing import, documented": {CodeUnknownName, "/// A module.\n\n/// Its length.\nInt f(String text) {\n  String.length(text)\n}\n"},
-		"missing second import":      {CodeUnknownName, "import Std.Int // numbers\n\nInt f(Array<Int> xs) {\n  Array.length(xs)\n}\n"},
+		"missing second import":      {CodeUnknownName, "import Std.Int // numbers\n\nInt f(Array<Int> xs) {\n  Array.length(xs) + Int.fromInt32(2)\n}\n"},
 		"import under another name":  {CodeUnknownName, "import Std.Array as A\n\nInt f(Array<Int> xs) {\n  A.length(xs) + Array.length(xs)\n}\n"},
 		"no list":                    {CodeUnknownName, "import Std.Chan\n\nf(Chan<Int> _channel) {\n  ()\n}\n"},
 		"no list, alias":             {CodeUnknownName, "import Std.Chan as C\n\nf(Chan<Int> _channel) {\n  ()\n}\n"},

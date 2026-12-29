@@ -6,7 +6,6 @@
 /// `None` is left out, and an `Array` is there once for each item. `Map<String, String>` stands for
 /// names that only the running program knows, `Map<String, Array<String>>` for such that may repeat.
 
-import Std.Array
 import Std.Map (Map)
 import Std.String
 import go "net/url" as Url

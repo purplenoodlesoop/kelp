@@ -4,7 +4,6 @@
 import Lib.Rpc (Calling, RpcError, Status)
 import Std.Bytes (Bytes)
 import Std.Go
-import Std.String
 import Std.Task
 import Std.Time
 import go "bytes" as GoBytes

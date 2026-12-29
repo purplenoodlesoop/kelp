@@ -271,7 +271,7 @@ func (g *generator) pattern(d int, alternatives bool) string {
 	case 2:
 		return "(" + sub(0) + ", " + sub(0) + rest + ")"
 	case 3:
-		return "[" + sub(0) + g.pick("", ", ...rest", ", ...") + "]"
+		return "[" + g.pick(sub(0)+g.pick("", ", ...rest", ", ..."), "...rest, "+sub(0), sub(0)+", ..., "+sub(1)) + "]"
 	case 4:
 		return "(" + sub(0) + ")"
 	case 5:

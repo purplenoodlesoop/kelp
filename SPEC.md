@@ -142,7 +142,7 @@ embedded standard library, and the official wrapper libraries of `lib/`,
 which ship with the compiler as a source root next to the standard library
 (section 17).
 
-The file begins with zero or more imports, one per line, before any other
+The file begins with zero or more imports, each beginning a line, before any other
 declaration. Nothing else can introduce a dependency. This form is rigid so
 that a build system can find a module's imports with a line-based scan:
 
@@ -155,6 +155,9 @@ import go "net/http" as Http
 import js "preact" as Preact
 ```
 
+The list of names, and nothing else of an import, may go on over further lines, which are
+indented; `kelp fmt` writes one name per line where the list does not fit on one.
+
 `import A.B.C` makes the module available qualified by its last component
 (`C.name`) or by the alias. A parenthesized list also brings types, classes
 and effects into scope by their own names; a type brings its variants, a
@@ -163,7 +166,10 @@ cannot be listed: they are called after a dot, or written with their module, `Ma
 The functions of the prelude and of the module itself are the only ones
 written bare. There is no way to import everything or to hide names. `export
 import M (names)` re-exports any visible names of `M`, functions included,
-and cannot rename the module. An empty list is an error.
+and cannot rename the module. An empty list is an error, and so is an import of a Kelp module
+that the file makes no use of. What a list brings counts as use, a variant of a listed type or a
+method of a listed class after a dot, and so does being what brings an instance for a Go type. A
+Go package may be imported only for what it does by that.
 `import go "path" as Name` imports a Go package (section 9);
 `import js` is reserved for the JavaScript backend.
 
@@ -695,7 +701,8 @@ Further rules:
   position, and `...` for the rest ("Building, updating and matching" above).
 - Further patterns: `pattern as name` binds the whole value, and alternatives
   under it need parentheses, `(A | B) as x`; `[]`, `[a, b]`,
-  `[first, ...rest]` and `[first, ...]` match arrays; any array is `_`, not
+  `[first, ...rest]` and `[first, ...]` match arrays, and the one `...` may stand anywhere:
+  `[...rest, last]`, `[first, ..., last]`; any array is `_`, not
   `[...]`. Strings match only as literals. Float
   literals are not allowed in patterns.
 - Match arms are `pattern -> expression`. The catch-all arm is written with
@@ -2047,7 +2054,7 @@ underneath where the Go function is pure.
 - The API of every module is in `doc/std-api/`, approved by the owner.
 - Modules: `Prelude`, `Array`, `Map`, `Set`, `SortedMap`, `SortedSet`,
   `String`, `Char`, `Bytes`, `Json`, `Task`, `Chan`, `Test`, `Go`, `Bits`,
-  `Debug`, `Process`, `Time`, `File`, `Random`, `Log`, and one
+  `Debug`, `Process`, `Time`, `File`, `Random`, `Log`, `Math`, and one
   per numeric type (`Int`, `Int32`, `Float` and the rest).
 - Classes: `Eq`, `Ord`, `Show`, `Hash`, `Num`, `Append`, `Empty`, `Functor`,
   `Applicative`, `Monad`, `Foldable`, `Traversable`.
@@ -2059,14 +2066,15 @@ underneath where the Go function is pure.
   class dictionaries. There are no map or set literals;
   `Map.fromArray([("a", 1)])`.
 - `Time` has durations, instants, RFC 3339 text, calendar days (`Date`) with
-  zones of the IANA database, and an effect `Clock` that tells the time and
+  days of the week and zones of the IANA database, and an effect `Clock` that tells the time and
   waits. One handler is the system's clock; the other is for tests, where a
-  sleep moves the time on and nobody waits. `Random` is an effect
+  sleep moves the time on and nobody waits. `Time.timeout` is a limit that goes by the clock that
+  is handled, where `Task.timeout` goes by the time outside. `Random` is an effect
   with a handler from the system and one from a seed; `Log` is an effect with
   levels and named values, usually handled by writing JSON lines to standard
   error; `File` reads, writes, lists and removes files and fails with a
   `FileError`, and `File.writePrivate` and `File.createPrivateFolder` make what
-  only its owner can read. Regular expressions are a wrapper library, not part of `Std`.
+  only its owner can read. Regular expressions are a wrapper library, `Lib.Regex`, and not part of `Std`.
 - Ranges leave out their end: `Array.range(1, 10)` stops at 9. Sorting always
   takes a key, and `Descending(key)` turns the order of one around. Parsing returns an `Option`, or requires `Fail` when the reason
   matters; `option.orFail(error)` turns the first into the second. `result.orRaise()`

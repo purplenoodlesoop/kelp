@@ -3,7 +3,6 @@
 
 import Std.Bytes (Binary, Bytes)
 import Std.Go
-import Std.String
 import Std.Time (Duration, Instant)
 import go "crypto/ecdsa" as Ecdsa
 import go "crypto/elliptic" as Elliptic

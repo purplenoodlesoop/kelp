@@ -2,12 +2,10 @@
 
 import Lib.Command (Command, Signal, Unfinished)
 import Lib.Terminal
-import Std.Array
 import Std.File (FileError)
 import Std.Go
 import Std.Int
 import Std.Process
-import Std.String
 import Std.Task
 import Std.Time (Clock)
 import go "example.org/wrappers/peer" as Peer

@@ -1,8 +1,6 @@
 // Lib.Qr, read back by another library.
 
 import Lib.Qr
-import Std.Array
-import Std.Go
 import Std.String
 import go "example.org/wrappers/peer" as Peer
 

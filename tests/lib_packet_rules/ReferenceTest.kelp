@@ -7,10 +7,8 @@ import Reference (Layer, PacketTest, Relation, Size)
 import Samples (Sample)
 import Std.Array
 import Std.Bytes (Bytes)
-import Std.Int
 import Std.Test (Arbitrary, Generator)
 import Std.UInt32
-import Std.UInt8
 
 // ---------------------------------------------------------------------------
 // The filter of a program: a device speaks to two TCP ports of a server that it does not trust

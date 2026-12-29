@@ -4,7 +4,6 @@ import Lib.Ip (Ip)
 import Std.Array
 import Std.Bits (Bits)
 import Std.Bytes (Bytes)
-import Std.Int
 import Std.Test (Arbitrary, Generator)
 
 /// A packet by what its header says of it, true or not.

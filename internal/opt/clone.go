@@ -331,7 +331,7 @@ func (c *cloner) pattern(p core.Pattern) core.Pattern {
 	case *core.POr:
 		return &core.POr{Info: c.info(p.Info), Alts: c.patterns(p.Alts)}
 	case *core.PArray:
-		return &core.PArray{Info: c.info(p.Info), Elems: c.patterns(p.Elems), HasRest: p.HasRest, Rest: c.bind(p.Rest)}
+		return &core.PArray{Info: c.info(p.Info), Elems: c.patterns(p.Elems), HasRest: p.HasRest, After: p.After, Rest: c.bind(p.Rest)}
 	case *core.PGoType:
 		return &core.PGoType{Info: c.info(p.Info), Value: c.goValue(p.Value), Var: c.bind(p.Var)}
 	}

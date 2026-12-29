@@ -130,10 +130,10 @@ func (c *checker) pattern(x *ctx, p syntax.Pattern, t types.Type, binds map[stri
 	return badPattern(p.Span())
 }
 
-// arrayPattern checks "[]", "[a, b]" and "[first, ...rest]".
+// arrayPattern checks "[]", "[a, b]", "[first, ...rest]" and "[...rest, last]".
 func (c *checker) arrayPattern(x *ctx, p *syntax.ArrayPat, t types.Type, binds map[string]*core.Var) core.Pattern {
 	elem := types.Type(c.meta())
-	out := &core.PArray{Info: core.Info{Span: p.Span(), Type: t}, HasRest: p.Rest != nil}
+	out := &core.PArray{Info: core.Info{Span: p.Span(), Type: t}, HasRest: p.Rest != nil, After: p.After}
 	if !c.unify(p.Span(), t, types.Apply(types.Array, elem)) {
 		out.Type = types.ErrorType
 		setErrors([]types.Type{elem})

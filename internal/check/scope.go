@@ -102,6 +102,9 @@ type checker struct {
 	recVars map[*core.Var]bool
 
 	reexports []iface.Reexport
+	// leaned are the modules of the types of values whose functions were looked
+	// for (unused.go).
+	leaned map[string]bool
 
 	// The body being checked, and where the last types were unified, for
 	// the inclusions of rows that Unify hands over (types.Supply.Bound).
@@ -329,6 +332,7 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 		told:        map[any]*iface.Decl{},
 		recordArgs:  map[types.QName][]bool{},
 		badEach:     map[string]bool{},
+		leaned:      map[string]bool{},
 		gaveNothing: map[*syntax.BindStmt]bool{},
 	}
 	if c.deps == nil {

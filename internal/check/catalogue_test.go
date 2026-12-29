@@ -41,6 +41,8 @@ var severalMistakes = map[string]int{
 // unfinished are the programs whose fixes lead to the next error, and why.
 var unfinished = map[string]string{
 	"a module of Lib that is not imported": "the catalogue has no Lib",
+	"Array.map":                            "nothing uses the import any more",
+	"Array.fold":                           "nothing uses the import any more",
 }
 
 // catalogueLibrary are modules that the programs may import. Std.Process

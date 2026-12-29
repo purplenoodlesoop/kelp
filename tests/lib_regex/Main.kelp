@@ -1,0 +1,150 @@
+// Every form of a pattern of Lib.Regex, and every function.
+
+import Lib.Regex (Characters, Found, Pattern)
+import Std.Array
+import Std.Char
+import Std.Int
+import Std.String
+import Std.Test
+
+Pattern number = Many(OneOf([Digit]))
+
+Pattern version = Sequence([Kept(number), Text("."), Kept(number)])
+
+Array<String> texts(Pattern pattern, String text) {
+  pattern.findAll(text).map((found) -> found.text)
+}
+
+findsEveryPiece[Test]() {
+  Test.assertEqual(["1.12", "2.0"], texts(version, "from 1.12 to 2.0, not 3x4"))
+  Test.assertEqual(
+    Some(Found(text = "1.12", kept = [Some("1"), Some("12")])),
+    version.find("from 1.12 to 2.0")
+  )
+  Test.assertEqual(None, version.find("none"))
+  Test.assertEqual((True, False), (version.isIn("v1.2"), version.isIn("v1")))
+}
+
+readsAWholeText[Test]() {
+  Test.assertEqual(Some([Some("1"), Some("12")]), version.read("1.12"))
+  Test.assertEqual((None, None), (version.read("1.12 "), version.read("v1.12")))
+  Test.assertEqual((True, False), (version.fits("1.2"), version.fits("1.2\n")))
+  // The first branch that fits may be too short for the whole.
+  Test.assert(Either([Text("a"), Text("ab")]).fits("ab"))
+}
+
+aTextIsOnlyThatText[Test]() {
+  Test.assertEqual(["a.b*"], texts(Text("a.b*"), "aXb a.b*"))
+  Test.assertEqual(["(?i)["], texts(Text("(?i)["), "x(?i)["))
+  Test.forAll((String text) -> Test.assert(Text(text).fits(text)))
+}
+
+kindsOfCharacters[Test]() {
+  one = (Array<Characters> kinds) -> texts(OneOf(kinds), "aЖ7 é-]\n^")
+  Test.assertEqual(["7"], one([Digit]))
+  Test.assertEqual(["a", "Ж", "é"], one([Letter]))
+  Test.assertEqual((["Ж"], ["a", "é"]), (one([Upper]), one([Lower])))
+  Test.assertEqual([" ", "\n"], one([Space]))
+  Test.assertEqual(["-", "]", "^"], one([Among("^]-\\")]))
+  Test.assertEqual(["a", "7"], one([From(first = 'a', last = 'f'), Digit]))
+  Test.assertEqual([], one([]))
+  // Kinds without a character are as good as none.
+  Test.assertEqual([], one([From(first = 'f', last = 'a'), Among("")]))
+  Test.assertEqual(3, NoneOf([]).findAll("a\n😀").length())
+  Test.assertEqual(3, NoneOf([Among("")]).findAll("a\n😀").length())
+  Test.assertEqual(["a", "\n"], texts(NoneOf([Digit, Among("-")]), "a1-\n"))
+}
+
+kindsAreThoseOfChar[Test]() {
+  Test.forAll((Char any) -> {
+    is = (Characters kind) -> OneOf([kind]).fits(String.fromArray([any]))
+    Test.assertEqual(
+      (any.isDigit(), any.isLetter(), any.isUpper(), any.isLower(), any.isSpace()),
+      (is(Digit), is(Letter), is(Upper), is(Lower), is(Space))
+    )
+  })
+  Test.assertEqual(
+    [9, 10, 11, 12, 13, 32, 133, 160],
+    Array.range(0, 256)
+      .filterMap(Char.fromInt)
+      .filter((any) -> OneOf([Space]).fits(String.fromArray([any])))
+      .map(Int.fromChar)
+  )
+}
+
+howOften[Test]() {
+  a = Text("a")
+  Test.assertEqual(["aaa"], texts(Many(a), "aaa"))
+  Test.assertEqual(["ab", "b"], texts(Sequence([Maybe(a), Text("b")]), "ab b"))
+  Test.assertEqual(["aa", "aa"], texts(a.times(2), "aaaaa"))
+  Test.assertEqual(["aaa", "aa"], texts(a.between(2, 3), "aaaaa a"))
+  Test.assertEqual((True, True), (a.times(-1).fits(""), a.between(0, -1).fits("")))
+  Test.assertEqual((True, False), (a.between(-3, 1).fits("a"), a.between(-3, 1).fits("aa")))
+  // Go's language has no count above 1000.
+  Test.assert(a.times(1500).fits("a".repeat(1500)))
+}
+
+asLittleAsPossible[Test]() {
+  quoted = Sequence([Text("\""), Many(NoneOf([])), Text("\"")])
+  Test.assertEqual(["\"a\" and \"b\""], texts(quoted, "\"a\" and \"b\""))
+  Test.assertEqual(["\"a\"", "\"b\""], texts(Shortest(quoted), "\"a\" and \"b\""))
+  Test.assertEqual(["a"], texts(Shortest(Sequence([Text("a"), Maybe(Text("b"))])), "ab"))
+}
+
+anyCase[Test]() {
+  Test.assertEqual(
+    ["Привет", "ПРИВЕТ"],
+    texts(AnyCase(Text("привет")), "Привет ПРИВЕТ")
+  )
+  Test.assertEqual(["X"], texts(AnyCase(OneOf([Among("x")])), "X"))
+  Test.assertEqual(["aB"], texts(Sequence([Text("a"), AnyCase(Text("b"))]), "aB AB"))
+}
+
+edges[Test]() {
+  line = Sequence([LineStart, Many(NoneOf([Among("\n")])), LineEnd])
+  Test.assertEqual(["one", "two"], texts(line, "one\n\ntwo"))
+  Test.assertEqual(["a"], texts(Sequence([Start, Text("a")]), "aa\na"))
+  Test.assertEqual(None, Sequence([Text("a"), End]).find("a\n"))
+}
+
+theFirstThatFits[Test]() {
+  Test.assertEqual(["a", "b"], texts(Either([Text("a"), Text("ab"), Text("b")]), "ab"))
+  Test.assertEqual((False, True), (Either([]).isIn(""), Sequence([]).isIn("")))
+  // What another branch would have kept is missing, which is not the same as empty.
+  either = Either([Kept(Text("a")), Sequence([Text("b"), Kept(Maybe(Text("c")))])])
+  Test.assertEqual(
+    (Some([Some("a"), None]), Some([None, Some("")])),
+    (either.read("a"), either.read("b"))
+  )
+  Test.assertEqual(Some([Some("c")]), Many(Kept(OneOf([Letter]))).read("abc"))
+}
+
+replacing[Test]() {
+  swapped = (Found found) -> match found.kept {
+    [Some(major), Some(minor)] -> "${minor}.${major}",
+    else -> ""
+  }
+  Test.assertEqual("ж 12.1, 0.2!", version.replace("ж 1.12, 2.0!", swapped))
+  Test.assertEqual("same", version.replace("same", (_) -> "$1"))
+  Test.assertEqual("-a-b-", Text("").replace("ab", (_) -> "-"))
+  (_, count) = runState(0, () -> version.replace("1.1 2.2", (found) -> {
+    State.update((n) -> n + 1)
+    found.text
+  }))
+  Test.assertEqual(2, count)
+}
+
+splitting[Test]() {
+  comma = Sequence([Text(","), Maybe(Many(OneOf([Space])))])
+  Test.assertEqual(["a", "b", "", "ж"], comma.split("a, b,,  ж"))
+  Test.assertEqual(["", ""], comma.split(","))
+  Test.assertEqual([""], comma.split(""))
+  Test.forAll((String text) -> {
+    pieces = comma.findAll(text).map((found) -> found.text)
+    joined = comma
+      .split(text)
+      .zip(pieces ++ [""])
+      .fold("", (all, (between, piece)) -> all ++ between ++ piece)
+    Test.assertEqual(text, joined)
+  })
+}

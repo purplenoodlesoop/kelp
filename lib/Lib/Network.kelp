@@ -3,7 +3,6 @@
 
 import Lib.InterfaceName (InterfaceIndex, InterfaceName)
 import Lib.Ip (Ip, Prefix)
-import Std.Array
 import Std.Bits (Bits)
 import Std.Chan (Chan)
 import Std.Go

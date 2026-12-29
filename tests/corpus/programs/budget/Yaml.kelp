@@ -1,6 +1,5 @@
 /// YAML documents as Kelp values.
 
-import Std.Array
 import Std.Go
 import go "gopkg.in/yaml.v3" as Yaml
 

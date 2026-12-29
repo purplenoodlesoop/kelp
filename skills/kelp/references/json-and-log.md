@@ -28,7 +28,6 @@ and a command-line option take it from there.
 
 ```kelp
 import Std.Json (JsonError)
-import Std.String
 
 opaque type Name(String text)
 
@@ -100,7 +99,6 @@ A type refuses the whole message for one field that does not fit, also where the
 lose the rest, read the fields one by one, with two helpers:
 
 ```kelp
-import Std.Array
 import Std.Json (FromJson, Json, JsonError, ToJson)
 import Std.Map
 

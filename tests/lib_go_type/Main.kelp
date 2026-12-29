@@ -1,1 +1,5 @@
-import Lib.Raw
+import Lib.Raw (Holder)
+
+Int held(Holder holder) {
+  1
+}

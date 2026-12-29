@@ -16,10 +16,20 @@
 /// Their order counts: the first route that fits a request answers it, also where a later one names
 /// the path more exactly. So `at("new", ...)` stands before `part((String name) -> ...)`.
 
-import Lib.Http (Content, Header, Headers, MediaType, Method, NoAnswer, Parts, Request, Response, Status)
+import Lib.Http (
+  Content,
+  Header,
+  Headers,
+  MediaType,
+  Method,
+  NoAnswer,
+  Parts,
+  Request,
+  Response,
+  Status
+)
 import Lib.Internal.Messages
 import Lib.Url (Url)
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Chan (Chan)
 import Std.Go

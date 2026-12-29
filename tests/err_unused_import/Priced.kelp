@@ -1,0 +1,5 @@
+import Stock (Size)
+
+type Offer = Half | Whole
+
+Int all = [Small, Large].length()

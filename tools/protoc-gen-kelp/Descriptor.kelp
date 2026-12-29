@@ -1,7 +1,6 @@
 /// What `protoc` tells a plugin, and what it expects back: the parts of
 /// `google/protobuf/descriptor.proto` and `compiler/plugin.proto` that the generator reads.
 
-import Std.Array
 import Std.Int
 
 type Request(

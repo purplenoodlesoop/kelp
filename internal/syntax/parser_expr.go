@@ -2038,15 +2038,15 @@ func (p *parser) parenPattern() Pattern {
 	return t
 }
 
-// arrayPattern parses "[]", "[a, b]", "[first, ...rest]" and
-// "[first, ...]".
+// arrayPattern parses "[]", "[a, b]", "[first, ...rest]", "[first, ...]" and
+// "[...rest, last]".
 func (p *parser) arrayPattern() Pattern {
 	open := p.advance()
 	a := &ArrayPat{Elems: []Pattern{}}
 	p.commaList(RBracket, func(k Kind) bool { return canStartField(k) || k == Dot }, func() {
 		t := p.cur()
-		if a.Rest != nil {
-			p.errorf(CodeRest, a.Rest.Range, "\"...\" comes last in a pattern")
+		if a.Rest != nil && (t.Kind == Ellipsis || t.Kind == Dot) {
+			p.errorf(CodeRest, a.Rest.Range, "the pattern of an array has one \"...\"")
 		}
 		if t.Kind == Dot && p.peek(1).Kind == Dot {
 			p.advance()
@@ -2055,15 +2055,18 @@ func (p *parser) arrayPattern() Pattern {
 			p.got(LowerIdent)
 			p.lesson(foreign(s, "the rest of an array has three points: [first, ...rest]").
 				WithFix("write ...", diag.TextEdit{Span: s, NewText: "..."}), s.Start, s.End)
-			a.Rest = &Rest{Loc: Loc{s}}
+			a.Rest, a.After = &Rest{Loc: Loc{s}}, 0
 			return
 		}
 		if t.Kind != Ellipsis {
 			a.Elems = append(a.Elems, p.parsePattern())
+			if a.Rest != nil {
+				a.After++
+			}
 			return
 		}
 		p.advance()
-		a.Rest = &Rest{}
+		a.Rest, a.After = &Rest{}, 0
 		switch n := p.cur(); n.Kind {
 		case LowerIdent:
 			p.advance()

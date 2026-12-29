@@ -7,7 +7,6 @@ import Lib.Network (Network)
 import Lib.WireGuard (Change, Device, Peer, PeerChange, PeerSetting, WireGuard, WireGuardError)
 import Lib.X25519 (PrivateKey, PublicKey)
 import Names
-import Std.Array
 import Std.Task
 import Std.Time
 

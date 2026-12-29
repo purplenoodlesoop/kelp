@@ -18,7 +18,7 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 | `SortedMap` | 15 | Map ordered by key | Kelp |
 | `Set` | 11 | Hash set in insertion order | Kelp, on `Map` |
 | `SortedSet` | 14 | Set ordered by item | Kelp, on `SortedMap` |
-| `String` | 25 | Text, counted in characters | Go: `strings`, `unicode/utf8`. Native where Go returns a slice (`split`, `toArray`). Kelp: the rest |
+| `String` | 26 | Text, counted in characters | Go: `strings`, `unicode/utf8`. Native where Go returns a slice (`split`, `toArray`). Kelp: the rest |
 | `Char` | 8 | Single characters | Go: `unicode` |
 | `Bytes` | 13 | Immutable bytes, searched and cut without copying | Go: `bytes` |
 | `Int` | 11 | Parsing, safe division, conversions to `Int` | Go: `strconv`. Native: conversions. Kelp: division |
@@ -26,6 +26,7 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 | `UInt64` | 4 | The same, and parsing | As `Int` |
 | `Float` | 7 | Parsing, formatting, conversions, `nan`, `infinity` | Go: `strconv`, `math` |
 | `Float32` | 1 | Conversion from `Float` | Native |
+| `Math` | 15 | Logarithms and angles of `Float` | Native: Go's `math` |
 | `Bits` | 0 | The class `Bits`, 7 methods | Native |
 | `Json` | 7 | `decode`, `encode`, options, the `Json` tree, 3 classes | Kelp. Native: reading tokens. Go: `strconv` for numbers |
 | `Task` | 12 | Scopes, tasks, timeouts, isolation | Native: `scope`, `spawn`, `await`, `attempt`, `sleep`, `withContext`. Kelp: `all`, `race`, `timeout`, `start`. Go: `context` |
@@ -34,7 +35,7 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 | `Process` | 7 | Arguments, environment variables, console, exit | Go: `os`, `bufio` |
 | `Debug` | 1 | `log` | Native |
 | `Go` | 32 | Pointers, nil, and Go's numbers, bytes, slices, maps, arrays | Native; `update`, `nil` and `optional` are known to the compiler |
-| `Time` | 12 | `Duration`, `Instant`, the effect `Clock` | Go: `time` for the clock and RFC 3339. Kelp: the rest |
+| `Time` | 31 | `Duration`, `Instant`, `Date`, `Weekday`, `Zone`, the effect `Clock` and a limit that goes by it | Go: `time` for the clock, RFC 3339 and zones. Native: the limit. Kelp: the rest |
 | `File` | 14 | Reading, writing, listing, removing, `FileError` | Go: `os`. Kelp: errors, `temporary` |
 | `Random` | 4 | The effect `Random`, a secure and a seeded handler | Go: `crypto/rand`, `math/rand/v2`. Kelp: `pick`, `shuffle` |
 | `Log` | 5 | The effect `Log`, four levels, a JSON-lines handler | Kelp, on `Json`, `Time` and `Process` |
@@ -123,9 +124,9 @@ a small runtime function where neither Kelp nor a wrapper can do it.
     without waiting: under `Time.runClockFrom` a sleep moves `now` on and returns. `Task.sleep` stays
     for code that is about real time. `Task.timeout` goes by the real time under any handler and is
     not affected when the clock is set: it limits work that is under way, and how long that takes no
-    clock of a test can say. `Clock.sleep` is an operation, so its caller needs no `Async`;
+    clock of a test can say. `Time.timeout` is the limit that does go by the handled clock. `Clock.sleep` is an operation, so its caller needs no `Async`;
     `runClock` does, since it waits.
-28. `Time` has calendar days, `Date`, and zones to place them in; it has no months or years to add
+28. `Time` has calendar days, `Date`, with their `Weekday`, and zones to place them in; it has no months or years to add
     and no time of day of its own. `format` writes UTC and `formatIn` the time in a zone; for other
     forms, import Go's `time`.
 29. `Random.run` is always the secure source, so no one has to choose. `Random.pick` returns an

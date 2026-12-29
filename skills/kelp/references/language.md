@@ -6,8 +6,6 @@ For the exact form of a declaration, a pattern, a lambda, a literal or an import
 ## Declaring and building types
 
 ```kelp
-import Std.String
-
 // One variant: the type and its constructor share a name.
 type User(String id, Int age)
 
@@ -74,6 +72,7 @@ Rules that bite:
 ```kelp
 import Std.Array
 import Std.Int
+import Std.String
 
 // Parameter and result types are always written on top-level functions.
 Int total(Array<Int> numbers) {
@@ -90,6 +89,14 @@ String size(Array<String> items) {
     [] -> "none",
     [only] if only != "" -> "just ${only}",
     [first, ...rest] -> "${first} and ${rest.length()} more"
+  }
+}
+
+// The one `...` may stand anywhere: `[first, ..., last]`.
+String list(Array<String> items) {
+  match items {
+    [...before, last] if before != [] -> "${String.join(before, ", ")} and ${last}",
+    else -> String.join(items, "")
   }
 }
 
@@ -170,7 +177,7 @@ into scope, and each one you name bare must be in it: `Instant` in a signature
 needs `import Std.Time (Clock, Instant)`, and `instance ToJson<Id>` needs
 `import Std.Json (ToJson)`. A listed type brings its variants, so matching on
 `Paid` needs its type in the list; otherwise write `Shop.Cart`,
-`Lending.UnknownBook(...)`. `Std.Prelude` alone is
+`Lending.UnknownBook(...)`. A long list may go on over several lines. `Std.Prelude` alone is
 imported for you.
 
 ```kelp shop/Shop/Cart.kelp

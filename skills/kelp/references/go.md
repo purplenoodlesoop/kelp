@@ -69,7 +69,6 @@ and effects.
 
 ```kelp
 import Std.Go
-import Std.String
 import go "net/http" as Http
 import go "net/url" as Url
 import go "sort" as Sort
@@ -207,7 +206,6 @@ effect, and its operations are what the others call.
 
 ```kelp
 import Std.Go
-import Std.String
 import go "errors" as Errors
 
 effect Names {

@@ -153,6 +153,11 @@ func N_Std_Prelude__charText(c Char) string     { return string(rune(c)) }
 
 func N_Std_String_fromArray(cs []Char) string { return string(Cast[[]rune](cs)) }
 
+// N_Std_String__fromAny shares the bytes too, when they are valid.
+func N_Std_String__fromAny(b []byte) string {
+	return Text(unsafe.String(unsafe.SliceData(b), len(b)))
+}
+
 // N_Std_String__fromUtf8 shares the bytes, as _utf8 of Std.Bytes does the other way: neither
 // ever changes.
 func N_Std_String__fromUtf8(b []byte) struct {

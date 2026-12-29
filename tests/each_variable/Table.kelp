@@ -1,8 +1,6 @@
 /// Tables of typed rows, as a wrapper of a database has them: the columns are
 /// those of the row, so a program says the row alone.
 
-import Std.Array
-import Std.String
 
 type Column<a>(String name, String fn(a) write)
 

@@ -6,7 +6,6 @@
 
 import Std.Go
 import Std.Int
-import Std.String
 import go "example.org/filter/tunnel" as Tunnel
 
 /// The first two numbers of the addresses in a network, 10.20.0.0/16.

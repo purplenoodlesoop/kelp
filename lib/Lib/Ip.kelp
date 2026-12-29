@@ -5,7 +5,6 @@
 
 import Std.Bytes (Binary, Bytes)
 import Std.Int
-import Std.String
 import go "net/netip" as Netip
 
 /// An IPv4 or IPv6 address. IPv4 sorts before IPv6, each in the order of its bits.

@@ -542,20 +542,39 @@ Int x = 1
 == import dotted names
 import Std.Array.map
 
-Int x = 1
+Array<Int> x = Array.range(0, 1)
 
 == import function list
 import Std.Array (length)
 
-Int x = 1
+Array<Int> x = Array.range(0, 1)
 
 == import hiding
 import Std.Array hiding (map)
 
-Int x = 1
+Array<Int> x = Array.range(0, 1)
 
 == import qualified
 import qualified Std.Array as A
+
+Array<Int> x = A.range(0, 1)
+
+== an import that is not used
+/// Counts words.
+
+import Std.Array
+import Std.String
+
+Int count(String text) {
+  text.words().length() // not Array.length(text.words())
+}
+
+String joined(Array<String> words) {
+  String.join(words, " ")
+}
+
+== the only import, not used
+import Shop (Item) // for the shop
 
 Int x = 1
 
@@ -1083,7 +1102,7 @@ Int x = 1
 == import a list from a module
 import Std.Array (length, isEmpty)
 
-Int x = 1
+Array<Int> x = Array.range(0, 1)
 
 == map type without its import
 Int f(Map<String, Int> m) {
@@ -3088,4 +3107,82 @@ instance Shape<Option<a>>[Shape<a>] {
 
 String f() {
   Some(1).shape()
+}
+
+== a match on the last item that forgets one
+Bool f(Array<Bool> xs) {
+  match xs {
+    [] -> True,
+    [..., True] -> True
+  }
+}
+
+== two rests in a pattern
+Int f(Array<Int> xs) {
+  match xs {
+    [...before, 0, ...after] -> before.length() + after.length(),
+    else -> 0
+  }
+}
+
+== a handler with an effect of its action, given to map
+effect Log {
+  write(String line)
+}
+
+effect Memory {
+  Int read()
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read() -> {
+      Log.write("read")
+      1
+    }
+  }
+}
+
+Int all[Log](Array<Int fn[Memory, Log]()> jobs) {
+  jobs.map(run).sum()
+}
+
+== a handler with an effect of its action, in a field
+effect Log {
+  write(String line)
+}
+
+effect Memory {
+  Int read()
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read() -> {
+      Log.write("read")
+      1
+    }
+  }
+}
+
+type World<a>(a fn[Log](a fn[Memory, Log]()) around)
+
+World<Int> world = World(around = run)
+
+== a handler that lacks an effect which its action has
+effect Log {
+  write(String line)
+}
+
+effect Memory {
+  Int read()
+}
+
+a run[r](a fn[Memory, Log, r]() action) {
+  match action() {
+    Memory.read() -> {
+      Log.write("read")
+      1
+    }
+  }
 }

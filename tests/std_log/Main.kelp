@@ -1,6 +1,5 @@
 // Std.Log with a handler of a test.
 
-import Std.Array
 import Std.Log (Log, LogLevel)
 
 (a, Array<(LogLevel, String)>) logged[r](a fn[Log, r]() action) {

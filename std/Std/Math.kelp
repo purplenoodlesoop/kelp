@@ -1,0 +1,52 @@
+/// Functions of `Float` from Go's `math`. Angles are in radians. The last digit of a result may
+/// differ between machines. Rounding, `squareRoot` and `power` are methods of the class
+/// `Fractional`.
+
+/// The ratio of a circle's circumference to its diameter.
+Float pi = 3.141592653589793
+
+/// The base of the natural logarithm.
+Float e = 2.718281828459045
+
+// The functions without a body are natives, in rt/math.go.
+
+/// `e` to the power of the value.
+Float exponential(Float value)
+
+/// The natural logarithm: `-Float.infinity` for 0, NaN for a negative number.
+Float logarithm(Float value)
+
+/// The logarithm to the base 2, exact for a power of 2.
+Float logarithm2(Float value)
+
+/// The logarithm to the base 10.
+Float logarithm10(Float value)
+
+Float sine(Float angle)
+
+Float cosine(Float angle)
+
+Float tangent(Float angle)
+
+/// The angle from -pi/2 to pi/2 with this sine, NaN for a value outside -1 to 1.
+Float arcSine(Float value)
+
+/// The angle from 0 to pi with this cosine, NaN for a value outside -1 to 1.
+Float arcCosine(Float value)
+
+/// The angle from -pi/2 to pi/2 with this tangent. For the direction to a point, `arcTangent2`.
+Float arcTangent(Float value)
+
+/// The angle from -pi to pi between the x axis and the line from the origin to the point. The `y`
+/// comes first.
+Float arcTangent2(Float y, Float x)
+
+/// The angle in radians of one in degrees.
+Float radians(Float degrees) {
+  degrees * (pi / 180.0)
+}
+
+/// The angle in degrees of one in radians.
+Float degrees(Float radians) {
+  radians * (180.0 / pi)
+}

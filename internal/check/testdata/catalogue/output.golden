@@ -573,6 +573,17 @@ Main.kelp:1:8: error[E0113]: an import is always qualified: import Std.Array giv
 1 | import qualified Std.Array as A
   |        ^~~~~~~~~
     fix: remove qualified
+== an import that is not used
+Main.kelp:3:1: error[E0224]: Std.Array is imported and not used
+3 | import Std.Array
+  | ^~~~~~~~~~~~~~~~
+    note: a function that is called after a dot, x.f(y), needs no import
+    fix: remove the import
+== the only import, not used
+Main.kelp:1:1: error[E0224]: Shop is imported and not used
+1 | import Shop (Item) // for the shop
+  | ^~~~~~~~~~~~~~~~~~
+    fix: remove the import
 == module header
 Main.kelp:1:1: error[E0123]: a file has no "module" line: Shop/Cart.kelp is the module Shop.Cart
 1 | module Main where
@@ -2388,3 +2399,36 @@ Main.kelp:10:11: error[E0304]: no instance Shape<Int>
    |           ^~~~~
     note: required by Shape<Option<Int>>
     note: a number is of the type Int where nothing says another; state it in a binding, with the type before the name: UInt16 port = 80
+== a match on the last item that forgets one
+Main.kelp:2:3: error[E0450]: this match does not cover every case: [..., False] is missing
+2 |   match xs {
+  |   ^~~~~~~~
+    note: add an arm `[..., False] -> ...`, or an `else -> ...` arm
+== two rests in a pattern
+Main.kelp:3:6: error[E0132]: the pattern of an array has one "..."
+3 |     [...before, 0, ...after] -> before.length() + after.length(),
+  |      ^~~~~~~~~
+== a handler with an effect of its action, given to map
+Main.kelp:19:12: error[E0400]: run requires Log itself, and the function that it is given requires a second one
+19 |   jobs.map(run).sum()
+   |            ^~~
+Main.kelp:9:3: note: run requires Log itself
+    note: each needs a handler, and there is one here
+    note: to make them one, name Log in the type of the parameter of run, too: a fn[Log, Memory, r]()
+    fix: name Log in the parameter of run
+== a handler with an effect of its action, in a field
+Main.kelp:20:35: error[E0400]: run requires Log itself, and the function that it is given requires a second one
+20 | World<Int> world = World(around = run)
+   |                                   ^~~
+Main.kelp:9:3: note: run requires Log itself
+    note: each needs a handler, and there is one here
+    note: to make them one, name Log in the type of the parameter of run, too: a fn[Log, Memory, r]()
+    fix: name Log in the parameter of run
+== a handler that lacks an effect which its action has
+Main.kelp:10:9: error[E0400]: the effect Log is not handled: run does not require it
+10 |   match action() {
+   |         ^~~~~~~~
+Main.kelp:9:6: note: run may perform only [Memory, r]
+Main.kelp:12:7: note: run performs Log, too
+    note: or handle it here: match action() with an arm for each operation: Log.write(_) -> ...
+    fix: add Log to the requirements of run

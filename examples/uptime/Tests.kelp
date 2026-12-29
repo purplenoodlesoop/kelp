@@ -5,13 +5,11 @@ import Lib.Http (Http, HttpError, Method, NoAnswer, Patience, Status)
 import Lib.Http.Server as Server (CannotListen, Listen)
 import Lib.Ip (Endpoint)
 import Lib.Url (Url)
-import Std.Array
 import Std.Chan
 import Std.File (FileError)
 import Std.Log (Log)
 import Std.Map
 import Std.Set
-import Std.String
 import Std.Task
 import Std.Test
 import Std.Time (Clock, Instant)

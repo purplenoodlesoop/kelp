@@ -1,7 +1,5 @@
 /// Greetings, for programs that want to be polite.
 
-import Std.String
-
 /// Greets by name; whoever has none is a stranger.
 String greeting(String name) {
   if name.trim().isEmpty() { "Hello, stranger." } else { "Hello, ${name.trim()}." }

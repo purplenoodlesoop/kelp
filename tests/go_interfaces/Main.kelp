@@ -1,9 +1,7 @@
 // A Go value stands wherever a Go interface is expected that it implements, not
 // only in a call of Go. And an error that Go gives a function is an Option.
 
-import Std.Array
 import Std.Go
-import Std.Map (Map)
 import go "errors" as Errors
 import go "io" as Io
 import go "io/fs" as Fs

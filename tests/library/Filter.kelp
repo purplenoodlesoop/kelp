@@ -2,11 +2,9 @@
 // whose network can be changed while they pass, and one operation for
 // each thing that a call from Go or C can do.
 
-import Std.Array
 import Std.Int
 import Std.UInt8
 import Std.Go
-import Std.String
 import Std.Task
 import go "errors" as Errors
 import go "example.org/e2e/library/device" as Device

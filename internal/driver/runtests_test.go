@@ -25,8 +25,8 @@ func testsOf(t *testing.T, sums string) string {
 	dir, out := t.TempDir(), t.TempDir()
 	for name, text := range map[string]string{
 		"go.mod":    "module example.org/p\n\ngo 1.23\n",
-		"Sums.kelp": sums,
-		"Main.kelp": "import Sums\n\nmain[Go]() {\n  ()\n}\n",
+		"Sums.kelp": sums + "\nnothing() {\n  ()\n}\n",
+		"Main.kelp": "import Sums\n\nmain[Go]() {\n  Sums.nothing()\n}\n",
 	} {
 		writeFile(t, filepath.Join(dir, name), text)
 	}

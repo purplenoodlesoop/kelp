@@ -1,0 +1,15 @@
+/// What the shop has.
+
+type Size =
+  | Small
+  | Large
+
+class Priced<a> {
+  Int price(a item)
+}
+
+instance Priced<Size> {
+  price(size) { if size == Large { 5 } else { 3 } }
+}
+
+Int left = 7

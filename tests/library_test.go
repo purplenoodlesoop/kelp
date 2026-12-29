@@ -256,7 +256,6 @@ func TestLibraryElsewhere(t *testing.T) {
 }
 
 const words = `import Std.Array
-import Std.Go
 import Std.String
 
 effect Words {

@@ -1,0 +1,47 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 1,
+    "stdout": "",
+    "diagnostics": [
+      {
+        "code": "E0224",
+        "file": "Main.kelp",
+        "line": 4,
+        "col": 1,
+        "message": "Priced is imported and not used"
+      },
+      {
+        "code": "E0224",
+        "file": "Main.kelp",
+        "line": 10,
+        "col": 1,
+        "message": "Stock is imported and not used"
+      },
+      {
+        "code": "E0224",
+        "file": "Main.kelp",
+        "line": 11,
+        "col": 1,
+        "message": "Std.Array is imported and not used"
+      },
+      {
+        "code": "E0224",
+        "file": "Main.kelp",
+        "line": 13,
+        "col": 1,
+        "message": "Std.String is imported and not used"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "files": "steps/1",
+      "want": {
+        "exit": 0,
+        "stdout": "8\n",
+        "diagnostics": []
+      }
+    }
+  ]
+}

@@ -75,6 +75,10 @@ type Config struct {
 	// main is an ordinary function.
 	Entry bool
 
+	// Reduced is set when bodies were left out of the module, with which its
+	// imports may have been used.
+	Reduced bool
+
 	// Library is set instead of Entry for the entry module of a library
 	// that Go calls: its function library is then checked (E0223), and the core
 	// gets Module.Library and the function core.LibraryStart.
@@ -127,6 +131,7 @@ func Check(cfg *Config, m *syntax.Module) (*Result, []diag.Diagnostic) {
 		c.add(diag.Errorf(codeBug, span, "internal compiler error: a type here could not be worked out, and nothing says why").
 			WithNote("this is a bug in the compiler, not in your program; please report it with the program"))
 	}
+	c.unusedImports()
 	ds := c.sortedDiags()
 	res := &Result{Interface: c.iface}
 	if !diag.HasErrors(ds) {

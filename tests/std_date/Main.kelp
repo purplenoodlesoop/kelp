@@ -4,7 +4,7 @@
 import Std.Array
 import Std.Json
 import Std.Test
-import Std.Time (Date, Instant, Zone)
+import Std.Time (Date, Instant, Weekday, Zone)
 
 Date day(String text) {
   match Time.parseDate(text) {
@@ -128,4 +128,20 @@ instantsAreShownInAZone[Test]() {
   Test.forAll((Instant instant) ->
     Test.assertEqual(Some(instant), Time.parse(instant.formatIn(west)))
   )
+}
+
+everyDayIsADayOfTheWeek[Test]() {
+  Test.assertEqual(Thursday, day("1970-01-01").weekday())
+  Test.assertEqual(Wednesday, day("1969-12-31").weekday())
+  Test.assertEqual(Tuesday, day("2026-12-22").weekday())
+  Test.assertEqual(Tuesday, day("2028-02-29").weekday())
+  Test.assertEqual(Saturday, day("0000-01-01").weekday())
+  monday = day("2026-12-21")
+  week = [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday]
+  Test.assertEqual(week, Array.range(0, 7).map((later) -> monday.addDays(later).weekday()))
+  Test.assertEqual(week, week.sort((weekday) -> weekday))
+  Test.forAll((Date any) -> {
+    Test.assertEqual(any.weekday(), any.addDays(-7).weekday())
+    Test.assert(any.weekday() != any.addDays(1).weekday())
+  })
 }

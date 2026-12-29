@@ -1,10 +1,19 @@
 // What the types of Lib.Http and Lib.Http.Server refuse.
 
-import Lib.Http (ClientOptions, Header, Http, HttpError, Method, Patience, Request, Security, Status)
+import Lib.Http (
+  ClientOptions,
+  Header,
+  Http,
+  HttpError,
+  Method,
+  Patience,
+  Request,
+  Security,
+  Status
+)
 import Lib.Http.Server (Route)
 import Lib.Url
 import Std.Bytes
-import Std.String
 import Std.Time
 
 type Own(Header<Int> attempt)

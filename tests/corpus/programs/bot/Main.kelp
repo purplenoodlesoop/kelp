@@ -1,6 +1,5 @@
 // A bot that does sums, tested against a server that plays Telegram.
 
-import Std.Array
 import Std.Go
 import Std.Int
 import Std.String

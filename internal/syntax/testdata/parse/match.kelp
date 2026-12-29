@@ -27,6 +27,8 @@ Int patterns(Value p) {
     [first, ...rest] -> 24,
     [...all] -> 25,
     [first, ...] -> 0,
+    [...rest, last] -> 30,
+    [first, ..., _, last] -> 31,
     Some(1 | 2) -> 26,
     Circle(...) | Rect(...) -> 27,
     1 | 2 | 3 -> 28,

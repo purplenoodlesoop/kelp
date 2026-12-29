@@ -49,6 +49,9 @@ func (c *checker) typeHomes(t types.Type) []string {
 	if con.Name.Module == types.PreludeModule && typeModules[con.Name.Name] {
 		if home := "Std." + con.Name.Name; !strings.HasPrefix(c.name, "Std.") || home == c.name ||
 			slices.ContainsFunc(c.imports, func(i *importInfo) bool { return i.path == home }) {
+			if strings.HasPrefix(c.name, "Std.") {
+				c.leaned[home] = true
+			}
 			return []string{home}
 		}
 		return nil

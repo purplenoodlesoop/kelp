@@ -3,7 +3,6 @@
 import Lib.Sqlite (Sqlite, SqliteError, Stored, Table)
 import Reading (Order, Orders, Size)
 import Std.Json
-import Std.Process
 import Std.Task
 import Std.Time
 

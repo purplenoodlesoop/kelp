@@ -62,14 +62,15 @@ type planParts struct {
 	tuple bool
 	rec   []string // labels
 	array bool
+	after int // array: so many of the parts are its last elements
 	rests []arrayRest
 	next  plan
 }
 
-// arrayRest is an array without its first elements.
+// arrayRest is an array without its first and its last elements.
 type arrayRest struct {
-	from int
-	o    *occ
+	from, after int
+	o           *occ
 }
 
 // planTest chooses the first case whose condition holds, otherwise other;
@@ -521,11 +522,12 @@ func (p *planner) lits(rows []matchRow, occs []*occ, col int) plan {
 // same rows match are one case.
 func (p *planner) arrays(rows []matchRow, occs []*occ, col int) plan {
 	o := occs[col]
-	most := 0
+	most, before, after := 0, 0, 0
 	for _, r := range rows {
 		if q, ok := r.pats[col].(*core.PArray); ok {
 			if n := len(q.Elems); q.HasRest {
-				most = max(most, n)
+				before, after = max(before, n-q.After), max(after, q.After)
+				most = max(most, n, before+after)
 			} else {
 				most = max(most, n+1)
 			}
@@ -566,23 +568,35 @@ func (p *planner) arrays(rows []matchRow, occs []*occ, col int) plan {
 			all = false
 			continue
 		}
+		// Of one length every part has its place from the beginning.
 		n := &planParts{of: o, array: true}
-		size := 0
-		var sub []matchRow
+		size, last := 0, func(q *core.PArray) int {
+			if s.from == s.to {
+				return 0
+			}
+			return q.After
+		}
 		for _, i := range s.rows {
 			if q, ok := rows[i].pats[col].(*core.PArray); ok {
-				size = max(size, len(q.Elems))
+				n.after = max(n.after, last(q))
+				if size = max(size, len(q.Elems)-last(q)); s.from == s.to && q.After > 0 {
+					size = s.from
+				}
 			}
 		}
+		var sub []matchRow
+		size += n.after
 		n.parts = make([]*occ, size)
 		for _, i := range s.rows {
 			r := rows[i]
 			subs := make([]core.Pattern, size)
 			binds := r.binds
 			if q, ok := r.pats[col].(*core.PArray); ok {
-				copy(subs, q.Elems)
+				first := len(q.Elems) - q.After
+				copy(subs, q.Elems[:first])
+				copy(subs[size-q.After:], q.Elems[first:])
 				if v := p.e.boundVar(q); v != nil {
-					binds = append(slices.Clip(binds), varOcc{v, n.restFrom(len(q.Elems), v.Type)})
+					binds = append(slices.Clip(binds), varOcc{v, n.restFrom(first, q.After, v.Type)})
 				}
 			}
 			p.look(n.parts, subs)
@@ -594,15 +608,16 @@ func (p *planner) arrays(rows []matchRow, occs []*occ, col int) plan {
 	return p.finish(o, cases, restRows(rows, col), rest, all)
 }
 
-// restFrom is the part of the array after its first n elements.
-func (n *planParts) restFrom(from int, t types.Type) *occ {
+// restFrom is the part of the array after its first elements and before its
+// last ones.
+func (n *planParts) restFrom(from, after int, t types.Type) *occ {
 	for _, r := range n.rests {
-		if r.from == from {
+		if r.from == from && r.after == after {
 			return r.o
 		}
 	}
 	o := &occ{typ: t}
-	n.rests = append(n.rests, arrayRest{from, o})
+	n.rests = append(n.rests, arrayRest{from, after, o})
 	return o
 }
 
@@ -1026,12 +1041,22 @@ func (w *matchWriter) parts(b *block, t *planParts) {
 			var c gexpr
 			if o != nil {
 				el := f.e.norm(view{t.of.typ, f.env}).args[0]
-				c = pure(f.e.conv(paren(subj.code)+"["+itoa(i)+"]", el, view{o.typ, f.env}))
+				at := itoa(i)
+				if back := len(t.parts) - i; back <= t.after {
+					at = "len(" + subj.code + ")-" + itoa(back)
+				}
+				c = pure(f.e.conv(paren(subj.code)+"["+at+"]", el, view{o.typ, f.env}))
 			}
 			codes = append(codes, c)
 		}
 		for _, r := range t.rests {
-			r.o.code = pure(paren(subj.code) + "[" + itoa(r.from) + ":]")
+			end := ""
+			if r.after > 0 {
+				// No room after the end, which an item added there would take.
+				end = "len(" + subj.code + ")-" + itoa(r.after)
+				end += ":" + end
+			}
+			r.o.code = pure(paren(subj.code) + "[" + itoa(r.from) + ":" + end + "]")
 		}
 	default:
 		for _, l := range t.rec {

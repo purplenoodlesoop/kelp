@@ -410,6 +410,13 @@ func (c *checker) reportSecond(x *ctx, call *effectCall, label types.Type) bool 
 	if allowed == 0 {
 		return false
 	}
+	for _, k := range x.b.calls {
+		for _, a := range k.args {
+			if within(k.whole, call.whole) && c.valueTwice(x.b, core.SpanOf(a), a, label) {
+				return true
+			}
+		}
+	}
 	shown := c.show(label)[0]
 	if c.inTypeArgument(x.b, call.whole, label, shown) {
 		return true
@@ -463,7 +470,50 @@ func (c *checker) secondIn(x *ctx, span diag.Span, ce core.Expr, label types.Typ
 		whole = span.Join(core.SpanOf(l.Body)) // that of a step "with" is below it
 	}
 	ls := append(c.leaks(x.b, whole, label, nil), c.leaksOf(x.b, ce, label, nil)...)
-	return allowed > 0 && c.blame(x, &effectCall{span: span, whole: whole}, ls, label, allowed)
+	return allowed > 0 && (c.blame(x, &effectCall{span: span, whole: whole}, ls, label, allowed) || c.valueTwice(x.b, span, ce, label))
+}
+
+// valueTwice reports a function that is not called but given on, jobs.map(run), when it
+// is what makes two of one effect: it requires label, and so may the action that
+// it takes, whose type does not name it.
+func (c *checker) valueTwice(b *body, span diag.Span, fn core.Expr, label types.Type) bool {
+	if y, ok := fn.(*coerceExpr); ok {
+		fn = y.x
+	}
+	s := c.beside(fn, label)
+	if s == nil {
+		return false
+	}
+	if slices.Contains(b.seconds, span) {
+		return true
+	}
+	b.seconds = append(b.seconds, span)
+	shown, p, name := c.show(label)[0], c.printer(), c.calleeText(fn)
+	d := diag.Errorf(CodeUnhandledEffect, span, "%s requires %s itself, and the function that it is given requires a second one", name, shown)
+	module := ""
+	if g, ok := bare(fn).(*core.Global); ok {
+		module = g.Name.Module
+	}
+	if _, decl := c.calleeDecl(fn); decl != nil {
+		d = d.WithRelated(decl.Name.Span(), "%s requires %s itself", name, shown)
+	}
+	d = d.WithNote("each needs a handler, and there is one here")
+	if strings.HasPrefix(module, "Std.") || strings.HasPrefix(module, "Lib.") {
+		c.add(d.WithNote("handle the second one inside the function that %s is given", name))
+		return true
+	}
+	in := ""
+	if module != "" && module != c.name {
+		in = ", in " + module
+	}
+	var params []string
+	for _, i := range s.params {
+		params = append(params, p.Type(withEffect(s.fn.Params[i], s.row, s.own, s.own)))
+	}
+	text := p.Type(s.own)
+	d = d.WithNote("to make them one, name %s in the type of the parameter of %s, too%s: %s", text, name, in, strings.Join(params, " and "))
+	c.add(c.nameFix(d, s, name, text))
+	return true
 }
 
 // blame reports the call among ls that makes two of one effect, of which more

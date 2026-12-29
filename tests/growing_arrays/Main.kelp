@@ -2,7 +2,6 @@
 
 import Std.Array
 import Std.Map (Map)
-import Std.Int
 
 type Report(Array<Int> kept, Int seen)
 

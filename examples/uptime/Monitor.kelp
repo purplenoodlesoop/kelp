@@ -1,7 +1,6 @@
 /// The rules of the service: when a site is checked and what a request changes. All of it is pure.
 /// `step` takes what happened and says what to do about it, and the task in `Service` does it.
 
-import Std.Array
 import Std.Map (Map)
 import Std.Set (Set)
 import Std.Time (Instant)

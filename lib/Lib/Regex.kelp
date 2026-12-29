@@ -1,0 +1,208 @@
+/// Finding, taking apart and replacing pieces of text by their form.
+///
+///     Pattern number = Many(OneOf([Digit]))
+///
+///     Pattern version = Sequence([Kept(number), Text("."), Kept(number)])
+///
+///     version.findAll("from 1.12 to 2.0").map((found) -> found.text)      // ["1.12", "2.0"]
+///
+///     match version.read(text) {
+///       Some([Some(major), Some(minor)]) -> ...,
+///       else -> ...
+///     }
+///
+/// A pattern is data, so none can be written wrong, and a text in it is only that text. Looking takes
+/// time in proportion to the text, whatever the pattern. Each call prepares the pattern anew, which
+/// takes some microseconds.
+
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.Int
+import Std.String
+import go "regexp" as Regexp
+import go "strconv" as Strconv
+
+/// The form of a piece of text.
+type Pattern =
+  /// Exactly this text.
+  | Text(String)
+  /// One character of these. Of none of them when the list is empty, which fits nowhere.
+  | OneOf(Array<Characters>)
+  /// One character that is none of these; with an empty list any one, the end of a line too.
+  | NoneOf(Array<Characters>)
+  /// One after another.
+  | Sequence(Array<Pattern>)
+  /// The first of these that fits.
+  | Either(Array<Pattern>)
+  /// Once or more, as often as it fits.
+  | Many(Pattern)
+  /// This or nothing. `Maybe(Many(part))` is any number of times.
+  | Maybe(Pattern)
+  /// Every `Many` and `Maybe` inside takes as little as possible, and not as much.
+  | Shortest(Pattern)
+  /// Capital and small letters are the same inside.
+  | AnyCase(Pattern)
+  /// What this part finds is given back, in `Found.kept`.
+  | Kept(Pattern)
+  /// Nothing, at the beginning or the end of the text.
+  | Start
+  | End
+  /// Nothing, at the beginning or the end of a line.
+  | LineStart
+  | LineEnd
+
+/// Kinds of characters.
+type Characters =
+  /// `0` to `9`.
+  | Digit
+  /// Letters of every script, as `Char.isLetter` has them, and those of them that are capital or small.
+  | Letter
+  | Upper
+  | Lower
+  /// Spaces, tabs, ends of lines and the like, as `Char.isSpace` has them.
+  | Space
+  /// Each character of this text.
+  | Among(String)
+  /// Those from the first to the last, both included.
+  | From(Char first, Char last)
+
+/// A piece of a text that has the form: what it is, and for each `Kept` of the pattern, in the order
+/// in which they are written, what that found. `None` is for one that was not needed, as in another
+/// branch of an `Either`; of one inside a `Many` it is the last.
+type Found(String text, Array<Option<String>> kept)
+
+/// The part as often as this, and nothing for a count of zero or less.
+Pattern times(Pattern part, Int count) {
+  Sequence(Array.repeat(part, count))
+}
+
+/// The part at least as often as the first count and at most as often as the second.
+Pattern between(Pattern part, Int least, Int most) {
+  Sequence(Array.repeat(part, least) ++ Array.repeat(Maybe(part), most - least.max(0)))
+}
+
+/// Whether the whole text has the form.
+Bool fits(Pattern pattern, String text) {
+  pattern.read(text) != None
+}
+
+/// Whether a piece of the text has the form.
+Bool isIn(Pattern pattern, String text) {
+  written = pattern._written()
+  Go.pure("the expression is made from a text and used up here", () ->
+    Regexp.MustCompile(written).MatchString(text)
+  )
+}
+
+/// What the `Kept` parts found when the whole text has the form, as in `Found`.
+Option<Array<Option<String>>> read(Pattern pattern, String text) {
+  Sequence([Start, pattern, End]).find(text).map((found) -> found.kept)
+}
+
+/// The first piece that has the form.
+Option<Found> find(Pattern pattern, String text) {
+  pattern._pieces(text, 1).get(0).map(((_, found)) -> found)
+}
+
+/// Every piece that has the form, from left to right. They do not overlap.
+Array<Found> findAll(Pattern pattern, String text) {
+  pattern._pieces(text, -1).map(((_, found)) -> found)
+}
+
+/// The text with every piece that has the form changed.
+String replace[r](Pattern pattern, String text, String fn[r](Found) change) {
+  pieces = pattern._pieces(text, -1)
+  changed = pieces.map(((before, found)) -> before ++ change(found))
+  String.join(changed, "") ++ _after(text, pieces)
+}
+
+/// The pieces of the text between those that have the form: one more than there are of these, and
+/// empty where nothing is between two of them.
+Array<String> split(Pattern pattern, String text) {
+  pieces = pattern._pieces(text, -1)
+  pieces.map(((before, _)) -> before) ++ [_after(text, pieces)]
+}
+
+// Each piece with the text between it and the one before.
+Array<(String, Found)> _pieces(Pattern pattern, String text, Int limit) {
+  written = pattern._written()
+  // For each the places in bytes where it begins and ends, then those of its parts, or -1.
+  Array<Array<Int>> places = Go.pure("the expression is made from a text and used up here", () ->
+    Regexp.MustCompile(written)
+      .FindAllStringSubmatchIndex(text, limit)
+      .sliceToArray()
+      .map((place) -> place.sliceToArray().map(Go.toInt))
+  )
+  bytes = Bytes.fromString(text)
+  piece = (Int start, Int end) -> String.fromBytes(bytes.slice(start, end)).getOr("")
+  (found, _) = places.fold(([], 0), ((all, end), place) -> match place {
+    [from, to, ...parts] -> {
+      kept = parts
+        .chunk(2)
+        .map((part) -> match part {
+          [start, last] if start >= 0 -> Some(piece(start, last)),
+          else -> None
+        })
+      (all ++ [(piece(end, from), Found(text = piece(from, to), kept))], to)
+    },
+    else -> (all, end)
+  })
+  found
+}
+
+// What follows the last of the pieces.
+String _after(String text, Array<(String, Found)> pieces) {
+  seen = pieces.fold(0, (sum, (before, found)) ->
+    sum + Bytes.fromString(before).length() + Bytes.fromString(found.text).length()
+  )
+  bytes = Bytes.fromString(text)
+  String.fromBytes(bytes.slice(seen, bytes.length())).getOr("")
+}
+
+// The pattern in the language of Go's regexp.
+String _written(Pattern pattern) {
+  match pattern {
+    Text(text) -> "(?:${Regexp.QuoteMeta(text)})",
+    OneOf(characters) -> match _class(characters) {
+      "" -> "[^\\x{0}-\\x{10ffff}]",
+      else listed -> "[${listed}]"
+    },
+    NoneOf(characters) -> match _class(characters) {
+      "" -> "(?s:.)",
+      else listed -> "[^${listed}]"
+    },
+    Sequence(parts) -> "(?:${String.join(parts.map(_written), "")})",
+    Either([]) -> OneOf([])._written(),
+    Either(parts) -> "(?:${String.join(parts.map(_written), "|")})",
+    Many(part) -> "(?:${part._written()})+",
+    Maybe(part) -> "(?:${part._written()})?",
+    Shortest(part) -> "(?U:${part._written()})",
+    AnyCase(part) -> "(?i:${part._written()})",
+    Kept(part) -> "(${part._written()})",
+    Start -> "\\A",
+    End -> "\\z",
+    LineStart -> "(?m:^)",
+    LineEnd -> "(?m:$)"
+  }
+}
+
+// What stands in the brackets.
+String _class(Array<Characters> characters) {
+  String.join(
+    characters.map((kind) -> match kind {
+      Digit -> "0-9",
+      Letter -> "\\p{L}",
+      Upper -> "\\p{Lu}",
+      Lower -> "\\p{Ll}",
+      Space -> "\\t-\\r\\x{85}\\p{Z}",
+      Among(text) -> String.join(text.toArray().map(_code), ""),
+      From(first, last) -> if first > last { "" } else { "${_code(first)}-${_code(last)}" }
+    }),
+    ""
+  )
+}
+
+String _code(Char character) {
+  "\\x{${Strconv.FormatInt(Int.fromChar(character), 16)}}"
+}

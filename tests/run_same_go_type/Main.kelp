@@ -2,7 +2,6 @@
 // Kelp, so failing with one never reaches the handler of the other, however
 // the call gets there.
 
-import Std.Array
 import Std.Go
 import Attempts (Runner)
 import go "fmt" as Fmt

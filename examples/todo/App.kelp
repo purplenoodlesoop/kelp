@@ -1,7 +1,6 @@
 /// Carrying out a command: what it does to the stored tasks and what it says. The store and the
 /// clock are effects, so tests run this without files and at a time of their choosing.
 
-import Std.Array
 import Std.String
 import Std.Time (Clock, Date, Zone)
 import Command (Command)

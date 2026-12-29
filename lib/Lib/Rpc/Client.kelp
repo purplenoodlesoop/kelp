@@ -10,11 +10,19 @@ import Lib.Internal.Server
 import Lib.Internal.Trust
 import Lib.Internal.Waiting
 import Lib.Protobuf (Message)
-import Lib.Rpc (Address, BidiStreaming, Calling, ClientStreaming, RpcError, Status, Streaming, Unary)
+import Lib.Rpc (
+  Address,
+  BidiStreaming,
+  Calling,
+  ClientStreaming,
+  RpcError,
+  Status,
+  Streaming,
+  Unary
+)
 import Std.Bytes (Bytes)
 import Std.Chan (Chan)
 import Std.Go
-import Std.String
 import Std.Task
 import Std.Time (Duration)
 import go "bytes" as GoBytes

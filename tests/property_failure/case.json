@@ -12,7 +12,7 @@
         "test": "small",
         "pure": true,
         "status": "fail",
-        "line": 9,
+        "line": 8,
         "message": "assertion failed\nproperty failed for the input: 10\nafter 17 cases and 1 shrinking step; testSeed = 42"
       },
       {
@@ -20,7 +20,7 @@
         "test": "shortArrays",
         "pure": true,
         "status": "fail",
-        "line": 13,
+        "line": 12,
         "message": "assertion failed\nproperty failed for the input: [0, 0, 0]\nafter 9 cases and 4 shrinking steps; testSeed = 42"
       },
       {
@@ -28,7 +28,7 @@
         "test": "noSeven",
         "pure": true,
         "status": "fail",
-        "line": 17,
+        "line": 16,
         "message": "assertion failed\nproperty failed for the input: \"a\"\nafter 2 cases and 1 shrinking step; testSeed = 42"
       },
       {
@@ -36,7 +36,7 @@
         "test": "sumStaysSmall",
         "pure": true,
         "status": "fail",
-        "line": 23,
+        "line": 22,
         "message": "assertEqual failed\n  expected: True\n  actual:   False\nproperty failed for the input: (5, 5)\nafter 11 cases and 3 shrinking steps; testSeed = 42"
       },
       {
@@ -44,15 +44,15 @@
         "test": "crashes",
         "pure": true,
         "status": "fail",
-        "line": 27,
-        "message": "Main.kelp:28: integer divide by zero\nproperty failed for the input: 0\nafter 1 case and 0 shrinking steps; testSeed = 42"
+        "line": 26,
+        "message": "Main.kelp:27: integer divide by zero\nproperty failed for the input: 0\nafter 1 case and 0 shrinking steps; testSeed = 42"
       },
       {
         "module": "Main",
         "test": "options",
         "pure": true,
         "status": "fail",
-        "line": 32,
+        "line": 31,
         "message": "assertEqual failed\n  expected: None\n  actual:   Some(0)\nproperty failed for the input: Some(0)\nafter 1 case and 0 shrinking steps; testSeed = 42"
       },
       {
@@ -60,7 +60,7 @@
         "test": "floats",
         "pure": true,
         "status": "fail",
-        "line": 36,
+        "line": 35,
         "message": "assertion failed\nproperty failed for the input: 3.9702468230720727\nafter 7 cases and 0 shrinking steps; testSeed = 42"
       },
       {
@@ -68,7 +68,7 @@
         "test": "functions",
         "pure": true,
         "status": "fail",
-        "line": 40,
+        "line": 39,
         "message": "assertion failed\nproperty failed for the input: \u003cfunction\u003e\nafter 8 cases and 0 shrinking steps; testSeed = 42"
       },
       {
@@ -76,7 +76,7 @@
         "test": "unsigned",
         "pure": true,
         "status": "fail",
-        "line": 44,
+        "line": 43,
         "message": "assertion failed\nproperty failed for the input: 10\nafter 15 cases and 0 shrinking steps; testSeed = 42"
       },
       {
@@ -84,7 +84,7 @@
         "test": "characters",
         "pure": true,
         "status": "fail",
-        "line": 48,
+        "line": 47,
         "message": "assertEqual failed\n  expected: 'a'\n  actual:   ' '\nproperty failed for the input: ' '\nafter 1 case and 0 shrinking steps; testSeed = 42"
       },
       {
@@ -92,7 +92,7 @@
         "test": "counted",
         "pure": true,
         "status": "fail",
-        "line": 52,
+        "line": 51,
         "message": "assertion failed\nproperty failed for the input: 90\nafter 40 cases and 58 shrinking steps; testSeed = 42"
       },
       {
@@ -100,7 +100,7 @@
         "test": "points",
         "pure": true,
         "status": "fail",
-        "line": 60,
+        "line": 59,
         "message": "assertion failed\nproperty failed for the input: Point(x = 5, y = 0)\nafter 15 cases and 3 shrinking steps; testSeed = 42"
       },
       {
@@ -108,7 +108,7 @@
         "test": "shapes",
         "pure": true,
         "status": "fail",
-        "line": 64,
+        "line": 63,
         "message": "assertion failed\nproperty failed for the input: Group(parts = [])\nafter 1 case and 0 shrinking steps; testSeed = 42"
       },
       {
@@ -116,7 +116,7 @@
         "test": "lists",
         "pure": true,
         "status": "fail",
-        "line": 68,
+        "line": 67,
         "message": "assertion failed\nproperty failed for the input: [Dot, Dot]\nafter 4 cases and 0 shrinking steps; testSeed = 42"
       },
       {
@@ -124,7 +124,7 @@
         "test": "maps",
         "pure": true,
         "status": "fail",
-        "line": 72,
+        "line": 71,
         "message": "assertion failed\nproperty failed for the input: Map.fromArray([(0, 0), (1, 0)])\nafter 4 cases and 5 shrinking steps; testSeed = 42"
       },
       {
@@ -132,7 +132,7 @@
         "test": "generated",
         "pure": true,
         "status": "fail",
-        "line": 76,
+        "line": 75,
         "message": "assertion failed\nproperty failed for the input: [179, 162, 184]\nafter 9 cases and 1 shrinking step; testSeed = 42"
       },
       {

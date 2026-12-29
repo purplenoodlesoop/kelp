@@ -1,0 +1,46 @@
+// Logarithms and angles. Results are compared near, as their last digit may differ between machines.
+
+import Std.Float
+import Std.Math
+
+near[Test](Float expected, Float value) {
+  Test.assert((value - expected).max(expected - value) < 0.000000000001)
+}
+
+logarithms[Test]() {
+  near(1.0, Math.logarithm(Math.e))
+  near(Math.e, Math.exponential(1.0))
+  Test.assertEqual((0.0, 1.0), (Math.logarithm(1.0), Math.exponential(0.0)))
+  Test.assertEqual((10.0, -1.0), (Math.logarithm2(1024.0), Math.logarithm2(0.5)))
+  near(3.0, Math.logarithm10(1000.0))
+  Test.assertEqual(-Float.infinity, Math.logarithm(0.0))
+  Test.assertEqual(0.0, Math.exponential(-Float.infinity))
+  [Math.logarithm, Math.logarithm2, Math.logarithm10].forEach((of) -> Test.assert(of(-1.0).isNaN()))
+}
+
+angles[Test]() {
+  Test.assertEqual((0.0, 1.0, 0.0), (Math.sine(0.0), Math.cosine(0.0), Math.tangent(0.0)))
+  near(1.0, Math.sine(Math.pi / 2.0))
+  near(-1.0, Math.cosine(Math.pi))
+  near(1.0, Math.tangent(Math.pi / 4.0))
+  Test.assert(Math.sine(Float.infinity).isNaN())
+}
+
+anglesFromTheirSides[Test]() {
+  near(Math.pi / 2.0, Math.arcSine(1.0))
+  near(Math.pi, Math.arcCosine(-1.0))
+  near(-Math.pi / 4.0, Math.arcTangent(-1.0))
+  near(Math.pi / 2.0, Math.arcTangent(Float.infinity))
+  Test.assert(Math.arcSine(1.5).isNaN() && Math.arcCosine(-1.5).isNaN())
+  // The four quarters.
+  quarters = [(1.0, 1.0), (1.0, -1.0), (-1.0, -1.0), (-1.0, 1.0)].map(((y, x)) ->
+    Math.degrees(Math.arcTangent2(y, x)).round()
+  )
+  Test.assertEqual([45.0, 135.0, -135.0, -45.0], quarters)
+  Test.assertEqual(0.0, Math.arcTangent2(0.0, 0.0))
+}
+
+degreesAndRadians[Test]() {
+  near(Math.pi, Math.radians(180.0))
+  near(90.0, Math.degrees(Math.pi / 2.0))
+}

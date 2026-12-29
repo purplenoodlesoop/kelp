@@ -1,5 +1,4 @@
 // Cases that would need a value of Never have no arm.
-import Std.Array
 import go "fmt" as Fmt
 
 type Broken(Int code, Never never)

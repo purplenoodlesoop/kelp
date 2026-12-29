@@ -18,7 +18,6 @@ import Std.Bytes (Bytes)
 import Std.Chan
 import Std.File (FileError)
 import Std.Go
-import Std.String
 import Std.Task
 import Std.Time
 import go "net" as Net

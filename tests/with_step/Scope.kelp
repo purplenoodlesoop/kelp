@@ -1,6 +1,5 @@
 /// Functions that run an action, as handlers and scopes do.
 
-import Std.Array
 
 /// What happened, in order.
 effect Trail {

@@ -23,7 +23,7 @@ func purityProject(t *testing.T) (dir string, assign func(bool)) {
 		"a/a.go":      "package a\n\nvar Limit = 3\n\ntype Unit struct{ Name string }\n\nfunc (u Unit) Size() int { return Limit }\n\nfunc Read() int { return Limit }\n",
 		"First.kelp":  "import go \"example.org/m/a\" as A\n\nInt limit() {\n  A.Read()\n}\n\ntype Holder(A.Unit unit)\n",
 		"Third.kelp":  "import First\n\nInt sizeOf(First.Holder holder) {\n  holder.unit.Size()\n}\n",
-		"Second.kelp": "import go \"example.org/m/b\" as B\nimport First\nimport Lib.Ip\nimport Std.Go\n\nString name[Go]() {\n  \"${First.limit()} ${B.Name()} ${Ip.parse(\"192.0.2.1\") == None}\"\n}\n",
+		"Second.kelp": "import go \"example.org/m/b\" as B\nimport First\nimport Lib.Ip\n\nString name[Go]() {\n  \"${First.limit()} ${B.Name()} ${Ip.parse(\"192.0.2.1\") == None}\"\n}\n",
 	} {
 		write(t, filepath.Join(dir, name), text)
 	}

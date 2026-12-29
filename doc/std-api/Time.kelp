@@ -11,6 +11,17 @@ opaque type Instant(Int seconds, Int nanoseconds)
 /// A day of the Gregorian calendar, with no time of day and no zone. It prints as `2026-12-22`.
 opaque type Date(Int days)
 
+/// A day of the week, in the order of ISO 8601: `weekday >= Saturday` is a weekend in much of the
+/// world.
+type Weekday =
+  | Monday
+  | Tuesday
+  | Wednesday
+  | Thursday
+  | Friday
+  | Saturday
+  | Sunday
+
 /// Where a day begins and ends.
 opaque type Zone(String name)
 
@@ -34,8 +45,19 @@ a runClock[Go, Async, r](a fn[Clock, r]() action)
 /// All tasks of the action share this one clock, and each that sleeps moves it on for the others
 /// too. A loop that sleeps for ever goes round without a rest; race it against what the test waits
 /// for. `Task.sleep`, `Task.timeout` and `Chan.onTimeout` go by the real time whatever the clock
-/// says, so a limit on an action that sleeps here never runs out because of the sleep.
+/// says, so such a limit on an action that sleeps here never runs out because of the sleep.
+/// `timeout` goes by this clock.
 a runClockFrom[r](Instant start, a fn[Clock, r]() action)
+
+/// Runs the action and cancels it when the clock has gone on by the duration, which gives `None`:
+/// `Task.timeout`, but by the clock that is handled and not by the time outside. A result that
+/// comes when the time is up is `None` too, and pure work is not interrupted, as there.
+///
+/// With `runClockFrom` a sleep that moves the clock past the limit, in whatever task, ends the
+/// action before anything follows the sleep, so a test of a limit takes no time. With `runClock`
+/// the limit waits once, and setting the system's clock does not move it. A handler of your own is
+/// asked when the duration has gone by outside, and when the action has ended.
+Option<a> timeout[Clock, Async, r](Duration duration, a fn[Clock, r]() action)
 
 /// This many nanoseconds, which always fits.
 Duration nanoseconds(Int count)
@@ -92,6 +114,9 @@ Int month(Date date)
 
 /// The day of the month, from 1.
 Int day(Date date)
+
+/// The day of the week it is on a day.
+Weekday weekday(Date date)
 
 /// The number of days from the start to the end, negative when the end is earlier.
 Int daysBetween(Date start, Date end)

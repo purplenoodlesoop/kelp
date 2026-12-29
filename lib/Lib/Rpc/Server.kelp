@@ -8,13 +8,20 @@ import Lib.Internal.JsonForm (JsonForm)
 import Lib.Internal.Messages (Headers)
 import Lib.Internal.Rpc as Shared
 import Lib.Protobuf (Described, Message, ProtobufError, Schema)
-import Lib.Rpc (Address, BidiStreaming, Calling, ClientStreaming, RpcError, Status, Streaming, Unary)
+import Lib.Rpc (
+  Address,
+  BidiStreaming,
+  Calling,
+  ClientStreaming,
+  RpcError,
+  Status,
+  Streaming,
+  Unary
+)
 import Std.Bytes (Bytes)
 import Std.Chan (Chan)
 import Std.Go
 import Std.Log
-import Std.Map (Map)
-import Std.String
 import Std.Task
 import Std.Time (Duration)
 import go "bytes" as GoBytes

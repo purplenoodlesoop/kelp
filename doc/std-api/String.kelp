@@ -31,6 +31,10 @@ String fromArray(Array<Char> characters)
 /// copies none of them: the text shares them (see `copy`).
 Option<String> fromBytes(Bytes bytes)
 
+/// The text held in UTF-8 bytes with `\u{fffd}` for each byte that is not valid, as in what Go
+/// gives. For showing what may be anything; `fromBytes` is for what has to be a text.
+String fromBytesLossy(Bytes bytes)
+
 /// Whether the part occurs in the text. An empty part always does.
 Bool contains(String text, String part)
 

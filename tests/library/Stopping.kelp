@@ -1,7 +1,6 @@
 // A library that starts slowly, and that ends when a task of its own crashes.
 
 import Std.Chan
-import Std.Go
 import Std.Task
 import Std.Time
 import go "example.org/e2e/library/device" as Device

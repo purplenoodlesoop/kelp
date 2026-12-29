@@ -1,16 +1,13 @@
 // What Std.Json promises: the text of every kind of type, the errors, the
 // options, and that whatever was encoded decodes to the same value.
 
-import Std.Array
 import Std.Float
 import Std.Int
-import Std.Int8
 import Std.Json (FromJson, Json, JsonError, JsonNones, JsonOptions, JsonVariants, ToJson)
 import Std.Map (Map)
 import Std.Set (Set)
 import Std.SortedMap (SortedMap)
 import Std.SortedSet (SortedSet)
-import Std.String
 import Std.Test (Arbitrary)
 import Std.Time (Date, Instant)
 

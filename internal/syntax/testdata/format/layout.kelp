@@ -1,3 +1,15 @@
+import Std.Map (Map)
+import Std.Test (
+  Arbitrary, // stays on its line
+  Generator
+)
+import Users.Sharing.Invitations (
+  Invitation,
+  InvitationError,
+  InvitationHistory,
+  InvitationsOfOneUser
+)
+
 // The body after "->" or "=" goes whole on the next line when it does not fit
 // on its own, and the parameters and the pattern before it stay together.
 bodies() {

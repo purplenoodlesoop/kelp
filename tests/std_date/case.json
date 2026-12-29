@@ -78,6 +78,12 @@
         "test": "instantsAreShownInAZone",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "everyDayIsADayOfTheWeek",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

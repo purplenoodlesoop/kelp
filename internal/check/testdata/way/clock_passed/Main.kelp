@@ -1,4 +1,9 @@
 import Rent
+import Std.Time (Date)
+
+Int total(Date since, Date until) {
+  Rent.owed(since, until, 100)
+}
 
 main[Go]() {
   ()
