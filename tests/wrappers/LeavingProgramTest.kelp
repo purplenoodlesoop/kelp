@@ -15,13 +15,14 @@ import Std.File
 import Std.Go
 import Std.Map
 import Std.Task
+import Std.Time
 import go "net" as Net
 import go "os" as Os
 import go "syscall" as Syscall
 
 Program shell(String script) {
   Program(
-    program = "sh",
+    program = "/bin/sh",
     arguments = ["-c", script],
     variables = Besides(Empty.empty()),
     folder = None
@@ -37,11 +38,16 @@ noProgramStays[Test, Go, Async](fn[Go, Async]() action) {
 }
 
 Array<String> scripts =
-  ["exec cat", "exec sleep 300", "cat /dev/zero", "exit 0", "sleep 300 & wait"]
+  ["exec cat", "exec sleep 300", "cat /dev/zero", "exit 0", "sleep 300 & wait"].map(withPrograms)
+
+// The checks of Nix have no search path, and bring these programs.
+String withPrograms(String script) {
+  "PATH=$KELP_TEST_FILES:$PATH; ${script}"
+}
 
 aCommandLeavesNothing[Test, Go, Async]() {
   scripts.forEach((script) -> noProgramStays(() -> Command.run(() -> {
-    asked = Command(...Command.of("sh", ["-c", script]), input = LeavingTest.much)
+    asked = Command(...Command.of("/bin/sh", ["-c", script]), input = LeavingTest.much)
     _ = Commands.run(asked)
     Task.forever()
   })))
@@ -71,9 +77,16 @@ aProgramLeavesNothing[Test, Go, Async]() {
 
 aProgramAtTheTerminalLeavesNothing[Test, Go, Async]() {
   noProgramStays(() -> {
-    _ = try(() -> Terminal.watched("sh", ["-c", "exec sleep 300"], None))
+    _ = try(() -> Terminal.watched("/bin/sh", ["-c", withPrograms("exec sleep 300")], None))
     Task.forever()
   })
+}
+
+// It never was there, so nobody waits for its end.
+aProgramThatIsNotThereIsToldAtOnce[Test, Go, Async]() {
+  asked =
+    Task.timeout(Time.seconds(4), () -> try(() -> Terminal.watched("/no/such/program", [], None)))
+  Test.assertEqual(Some(Err(Program.CommandNotFound(program = "/no/such/program"))), asked)
 }
 
 aQuestionLeavesNothing[Test, Go, Async]() {
