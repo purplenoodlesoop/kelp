@@ -39,6 +39,16 @@ a waiting[Go, Async, Fail<Go.Error>, r](Connection connection, a fn[Fail<Go.Erro
   Waiting.endedBy(() -> connection.connection.SetDeadline(past()), call)
 }
 
+/// The same for a call that only receives, or only sends. The other direction goes on.
+a receiving[Go, Async, Fail<Go.Error>, r](Connection connection, a fn[Fail<Go.Error>, r]() call) {
+  // A deadline that comes late meets a connection on which nothing more is received anyway.
+  Waiting.endedBy(() -> connection.connection.SetReadDeadline(past()), call)
+}
+
+a sending[Go, Async, Fail<Go.Error>, r](Connection connection, a fn[Fail<Go.Error>, r]() call) {
+  Waiting.endedBy(() -> connection.connection.SetWriteDeadline(past()), call)
+}
+
 /// A deadline that is over ends a call that waits, and every later one.
 GoTime.Time past[Go]() {
   GoTime.Unix(1, 0)
@@ -120,8 +130,7 @@ Bytes _taken[Go, Fail<Go.Error>](Connection connection, Int size) {
 }
 
 Option<a> _receiving[Go, Async](Connection connection, a fn[Go, Fail<Go.Error>]() call) {
-  // A deadline that comes late meets a connection on which nothing more is received anyway.
-  toOption(try(() -> Waiting.endedBy(() -> connection.connection.SetReadDeadline(past()), call)))
+  try(() -> connection.receiving(call)).toOption()
 }
 
 // Sending
@@ -136,11 +145,7 @@ send[Go, Async](Connection connection, Bytes bytes) {
 /// Sends the bytes as `send` does, waiting in the same way, and returns whether they were sent:
 /// False when the other end is gone.
 Bool offer[Go, Async](Connection connection, Bytes bytes) {
-  // A deadline that comes late meets a connection on which nothing more is sent anyway.
-  sent = try(() -> Waiting.endedBy(
-    () -> connection.connection.SetWriteDeadline(past()),
-    () -> connection.connection.Write(Go.fromBytes(bytes))
-  ))
+  sent = try(() -> connection.sending(() -> connection.connection.Write(Go.fromBytes(bytes))))
   sent.toOption() != None
 }
 

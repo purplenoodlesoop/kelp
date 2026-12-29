@@ -16,7 +16,7 @@
 /// Their order counts: the first route that fits a request answers it, also where a later one names
 /// the path more exactly. So `at("new", ...)` stands before `part((String name) -> ...)`.
 
-import Lib.Http (Content, Header, Headers, MediaType, Method, NoAnswer, Parts, Request, Response, Status)
+import Lib.Http (Content, Header, Headers, MediaType, Method, NoAnswer, Parts, Relay, Request, Response, Status)
 import Lib.Internal.Messages
 import Lib.Url (Url)
 import Std.Array
@@ -31,6 +31,8 @@ import Std.Time (Duration)
 import go "bytes" as GoBytes
 import go "net/http" as GoHttp
 import go "net/http/httptest" as Httptest
+import go "net/http/httputil" as Httputil
+import go "net/url" as GoUrl
 import go "sync/atomic" as Atomic
 import go "time" as GoTime
 
@@ -51,6 +53,7 @@ opaque type Route<r> =
 type _Answer<r> =
   | _Whole(Response fn[Async, Fail<JsonError>, r](Request))
   | _InParts(Streamed<r> fn[Async, r](Request, Parts))
+  | _HandedOn(Relay relay, Result<Response, Request> fn[Async, r](Request) decide)
 
 /// Answers a method where the path ends. A `JsonError` is a 400 with the reason, so that reading the
 /// request is `NewOrder order = request.content.decode()`.
@@ -81,6 +84,23 @@ Route<r> rest(Array<Route<r>> fn(Array<String>) routes) {
 /// `Server.streaming(Post, (_, parts) -> Server.inParts(Okay, (send) -> parts.forEach(send)))`
 Route<r> streaming(Method method, Streamed<r> fn[Async, r](Request, Parts) answer) {
   _On(method, answer = _InParts(answer))
+}
+
+/// Hands requests on to another server, and its answer back, each part as it comes: whatever the bodies
+/// are, trailers and connections that go over to another protocol included. `decide` is given the
+/// request without its content, and gives the one to send, `Ok(Request(...request, url))`, which gets
+/// the content that came, or an answer of its own, `Err(Http.answer(Forbidden, Http.nothing))`.
+///
+/// A server that cannot be reached is a 502. The limits on bodies and on the time of an answer do not
+/// hold.
+///
+/// `Http.relaying(Http.usual, (relay) -> Server.serve(listen, limits, [Server.handOn(Get, relay, to)], action))`
+Route<r> handOn(
+  Method method,
+  Relay relay,
+  Result<Response, Request> fn[Async, r](Request) decide
+) {
+  _On(method, answer = _HandedOn(relay, decide))
 }
 
 /// An answer whose body a function sends.
@@ -125,6 +145,9 @@ type Limits(
   Duration answer,
   /// How long a connection may be idle: 2 minutes.
   Duration idle,
+  /// How long a client of HTTP/2 may be silent until it is asked whether it is there: 30 s. One that
+  /// does not answer for as long again has gone without a word, and what is done for it ends.
+  Duration silence,
   /// How long requests may go on once the server is stopping: 10 s.
   Duration grace
 )
@@ -136,6 +159,7 @@ Limits usual = Limits(
   connections = 1024,
   answer = Time.seconds(30),
   idle = Time.minutes(2),
+  silence = Time.seconds(30),
   grace = Time.seconds(10)
 )
 
@@ -159,6 +183,7 @@ a serve[Go, Async, Fail<CannotListen>, r](
     headers = limits.headers,
     connections = limits.connections,
     idle = limits.idle,
+    silence = limits.silence,
     grace = limits.grace
   )
   mapError(
@@ -275,7 +300,12 @@ _answerBy[Go, Async, r](
   name = "${_nameOf(own.method)} ${way.name}"
   match way.answer {
     _Whole(answer) -> limits._write(writer, limits._responseTo(name, answer, own, writer, request)),
-    _InParts(answer) -> _stream(name, answer, own, writer, request)
+    _InParts(answer) -> _stream(name, answer, own, writer, request),
+    _HandedOn(relay, decide) -> match Task.attempt(() -> decide(own)) {
+      Ok(Ok(wanted)) -> _handOn(relay, own, wanted, writer, request),
+      Ok(Err(response)) -> limits._write(writer, response),
+      Err(crash) -> limits._write(writer, _crashed(name, crash))
+    }
   }
 }
 
@@ -392,6 +422,62 @@ _stream[Go, Async, r](
     }
   )
 }
+
+_handOn[Go, Async](
+  Relay relay,
+  Request asked,
+  Request wanted,
+  GoHttp.ResponseWriter writer,
+  Go.Ptr<GoHttp.Request> request
+) {
+  isRefused = Atomic.Bool()
+  proxy = Go.ptr(Httputil.ReverseProxy(
+    Transport = relay.transportOf(),
+    // Each part at once.
+    FlushInterval = -1,
+    Rewrite = (passed) -> {
+      out = passed.Out
+      Go.sure("an address that was read before reads again", () ->
+        Go.update(out, (Host = "", URL = GoUrl.Parse(wanted.url.format())))
+      )
+      Go.update(out, (Method = _nameOf(wanted.method)))
+      // Go keeps back what is for one connection only, such as its own `connection`.
+      own = _betweenTwo ++ ["host"]
+      Http.allHeaders(asked).forEach(((header, _)) ->
+        if !own.contains(header) { out.Header.Del(header) }
+      )
+      Http.allHeaders(wanted).forEach(((header, value)) ->
+        if !own.contains(header) { out.Header.Add(header, value) }
+      )
+      // Go would otherwise say its own.
+      if out.Header.Get("user-agent") == "" { out.Header.Set("user-agent", "") }
+    },
+    ErrorHandler = (_, _, _) -> isRefused.Store(True)
+  ))
+  // Go crashes on purpose where the other server breaks off in the middle.
+  done = Task.attempt(() -> proxy.ServeHTTP(writer, request))
+  if isRefused.Load() {
+    _writeWhole(writer, _refusal(BadGateway, "the server behind this one did not answer"))
+  } else {
+    match done {
+      Ok(_) -> (),
+      Err(_) -> _breakOff(writer)
+    }
+  }
+}
+
+// The headers that are about one connection and not about the message.
+Array<String> _betweenTwo = [
+  "connection",
+  "proxy-connection",
+  "keep-alive",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "upgrade"
+]
 
 // A part, and where to say how sending it went.
 type _Outgoing(Bytes part, Chan<Result<NoAnswer, ()>> sent)

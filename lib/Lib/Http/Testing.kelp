@@ -1,0 +1,57 @@
+/// A web server for as long as a test needs one.
+
+import Lib.Certificate (Certificate)
+import Lib.Http.Server as Server (CannotListen, Listen, Route)
+import Lib.Ip (Endpoint, Ip)
+import Lib.Url (Url)
+import Std.Bytes
+import Std.File (FileError)
+import Std.Go
+import Std.Time
+
+/// Runs the action with the address of a server that has these routes, on a free port of this
+/// machine.
+a served[Go, Async, r](Array<Route<r>> routes, a fn[Go, Async, r](Url) action) {
+  _working(() ->
+    Server.serve(Plain(_anyPort), Server.usual, routes, (bound) -> action(Server.url(bound)))
+  )
+}
+
+/// The same over TLS. The server proves to be each of the hosts, names or IP addresses, to a client
+/// that believes in the certificate that the action gets: `SignedBy([authority])`. The address is
+/// that of the first host, which a name leads to only if this machine knows it, as it does
+/// `localhost`.
+a servedTls[Go, Async, r](
+  Array<Route<r>> routes,
+  Array<String> hosts,
+  a fn[Go, Async, r](Url, Certificate) action
+) {
+  now = Time.runClock(() -> Time.Clock.now())
+  authority = Certificate.authority("a test", now, Time.minutes(60))
+  own = authority.issue(hosts, now, Time.minutes(60))
+  with _working()
+  with folder = File.temporary()
+  (certificateFile, keyFile) = ("${folder}/certificate.pem", "${folder}/key.pem")
+  File.write(certificateFile, own.certificate.format())
+  File.writePrivate(keyFile, Bytes.fromString(own.privateKey.expose()))
+  listen = Tls(endpoint = _anyPort, certificateFile, keyFile)
+  with bound = Server.serve(listen, Server.usual, routes)
+  port = Server.url(bound).port()
+  action(
+    Url.https(hosts.get(0).getOr("localhost"), []).onPort(port),
+    authority.identity().certificate
+  )
+}
+
+Endpoint _anyPort = match Ip.parse("127.0.0.1") {
+  Some(ip) -> Endpoint(ip, port = 0),
+  None -> unreachable("it is an address")
+}
+
+a _working[r](a fn[Fail<CannotListen>, Fail<FileError>, r]() action) {
+  match action() {
+    Fail.raise(error) -> abort unreachable(Server.errorMessage(error)),
+    Fail.raise(error) -> abort unreachable(File.errorMessage(error)),
+    else result -> result
+  }
+}

@@ -1,0 +1,104 @@
+// Calls that are turned away before they are read, and callers that go without a word.
+
+import ConnectionTest
+import Everything (Everything)
+import Lib.Base64
+import Lib.Http (Header, Http, Patience)
+import Lib.Protobuf.Any (Any)
+import Lib.Rpc (Address, RpcError, Status)
+import Lib.Rpc.Client (Destination, Security)
+import Lib.Rpc.Server as Server (Limits, Listen, Refusal, Route)
+import Lib.Tcp
+import Lib.Url
+import RpcTest
+import Std.Bytes (Bytes)
+import Std.Json (Json)
+import Std.String
+import Std.Task
+import Std.Time
+
+type Own(Header<String> xToken)
+
+Own own = Http.headers()
+
+// The caller is told which version it needs.
+Array<Route<r>> routes() {
+  [
+    Server.unary(Everything.talkEcho, (_, message) -> message)
+      .atMost(100)
+      .guarded((call) -> match Http.valueOf(call, own.xToken) {
+        Some("mine") -> None,
+        Some("crash") -> unreachable("the secret reason"),
+        else -> Some(Refusal(
+          error = RpcError(status = FailedPrecondition, message = "too old"),
+          details = [Any(typeUrl = "type.googleapis.com/shop.v1.Outdated", value = version)]
+        ))
+      })
+  ]
+}
+
+Bytes version = Bytes.fromArray([8, 3])
+
+a served[Test, Go, Async](Limits limits, a fn[Test, Go, Async](Address) action) {
+  match try(() -> Server.serve(Plain(ConnectionTest.anyPort), limits, routes(), action)) {
+    Ok(result) -> result,
+    Err(error) -> unreachable(error.errorMessage())
+  }
+}
+
+aCallIsTurnedAwayWithADetail[Test, Go, Async]() {
+  with address = served(Server.usual)
+  // As Connect writes it in JSON.
+  port = match address {
+    Host(port, ...) -> port,
+    Socket(_) -> 0
+  }
+  path = Everything.talkEcho.path.split("/").filter((part) -> part != "")
+  url = Url.http("127.0.0.1", path).onPort(port)
+  asked = Http.post(url, Http.json((string = "a")))
+  answer = (Http.Request request) -> Http.usual.run(() ->
+    try(() -> request.fetch(Within(Time.seconds(10))))
+      .toOption()
+      .flatMap((response) -> Http.toText(response.content))
+  )
+  detail =
+    "{\"type\":\"shop.v1.Outdated\",\"value\":\"${Base64.encode(version).replace("=", "")}\"}"
+  Test.assertEqual(
+    Some("{\"code\":\"failed_precondition\",\"message\":\"too old\",\"details\":[${detail}]}"),
+    answer(asked)
+  )
+  Test.assertEqual(Some("{\"string\":\"a\"}"), answer(asked.with(own.xToken, "mine")))
+  // In gRPC.
+  status = (String token, String text) -> RpcTest.statusOf(() -> Client.Target(
+    to = At(address),
+    security = Plaintext
+  ).connect((connection) -> {
+    _ = connection.call(
+      Everything.talkEcho,
+      RpcTest.saying(text),
+      Http.with(Client.usual, own.xToken, token)
+    )
+  }))
+  Test.assertEqual([Err(FailedPrecondition), Err(Internal), Ok(()), Err(ResourceExhausted)], [
+    status("other", "a"),
+    status("crash", "a"),
+    status("mine", "a"),
+    status("mine", "a".repeat(200))
+  ])
+}
+
+// It begins to speak HTTP/2, and then answers nothing that it is asked.
+aCallerThatIsGoneWithoutAWordIsLetGo[Test, Go, Async]() {
+  with address = served(Limits(...Server.usual, silence = Time.milliseconds(100)))
+  begin =
+    Bytes.fromString("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n") ++
+    Bytes.fromArray([0, 0, 0, 4, 0, 0, 0, 0, 0])
+  ended = match address {
+    Host(host, port) -> try(() -> Tcp.connect(Tcp.Host(name = host, port), (connection) -> {
+      connection.send(begin)
+      Task.timeout(Time.seconds(10), () -> connection.drain())
+    })),
+    Socket(_) -> Ok(None)
+  }
+  Test.assertEqual(Ok(Some(())), ended)
+}

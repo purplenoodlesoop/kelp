@@ -1,0 +1,276 @@
+// What a server does with requests that others answer, and requests over a connection that is open.
+
+import ConnectionTest
+import HttpTest
+import Lib.Certificate (Authority)
+import Lib.Http (ClientOptions, Http, HttpStreams, Method, NoAnswer, Parts, Patience, Request, Status)
+import Lib.Http.Server as Server (CannotListen, Listen, Route)
+import Lib.Ip (Endpoint)
+import Lib.Tcp (Connection, TcpError)
+import Lib.Tls (Security, TlsError)
+import Lib.Url (Url)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.String
+import Std.Task
+import Std.Time
+import go "compress/gzip" as Gzip
+import go "io" as Io
+import go "net/http" as GoHttp
+import go "net/http/httptest" as Httptest
+
+Bytes bytes(String text) {
+  Bytes.fromString(text)
+}
+
+Patience soon = Within(Time.seconds(10))
+
+// A server of Go's, whose answers a test writes itself.
+a behind[Go, r](
+  fn[Go, r](GoHttp.ResponseWriter, Go.Ptr<GoHttp.Request>) answer,
+  a fn[Go, r](Url) action
+) {
+  using(
+    () -> Httptest.NewServer(GoHttp.HandlerFunc(answer)),
+    (server) -> server.Close(),
+    (server) -> action(Url.parse(server.URL).getOr(Url.http("none", [])))
+  )
+}
+
+say[Go](GoHttp.ResponseWriter writer, String text) {
+  _ = try(() -> Io.WriteString(writer, text))
+}
+
+// Runs the action with the address of a server that hands everything on to the other.
+a through[Go, Async, r](Url other, a fn[Go, Async, Http, HttpStreams, r](Url) action) {
+  with relay = Http.relaying(Http.usual)
+  decide = (Request request) -> if request.url.path() == ["no"] {
+    Err(Http.answer(Forbidden, Http.text("no")))
+  } else {
+    url = other.to(request.url.path())
+    changed = request.withAll([("x-seen", "yes"), ("x-many", "a"), ("x-many", "b")])
+    Ok(Request(...changed.getOr(request), url))
+  }
+  routes = [Server.rest((_) -> [Get, Post].map((method) -> Server.handOn(method, relay, decide)))]
+  done = try(() -> Server.serve(HttpTest.anyPort, Server.usual, routes, (bound) ->
+    Http.usual.run(() -> action(Server.url(bound)))
+  ))
+  match done {
+    Ok(result) -> result,
+    Err(error) -> unreachable(error.errorMessage())
+  }
+}
+
+aRequestIsHandedOnWithItsAnswer[Test, Go, Async]() {
+  echo = (GoHttp.ResponseWriter writer, Go.Ptr<GoHttp.Request> request) -> {
+    body = Go.sure("the body comes", () -> Io.ReadAll(request.Body)).bytesToString()
+    many = String.join(request.Header.Values("x-many").sliceToArray(), "+")
+    writer.Header().Set("X-Answer", "one")
+    writer.WriteHeader(201)
+    said = [request.Method, request.URL.Path, request.Header.Get("x-seen"), many, body]
+    say(writer, String.join(said, " "))
+  }
+  behind(echo, (other) -> through(other, (url) -> {
+    asked = Http.post(url.to(["a", "b"]), Http.text("hello"))
+    match try(() -> asked.fetch(soon)) {
+      Ok(response) -> {
+        Test.assertEqual(Created, response.status)
+        Test.assertEqual(Some("POST /a/b yes a+b hello"), Http.toText(response.content))
+        Test.assert(Http.allHeaders(response).contains(("x-answer", "one")))
+      },
+      Err(why) -> Test.assertEqual("an answer", Http.noAnswerMessage(why))
+    }
+    refused = try(() -> Http.get(url.to(["no"])).fetch(soon).status)
+    Test.assertEqual(Ok(Forbidden), refused)
+  }))
+}
+
+aServerThatIsNotThereIsABadGateway[Test, Go, Async]() {
+  gone = behind((_, _) -> (), (url) -> url)
+  through(gone, (url) ->
+    Test.assertEqual(Ok(BadGateway), try(() -> Http.get(url).fetch(soon).status))
+  )
+}
+
+// Each part comes at once, and an answer that breaks off does not look whole.
+anAnswerIsHandedOnAsItComes[Test, Go, Async]() {
+  breaks = (GoHttp.ResponseWriter writer, Go.Ptr<GoHttp.Request> _) -> {
+    writer.Header().Set("Content-Length", "100")
+    say(writer, "first")
+    Go.sure("a server can", () -> GoHttp.NewResponseController(writer).Flush())
+  }
+  behind(breaks, (other) -> through(other, (url) -> {
+    heard = try(() -> Http.get(url).download(soon, (incoming) -> {
+      first = Http.next(incoming.parts)
+      Test.assertEqual(Some(bytes("first")), first)
+      Http.next(incoming.parts)
+    }))
+    Test.assert(match heard {
+      Err(BrokenOff(...)) -> True,
+      else -> False
+    })
+  }))
+}
+
+// Over a connection that is open
+
+Endpoint at(Url url) {
+  Endpoint(ip = Ip.parse(url.host()).getOr(ConnectionTest.anyPort.ip), port = url.port())
+}
+
+// The status, and the body up to so many bytes, of a request that goes over a connection of its own.
+Result<NoAnswer, (Status, Bytes)> sent[Go, Async](Request request, Url server, Int most) {
+  done = try(() -> Tcp.connect(Tcp.At(at(server)), (connection) -> try(() ->
+    request.over(connection, soon, (incoming) ->
+      (incoming.status, upTo(incoming.parts, most, Empty.empty()))
+    )
+  )))
+  match done {
+    Ok(result) -> result,
+    Err(error) -> Err(NotReached(message = error.message))
+  }
+}
+
+Bytes upTo[Async, Fail<NoAnswer>](Parts parts, Int most, Bytes before) {
+  if before.length() >= most {
+    before.slice(0, most)
+  } else {
+    match Http.next(parts) {
+      Some(part) -> upTo(parts, most, before ++ part),
+      None -> before
+    }
+  }
+}
+
+// A server that says who was asked for what, packed when it may.
+echoes[Go](GoHttp.ResponseWriter writer, Go.Ptr<GoHttp.Request> request) {
+  body = Go.sure("the body comes", () -> Io.ReadAll(request.Body)).bytesToString()
+  said = "${request.Method} ${request.Host}${request.URL.RequestURI()} ${body}"
+  if request.Header.Get("Accept-Encoding") == "gzip" {
+    writer.Header().Set("Content-Encoding", "gzip")
+    packer = Gzip.NewWriter(writer)
+    Go.sure("the client listens", () -> {
+      _ = Io.WriteString(packer, "packed ${said}")
+      packer.Close()
+    })
+  } else {
+    say(writer, said)
+  }
+}
+
+oneRequestGoesOverAnOpenConnection[Test, Go, Async]() {
+  behind(echoes, (url) -> {
+    // The connection leads to the server, and the address names another.
+    there = Url.http("example.org", ["a b"])
+    asked = Http.post(there, Http.text("hello"))
+    whole = bytes("packed POST example.org/a%20b hello")
+    Test.assertEqual(Ok((Okay, whole)), sent(asked, url, 1000))
+    Test.assertEqual(Ok((Okay, bytes("packed"))), sent(asked, url, 6))
+    Test.assertEqual(
+      Ok((Okay, bytes(""))),
+      sent(Request(...asked, method = Head, content = Http.nothing), url, 1000)
+    )
+    // Who asks for a form gets it as it is.
+    plain = asked.withAll([("Accept-Encoding", "identity")]).map((one) -> sent(one, url, 1000))
+    Test.assertEqual(Some(Ok((Okay, bytes("POST example.org/a%20b hello")))), plain)
+  })
+}
+
+aConnectionThatBreaksIsNotAskedAgain[Test, Go, Async]() {
+  (heard, times) = runState(0, () -> try(() -> Tcp.serve(
+    ConnectionTest.anyPort,
+    4,
+    (connection, _) -> {
+      State.update((n) -> n + 1)
+      _ = connection.receiveLine(100)
+    },
+    (bound) -> Tcp.connect(Tcp.At(bound), (connection) -> {
+      request = Http.get(Url.http("example.org", []))
+      match try(() -> request.over(connection, soon, (incoming) -> incoming.status)) {
+        Err(BrokenOff(...)) -> "broken off",
+        else other -> "${other}"
+      }
+    })
+  )))
+  Test.assertEqual((Ok("broken off"), 1), (heard, times))
+}
+
+// It answers before it has read the body, and reads no further.
+anEarlyAnswerIsHeard[Test, Go, Async]() {
+  early = (Connection connection) -> {
+    connection.send(bytes("HTTP/1.1 100 Continue\r\n\r\n"))
+    connection.send(bytes("HTTP/1.1 413 Content Too Large\r\nContent-Length: 2\r\n\r\nno"))
+    Task.forever()
+  }
+  much = Http.bytes(Http.mediaType("a", "b"), Bytes.fromArray(Array.repeat(7, 20_000_000)))
+  heard = try(() -> Tcp.serve(
+    ConnectionTest.anyPort,
+    4,
+    (connection, _) -> early(connection),
+    (bound) -> sent(
+      Http.post(Url.http("example.org", []), much),
+      Url.http("${bound.ip}", []).onPort(bound.port),
+      10
+    )
+  ))
+  Test.assertEqual(Ok(Ok((ContentTooLarge, bytes("no")))), heard)
+}
+
+aSilentServerIsTooSlow[Test, Go, Async]() {
+  short = Within(Time.milliseconds(50))
+  request = Http.get(Url.http("example.org", []))
+  heard = try(() -> Tcp.serve(
+    ConnectionTest.anyPort,
+    4,
+    (one, _) -> one.drain(),
+    (bound) -> Tcp.connect(Tcp.At(bound), (connection) ->
+      try(() -> request.over(connection, short, (incoming) -> incoming.status))
+    )
+  ))
+  Test.assertEqual(Ok(Err(TooSlow(patience = Time.milliseconds(50)))), heard)
+}
+
+// Whom a client believes, and where it goes
+
+clientsBelieveAnAuthority[Test, Go, Async]() {
+  ConnectionTest.behindTls((authority, server) -> {
+    url = Url.https("${server.ip}", []).onPort(server.port)
+    status = (Security security) -> toOption(
+      try(() -> ClientOptions(...Http.usual, security).run(() -> Http.get(url).fetch(soon).status))
+    )
+    Test.assertEqual(Some(NotFound), status(SignedBy([authority.identity().certificate])))
+    Test.assertEqual(None, status(SignedBy([])))
+    Test.assertEqual(None, status(SystemCertificates))
+  })
+}
+
+// By where a name leads, and not by what it is.
+anAddressIsLookedAtBeforeTheConnection[Test, Go, Async]() {
+  (_, asked) = runState(0, () -> behind(
+    (_, _) -> State.update((n) -> n + 1),
+    (url) -> {
+      named = Url.http("localhost", []).onPort(url.port())
+      heard = (Bool isOpen) -> try(() -> ClientOptions(
+        ...Http.usual,
+        admits = Some((ip) -> isOpen || ip != at(url).ip && "${ip}" != "::1")
+      ).run(() -> Http.get(named).fetch(soon).status))
+      Test.assertEqual(Ok(Okay), heard(True))
+      Test.assert(match heard(False) {
+        Err(NotReached(...)) -> True,
+        else -> False
+      })
+    }
+  ))
+  Test.assertEqual(1, asked)
+}
+
+whatCannotBeAHeaderIsNone[Test]() {
+  request = Http.get(Url.http("example.org", []))
+  headers = (String name, String value) -> request.withAll([(name, value)]).map(Http.allHeaders)
+  Test.assertEqual(Some([("x-a", "b\tc é")]), headers("X-A", "b\tc é"))
+  Test.assertEqual(
+    [None, None, None, None],
+    [headers("", "a"), headers("a b", "a"), headers("a", "b\r\nc: d"), headers("a", "\0")]
+  )
+}

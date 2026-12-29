@@ -40,13 +40,15 @@ type Caller =
 
 /// What a server limits, whatever it serves: whose connections it takes, bytes in the headers of
 /// a request, open connections, of which more wait until one closes, how long a connection may be
-/// idle, and how long requests may go on once the server is stopping.
+/// idle, how long it may be silent while a request goes on until its client is asked whether it is
+/// there, and how long requests may go on once the server is stopping.
 type Settings(
   Listen listen,
   Bool fn(Caller) admits,
   Int headers,
   Int connections,
   Duration idle,
+  Duration silence,
   Duration grace
 )
 
@@ -150,7 +152,12 @@ Go.Ptr<Http.Server> _server[Go, r](
     MaxHeaderBytes = settings.headers,
     ErrorLog = GoLog.New(_problems(), "", 0),
     ReadHeaderTimeout = 10 * GoTime.Second,
-    IdleTimeout = goDuration(settings.idle)
+    IdleTimeout = goDuration(settings.idle),
+    // Only over HTTP/2 can a server ask.
+    HTTP2 = Go.ptr(Http.HTTP2Config(
+      SendPingTimeout = goDuration(settings.silence),
+      PingTimeout = goDuration(settings.silence)
+    ))
   )
 }
 

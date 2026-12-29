@@ -29,8 +29,9 @@ These exist and ship with the compiler, imported as `Lib.Name`; `nix build .#doc
   `Lib.Unix`. A folder that no path leads out of: `Lib.Folder`.
 - QR codes: `Lib.Qr`.
 - A database in a file: `Lib.Sqlite`.
-- The web: `Lib.Http` (messages and a client), `Lib.Http.Server` (routes and a server), both with
-  TLS, Unix sockets and bodies in parts; `Lib.Url` (addresses), `Lib.Query` (a type as the query
+- The web: `Lib.Http` (messages and a client), `Lib.Http.Server` (routes and a server, also one that
+  hands requests on), both with TLS, Unix sockets and bodies in parts; `Lib.Http.Testing` (a server
+  for a test); `Lib.Url` (addresses), `Lib.Query` (a type as the query
   of an address or the body of a form).
 - Remote calls: `Lib.Rpc.Server` (gRPC, gRPC-Web and Connect), `Lib.Rpc.Client` (gRPC, or
   Connect for a server without HTTP/2) and `Lib.Rpc`, the methods and errors of both, with the
