@@ -299,6 +299,11 @@ let
         actionlint ${../.github/workflows}/*.yml
         touch "$out"
       '';
+  # Whose word CI takes for what has passed already.
+  ci-plan = pkgs.runCommandLocal "ci-plan" { nativeBuildInputs = [ pkgs.jq ]; } ''
+    bash ${./ci-test.sh} ${./ci.sh}
+    touch "$out"
+  '';
   # Another Go on the PATH, and none at all, change nothing: kelp has its own. The
   # benchmarks that it runs still find what the user has.
   own-go = pkgs.runCommandLocal "own-go" { } ''
@@ -348,41 +353,116 @@ let
         workflow-check
         # Not a check, but kept with them by CI, and as slow to make.
         shipped
+        ci-plan
         ;
     }
     # CI's ARM machines cannot run a virtual machine.
     // lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") { inherit netlibs-vm; };
 
-  # What CI runs on one machine each (nix/ci.sh).
-  ciParts = {
-    compiler = [
-      "test-base"
-      "test-check"
-      "test-goimport"
-      "test-highlight"
-      "test-rt"
-      # Here since this part is the shortest.
-      "skills"
-      "e2e-more"
-      # nix/website.nix. Cloudflare builds the site from main and keeps the old
-      # one when that fails, so a page that shows code nobody compiles is found here.
-      "website"
-    ];
-    # As long by itself as each of the others.
-    emitter = [ "test-emit" ];
-    programs = [
-      "case-sources"
-      "e2e"
-      "library"
-      "per-module-edits"
-      "test-driver"
-    ];
-    # Before "rest", which is not begun when one of these fails.
-    format = [
-      "fmt-check"
-      "kelp-fmt-check"
-      "workflow-check"
-    ];
+  # What CI runs on one machine each (nix/ci.sh), in parts that take about as
+  # long: the longest sets the time of a run. nix/outputs.nix adds "rest".
+  # A cache is found by how its name begins, so no part may be called as another one
+  # with a dash and more.
+  # GitHub gives five macOS machines at a time, and ARM's have the same parts.
+  ciParts =
+    let
+      packages = [
+        "test-base"
+        "test-check"
+        "test-goimport"
+        "test-highlight"
+        "test-rt"
+        # nix/website.nix. Cloudflare builds the site from main and keeps the old
+        # one when that fails, so a page that shows code nobody compiles is found here.
+        "website"
+      ];
+      driver = [
+        "case-sources"
+        "test-driver"
+      ];
+      wrappers = [
+        "generator-tests"
+        "wrappers"
+        "wrappers-generated"
+        "wrappers-refused"
+      ];
+      others = [
+        "bench-allocations"
+        "test-gocache"
+      ];
+    in
+    {
+      # Before "rest", which is not begun when one of these fails.
+      format = [
+        "fmt-check"
+        "kelp-fmt-check"
+        "workflow-check"
+      ];
+    }
+    // (
+      if system == "x86_64-linux" then
+        {
+          compiler = packages ++ driver;
+          emitter = [ "test-emit" ] ++ others;
+          conformance = [ "test-emit-corpus" ];
+          programs = [
+            "e2e"
+            "e2e-more"
+          ];
+          steps = [
+            "per-module-edits"
+            "library"
+            "skills"
+          ];
+          inherit wrappers;
+          corpus = [
+            "corpus-import"
+            "corpus-use"
+            "netlibs-vm"
+          ];
+        }
+      else
+        {
+          compiler =
+            packages
+            ++ wrappers
+            ++ [
+              "netlibs-refused"
+              "own-go"
+              "website-samples"
+            ];
+          conformance = [
+            "test-emit-corpus"
+            "skills"
+          ]
+          ++ driver
+          ++ others;
+          programs = [
+            "e2e"
+            "test-emit"
+          ];
+          steps = [
+            "per-module-edits"
+            "e2e-more"
+            "library"
+          ];
+        }
+        # macOS does not have these (nix/tests.nix).
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          corpus = [
+            "corpus-import"
+            "corpus-use"
+          ];
+        }
+    );
+
+  # What CI keeps between runs besides the checks (nix/ci.sh).
+  ciKeeps = {
+    inherit (goCache) cache;
+    inherit corpusModules corpusCache;
+    inherit (kelp) goModules;
+    goStd = import ./go-std.nix { inherit pkgs; };
+    goStdCache = import ./go-std-cache.nix { inherit pkgs; };
   };
 in
 {
@@ -401,15 +481,5 @@ in
     pkgs.gopls
     pkgs.nixfmt
   ];
-  ciParts = ciParts // {
-    rest = lib.subtractLists (lib.concatLists (lib.attrValues ciParts)) (lib.attrNames checks);
-  };
-  # What CI keeps between runs besides the checks (nix/ci.sh).
-  ciKeeps = {
-    inherit (goCache) cache;
-    inherit corpusModules corpusCache;
-    inherit (kelp) goModules;
-    goStd = import ./go-std.nix { inherit pkgs; };
-    goStdCache = import ./go-std-cache.nix { inherit pkgs; };
-  };
+  inherit ciParts ciKeeps;
 }

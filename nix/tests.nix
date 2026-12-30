@@ -137,6 +137,8 @@ let
     ../examples/http/vendor
     ../examples/uptime/vendor
   ];
+  # One half of test-emit runs these and the other skips them, so none is missed.
+  emitCorpus = "^Test(Corpus|OptimizedCorpus|Concurrent|RandomConcurrency)$";
   corpus = {
     packages = [ "tests/corpus" ];
     env = {
@@ -188,11 +190,22 @@ lib.mapAttrs goTest (
       env.KELP_SHIPPED = "required";
     };
     test-check.packages = [ "internal/check" ];
+    # In two halves, each about as long: by itself it was the longest of all tests,
+    # and on macOS not far from the ten minutes that Go gives a package.
     # Concurrent programs run under Go's race detector too, which must work
     # here instead of being skipped.
     test-emit = {
       packages = [ "internal/emit" ];
       env.KELP_REQUIRE_RACE = "1";
+      script = ''
+        go vet ./internal/emit
+        go test ./internal/emit -skip '${emitCorpus}'
+      '';
+    };
+    test-emit-corpus = {
+      packages = [ "internal/emit" ];
+      env.KELP_REQUIRE_RACE = "1";
+      script = "go test ./internal/emit -run '${emitCorpus}'";
     };
     test-driver = {
       packages = [
@@ -240,12 +253,6 @@ lib.mapAttrs goTest (
       reads = [
         cases
         examples
-        # The library's approved API, which a test compares std/ with.
-        ../doc/std-api
-        # The skills, which must name what the library has.
-        ../skills
-        # What holds the wrappers to their promises (promises_test.go).
-        ../tests/corpus/programs/crypto
       ];
       # The case of a Go package that needs C must not be skipped here.
       env.KELP_E2E_CC = "required";
@@ -310,7 +317,6 @@ lib.mapAttrs goTest (
       reads = [
         cases
         examples
-        ../skills
       ];
       env.KELP_E2E_CC = "required";
       script = "go test ./internal/check -run TestCaseSources";

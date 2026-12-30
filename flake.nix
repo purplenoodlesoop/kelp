@@ -21,6 +21,8 @@
       devShells = output "devShells";
       ciParts = output "ciParts";
       ciKeeps = output "ciKeeps";
+      ciKeys = output "ciKeys";
+      ciPaths = output "ciPaths";
       lib.project = import ./nix/project.nix { inherit self nixpkgs; };
       templates.default = {
         description = "A Kelp program with a test and CI";
