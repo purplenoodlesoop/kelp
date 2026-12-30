@@ -9,7 +9,7 @@ import Lib.Http (Method, Patience, Request, Status)
 import Lib.Http.Server as Web
 import Lib.Http.Testing
 import Lib.Rpc (Address, Calling)
-import Lib.Rpc.Client (CallStreams, Calls, Connection, Security)
+import Lib.Rpc.Client (CallStreams, Calls, Connection, ConnectionOver, Http1, Security)
 import Lib.Rpc.Server (Listen)
 import Lib.Ip (Endpoint)
 import Lib.Tcp
@@ -173,6 +173,27 @@ aClientOfCallsLeavesNothing[Test, Go, Async]() {
       Task.forever()
     }))
   ))
+  Test.assertEqual(Ok(()), done)
+}
+
+// A connection of its own for each call that waits.
+Array<fn[Calls, CallStreams, Calling](ConnectionOver<Http1>)> callsOverHttp1 = [
+  (connection) -> { _ = connection.call(Everything.talkFail, Inner(value = 101), RpcTest.options) },
+  (connection) ->
+    connection.receive(Everything.talkCount, Inner(value = 1_000_000_000), RpcTest.options, (_) ->
+      ()
+    )
+]
+
+aClientOverHttp1LeavesNothing[Test, Go, Async]() {
+  left = Chan.make(100_000)
+  done = try(() -> Server.serve(HttpTest.anyPort, Server.usual, RpcTest.talk(left), (address) -> {
+    target = Client.Target(to = Client.At(address), security = Plaintext)
+    callsOverHttp1.forEach((call) -> Leaving.nothingStays(() -> {
+      _ = try(() -> Client.run(() -> target.connectOverHttp1(call)))
+      Task.forever()
+    }))
+  }))
   Test.assertEqual(Ok(()), done)
 }
 

@@ -12,7 +12,13 @@ import go "runtime" as Runtime
 /// Runs the action 300 times, 10 at once, and cancels each run at another moment: at once, while it
 /// begins, or when it waits. Nothing may be left of them in the end.
 nothingStays[Test, Go, Async, r](fn[Go, Async, r]() action) {
-  _nothingOf(() -> _openFiles().length(), action)
+  Test.assertEqual("nothing stays", _staysOf(10, () -> _openFiles().length(), action))
+}
+
+/// The same one after another, for what there is only once, such as the terminal. It gives a text, for
+/// a program that is not the test itself: "nothing stays", or how much does.
+String whatStays[Go, Async, r](fn[Go, Async, r]() action) {
+  _staysOf(1, () -> _openFiles().length(), action)
 }
 
 /// The same for what passes bytes from one connection to another. On Linux Go lets the system do that
@@ -21,10 +27,11 @@ nothingStays[Test, Go, Async, r](fn[Go, Async, r]() action) {
 nothingButPipesStays[Test, Go, Async, r](fn[Go, Async, r]() action) {
   isPipe = (String file) ->
     try(() -> Os.Readlink("/proc/self/fd/${file}")).toOption().any((to) -> to.startsWith("pipe:"))
-  _nothingOf(() -> _openFiles().filter((file) -> !isPipe(file)).length(), action)
+  files = () -> _openFiles().filter((file) -> !isPipe(file)).length()
+  Test.assertEqual("nothing stays", _staysOf(10, files, action))
 }
 
-_nothingOf[Test, Go, Async, r](Int fn[Go]() files, fn[Go, Async, r]() action) {
+String _staysOf[Go, Async, r](Int atOnce, Int fn[Go]() files, fn[Go, Async, r]() action) {
   cancelled = () -> {
     // From a microsecond to 33 milliseconds, short ones as often as long ones.
     most = Random.run(() -> [1, 8, 64, 512, 4096, 32_768].get(Random.between(0, 6)).getOr(1))
@@ -34,14 +41,14 @@ _nothingOf[Test, Go, Async, r](Int fn[Go]() files, fn[Go, Async, r]() action) {
   // What the first ones open stays for the others, such as threads that wait for the network.
   Array.range(0, 10).forEach((_) -> cancelled())
   before = _settled(files, 0, 10)
-  _ = Task.all(Array.range(0, 300), 10, (_) -> cancelled())
+  _ = Task.all(Array.range(0, 300), atOnce, (_) -> cancelled())
   // Go's own threads and timers come and go.
   after = _settled(files, before + 6, 1500)
-  Test.assertEqual("nothing stays", if after <= before + 6 {
+  if after <= before + 6 {
     "nothing stays"
   } else {
     "${before} goroutines and files before, and ${after} in the end"
-  })
+  }
 }
 
 /// How many goroutines and open files there are, once there are no more than these, or after so many

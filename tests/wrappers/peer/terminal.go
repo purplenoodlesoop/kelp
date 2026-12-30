@@ -69,7 +69,7 @@ func AtATerminal(module, test, scenario string, steps []string) (string, error) 
 		}
 	}()
 	shown, seen := "", 0
-	late := time.After(30 * time.Second)
+	late := time.After(50 * time.Second)
 	for {
 		if len(steps) >= 2 {
 			if at := strings.Index(shown[seen:], steps[0]); at >= 0 {

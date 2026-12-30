@@ -3,7 +3,8 @@
 import Leaving
 import LeavingTest
 import Lib.Command (Command, Commands)
-import Lib.DBus (BusError, DBus, Method)
+import Lib.DBus (BusError, DBus, Method, Signal)
+import Lib.Dns (Resolver)
 import Lib.Ip
 import Lib.LocalSocket
 import Lib.Program (Program, Size, Variables)
@@ -12,8 +13,10 @@ import Lib.Udp
 import Lib.Unix (Callers)
 import Std.File
 import Std.Go
+import Std.Process
 import Std.Task
 import Std.Time
+import go "example.org/wrappers/peer" as Peer
 import go "net" as Net
 import go "os" as Os
 import go "syscall" as Syscall
@@ -80,6 +83,27 @@ aProgramAtTheTerminalLeavesNothing[Test, Go, Async]() {
   })
 }
 
+// The program of the test below. It runs in front of a terminal, and is nothing where there is none.
+aSecretAtATerminal[Test, Go, Async]() {
+  if Process.variable("SCENARIO") == Some("secret") {
+    Process.print(Leaving.whatStays(() -> {
+      _ = Terminal.readSecret()
+      Task.forever()
+    }))
+    Process.print("then ${Process.readLine().getOr("nothing")}")
+  }
+}
+
+// The terminal shows what is typed again, too. One person answers one question at a time.
+aSecretLeavesNothing[Test, Go, Async]() {
+  steps = Go.arrayToSlice(["nothing stays", "typed\n"])
+  shown = Go.sure("there is a terminal", () ->
+    Peer.AtATerminal("LeavingProgramTest", "aSecretAtATerminal", "secret", steps)
+  )
+  lines = shown.lines().filter((line) -> !line.isEmpty())
+  Test.assertEqual(["nothing stays", "typed", "then typed"], lines)
+}
+
 // It never was there, so nobody waits for its end.
 aProgramThatIsNotThereIsToldAtOnce[Test, Go, Async]() {
   asked =
@@ -101,9 +125,22 @@ aQuestionLeavesNothing[Test, Go, Async]() {
   )
 }
 
+aLookupLeavesNothing[Test, Go, Async]() {
+  using(
+    () -> Go.sure("a port is free", () -> Net.ListenPacket("udp", "127.0.0.1:0")),
+    (silent) -> { _ = try(() -> silent.Close()) },
+    (silent) -> Ip.parseEndpoint(silent.LocalAddr().String()).forEach((server) ->
+      Leaving.nothingStays(() -> {
+        _ = Dns.addresses(NameServer(server), "example.org")
+        Task.forever()
+      })
+    )
+  )
+}
+
 type Names(Array<String>)
 
-type Bus(Method<(), Names> listNames)
+type Bus(Method<(), Names> listNames, Signal<(String name)> nameLost)
 
 // The bus takes the connection and says nothing.
 aSilentBusLeavesNothing[Test, Go, Async]() {
@@ -114,11 +151,17 @@ aSilentBusLeavesNothing[Test, Go, Async]() {
     try(() -> listen.serveDuring(
       100,
       (one, _) -> LeavingTest.silent(one),
-      () -> Leaving.nothingStays(() -> DBus.run(() -> {
+      () -> {
         Bus bus = DBus.interface(DBus.main("org.example.Bus"))
-        Result<BusError, Names> _ = try(() -> bus.listNames.call(()))
-        Task.forever()
-      }))
+        Leaving.nothingStays(() -> DBus.run(() -> {
+          Result<BusError, Names> _ = try(() -> bus.listNames.call(()))
+          Task.forever()
+        }))
+        Leaving.nothingStays(() -> {
+          _ = try(() -> bus.nameLost.watch((_) -> ()))
+          Task.forever()
+        })
+      }
     ))
   }))
   Test.assertEqual(Ok(Ok(())), done)
