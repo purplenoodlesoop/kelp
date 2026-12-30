@@ -41,7 +41,7 @@ Connect.Codec codec[Go](
 }
 
 /// Runs the action, whose failures in Go become an `RpcError`.
-a failing[Calling, r](a fn[Fail<RpcError>, Fail<Go.Error>, r]() action) {
+a failing[Go, Calling, r](a fn[Fail<RpcError>, Fail<Go.Error>, r]() action) {
   match try(action) {
     Ok(value) -> value,
     Err(error) -> fail(errorOf(error))

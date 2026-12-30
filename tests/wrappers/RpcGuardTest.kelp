@@ -67,16 +67,16 @@ aCallIsTurnedAwayWithADetail[Test, Go, Async]() {
   )
   Test.assertEqual(Some("{\"string\":\"a\"}"), answer(asked.with(own.xToken, "mine")))
   // In gRPC.
-  status = (String token, String text) -> RpcTest.statusOf(() -> Client.Target(
-    to = At(address),
-    security = Plaintext
-  ).connect((connection) -> {
-    _ = connection.call(
-      Everything.talkEcho,
-      RpcTest.saying(text),
-      Http.with(Client.usual, own.xToken, token)
-    )
-  }))
+  target = Client.Target(to = At(address), security = Plaintext)
+  status = (String token, String text) -> RpcTest.statusOf(() -> Client.run(() ->
+    target.connect((connection) -> {
+      _ = connection.call(
+        Everything.talkEcho,
+        RpcTest.saying(text),
+        Http.with(Client.usual, own.xToken, token)
+      )
+    })
+  ))
   Test.assertEqual([Err(FailedPrecondition), Err(Internal), Ok(()), Err(ResourceExhausted)], [
     status("other", "a"),
     status("crash", "a"),

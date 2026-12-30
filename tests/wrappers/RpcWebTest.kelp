@@ -19,6 +19,7 @@ aPageStandsBesideTheMethods[Test, Go, Async]() {
       Test.assertEqual((Some(Okay), "well"), _get(address, "health"))
       (missing, _) = _get(address, "other")
       Test.assertEqual(Some(Http.NotFound), missing)
+      with Client.run()
       with connection = Client.Target(to = Client.At(address), security = Plaintext).connect()
       Test.assertEqual(
         Inner(value = 6),

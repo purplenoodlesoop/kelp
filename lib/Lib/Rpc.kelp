@@ -16,8 +16,8 @@ type ClientStreaming<request, response>(String path)
 /// A method that takes a stream of messages and gives another, both at the same time.
 type BidiStreaming<request, response>(String path)
 
-/// What everything around a call needs.
-type Calling = [Go, Async, Fail<RpcError>]
+/// What everything around a call needs: it waits, and it may fail.
+type Calling = [Async, Fail<RpcError>]
 
 /// Why a call failed: gRPC's codes, and a message the other side may read.
 type RpcError(Status status, String message)

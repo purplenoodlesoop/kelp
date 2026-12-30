@@ -5,7 +5,7 @@ import Lib.Http (Header)
 import Lib.Ip (Endpoint)
 import Lib.Protobuf (ProtobufError)
 import Lib.Rpc (Address, Calling, RpcError, Status)
-import Lib.Rpc.Client (Connection, ConnectionOver, Http1, Options, Security)
+import Lib.Rpc.Client (CallStreams, Calls, Connection, ConnectionOver, Http1, Options, Security)
 import Lib.Rpc.Server (Limits, Listen)
 import Lib.Unix (Callers)
 import Std.Array
@@ -48,15 +48,11 @@ Everything echo(Server.Call call, Everything message) {
   }
 }
 
-count[Go, Async, Fail<RpcError>](Int32 upto, fn[Go, Async, Fail<RpcError>](Inner) send) {
+count[Calling](Int32 upto, fn[Calling](Inner) send) {
   countFrom(1, upto, send)
 }
 
-countFrom[Go, Async, Fail<RpcError>](
-  Int32 number,
-  Int32 upto,
-  fn[Go, Async, Fail<RpcError>](Inner) send
-) {
+countFrom[Calling](Int32 number, Int32 upto, fn[Calling](Inner) send) {
   if number <= upto {
     send(Inner(value = number))
     countFrom(number + 1, upto, send)
@@ -64,7 +60,7 @@ countFrom[Go, Async, Fail<RpcError>](
 }
 
 // The channel tells the test that a call came and that it was cancelled.
-Array<Server.Route<r>> talk(Chan<String> left) {
+Array<Server.Route<[Go, r]>> talk(Chan<String> left) {
   [
     Server.unary(Everything.talkEcho, echo),
     Server.streaming(Everything.talkCount, (_, upto, send) -> {
@@ -419,6 +415,7 @@ aGuardedRouteAsksFirst[Test, Go, Async]() {
   routes = talk(left).map((route) -> route.guarded(known))
   answers = try(() -> Server.serve(Plain(here), Server.usual, routes, (address) -> {
     target = Client.Target(to = Client.At(address), security = Plaintext)
+    with Client.run()
     with connection = target.connect()
     asWith = (Option<String> key) -> {
       options = match key {
@@ -591,9 +588,9 @@ a besideGo[Go, r](String folder, a fn[Go, r](Go.Ptr<Peer.Server>) action) {
 a connected[Go, Async, Fail<RpcError>, r](
   Address address,
   Security security,
-  a fn[Fail<RpcError>, r](Connection) action
+  a fn[Calls, CallStreams, Fail<RpcError>, r](Connection) action
 ) {
-  Client.Target(to = Client.At(address), security).connect(action)
+  Client.run(() -> Client.Target(to = Client.At(address), security).connect(action))
 }
 
 grpcGoAnswers[Test, Go, Async]() {
@@ -639,7 +636,7 @@ Array<(Int32, Status)> everyStatus = [
 ]
 
 // How a stream of numbers ended, and the numbers.
-(Result<RpcError, ()>, Array<Int32>) numbers[Go, Async](
+(Result<RpcError, ()>, Array<Int32>) numbers[CallStreams, Async](
   ConnectionOver<version> connection,
   Int32 upto,
   Options options
@@ -759,7 +756,7 @@ leavingAStreamEndsIt[Test, Go, Async]() {
   })
 }
 
-sendUpTo[Go, Async, Fail<RpcError>](Int32 upto, fn[Go, Async, Fail<RpcError>](Inner) send) {
+sendUpTo[Calling](Int32 upto, fn[Calling](Inner) send) {
   countFrom(1, upto, send)
 }
 
@@ -1009,9 +1006,9 @@ aPrivilegedPortIsUsedOrRefused[Test, Go, Async]() {
       to = Client.FromPrivilegedPort(host = "localhost", port = server.Port),
       security = Plaintext
     )
-    result = statusOf(() -> target.connect((connection) ->
+    result = statusOf(() -> Client.run(() -> target.connect((connection) ->
       connection.call(Everything.talkEcho, saying(""), asking).string
-    ))
+    )))
     Test.assert(result == Ok("true") || result == Err(Unavailable))
   })
 }
@@ -1021,7 +1018,10 @@ aPrivilegedPortIsUsedOrRefused[Test, Go, Async]() {
 // Runs the action with a connection to a server of connect-go that has no HTTP/2, over TCP and then
 // over a Unix socket.
 overHttp1[Test, Go, Async, r](
-  fn[Test, Go, Async, Fail<RpcError>, r](Go.Ptr<Peer.Old>, ConnectionOver<Http1>) action
+  fn[Calls, CallStreams, Test, Go, Async, Fail<RpcError>, r](
+    Go.Ptr<Peer.Old>,
+    ConnectionOver<Http1>
+  ) action
 ) {
   inFolder((folder) -> ["", "${folder}/s"].forEach((socket) -> {
     result = using(
@@ -1030,7 +1030,9 @@ overHttp1[Test, Go, Async, r](
       (server) -> {
         address = if socket == "" { local(server.Port) } else { Socket(socket) }
         target = Client.Target(to = Client.At(address), security = Plaintext)
-        try(() -> target.connectOverHttp1((connection) -> action(server, connection)))
+        try(() ->
+          Client.run(() -> target.connectOverHttp1((connection) -> action(server, connection)))
+        )
       }
     )
     Test.assertEqual((socket, Ok(())), (socket, result))
@@ -1117,8 +1119,8 @@ aServerOverHttp1ThatIsNotThereIsUnavailable[Test, Go, Async]() {
   target = Client.Target(to = Client.At(Socket("/nowhere/server.sock")), security = Plaintext)
   Test.assertEqual(
     Err(Unavailable),
-    statusOf(() -> target.connectOverHttp1((connection) ->
+    statusOf(() -> Client.run(() -> target.connectOverHttp1((connection) ->
       connection.call(Everything.talkEcho, saying("hi"), options).string
-    ))
+    )))
   )
 }

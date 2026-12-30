@@ -9,7 +9,7 @@ import Lib.Http (Method, Patience, Request, Status)
 import Lib.Http.Server as Web
 import Lib.Http.Testing
 import Lib.Rpc (Address, Calling)
-import Lib.Rpc.Client (Connection, Security)
+import Lib.Rpc.Client (CallStreams, Calls, Connection, Security)
 import Lib.Rpc.Server (Listen)
 import Lib.Ip (Endpoint)
 import Lib.Tcp
@@ -136,7 +136,7 @@ aWebServerLeavesNothing[Test, Go, Async]() {
 }
 
 // Every kind of call, to answers that wait, stream for ever and listen for ever.
-Array<fn[Calling](Connection)> calls = [
+Array<fn[Calls, CallStreams, Calling](Connection)> calls = [
   (connection) -> { _ = connection.call(Everything.talkFail, Inner(value = 101), RpcTest.options) },
   (connection) -> {
     _ = connection.call(Everything.talkEcho, RpcTest.saying("a"), RpcTest.options)
@@ -158,8 +158,9 @@ Array<fn[Calling](Connection)> calls = [
   )
 ]
 
-called[Go, Async](Address address, fn[Calling](Connection) call) {
-  _ = try(() -> Client.Target(to = Client.At(address), security = Plaintext).connect(call))
+called[Go, Async](Address address, fn[Calls, CallStreams, Calling](Connection) call) {
+  target = Client.Target(to = Client.At(address), security = Plaintext)
+  _ = try(() -> Client.run(() -> target.connect(call)))
 }
 
 aClientOfCallsLeavesNothing[Test, Go, Async]() {

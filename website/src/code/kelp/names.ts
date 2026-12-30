@@ -15,6 +15,8 @@ const effects: ReadonlyMap<string, readonly string[]> = new Map([
   ["Clock", ["Std.Time"]],
   ["Log", ["Std.Log"]],
   ["Random", ["Std.Random"]],
+  ["Calls", ["Lib.Rpc.Client"]],
+  ["CallStreams", ["Lib.Rpc.Client"]],
   ["Commands", ["Lib.Command"]],
   ["DBus", ["Lib.DBus"]],
   ["Firewall", ["Lib.Firewall"]],

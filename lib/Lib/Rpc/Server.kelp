@@ -57,7 +57,7 @@ type _Method<r>(
   // Bytes in one message, when it is not what the server's limits say.
   Option<Int> message,
   // Asked before anything of a call is read.
-  Option<Refusal> fn[Go, Async, r](Call) turnedAway,
+  Option<Refusal> fn[Async, r](Call) turnedAway,
   // Each answer gets the refusal of its route first.
   _Answer<r> answer
 )
@@ -95,8 +95,9 @@ Route<r> unary[Message<q>, Described<q>, Message<a>, Described<a>](
 }
 
 /// Answers a method with a stream, which ends when the function returns. The function is cancelled
-/// when the caller goes away. `send` returns when the message is written to the connection, and so
-/// waits while the caller is slow.
+/// when the caller goes away. `send` gives the message to a task that writes them in order, with room
+/// for one, and so waits while the caller is slow. It fails once a message could not be written, and
+/// what was sent before the function returns or fails reaches the connection before the end.
 Route<r> streaming[Message<q>, Described<q>, Message<a>, Described<a>](
   Streaming<q, a> method,
   fn[Calling, r](Call, q, fn[Calling](a)) answer
@@ -188,7 +189,7 @@ type Refusal(RpcError error, Array<Any> details)
 /// `Server.unary(orders, answer).guarded((call) -> if isKnown(call) { None } else { Some(unknown) })`
 ///
 /// One of the web stays as it is.
-Route<r> guarded(Route<r> route, Option<Refusal> fn[Go, Async, r](Call) refusal) {
+Route<r> guarded(Route<r> route, Option<Refusal> fn[Async, r](Call) refusal) {
   match route {
     _Called(method) -> _Called(_Method(...method, turnedAway = refusal)),
     _Web(_) -> route
@@ -252,11 +253,11 @@ Limits usual = Limits(
 /// Fails at once when it cannot listen. When the action ends or is cancelled, no new calls are
 /// taken, and those in progress may go on for `grace`. The routes use the handlers around this
 /// call. A server that runs until it is stopped has `(_) -> Task.forever()`.
-b serve[Calling, r](
+b serve[Go, Calling, r](
   Listen listen,
   Limits limits,
   Array<Route<r>> routes,
-  b fn[Calling, r](Address) action
+  b fn[Go, Calling, r](Address) action
 ) {
   settings = Server.Settings(
     listen,
@@ -389,9 +390,12 @@ Http.Handler _oneToMany[Go, r](
       Go.Ptr<GoBytes.Buffer> request,
       Go.Ptr<Connect.ServerStream<GoBytes.Buffer>> stream
     ) -> _isolated(own.path, context, () -> {
-      send = (Bytes message) -> _sendBack(() -> stream.Send(Shared.buffer(message)))
+      call = _call()
       message = own.incoming(request.Bytes().toBytes())
-      answer(own.refusal, _call(), message, send)
+      _sending(
+        (bytes) -> stream.Send(Shared.buffer(bytes)),
+        (send) -> answer(own.refusal, call, message, send)
+      )
     }),
     own.options
   ))
@@ -404,10 +408,12 @@ Http.Handler _manyToOne[Go, r](
   _piped((endBody) -> Connect.NewClientStreamHandlerSimple(
     own.path,
     (Context.Context context, Go.Ptr<Connect.ClientStream<GoBytes.Buffer>> stream) ->
-      _isolated(own.path, context, () -> _reading(stream.Conn(), endBody, (next) -> {
-        receive = () -> next().map(own.incoming)
-        Shared.buffer(answer(own.refusal, _call(), receive))
-      })),
+      _isolated(own.path, context, () -> {
+        call = _call()
+        Shared.buffer(
+          own._reading(stream.Conn(), endBody, (receive) -> answer(own.refusal, call, receive))
+        )
+      }),
     own.options
   ))
 }
@@ -419,11 +425,13 @@ Http.Handler _manyToMany[Go, r](
   _piped((endBody) -> Connect.NewBidiStreamHandler(
     own.path,
     (Context.Context context, Go.Ptr<Connect.BidiStream<GoBytes.Buffer, GoBytes.Buffer>> stream) ->
-      _isolated(own.path, context, () -> _reading(stream.Conn(), endBody, (next) -> {
-        receive = () -> next().map(own.incoming)
-        send = (Bytes message) -> _sendBack(() -> stream.Send(Shared.buffer(message)))
-        answer(own.refusal, _call(), receive, send)
-      })),
+      _isolated(own.path, context, () -> {
+        call = _call()
+        own._reading(stream.Conn(), endBody, (receive) -> _sending(
+          (bytes) -> stream.Send(Shared.buffer(bytes)),
+          (send) -> answer(own.refusal, call, receive, send)
+        ))
+      }),
     own.options
   ))
 }
@@ -479,14 +487,15 @@ _closed[Go](fn[Go, Fail<Go.Error>]() action) {
 
 // Runs the answer beside a task that reads the messages, so that the answer can
 // be cancelled, or end, while the caller sends nothing.
-a _reading[Calling, r](
+a _reading[Go, Calling, r](
+  _Answering own,
   Connect.StreamingHandlerConn stream,
   fn[Go]() endBody,
   a fn[Calling, r](Option<Bytes> fn[Calling]()) answer
 ) {
   messages = Chan.make(0)
   Task.scope(() -> using(
-    () -> Task.spawn(() -> _read(stream, messages)),
+    () -> Task.spawn(() -> own._read(stream, messages)),
     (_) -> {
       messages.close()
       endBody()
@@ -503,12 +512,16 @@ Option<Bytes> _nextOf[Async, Fail<RpcError>](Chan<Result<RpcError, Bytes>> messa
   }
 }
 
-_read[Go, Async](Connect.StreamingHandlerConn stream, Chan<Result<RpcError, Bytes>> messages) {
+_read[Go, Async](
+  _Answering own,
+  Connect.StreamingHandlerConn stream,
+  Chan<Result<RpcError, Bytes>> messages
+) {
   buffer = Shared.buffer(Empty.empty())
   match try(() -> stream.Receive(buffer)) {
     Ok(_) -> {
-      messages.send(Ok(buffer.Bytes().toBytes()))
-      _read(stream, messages)
+      messages.send(try(() -> own.incoming(buffer.Bytes().toBytes())))
+      own._read(stream, messages)
     },
     Err(error) -> {
       if !Errors.Is(error, Io.EOF) { messages.send(Err(_callerErrorOf(error))) }
@@ -523,11 +536,51 @@ RpcError _callerErrorOf[Go, Async](Go.Error error) {
   if own.status == Unavailable { RpcError(...own, status = Cancelled) } else { own }
 }
 
-_sendBack[Calling](fn[Go, Async, Fail<Go.Error>]() send) {
-  match try(send) {
-    Ok(_) -> (),
-    Err(error) -> fail(_callerErrorOf(error))
+// Runs the answer beside a task that writes its messages, one after the other. What was taken is
+// written whatever happens to the answer.
+_sending[Go, Calling, r](
+  fn[Go, Async, Fail<Go.Error>](Bytes) write,
+  fn[Calling, r](fn[Calling](Bytes)) answer
+) {
+  // With room for one the answer goes on while the one before is written, which makes up for the time
+  // that handing over takes.
+  messages = Chan.make(1)
+  broken = Chan.make(1)
+  Task.scope(() -> {
+    writing = Task.spawn(() -> Task.uncancelled(() -> _write(messages, broken, write)))
+    using(
+      () -> (),
+      (_) -> messages.close(),
+      (_) -> answer((bytes) -> if !messages.offer(bytes) { _whyBroken(broken) })
+    )
+    writing.await()
+  })
+  broken.close()
+  broken.receive().forEach((error) -> fail(error))
+}
+
+// After the first that cannot be written none is taken.
+_write[Go, Async](
+  Chan<Bytes> messages,
+  Chan<RpcError> broken,
+  fn[Go, Async, Fail<Go.Error>](Bytes) write
+) {
+  match messages.receive().map((bytes) -> try(() -> write(bytes))) {
+    None -> (),
+    Some(Ok(_)) -> _write(messages, broken, write),
+    Some(Err(error)) -> {
+      broken.send(_callerErrorOf(error))
+      messages.close()
+    }
   }
+}
+
+// Every one that sends after that learns it.
+_whyBroken[Calling](Chan<RpcError> broken) {
+  error =
+    broken.receive().getOr(RpcError(status = Cancelled, message = "the answer has ended already"))
+  broken.send(error)
+  fail(error)
 }
 
 // Turns what goes wrong into what the caller may read. After the caller's

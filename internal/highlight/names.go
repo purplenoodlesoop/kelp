@@ -10,7 +10,7 @@ var effectHome = map[string]string{
 	"Go": "Std.Prelude", "Async": "Std.Prelude", "Fail": "Std.Prelude", "State": "Std.Prelude",
 	"Test": "Std.Prelude", "Bench": "Std.Prelude",
 	"Clock": "Std.Time", "Log": "Std.Log", "Random": "Std.Random",
-	"Commands": "Lib.Command", "DBus": "Lib.DBus", "Firewall": "Lib.Firewall", "Http": "Lib.Http",
+	"Calls": "Lib.Rpc.Client", "CallStreams": "Lib.Rpc.Client", "Commands": "Lib.Command", "DBus": "Lib.DBus", "Firewall": "Lib.Firewall", "Http": "Lib.Http",
 	"HttpStreams": "Lib.Http", "Network": "Lib.Network", "Sqlite": "Lib.Sqlite", "WireGuard": "Lib.WireGuard",
 }
 

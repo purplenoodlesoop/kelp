@@ -60,9 +60,9 @@ askingAWebServerEnds[Test, Go, Async]() {
 aCallWithoutADeadlineEnds[Test, Go, Async]() {
   besideTcpSilence((address) -> {
     message = saying("a")
-    asked = briefly(() -> try(() -> plaintext(address).connect((connection) ->
+    asked = briefly(() -> try(() -> Client.run(() -> plaintext(address).connect((connection) ->
       connection.call(Everything.talkEcho, message, Client.usual)
-    )))
+    ))))
     Test.assertEqual(None, asked)
   })
 }
@@ -76,9 +76,9 @@ sendingToACallerEnds[Test, Go, Async]() {
   served = try(() -> Server.serve(Plain(here), Server.usual, [route], (address) -> {
     target = Target(to = At(address), security = Plaintext)
     Task.race(
-      () -> target.connect((connection) ->
+      () -> Client.run(() -> target.connect((connection) ->
         connection.receive(flood, saying(""), Client.usual, (_) -> Task.forever())
-      ),
+      )),
       () -> Test.assertEqual(Some(True), told.receive())
     )
   }))

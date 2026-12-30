@@ -1,0 +1,125 @@
+// Calls in a test, which answers them itself: nothing here needs Go.
+
+import Lib.Protobuf
+import Lib.Rpc (Address, Calling, RpcError, Status)
+import Lib.Rpc.Client (CallStreams, Calls, Connection, Destination, Security, Sending, Target)
+import Std.Bytes (Bytes)
+import Std.Chan (Chan)
+import Std.Task
+import Std.Time
+import Everything (Inner)
+
+// What a program does with a server.
+
+Int32 _failTwice[Calls, Fail<RpcError>](Connection connection) {
+  once = connection.call(Everything.talkFail, Inner(value = 1), Client.usual)
+  connection.call(Everything.talkFail, once, Client.usual).value
+}
+
+Array<Int32> _counted[CallStreams, Async](Connection connection, Client.Options options) {
+  (_, seen) = runState([], () -> try(() ->
+    connection.receive(Everything.talkCount, Inner(value = 3), options, (message) ->
+      State.update((before) -> before ++ [message.value])
+    )
+  ))
+  seen
+}
+
+Array<Int32> _doubled[CallStreams, Calling](Connection connection, Array<Int32> numbers) {
+  (_, seen) = runState([], () -> connection.exchange(
+    Everything.talkDouble,
+    Client.usual,
+    (send) -> numbers.forEach((number) -> send(Inner(value = number))),
+    (message) -> State.update((before) -> before ++ [message.value])
+  ))
+  seen
+}
+
+/// For `main`: `Client.run(() -> doubled(target, 7))`.
+Int32 doubled[Calls, Calling](Target target, Int32 number) {
+  target.connect((connection) ->
+    connection.call(Everything.talkFail, Inner(value = number), Client.usual).value
+  )
+}
+
+aNumberIsDoubled[Test, Async]() {
+  answer = match try(() -> doubled(_target, 7)) {
+    Calls.call(_, path, _, _) -> {
+      Test.assertEqual(Everything.talkFail.path, path)
+      Ok(Protobuf.encode(Inner(value = 14)))
+    }
+  }
+  Test.assertEqual(Ok(14), answer)
+}
+
+// The server that is not there.
+
+Target _target =
+  Target(to = At(Host(host = "example.org", port = 443)), security = SystemCertificates)
+
+Inner _read(Bytes bytes) {
+  Result<Protobuf.ProtobufError, Inner> read = try(() -> Protobuf.decode(bytes))
+  read.toOption().getOr(Inner(value = -1))
+}
+
+aTestAnswersACall[Test, Async]() {
+  asked = (Bytes fn(String, Bytes) answer) -> match try(() -> _target.connect(_failTwice)) {
+    Calls.call(connection, path, request, _) -> {
+      Test.assertEqual(_target, Client.targetOf(connection))
+      if path == Everything.talkFail.path && _read(request).value < 5 {
+        Ok(answer(path, request))
+      } else {
+        Err(RpcError(status = NotFound, message = "no such number"))
+      }
+    }
+  }
+  twice = (Int32 by) ->
+    asked((_, request) -> Protobuf.encode(Inner(value = _read(request).value * by)))
+  Test.assertEqual(Ok(4), twice(2))
+  Test.assertEqual(Err(RpcError(status = NotFound, message = "no such number")), twice(5))
+  // One that does not read is an error of the server.
+  Result<RpcError, Int32> nonsense = asked((_, _) -> Bytes.fromArray([255]))
+  Test.assertEqual(Err(Internal), match nonsense {
+    Ok(_) -> Ok(()),
+    Err(error) -> Err(error.status)
+  })
+}
+
+aTestAnswersAStream[Test, Async]() {
+  counted = (Chan<Result<RpcError, Bytes>> fn[Async]() answers, Client.Options options) ->
+    match try(() -> _target.connect((connection) -> _counted(connection, options))) {
+      CallStreams.open(_, _, _, _) -> answers()
+    }
+  three = () -> Client.answers([1, 2, 3].map((value) -> Inner(value)))
+  Test.assertEqual(Ok([1, 2, 3]), counted(three, Client.usual))
+  // One that goes on and says nothing more ends by its silence, and by the deadline.
+  endless = () -> {
+    arriving = Chan.make(1)
+    arriving.send(Ok(Protobuf.encode(Inner(value = 1))))
+    arriving
+  }
+  short = Some(Time.milliseconds(20))
+  Test.assertEqual(Ok([1]), counted(endless, Client.Options(...Client.usual, silence = short)))
+  Test.assertEqual(Ok([1]), counted(endless, Client.Options(...Client.usual, deadline = short)))
+}
+
+aTestAnswersWhatIsSent[Test, Async]() {
+  doubled = Task.scope(() ->
+    match try(() -> _target.connect((connection) -> _doubled(connection, [1, 2, 3]))) {
+      CallStreams.open(_, _, sending, _) -> {
+        arriving = Chan.make(0)
+        Task.start(() -> {
+          match sending {
+            Several(messages) -> messages.forEach((bytes) ->
+              arriving.send(Ok(Protobuf.encode(Inner(value = _read(bytes).value * 2))))
+            ),
+            Single(_) -> unreachable("both sides send")
+          }
+          arriving.close()
+        })
+        arriving
+      }
+    }
+  )
+  Test.assertEqual(Ok([2, 4, 6]), doubled)
+}
