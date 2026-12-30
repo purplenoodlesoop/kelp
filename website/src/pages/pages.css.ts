@@ -68,8 +68,8 @@ globalStyle(`${prose} th, ${prose} td`, {
   textAlign: "left",
   verticalAlign: "top",
 });
-globalStyle(`${prose} td`, { overflowWrap: "anywhere" });
-globalStyle(`${prose} td:first-child`, { whiteSpace: "nowrap" });
+globalStyle(`${prose} td + td`, { minWidth: "8.5rem", overflowWrap: "anywhere" });
+globalStyle(`${prose} td:first-child`, { "@media": { [wide]: { whiteSpace: "nowrap" } } });
 
 export const pager = style({
   display: "flex",
