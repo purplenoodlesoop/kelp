@@ -1,0 +1,54 @@
+/// Tasks that do a part of somebody's work, such as reading a body while an action takes what was
+/// read. A task of the same scope would be cancelled with it, but an action may go on under
+/// `Task.uncancelled` when all around it stops, and would then wait for ever for a helper that is gone.
+/// So a helper is never cancelled. What it helps ends it.
+
+import Std.Chan (Chan)
+import Std.Task (Task)
+
+/// Runs the action beside a helper, and `end` after it, which has to make the helper return: by
+/// closing its channel, or what it reads from. The action does not begin before the helper has.
+a beside[Async, r](b fn[Async, r]() help, fn[Async, r]() end, a fn[Async, r](Task<b>) action) {
+  begun = Chan.make(1)
+  Task.scope(() -> using(
+    () -> Task.spawn(() -> Task.uncancelled(() -> {
+      begun.send(())
+      help()
+    })),
+    (helping) -> {
+      end()
+      _ = helping.await()
+    },
+    (helping) -> {
+      _ = begun.receive()
+      action(helping)
+    }
+  ))
+}
+
+/// Where the arms of a handler start what lasts longer than the operation. It goes on when the task
+/// with the handler is cancelled, since whoever performed the operation may, and has to end by itself
+/// when they do, and at the latest when the handler has nobody left: `untilNobody`.
+opaque type Keeper(Chan<fn[Go, Async]()> tasks, Chan<()> left)
+
+/// Runs the action, and waits for all that its keeper was given.
+a keeping[Go, Async, r](a fn[Go, Async, r](Keeper) action) {
+  (tasks, left) = (Chan.make(0), Chan.make(0))
+  beside(
+    () -> Task.scope(() -> tasks.forEach((task) -> Task.start(task))),
+    () -> {
+      tasks.close()
+      left.close()
+    },
+    (_) -> action(Keeper(tasks, left))
+  )
+}
+
+start[Async](Keeper keeper, fn[Go, Async]() task) {
+  keeper.tasks.send(task)
+}
+
+/// Waits until the action with the handler is over.
+untilNobody[Async](Keeper keeper) {
+  keeper.left.forEach((_) -> ())
+}

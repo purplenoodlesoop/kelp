@@ -9,6 +9,7 @@ import Lib.Base64
 import Lib.Hash
 import Lib.Hex
 import Lib.Internal.Connections
+import Lib.Internal.Helping (Keeper)
 import Lib.Internal.Names
 import Lib.Internal.Stream (Connection)
 import Lib.Ip (Ip)
@@ -645,12 +646,13 @@ ClientOptions usual = ClientOptions(
 )
 
 /// Sends the requests of the action for real, over the proxy that `HTTPS_PROXY`, `HTTP_PROXY` and
-/// `NO_PROXY` name. Connections are kept for the next request and closed at the end.
+/// `NO_PROXY` name. Connections are kept for the next request and closed at the end. A request lasts as
+/// long as the task that asks: one under `Task.uncancelled` goes on while all around this stops.
 a run[Go, Async, r](ClientOptions options, a fn[Http, HttpStreams, r]() action) {
-  options._withClient((client) -> Task.scope(() -> match action() {
+  options._withClient((client) -> Helping.keeping((keeper) -> match action() {
     Http.send(request, patience) ->
       patience._patiently(() -> _send(client, options.largest, request)),
-    HttpStreams.open(request, upload, patience) -> _open(client, request, upload, patience)
+    HttpStreams.open(request, upload, patience) -> _open(keeper, client, request, upload, patience)
   }))
 }
 
@@ -743,10 +745,10 @@ a over[Go, Async, Fail<NoAnswer>, r](
   isPackedByUs = outgoing.Header.Get("Accept-Encoding") == ""
   if isPackedByUs { outgoing.Header.Set("Accept-Encoding", "gzip") }
   // A server may answer before it has read everything.
-  with Task.race(() -> {
-    _ = try(() -> connection.sending(() -> outgoing.Write(connection.goConnection())))
-    Task.forever()
-  })
+  with _ = Helping.beside(
+    () -> { _ = try(() -> connection.sending(() -> outgoing.Write(connection.goConnection()))) },
+    () -> { _ = try(() -> connection.goConnection().SetWriteDeadline(Stream.past())) }
+  )
   (response, body) = orRaise(patience._patiently(() -> _brokenOff(() -> connection.receiving(() -> {
     response = _answerOver(connection, outgoing)
     isPacked =
@@ -960,6 +962,7 @@ Go.Ptr<GoHttp.Request> _outgoing[Go, Async, Fail<Go.Error>](Request request, Io.
 
 // The request has a task of its own, which hands over the parts and ends with whoever asked.
 Result<NoAnswer, Incoming> _open[Go, Async](
+  Keeper keeper,
   Go.Ptr<GoHttp.Client> client,
   Request request,
   Option<Chan<Option<Bytes>>> upload,
@@ -968,7 +971,7 @@ Result<NoAnswer, Incoming> _open[Go, Async](
   (asking, _) = Context.WithCancel()
   begun = Chan.make(1)
   arriving = Chan.make(0)
-  Task.start(() -> finally(
+  keeper.start(() -> finally(
     () -> {
       begun.close()
       arriving.close()
@@ -983,7 +986,7 @@ Result<NoAnswer, Incoming> _open[Go, Async](
             arriving.send(Err(why))
           }
         },
-      () -> { _ = asking.Done().receive() }
+      () -> Task.race(() -> { _ = asking.Done().receive() }, () -> keeper.untilNobody())
     )
   ))
   first =

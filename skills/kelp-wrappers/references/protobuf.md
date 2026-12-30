@@ -33,7 +33,9 @@ aNumberIsDoubled[Test, Async]() {
 ```
 
 A connection lasts as long as the action of `connect`; one for all calls to a server is enough.
-`CallStreams.open` is answered with a channel, `Client.answers([first, second])`.
+A call lives in the task that asks for it: one under `Task.uncancelled` goes on while `Client.run`
+around it stops. `CallStreams.stream(_, path, sending, _, answers)` is answered by sending the
+messages to `answers` and giving `Ok(())`.
 
 ## Answering
 

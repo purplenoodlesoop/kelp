@@ -26,6 +26,10 @@ How Go is called at all is in `references/go.md` of the `kelp` skill.
   deadline that is over (`Lib.Internal.Stream`, `Lib.Udp`). Test it against a silent peer
   under `Task.timeout`, and cancel it at random moments with `Leaving.nothingStays` of
   `tests/wrappers`, which counts the goroutines and connections that are left.
+- Who asks decides how long something lasts: a caller may be under `Task.uncancelled` while all
+  around it stops. A task that a wrapper starts beside its caller's action, or in the arm of a
+  handler, would be cancelled by itself and leave the caller waiting. `Lib.Internal.Helping` has
+  tasks that end with what they help.
 - Secrets that pass through take and keep `Secret<String>`, and `expose` them
   only in the call that needs the text.
 - Configuration is a value of a Kelp type given to `run`, not environment

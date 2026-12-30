@@ -176,6 +176,46 @@ aClientOfCallsLeavesNothing[Test, Go, Async]() {
   Test.assertEqual(Ok(()), done)
 }
 
+// The client goes on, and with it a connection that many calls share, of which each is cancelled.
+callsLeaveNothingToTheirClient[Test, Go, Async]() {
+  left = Chan.make(100_000)
+  done = try(() -> Server.serve(HttpTest.anyPort, Server.usual, RpcTest.talk(left), (address) ->
+    Client.run(() -> {
+      target = Client.Target(to = Client.At(address), security = Plaintext)
+      calls.forEach((call) -> Leaving.nothingStays(() -> {
+        _ = try(() -> target.connect(call))
+        Task.forever()
+      }))
+      with shared = target.connect()
+      calls.forEach((call) -> Leaving.nothingStays(() -> {
+        _ = try(() -> call(shared))
+        Task.forever()
+      }))
+    })
+  ))
+  Test.assertEqual(Ok(()), done)
+}
+
+requestsLeaveNothingToTheirClient[Test, Go, Async]() {
+  Testing.served(routes(), (url) -> Http.usual.run(() -> {
+    endless = Http.get(url.to(["endless"]))
+    Leaving.nothingStays(() -> {
+      _ = try(() ->
+        endless.download(AsLongAsItTakes, (incoming) -> Http.forEach(incoming.parts, (_) -> ()))
+      )
+      Task.forever()
+    })
+    Leaving.nothingStays(() -> {
+      _ = try(() -> Http.post(url.to(["listening"]), Http.nothing).exchange(
+        AsLongAsItTakes,
+        (send) -> flood(send),
+        (incoming) -> Http.forEach(incoming.parts, (_) -> ())
+      ))
+      Task.forever()
+    })
+  }))
+}
+
 aClientOfASilentServiceLeavesNothing[Test, Go, Async]() {
   done = try(() -> Tcp.serve(
     ConnectionTest.anyPort,

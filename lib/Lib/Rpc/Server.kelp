@@ -4,6 +4,7 @@
 
 import Lib.Http as Web
 import Lib.Http.Server as WebServer
+import Lib.Internal.Helping
 import Lib.Internal.JsonForm (JsonForm)
 import Lib.Internal.Messages (Headers)
 import Lib.Internal.Rpc as Shared
@@ -458,26 +459,25 @@ Http.Handler _whole[Go](Limits limits, Go.Ptr<Connect.Handler> handler) {
 // with the function it gets. To end the read of the body itself ends the call, so that comes when
 // the answer is out.
 Http.Handler _piped[Go, r](Go.Ptr<Connect.Handler> fn[Go, r](fn[Go]()) handler) {
-  Http.Handler(ServeHTTP = (writer, request) -> Task.scope(() -> {
+  Http.Handler(ServeHTTP = (writer, request) -> {
     source = request.Body
     (reader, pipe) = Io.Pipe()
-    copying = Task.spawn(() -> match try(() -> Io.Copy(pipe, source)) {
-      Ok(_) -> _closed(() -> pipe.Close()),
-      Err(error) -> _closed(() -> pipe.CloseWithError(error))
-    })
     Server.closeAfter(writer, request)
     Go.update(request, (Body = reader))
-    finally(
+    Helping.beside(
+      () -> match try(() -> Io.Copy(pipe, source)) {
+        Ok(_) -> _closed(() -> pipe.Close()),
+        Err(error) -> _closed(() -> pipe.CloseWithError(error))
+      },
       () -> {
         _closed(() -> Http.NewResponseController(writer).Flush())
         Server.endReading(writer)
         // Connect may turn a call away before the answer runs, and then nobody reads the pipe.
         _closed(() -> reader.Close())
-        copying.await()
       },
-      () -> handler(() -> _closed(() -> reader.Close())).ServeHTTP(writer, request)
+      (_) -> handler(() -> _closed(() -> reader.Close())).ServeHTTP(writer, request)
     )
-  }))
+  })
 }
 
 // Runs what cannot be helped when it fails.
@@ -494,14 +494,14 @@ a _reading[Go, Calling, r](
   a fn[Calling, r](Option<Bytes> fn[Calling]()) answer
 ) {
   messages = Chan.make(0)
-  Task.scope(() -> using(
-    () -> Task.spawn(() -> own._read(stream, messages)),
-    (_) -> {
+  Helping.beside(
+    () -> own._read(stream, messages),
+    () -> {
       messages.close()
       endBody()
     },
     (_) -> answer(() -> _nextOf(messages))
-  ))
+  )
 }
 
 Option<Bytes> _nextOf[Async, Fail<RpcError>](Chan<Result<RpcError, Bytes>> messages) {
@@ -546,15 +546,11 @@ _sending[Go, Calling, r](
   // that handing over takes.
   messages = Chan.make(1)
   broken = Chan.make(1)
-  Task.scope(() -> {
-    writing = Task.spawn(() -> Task.uncancelled(() -> _write(messages, broken, write)))
-    using(
-      () -> (),
-      (_) -> messages.close(),
-      (_) -> answer((bytes) -> if !messages.offer(bytes) { _whyBroken(broken) })
-    )
-    writing.await()
-  })
+  Helping.beside(
+    () -> _write(messages, broken, write),
+    () -> messages.close(),
+    (_) -> answer((bytes) -> if !messages.offer(bytes) { _whyBroken(broken) })
+  )
   broken.close()
   broken.receive().forEach((error) -> fail(error))
 }

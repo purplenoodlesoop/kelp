@@ -1,0 +1,357 @@
+// Who asks decides how long something lasts. All around it stops, as when a program gets a signal,
+// and what is asked for under Task.uncancelled goes on to its end, wherever the handler stands. Where
+// it cannot go on, because the other side has gone, it ends: nothing waits for a helper that is gone.
+
+import Everything (Inner)
+import Lib.Http (HttpStreams, Method, NoAnswer, Patience, Status)
+import Lib.Http.Server as Web
+import Lib.Http.Testing
+import Lib.Command (Variables)
+import Lib.Program (Program)
+import Lib.Rpc (Address, Calling, RpcError)
+import Lib.Rpc.Client (CallStreams, Calls, Connection, Security)
+import Lib.Rpc.Server
+import Lib.Tcp
+import Lib.Url (Url)
+import RpcTest
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Chan (Chan)
+import Std.String
+import Std.Task
+import Std.Time
+
+// Runs the action in a task that is cancelled as soon as the action calls what it is given, which
+// returns when it is. What is to go on is under `_protected`.
+_stopping[Async, r](fn[Async, r](fn[Async]()) action) {
+  asked = Chan.make(0)
+  Task.race(
+    () -> action(() -> {
+      asked.send(())
+      Task.sleep(Time.milliseconds(30))
+    }),
+    () -> { _ = asked.receive() }
+  )
+}
+
+// Does it under Task.uncancelled and tells the channel what came of it, `None` for what would wait
+// for ever.
+_protected[Async, r](Chan<Option<a>> results, a fn[r]() action) {
+  Task.uncancelled(() -> results.send(Task.timeout(Time.seconds(5), action)))
+}
+
+// What the action gives to the channel, `None` when it gave nothing.
+Option<a> _told[Async, r](fn[Async, r](Chan<a>) action) {
+  results = Chan.make(1)
+  action(results)
+  results.close()
+  results.receive()
+}
+
+Client.Target _target(String address) {
+  Client.Target(
+    to = Client.At(Host(host = "127.0.0.1", port = RpcTest.portOf(address))),
+    security = Plaintext
+  )
+}
+
+// Collects the numbers of a call and how it ended.
+(Result<RpcError, ()>, Array<Int32>) _numbers[r](
+  fn[Fail<RpcError>, r](fn[State<Array<Int32>>](Inner)) call
+) {
+  runState([], () -> try(() -> call((message) -> State.update((seen) -> seen ++ [message.value]))))
+}
+
+// Calls
+
+aStreamGoesOnWhileAllAroundItStops[Test, Go, Async]() {
+  RpcTest.plainly((address) -> {
+    seen = _told((results) -> _stopping((stop) -> Client.run(() -> {
+      _ = try(() -> _target(address).connect((connection) -> _protected(results, () -> {
+        (_, numbers) = runState([], () -> connection.exchange(
+          Everything.talkDouble,
+          RpcTest.options,
+          (send) -> {
+            send(Inner(value = 1))
+            stop()
+            send(Inner(value = 2))
+            // The last word, right before the end.
+            send(Inner(value = 3))
+          },
+          (message) -> State.update((before) -> before ++ [message.value])
+        ))
+        numbers
+      })))
+    })))
+    Test.assertEqual(Some(Some([2, 4, 6])), seen)
+  })
+}
+
+whatIsReceivedAndGatheredGoesOnToo[Test, Go, Async]() {
+  RpcTest.plainly((address) -> {
+    told = _told((results) -> _stopping((stop) -> Client.run(() -> {
+      _ = try(() -> _target(address).connect((connection) -> _protected(results, () -> {
+        (_, numbers) = runState([], () ->
+          connection.receive(Everything.talkCount, Inner(value = 5), RpcTest.options, (message) -> {
+            if message.value == 1 { stop() }
+            State.update((before) -> before ++ [message.value])
+          })
+        )
+        sum = connection.upload(Everything.talkSum, RpcTest.options, (send) -> {
+          send(Inner(value = 1))
+          Task.sleep(Time.milliseconds(10))
+          send(Inner(value = 2))
+        })
+        (numbers, sum.value)
+      })))
+    })))
+    Test.assertEqual(Some(Some(([1, 2, 3, 4, 5], 3))), told)
+  })
+}
+
+// Nothing was connected before all stopped.
+theFirstCallOfAConnectionMayComeLate[Test, Go, Async]() {
+  RpcTest.plainly((address) -> {
+    hello = (Connection connection) ->
+      connection.call(Everything.talkEcho, RpcTest.saying("hello"), RpcTest.options).string
+    within = _told((results) -> _stopping((stop) -> Client.run(() -> {
+      _ = try(() -> _target(address).connect((connection) -> _protected(results, () -> {
+        stop()
+        hello(connection)
+      })))
+    })))
+    Test.assertEqual(Some(Some("hello")), within)
+    around = _told((results) -> _stopping((stop) -> Client.run(() -> _protected(results, () -> {
+      stop()
+      try(() -> _target(address).connect(hello))
+    }))))
+    Test.assertEqual(Some(Some(Ok("hello"))), around)
+  })
+}
+
+// What a call leaves for the next one ends with `run` as well.
+aConnectionMayOutliveWhatCalls[Test, Go, Async]() {
+  RpcTest.plainly((address) -> {
+    twice = Task.timeout(Time.seconds(10), () -> try(() -> _target(address).connect((connection) ->
+      ["a", "b"].map((text) -> Client.run(() ->
+        connection.call(Everything.talkEcho, RpcTest.saying(text), RpcTest.options).string
+      ))
+    )))
+    Test.assertEqual(Some(Ok(["a", "b"])), twice)
+  })
+}
+
+// The call is cancelled, and only what sends is not: it learns that the call has ended.
+whoStillSendsLearnsOfTheEnd[Test, Go, Async]() {
+  RpcTest.plainly((address) -> {
+    told = _told((results) -> _stopping((stop) -> Client.run(() -> {
+      _ = try(() -> _target(address).connect((connection) -> connection.exchange(
+        Everything.talkDouble,
+        RpcTest.options,
+        (send) -> _protected(results, () -> {
+          stop()
+          try(() -> RpcTest.sendUpTo(1000, send)).toOption()
+        }),
+        (_) -> ()
+      )))
+    })))
+    Test.assertEqual(Some(Some(None)), told)
+  })
+}
+
+// An answer that may not be cancelled, to a caller who has left: it ends, with what it reads and with
+// what it sends.
+anAnswerToNobodyEnds[Test, Go, Async]() {
+  ends = Chan.make(2)
+  begun = Chan.make(0)
+  anEnd = (fn[Calling]() waiting) -> _protected(ends, () -> {
+    begun.send(())
+    Task.sleep(Time.milliseconds(100))
+    try(waiting).toOption() == None
+  })
+  routes = [
+    Server.clientStreaming(Everything.talkSum, (_, incoming) -> {
+      anEnd(() -> incoming.forEach((_) -> ()))
+      Inner(value = 0)
+    }),
+    Server.streaming(Everything.talkCount, (_, _, send) ->
+      anEnd(() -> RpcTest.sendUpTo(1_000_000, send))
+    )
+  ]
+  leaving = (Address address, fn[Calls, CallStreams, Calling](Connection) call) -> {
+    target = Client.Target(to = Client.At(address), security = Plaintext)
+    Task.race(
+      () -> {
+        _ = try(() -> Client.run(() -> target.connect(call)))
+        Task.forever()
+      },
+      () -> { _ = begun.receive() }
+    )
+    ends.receive()
+  }
+  served = try(() -> Server.serve(Server.Plain(RpcTest.here), Server.usual, routes, (address) -> (
+    leaving(address, (connection) -> {
+      _ = connection.upload(Everything.talkSum, RpcTest.options, (send) -> {
+        // The request goes out with the first message.
+        send(Inner(value = 1))
+        Task.forever()
+      })
+    }),
+    leaving(address, (connection) ->
+      connection.receive(Everything.talkCount, Inner(value = 1), RpcTest.options, (_) -> ())
+    )
+  )))
+  Test.assertEqual(Ok((Some(Some(True)), Some(Some(True)))), served)
+}
+
+// Requests
+
+String _textOf(Array<Bytes> parts) {
+  String.fromBytes(parts.fold(Empty.empty(), (all, part) -> all ++ part)).getOr("no text")
+}
+
+// Everything that arrives.
+String _all[Async, Fail<NoAnswer>](Http.Parts parts, fn[Async](Int) before) {
+  (_, seen) = runState([], () -> Http.forEach(parts, (part) -> {
+    before(State.get().length())
+    State.update((all) -> all ++ [part])
+  }))
+  _textOf(seen)
+}
+
+Array<Web.Route<r>> _pages() {
+  slowly = (fn[Async, Fail<NoAnswer>](Bytes) send) -> ["one ", "two ", "three"].forEach((word) -> {
+    send(Bytes.fromString(word))
+    Task.sleep(Time.milliseconds(50))
+  })
+  [
+    Web.at("slow", [Web.streaming(Get, (_, _) -> Web.inParts(Okay, slowly))]),
+    Web.at(
+      "echo",
+      [Web.streaming(Post, (_, parts) -> Web.inParts(Okay, (send) -> Http.forEach(parts, send)))]
+    )
+  ]
+}
+
+requestsGoOnWhileAllAroundThemStops[Test, Go, Async]() {
+  Testing.served(_pages(), (url) -> {
+    atFirst = (fn[Async]() stop) -> (Int seen) -> if seen == 0 { stop() }
+    slow = Http.get(url.to(["slow"]))
+    downloaded = _told((results) -> _stopping((stop) -> Http.usual.run(() ->
+      _protected(results, () ->
+        try(() -> slow.download(AsLongAsItTakes, (incoming) -> _all(incoming.parts, atFirst(stop))))
+      )
+    )))
+    Test.assertEqual(Some(Some(Ok("one two three"))), downloaded)
+    exchanged = _told((results) -> _stopping((stop) -> Http.usual.run(() ->
+      _protected(results, () -> try(() -> Http.post(url.to(["echo"]), Http.nothing).exchange(
+        AsLongAsItTakes,
+        (send) -> {
+          _ = send(Bytes.fromString("one "))
+          stop()
+          _ = send(Bytes.fromString("two"))
+        },
+        (incoming) -> _all(incoming.parts, (_) -> ())
+      )))
+    )))
+    Test.assertEqual(Some(Some(Ok("one two"))), exchanged)
+  })
+}
+
+// A request that nobody ends is over when nobody is left to ask.
+anOpenRequestEndsWithItsClient[Test, Go, Async]() {
+  endless = Web.streaming(Get, (_, _) -> Web.inParts(Okay, (send) -> {
+    send(Bytes.fromString("one"))
+    Task.forever()
+  }))
+  Testing.served([Web.at("endless", [endless])], (url) -> {
+    first = Task.timeout(Time.seconds(10), () -> Http.usual.run(() -> try(() -> {
+      incoming = HttpStreams.open(Http.get(url.to(["endless"])), None, AsLongAsItTakes).orRaise()
+      Http.next(incoming.parts)
+    })))
+    Test.assertEqual(Some(Ok(Some(Bytes.fromString("one")))), first)
+  })
+}
+
+// Over a connection of one's own, where only the reading may not be cancelled.
+anAnswerIsReadToItsEnd[Test, Go, Async]() {
+  Testing.served(_pages(), (url) -> {
+    read = _told((results) -> _stopping((stop) -> {
+      server = Tcp.Host(name = "127.0.0.1", port = url.port())
+      _ = try(() -> Tcp.connect(server, (connection) -> {
+        _ = try(() -> Http.get(url.to(["slow"])).over(connection, AsLongAsItTakes, (incoming) ->
+          _protected(results, () -> {
+            stop()
+            try(() -> _all(incoming.parts, (_) -> ()))
+          })
+        ))
+      }))
+    }))
+    Test.assertEqual(Some(Some(Ok("one two three"))), read)
+  })
+}
+
+// The client has gone, and what answers it may not be cancelled.
+aPageForNobodyEnds[Test, Go, Async]() {
+  ends = Chan.make(2)
+  begun = Chan.make(0)
+  anEnd = (fn[Async, Fail<NoAnswer>]() waiting) -> _protected(ends, () -> {
+    begun.send(())
+    Task.sleep(Time.milliseconds(100))
+    try(waiting).toOption() == None
+  })
+  part = Bytes.fromArray(Array.repeat(7, 50_000))
+  flood = (fn[Async, Fail<NoAnswer>](Bytes) send) ->
+    Array.range(0, 10_000).forEach((_) -> send(part))
+  routes = [
+    Web.at(
+      "sending",
+      [Web.streaming(Get, (_, _) -> Web.inParts(Okay, (send) -> anEnd(() -> flood(send))))]
+    ),
+    Web.at("reading", [
+      Web.streaming(Post, (_, parts) ->
+        Web.inParts(Okay, (_) -> anEnd(() -> Http.forEach(parts, (_) -> ())))
+      )
+    ])
+  ]
+  Testing.served(routes, (url) -> {
+    leaving = (fn[HttpStreams, Async, Fail<NoAnswer>](Url) ask) -> {
+      Task.race(
+        () -> {
+          _ = try(() -> Http.usual.run(() -> ask(url)))
+          Task.forever()
+        },
+        () -> { _ = begun.receive() }
+      )
+      ends.receive()
+    }
+    sending =
+      leaving((to) -> Http.get(to.to(["sending"])).download(AsLongAsItTakes, (_) -> Task.forever()))
+    Test.assertEqual(Some(Some(True)), sending)
+    reading = leaving((to) -> Http.post(to.to(["reading"]), Http.nothing).exchange(
+      AsLongAsItTakes,
+      (_) -> Task.forever(),
+      (_) -> Task.forever()
+    ))
+    Test.assertEqual(Some(Some(True)), reading)
+  })
+}
+
+// Programs
+
+howAProgramEndsIsHeard[Test, Go, Async]() {
+  program = Program(
+    program = "/bin/sh",
+    arguments = ["-c", "read line; exit 3"],
+    variables = Only(Empty.empty()),
+    folder = None
+  )
+  ended = _told((results) -> _stopping((stop) -> {
+    _ = try(() -> program.overPipes((running) -> _protected(results, () -> {
+      stop()
+      running.closeInput()
+      running.ended()
+    })))
+  }))
+  Test.assertEqual(Some(Some(3)), ended)
+}

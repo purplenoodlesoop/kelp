@@ -86,17 +86,20 @@ aTestAnswersACall[Test, Async]() {
 }
 
 aTestAnswersAStream[Test, Async]() {
-  counted = (Chan<Result<RpcError, Bytes>> fn[Async]() answers, Client.Options options) ->
+  counted = (fn[Async](Chan<Bytes>) answer, Client.Options options) ->
     match try(() -> _target.connect((connection) -> _counted(connection, options))) {
-      CallStreams.open(_, _, _, _) -> answers()
+      CallStreams.stream(_, _, _, _, answers) -> {
+        answer(answers)
+        Ok(())
+      }
     }
-  three = () -> Client.answers([1, 2, 3].map((value) -> Inner(value)))
+  say = (Int32 value, Chan<Bytes> answers) -> answers.send(Protobuf.encode(Inner(value)))
+  three = (Chan<Bytes> answers) -> [1, 2, 3].forEach((value) -> say(value, answers))
   Test.assertEqual(Ok([1, 2, 3]), counted(three, Client.usual))
   // One that goes on and says nothing more ends by its silence, and by the deadline.
-  endless = () -> {
-    arriving = Chan.make(1)
-    arriving.send(Ok(Protobuf.encode(Inner(value = 1))))
-    arriving
+  endless = (Chan<Bytes> answers) -> {
+    say(1, answers)
+    Task.forever()
   }
   short = Some(Time.milliseconds(20))
   Test.assertEqual(Ok([1]), counted(endless, Client.Options(...Client.usual, silence = short)))
@@ -104,22 +107,33 @@ aTestAnswersAStream[Test, Async]() {
 }
 
 aTestAnswersWhatIsSent[Test, Async]() {
-  doubled = Task.scope(() ->
-    match try(() -> _target.connect((connection) -> _doubled(connection, [1, 2, 3]))) {
-      CallStreams.open(_, _, sending, _) -> {
-        arriving = Chan.make(0)
-        Task.start(() -> {
-          match sending {
-            Several(messages) -> messages.forEach((bytes) ->
-              arriving.send(Ok(Protobuf.encode(Inner(value = _read(bytes).value * 2))))
-            ),
-            Single(_) -> unreachable("both sides send")
-          }
-          arriving.close()
-        })
-        arriving
-      }
+  doubled = match try(() -> _target.connect((connection) -> _doubled(connection, [1, 2, 3]))) {
+    CallStreams.stream(_, _, sending, _, answers) -> match sending {
+      Several(messages) -> {
+        messages.forEach((bytes) ->
+          answers.send(Protobuf.encode(Inner(value = _read(bytes).value * 2)))
+        )
+        Ok(())
+      },
+      Single(_) -> unreachable("both sides send")
     }
-  )
+  }
   Test.assertEqual(Ok([2, 4, 6]), doubled)
+}
+
+// What a call ends with is told after the answers that came before it.
+theEndComesAfterTheAnswers[Test, Async]() {
+  gone = RpcError(status = Unavailable, message = "gone")
+  (ended, seen) = runState([], () -> match try(() -> _target.connect((connection) ->
+    connection.receive(Everything.talkCount, Inner(value = 1), Client.usual, (message) -> {
+      Task.sleep(Time.milliseconds(5))
+      State.update((before) -> before ++ [message.value])
+    })
+  )) {
+    CallStreams.stream(_, _, _, _, answers) -> {
+      [1, 2].forEach((value) -> answers.send(Protobuf.encode(Inner(value))))
+      Err(gone)
+    }
+  })
+  Test.assertEqual((Err(gone), [1, 2]), (ended, seen))
 }

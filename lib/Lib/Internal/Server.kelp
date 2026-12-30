@@ -1,6 +1,7 @@
 /// Go's HTTP server as every wrapper that serves uses it: listening, limits on connections, and
 /// stopping in good order. What a request means is the wrapper's own.
 
+import Lib.Internal.Helping
 import Lib.Internal.Stream
 import Lib.Ip (Endpoint)
 import Lib.Unix (Callers)
@@ -74,11 +75,11 @@ a serve[Go, Async, Fail<Go.Error>, r](
   using(
     () -> settings.listen._listener(),
     (listener) -> settings.listen._close(listener),
-    (listener) -> Task.scope(() -> using(
-      () -> Task.spawn(() -> settings.listen._accept(server, settings._admitting(listener))),
-      (_) -> _stop(server, settings.grace, stopped, inProgress),
+    (listener) -> Helping.beside(
+      () -> settings.listen._accept(server, settings._admitting(listener)),
+      () -> _stop(server, settings.grace, stopped, inProgress),
       (_) -> action(settings.listen._bound(listener))
-    ))
+    )
   )
 }
 

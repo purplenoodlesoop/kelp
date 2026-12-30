@@ -29,6 +29,7 @@ import Lib.Http (
   Response,
   Status
 )
+import Lib.Internal.Helping
 import Lib.Internal.Messages
 import Lib.Url (Url)
 import Std.Bytes (Bytes)
@@ -423,10 +424,11 @@ _stream[Go, Async, r](
         beforeHead()
         _head(writer, status, headers, None)
         _ = try(() -> controller.Flush())
-        Task.scope(() -> {
-          Task.start(() -> outgoing.forEach((one) -> _sendPart(writer, controller, one)))
-          finally(() -> outgoing.close(), () -> write((part) -> _handOver(outgoing, part)))
-        })
+        Helping.beside(
+          () -> outgoing.forEach((one) -> _sendPart(writer, controller, one)),
+          () -> outgoing.close(),
+          (_) -> write((part) -> _handOver(outgoing, part))
+        )
       }))
       match done {
         Ok(Ok(_)) -> (),

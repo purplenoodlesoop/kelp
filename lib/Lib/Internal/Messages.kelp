@@ -1,10 +1,10 @@
 /// What the requests and responses of `Lib.Http` are made of, with what only its modules may do.
 
+import Lib.Internal.Helping
 import Std.Bytes (Bytes)
 import Std.Chan (Chan)
 import Std.Go
 import Std.String
-import Std.Task
 import Std.Time (Duration)
 import go "bufio" as Bufio
 import go "errors" as Errors
@@ -154,22 +154,20 @@ a arriving[Go, Async, r](
   // With room for one part a small body is read to its end though nobody takes it. Only then does Go
   // look whether the client has left.
   parts = Chan.make(1)
-  Task.scope(() -> {
-    Task.start(() -> {
+  Helping.beside(
+    () -> {
       match try(() -> handOver(body, parts)) {
         Ok(isWhole) -> if isWhole { ended() },
         Err(error) -> parts.send(Err(BrokenOff(message = error.errorMessage())))
       }
       parts.close()
-    })
-    finally(
-      () -> {
-        parts.close()
-        stop()
-      },
-      () -> action(Parts(arriving = parts))
-    )
-  })
+    },
+    () -> {
+      parts.close()
+      stop()
+    },
+    (_) -> action(Parts(arriving = parts))
+  )
 }
 
 instance Eq<Headers>

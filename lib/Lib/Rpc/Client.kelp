@@ -8,6 +8,7 @@
 import Lib.Certificate (Certificate)
 import Lib.Http as Web
 import Lib.Internal.Connections
+import Lib.Internal.Helping (Keeper)
 import Lib.Internal.Messages (Headers)
 import Lib.Internal.Rpc as Shared
 import Lib.Internal.Server
@@ -92,13 +93,13 @@ effect Calls {
 
 /// Calls that stream. `run` makes them for real.
 effect CallStreams {
-  /// Calls the method with this path. Its answers arrive on the channel, which is closed after the
-  /// last one, or after the error that the call ended with. The call ends with the scope that asked.
-  Chan<Result<RpcError, Bytes>> open(
+  /// Calls the method with this path and sends its answers to the channel, until the call is over.
+  Result<RpcError, ()> stream(
     ConnectionOver<version> connection,
     String path,
     Sending sending,
-    Options options
+    Options options,
+    Chan<Bytes> answers
   )
 }
 
@@ -106,13 +107,17 @@ effect CallStreams {
 /// server takes no more, the call closes it.
 type Sending = Single(Bytes) | Several(Chan<Bytes>)
 
-/// Makes the calls of the action for real.
+/// Makes the calls of the action for real. Where this stands says nothing about how long a call
+/// lasts: it lives in the task that asks for it and ends with that. One that is made under
+/// `Task.uncancelled` goes on to its end while all around it stops, the first call of a connection
+/// too, and one whose task is cancelled is over when `call` or `receive` is left.
 a run[Go, Async, r](a fn[Calls, CallStreams, r]() action) {
-  Task.scope(() -> match action() {
+  Helping.keeping((keeper) -> match action() {
     Calls.call(connection, path, request, options) ->
-      try(() -> _called(connection, path, request, options)),
-    CallStreams.open(connection, path, sending, options) ->
-      _opened(connection, path, sending, options)
+      try(() -> _called(connection._client(keeper, path, options), connection, request, options)),
+    CallStreams.stream(connection, path, sending, options, answers) -> try(() ->
+      _streamed(connection._client(keeper, path, options), connection, sending, options, answers)
+    )
   })
 }
 
@@ -196,11 +201,7 @@ receive[CallStreams, Calling, Message<q>, Message<a>, r](
   fn[Fail<RpcError>, r](a) action
 ) {
   sending = Single(Protobuf.encode(request))
-  _within(options.deadline, () -> Task.scope(() -> _forEach(
-    CallStreams.open(connection, method.path, sending, options),
-    options.silence,
-    (bytes) -> action(_response(bytes))
-  )))
+  connection._answered(method.path, sending, options, (bytes) -> action(_response(bytes)))
 }
 
 /// Calls a method with the messages that the function sends and waits for its answer. When the
@@ -244,14 +245,6 @@ exchange[CallStreams, Calling, Message<q>, Message<a>, r](
   )
 }
 
-/// The answers of a call that streams, for a test that answers `CallStreams.open` itself.
-Chan<Result<RpcError, Bytes>> answers[Async, Message<a>](Array<a> messages) {
-  arriving = Chan.make(messages.length())
-  messages.forEach((message) -> arriving.send(Ok(Protobuf.encode(message))))
-  arriving.close()
-  arriving
-}
-
 a _response[Fail<RpcError>, Message<a>](Bytes bytes) {
   mapError(
     (error) -> RpcError(status = Internal, message = Protobuf.errorMessage(error)),
@@ -259,8 +252,28 @@ a _response[Fail<RpcError>, Message<a>](Bytes bytes) {
   )
 }
 
-// Sends and receives at the same time. The call belongs to the scope here, so
-// what goes wrong on one side ends the other.
+// Runs the action on the answers of a call, which is made beside it. The call belongs to the scope
+// here, so it ends when the action fails or the task is cancelled, and how it ended is told after the
+// action had every answer.
+_answered[CallStreams, Calling, r](
+  ConnectionOver<version> connection,
+  String path,
+  Sending sending,
+  Options options,
+  fn[Fail<RpcError>, r](Bytes) action
+) {
+  _within(options.deadline, () -> Task.scope(() -> {
+    answers = Chan.make(0)
+    calling = Task.spawn(() -> finally(
+      () -> answers.close(),
+      () -> CallStreams.stream(connection, path, sending, options, answers)
+    ))
+    _forEach(answers, options.silence, action)
+    calling.await().orRaise()
+  }))
+}
+
+// Sends and receives at the same time. What goes wrong on one side ends the other.
 _exchange[CallStreams, Calling, r](
   Connection connection,
   String path,
@@ -268,21 +281,37 @@ _exchange[CallStreams, Calling, r](
   fn[Calling, r](fn[Calling](Bytes)) sending,
   fn[Calling, r](Bytes) action
 ) {
-  _within(options.deadline, () -> Task.scope(() -> {
-    messages = Chan.make(1)
-    answers = CallStreams.open(connection, path, Several(messages), options)
-    ended = Chan.make(0)
+  messages = Chan.make(1)
+  ended = Chan.make(0)
+  Task.scope(() -> {
     Task.start(() -> Task.race(
-      () -> {
-        // Why the server takes no more is among the answers.
-        sending((bytes) -> if !messages.offer(bytes) { Task.forever() })
-        messages.close()
+      () -> match try(() -> sending((bytes) -> if !messages.offer(bytes) { _isOver(ended) })) {
+        Ok(_) -> messages.close(),
+        // The end of the call says more than that nothing could be sent after it.
+        Err(error) -> if !_isClosed(ended) { fail(error) }
       },
       () -> _untilClosed(ended)
     ))
-    _forEach(answers, options.silence, action)
-    ended.close()
-  }))
+    finally(
+      () -> {
+        // The call may have ended before it took any.
+        messages.close()
+        ended.close()
+      },
+      () -> connection._answered(path, Several(messages), options, action)
+    )
+  })
+}
+
+// The server takes no more. Why is told by the call, so whoever sends waits for its end, and learns
+// of it when it may not be cancelled.
+_isOver[Calling](Chan<()> ended) {
+  _untilClosed(ended)
+  fail(RpcError(status = Cancelled, message = "the call has ended"))
+}
+
+Bool _isClosed[Async](Chan<()> channel) {
+  Chan.select([channel.onReceive((_) -> True), Chan.onTimeout(Time.milliseconds(0), () -> False)])
 }
 
 _untilClosed[Async](Chan<()> channel) {
@@ -290,24 +319,20 @@ _untilClosed[Async](Chan<()> channel) {
 }
 
 // The time while the action works on a message is no silence.
-_forEach[Calling, r](
-  Chan<Result<RpcError, Bytes>> answers,
-  Option<Duration> silence,
-  fn[Calling, r](Bytes) action
-) {
+_forEach[Calling, r](Chan<Bytes> answers, Option<Duration> silence, fn[Calling, r](Bytes) action) {
   next = match silence {
-    None -> answers.receive(),
+    None -> Ok(answers.receive()),
     Some(longest) -> Chan.select([
-      answers.onReceive((answer) -> answer),
+      answers.onReceive(Ok),
       Chan.onTimeout(longest, () ->
-        Some(Err(RpcError(status = DeadlineExceeded, message = "nothing came for ${longest}")))
+        Err(RpcError(status = DeadlineExceeded, message = "nothing came for ${longest}"))
       )
     ])
   }
-  match next {
+  match next.orRaise() {
     None -> (),
     Some(answer) -> {
-      action(answer.orRaise())
+      action(answer)
       _forEach(answers, silence, action)
     }
   }
@@ -327,48 +352,37 @@ RpcError _tooLate(Duration deadline) {
 
 // The calls for real
 
+// The arm of a match is cancelled with the task that performs the operation, so the call is too.
 Bytes _called[Go, Calling](
+  _Client client,
   ConnectionOver<version> connection,
-  String path,
   Bytes request,
   Options options
 ) {
-  client = connection._client(path, options)
   _inTime(options.deadline, () -> _within(options.deadline, () -> Shared.failing(() -> {
     response = client.CallUnary(connection._outgoing(request, options))
     response.Msg.Bytes().toBytes()
   })))
 }
 
-// The call belongs to the scope of the match in `run`, and ends with the scope that asked for it.
-Chan<Result<RpcError, Bytes>> _opened[Go, Async](
+_streamed[Go, Calling](
+  _Client client,
   ConnectionOver<version> connection,
-  String path,
   Sending sending,
-  Options options
+  Options options,
+  Chan<Bytes> answers
 ) {
-  (asking, _) = Context.WithCancel()
-  client = connection._client(path, options)
-  answers = Chan.make(0)
-  Task.start(() -> finally(
-    () -> answers.close(),
-    () -> Task.race(
-      () -> match try(() -> _inTime(options.deadline, () -> match sending {
-        Single(request) -> _heard(client, connection._outgoing(request, options), answers),
-        Several(messages) -> {
-          stream = client.CallBidiStream()
-          _setHeaders(stream.RequestHeader(), connection.protocol, options)
-          _exchanged(stream, messages, answers)
-        }
-      })) {
-        Ok(_) -> (),
-        Err(error) -> answers.send(Err(error))
-      },
-      () -> { _ = asking.Done().receive() }
-    )
-  ))
-  answers
+  _inTime(options.deadline, () -> match sending {
+    Single(request) -> _heard(client, connection._outgoing(request, options), answers),
+    Several(messages) -> {
+      stream = client.CallBidiStream()
+      _setHeaders(stream.RequestHeader(), connection.protocol, options)
+      _exchanged(stream, messages, answers)
+    }
+  })
 }
+
+type _Client = Go.Ptr<Connect.Client<GoBytes.Buffer, GoBytes.Buffer>>
 
 // When the time is up, that is how the call ended, whatever came of it: the
 // server has the deadline too, and may end the call before the clock here is seen
@@ -386,9 +400,9 @@ a _inTime[Go, Calling, r](Option<Duration> deadline, a fn[Fail<RpcError>, r]() a
 }
 
 _heard[Go, Calling](
-  Go.Ptr<Connect.Client<GoBytes.Buffer, GoBytes.Buffer>> client,
+  _Client client,
   Go.Ptr<Connect.Request<GoBytes.Buffer>> request,
-  Chan<Result<RpcError, Bytes>> answers
+  Chan<Bytes> answers
 ) {
   using(
     () -> Shared.failing(() -> client.CallServerStream(request)),
@@ -399,10 +413,10 @@ _heard[Go, Calling](
 
 _handOn[Go, Calling](
   Go.Ptr<Connect.ServerStreamForClient<GoBytes.Buffer>> stream,
-  Chan<Result<RpcError, Bytes>> answers
+  Chan<Bytes> answers
 ) {
   if stream.Receive() {
-    answers.send(Ok(stream.Msg().Bytes().toBytes()))
+    answers.send(stream.Msg().Bytes().toBytes())
     _handOn(stream, answers)
   } else {
     Shared.failing(() -> stream.Err())
@@ -412,7 +426,7 @@ _handOn[Go, Calling](
 _exchanged[Go, Calling](
   Go.Ptr<Connect.BidiStreamForClient<GoBytes.Buffer, GoBytes.Buffer>> stream,
   Chan<Bytes> messages,
-  Chan<Result<RpcError, Bytes>> answers
+  Chan<Bytes> answers
 ) {
   Task.scope(() -> {
     // Go does not end a call whose request is still open when its context ends. This is the context
@@ -446,19 +460,20 @@ _close[Go](Go.Ptr<Connect.BidiStreamForClient<GoBytes.Buffer, GoBytes.Buffer>> s
 
 _answersOf[Go, Calling](
   Go.Ptr<Connect.BidiStreamForClient<GoBytes.Buffer, GoBytes.Buffer>> stream,
-  Chan<Result<RpcError, Bytes>> answers
+  Chan<Bytes> answers
 ) {
   match try(() -> stream.Receive()) {
     Ok(message) -> {
-      answers.send(Ok(message.Bytes().toBytes()))
+      answers.send(message.Bytes().toBytes())
       _answersOf(stream, answers)
     },
     Err(error) -> if !Errors.Is(error, Io.EOF) { fail(Shared.errorOf(error)) }
   }
 }
 
-Go.Ptr<Connect.Client<GoBytes.Buffer, GoBytes.Buffer>> _client[Go, Async](
+_Client _client[Go, Async](
   ConnectionOver<version> connection,
+  Keeper keeper,
   String path,
   Options options
 ) {
@@ -468,7 +483,7 @@ Go.Ptr<Connect.Client<GoBytes.Buffer, GoBytes.Buffer>> _client[Go, Async](
     _Connect -> Connect.WithClientOptions()
   }
   Connect.NewClient(
-    connection._httpClient(),
+    connection._httpClient(keeper),
     connection.target._origin() ++ path,
     protocol,
     Connect.WithCodec(Shared.codec("proto", (bytes) -> bytes, (bytes) -> bytes)),
@@ -521,15 +536,15 @@ String _origin(Target target) {
   "${scheme}://${authority}"
 }
 
-// Go's client of a connection, which all its calls share. The first makes a task in the scope of
-// `run`, which makes the client and closes it when the connection is no longer needed.
-Go.Ptr<Http.Client> _httpClient[Go, Async](ConnectionOver<version> connection) {
+// Go's client of a connection, which all its calls share. The first makes a task, which makes the
+// client and closes it when `connect` ends, since the call that is the first may end before.
+Go.Ptr<Http.Client> _httpClient[Async](ConnectionOver<version> connection, Keeper keeper) {
   known = connection._exchangeClient((client) -> (client, client))
   match known {
     Some(client) -> client,
     None -> {
       made = Chan.make(1)
-      Task.start(() -> connection._keepClient(made))
+      keeper.start(() -> connection._keepClient(keeper, made))
       match made.receive() {
         Some(client) -> client,
         None -> unreachable("nobody closes the channel")
@@ -538,7 +553,11 @@ Go.Ptr<Http.Client> _httpClient[Go, Async](ConnectionOver<version> connection) {
   }
 }
 
-_keepClient[Go, Async](ConnectionOver<version> connection, Chan<Go.Ptr<Http.Client>> made) {
+_keepClient[Go, Async](
+  ConnectionOver<version> connection,
+  Keeper keeper,
+  Chan<Go.Ptr<Http.Client>> made
+) {
   using(
     () -> connection._exchangeClient((known) -> match known {
       // Another call was faster.
@@ -553,8 +572,14 @@ _keepClient[Go, Async](ConnectionOver<version> connection, Chan<Go.Ptr<Http.Clie
         (Some(transport), Some(client))
       }
     }),
-    (own) -> own.forEach(Connections.close),
-    (own) -> own.forEach((_) -> _untilClosed(connection.ended))
+    (own) -> own.forEach((transport) -> {
+      // A connection may outlive this `run`, and another one then makes a client of its own.
+      connection._exchangeClient((_) -> ((), None))
+      Connections.close(transport)
+    }),
+    (own) -> own.forEach((_) ->
+      Task.race(() -> _untilClosed(connection.ended), () -> keeper.untilNobody())
+    )
   )
 }
 

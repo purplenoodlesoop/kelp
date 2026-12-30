@@ -4,6 +4,7 @@
 /// A program that is run for what it prints is one of `Lib.Command`, and one that a person is to see
 /// at this program's own terminal is `Terminal.watched`.
 
+import Lib.Internal.Helping
 import Lib.Internal.Waiting
 import Std.Array
 import Std.Bytes (Bytes)
@@ -245,8 +246,8 @@ a _beside[Go, Async, Fail<Unfinished>, r](
     stop = Sync.OnceFunc(() ->
       if State.get() { ours.forEach(_close) } else { _end(process, ours, asking) }
     )
-    // Asked by the task and once more at the end, since a task that is cancelled before its first
-    // step does nothing, and a program that nobody asks about stays in the system's list.
+    // Asked by the task and once more at the end, since the scope may be cancelled before the task
+    // is there, and a program that nobody asks about stays in the system's list.
     wait = Sync.OnceValue(() -> try(() -> match try(() -> process.Wait()) {
       Ok(_) -> 0,
       Err(error) -> Processes.statusOf(program.program, error)
@@ -261,12 +262,15 @@ a _beside[Go, Async, Fail<Unfinished>, r](
         stop()
         _ = wait()
       },
-      // Told to stop before the scope waits for the task.
-      (_) -> Task.scope(() -> finally(stop, () -> action(Task.spawn(() -> {
-        end = wait()
-        if end.toOption() != None { State.update((_) -> True) }
-        end
-      }))))
+      (_) -> Helping.beside(
+        () -> {
+          end = wait()
+          if end.toOption() != None { State.update((_) -> True) }
+          end
+        },
+        stop,
+        action
+      )
     )
   })
   result
