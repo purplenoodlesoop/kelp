@@ -204,7 +204,7 @@ requestsAndTheirAnswers[Test, Go, Async]() {
 
 // The running service, on a store in memory and sites that answer as the test says.
 
-aSiteThatAnswersTooLateIsDown[Test, Go, Async]() {
+aSiteThatAnswersTooLateIsDown[Test, Async]() {
   settings = Settings(listen = anyPort(), file = "", checks = 1, timeout = Time.milliseconds(20))
   announced = Chan.make(1)
   story = () -> Service.run(settings, () -> {

@@ -9,6 +9,11 @@ import (
 	"kelp/internal/types"
 )
 
+// afterOthers reports whether d is an error that a module has only without others.
+func afterOthers(d diag.Diagnostic) bool {
+	return d.Code == CodeUnusedImport || d.Code == CodeUnneededEffect
+}
+
 // unusedImports reports the imports that a module without other errors does not
 // use: with one, the name that is wrong may be what an import was for.
 //
@@ -19,9 +24,6 @@ import (
 // may be imported for what it does by that, such as making a hash known, so
 // nothing is said of those.
 func (c *checker) unusedImports() {
-	if c.cfg.Reduced || diag.HasErrors(c.diags) {
-		return
-	}
 	for _, im := range c.mod.Unnamed() {
 		if im.Kind == syntax.ImportGo || im.Kind == syntax.ImportJS || im.Export || c.leaned[im.Path] || c.bringsInstances(im) {
 			continue

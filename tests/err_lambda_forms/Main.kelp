@@ -1,7 +1,7 @@
 // A step where a lambda has its expression, type variables in brackets, and a lambda with
 // one type.
 
-b through[Go, a, b, r](a value, b fn[r](a) change) {
+b through[a, b, r](a value, b fn[r](a) change) {
   change(value)
 }
 

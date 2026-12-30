@@ -314,7 +314,7 @@ func runArchiveWith(t *testing.T, files []archiveFile, importer *goimport.Fake) 
 		if len(pds) > 0 {
 			t.Fatalf("%s: syntax errors (fix the test input):\n%s", f.name, renderDiags(pds, srcs))
 		}
-		cfg := &Config{Module: mod, Deps: iface.Of(copyDeps(deps)), Go: importer, Entry: f.entry}
+		cfg := &Config{Module: mod, Deps: iface.Of(copyDeps(deps)), Go: importer, Entry: f.entry, loose: true}
 		ifc, ids := Interface(cfg, m)
 		res, ds := Check(cfg, m)
 		if !sameDiags(ids, ds) {
@@ -332,7 +332,7 @@ func runArchiveWith(t *testing.T, files []archiveFile, importer *goimport.Fake) 
 			t.Errorf("%s: Interface and Check disagree on the interface", f.name)
 		}
 		checked = append(checked, wayModule(mod, f.name, f.src, deps, func(r *iface.Reader) *Config {
-			return &Config{Module: mod, Deps: r, Go: importer, Entry: f.entry}
+			return &Config{Module: mod, Deps: r, Go: importer, Entry: f.entry, loose: true}
 		}))
 		all = append(all, ds...)
 		deps[mod] = res.Interface

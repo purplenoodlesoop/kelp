@@ -1,0 +1,13 @@
+Tree.kelp:4:6: error[E0411]: walk requires Go, which nothing in it needs
+4 | walk[Go, r](Tree tree, fn[r](String) see) {
+  |      ^~
+Tree.kelp:9:8: note: nor does _below need Go
+    fix: remove Go from the requirements of walk, and Go from the requirements of _below
+
+== Tree.kelp mended
+line 4:
+  want: walk[Go, r](Tree tree, fn[r](String) see) {
+  got:  walk[r](Tree tree, fn[r](String) see) {
+line 9:
+  want: _below[Go, r](Array<Tree> trees, fn[r](String) see) {
+  got:  _below[r](Array<Tree> trees, fn[r](String) see) {

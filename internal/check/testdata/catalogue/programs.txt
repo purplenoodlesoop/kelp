@@ -125,7 +125,7 @@ Int f(Array<Int> xs) {
 }
 
 == Array.forEach no import
-f[Go](Array<Int> xs) {
+f(Array<Int> xs) {
   Array.forEach(xs, (x) -> ())
 }
 
@@ -525,8 +525,11 @@ Int f() {
 }
 
 == async
+import Std.Task
+import Std.Time
+
 async f() {
-  ()
+  Task.sleep(Time.seconds(1))
 }
 
 == await
@@ -3185,4 +3188,51 @@ a run[r](a fn[Memory, Log, r]() action) {
       1
     }
   }
+}
+
+== an effect that nothing needs
+effect Log {
+  write(String line)
+}
+
+Int f[Log, State<Int>, Fail<String>](Int x) {
+  State.update((n) -> n + x)
+  x
+}
+
+== an effect that two functions need only for each other
+Bool isEven[Go](Int n) {
+  n == 0 || isOdd(n - 1)
+}
+
+Bool isOdd[Go](Int n) {
+  n != 0 && isEven(n - 1)
+}
+
+== a row variable that nothing needs
+type Route<r>(String path, String fn[r]() answer)
+
+Route<r> route[r](String path, String fn[r]() answer) {
+  Route(path, answer)
+}
+
+== an alias that brings Go to a function
+import Std.Process
+
+type _Serving = [Go, State<Int>]
+
+_say[_Serving]() {
+  State.update((n) -> n + 1)
+  Process.print("one more")
+}
+
+_count[_Serving]() {
+  State.update((n) -> n + 1)
+}
+
+== a handler that needs Go
+import Std.Random (Random)
+
+Int dice() {
+  Random.run(() -> Random.between(1, 7))
 }

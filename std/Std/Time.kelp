@@ -234,7 +234,7 @@ Option<Zone> zone(String name) {
 
 /// The zone this machine is set to.
 Zone localZone[Go]() {
-  Zone(name = "Local")
+  Zone(name = _localName())
 }
 
 /// The day it is at the instant in the zone.
@@ -320,6 +320,7 @@ instance Hash<Date> {
 String _formatDate(Int days)
 (Int, Int, Int) _parts(Int days)
 Bool _knownZone(String name)
+String _localName[Go]()
 Int _dateIn((Int, Int) instant, String zone)
 Int _at(Int days, Int minutes, String zone)
 String _formatIn((Int, Int) instant, String zone)

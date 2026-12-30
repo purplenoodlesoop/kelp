@@ -11,6 +11,6 @@ assertionInATask[Async, Test]() {
   Task.scope(() -> Task.start(() -> Test.assertEqual(1, 2)))
 }
 
-crashInATask[Async, Go, Test]() {
+crashInATask[Async, Test]() {
   _ = Task.spawn(() -> unreachable("no")).await()
 }

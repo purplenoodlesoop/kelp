@@ -246,7 +246,7 @@ func TestFixes(t *testing.T) {
 		"skip fields":           {CodeMissingField, user + "String f(User user) {\n  User(id) = user\n  id\n}\n"},
 		"no fields":             {CodeArityMismatch, "type Stop\n\nStop f() {\n  Stop()\n}\n"},
 		"requirement, none yet": {CodeUnhandledEffect, effect + "f() {\n  Log.log(\"x\")\n}\n"},
-		"requirement, one more": {CodeUnhandledEffect, effect + "f[Fail<Int>]() {\n  Log.log(\"x\")\n}\n"},
+		"requirement, one more": {CodeUnhandledEffect, effect + "f[Fail<Int>](Int n) {\n  Log.log(\"x\")\n  fail(n)\n}\n"},
 		"bare operation":        {CodeUnknownName, effect + "f[Log]() {\n  log(\"x\")\n}\n"},
 		"bare method":           {CodeUnknownName, "String f(Int n) {\n  show(n)\n}\n"},
 		"abort":                 {CodeMustAbort, "Int f() {\n  match fail(\"x\") {\n    Fail.raise(_) -> 0,\n    else n -> n\n  }\n}\n"},

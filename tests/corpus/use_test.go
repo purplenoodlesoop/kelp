@@ -215,7 +215,8 @@ func (u *user) fn(params string, body []string) {
 	for _, l := range body {
 		u.b.WriteString("  " + l + "\n")
 	}
-	u.b.WriteString("  ()\n}\n")
+	// Some of it is pure, and then the function would list Go for nothing.
+	u.b.WriteString("  _ = Needed.arguments()\n}\n")
 }
 
 // argFor picks a type that satisfies a constraint, or nil.
@@ -314,6 +315,9 @@ func (u *user) module() string {
 	}
 	for _, p := range paths {
 		fmt.Fprintf(&head, "import go %q as %s\n", p, u.imports[p])
+	}
+	if u.n > 0 {
+		head.WriteString("import Std.Process as Needed\n")
 	}
 	return head.String() + "\nuse(a value) {\n  ()\n}\n" + u.b.String()
 }

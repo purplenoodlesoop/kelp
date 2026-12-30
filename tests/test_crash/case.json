@@ -18,8 +18,8 @@
         "test": "divides",
         "pure": false,
         "status": "fail",
-        "line": 11,
-        "message": "Crash.kelp:12: integer divide by zero"
+        "line": 14,
+        "message": "Crash.kelp:16: integer divide by zero"
       }
     ],
     "diagnostics": [

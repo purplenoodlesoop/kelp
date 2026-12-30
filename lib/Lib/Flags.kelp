@@ -641,7 +641,7 @@ Go.Ptr<Pflag.FlagSet> _flags[Go, State<_Given>](_Page page) {
 }
 
 // Keeps each value that is given. pflag takes the text of a flag before parsing as its default.
-Pflag.Value _recorded[Go, State<_Given>](_Option option) {
+Pflag.Value _recorded[State<_Given>](_Option option) {
   Pflag.Value(
     String = () -> String.join(option.otherwise.getOr([]), ", "),
     Set = (text) -> State.update((given) ->

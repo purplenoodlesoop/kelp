@@ -58,11 +58,11 @@ elsewhere[Test, Go]() {
   Test.assertEqual(fixed, Side.First(Go.arrayToSlice([Side.Text()])))
 }
 
-Go.Any same[Go](Go.Any value) {
+Go.Any same(Go.Any value) {
   value
 }
 
-String kind[Go](Go.Any value) {
+String kind(Go.Any value) {
   match value {
     Go.UInt n -> "uint " ++ n.toUInt64().show(),
     Int n -> "int " ++ n.show(),
@@ -72,7 +72,7 @@ String kind[Go](Go.Any value) {
   }
 }
 
-String told[Go](Go.Any value) {
+String told(Go.Any value) {
   match value {
     Int _ -> "Int",
     Go.Int _ -> "Go.Int",

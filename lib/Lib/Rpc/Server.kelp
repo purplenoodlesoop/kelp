@@ -561,7 +561,7 @@ _logCrash[Go](String path, String message) {
 
 // A failure for a handler around `serve` becomes a crash where the answer returns
 // to Go, past `_isolated`. The caller is not told of it either.
-Connect.Interceptor _discreet[Go](String path) {
+Connect.Interceptor _discreet(String path) {
   Connect.Interceptor(
     WrapUnary = (next) -> (context, request) -> _withoutCrash(path, () -> next(request)),
     WrapStreamingClient = (next) -> next,

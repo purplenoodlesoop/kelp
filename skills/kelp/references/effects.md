@@ -69,7 +69,10 @@ renaming[Test]() {
   handler; `Fail<e>`, `State<s>`, `Test`, `Bench`. From the library: `Clock` (`Time.runClock`,
   `Time.runClockFrom` in a test), `Random`
   (`Random.run`, `Random.runSeeded`).
-- `type Storage = [Users, Fail<Missing>]` names a set of effects for brackets.
+- List only what the function needs: an effect that nothing in it needs is an error. Only `Async`
+  may stand alone, for a long computation that is to end with its task.
+- `type Storage = [Users, Fail<Missing>]` names a set of effects for brackets. `Go` does not belong
+  in one: it is listed beside it, `[Storage, Go]`, by the few functions that need it.
   A type can take such a set as an argument: `Route<[Users, Go]>`, `Route<[]>`.
 
 ## `with`: the rest of the block is the action

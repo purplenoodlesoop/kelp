@@ -166,6 +166,7 @@ func (c *checker) checkFunc(td *topDef) *core.Def {
 	td.dicts = c.dictVars(td.scheme.Constraints)
 	b := &body{owner: td}
 	params, bodyCore := c.checkFuncBody(b, td.tvs, paramNames(td.fn.Params), f, td.fn.Body, sigOrigin(td), td.dicts)
+	c.noteNeeds(td, b)
 	d := &core.Def{Name: td.q, Span: td.span, Scheme: td.scheme, Exported: td.exported, Dicts: td.dicts, Params: params, Body: bodyCore}
 	c.finishDef(d)
 	return d

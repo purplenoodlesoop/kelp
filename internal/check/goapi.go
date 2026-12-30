@@ -125,6 +125,7 @@ func (c *checker) goMemberValue(x *ctx, g *goImportInfo, q *syntax.QualName, spa
 		if obj.Untyped {
 			return c.goConst(x, obj, span)
 		}
+		x.b.callsGo = x.b.callsGo || obj.Kind == types.GoObjVar
 		if obj.Kind == types.GoObjVar && !obj.Constant {
 			c.effects(x, span, c.goRow(nil))
 		}
@@ -143,6 +144,7 @@ func (c *checker) goFuncValue(x *ctx, obj *types.GoObject, recv core.Expr, span 
 	if obj.Func == nil {
 		return errExpr(span), types.ErrorType
 	}
+	x.b.callsGo = true
 	ref := goRef{obj: obj, recv: recv}
 	obj = c.instantiateGo(x, obj, span, name)
 	fn := *obj.Func
@@ -226,6 +228,7 @@ func (c *checker) goCall(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.
 // goCalled finishes a call whose arguments are checked: its requirements
 // and its result.
 func (c *checker) goCalled(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.Expr, args []core.Expr) (core.Expr, types.Type) {
+	x.b.callsGo = true
 	_, offered := c.slices.offered[e]
 	fresh := obj.Func.PureFresh && (offered || c.slices.read == e)
 	if fn := obj.Func; !fn.Pure && (fn.PureCopied || fresh) && c.givesCopies(obj, e, args) {

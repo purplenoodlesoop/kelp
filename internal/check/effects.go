@@ -23,7 +23,7 @@ func (c *checker) effectsOf(x *ctx, call *effectCall, row *types.EffectRow) {
 		return
 	}
 	span := call.span
-	call.row = row
+	call.row, call.amb = row, x.amb
 	x.b.calls = append(x.b.calls, call)
 	if o := x.origin; o != nil && o.kind == originCallback {
 		o.performed = append(o.performed, performed{span, row})

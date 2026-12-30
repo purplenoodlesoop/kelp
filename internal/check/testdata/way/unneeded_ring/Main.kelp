@@ -1,0 +1,6 @@
+import Std.Process
+import Tree (Tree)
+
+main[Go, Async]() {
+  Tree.walk(Tree(name = "root", under = []), (name) -> Process.print(name))
+}

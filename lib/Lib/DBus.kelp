@@ -952,14 +952,14 @@ Bool _isFrom[Go, Async](Go.Ptr<Dbus.Conn> connection, String service, String sen
   try(() -> _call(connection, owner, [OfText(service)])) == Ok([OfText(sender)])
 }
 
-a _asked[Go, Fail<BusError>, r](String service, a fn[Fail<Go.Error>, r]() question) {
+a _asked[Fail<BusError>, r](String service, a fn[Fail<Go.Error>, r]() question) {
   match try(question) {
     Ok(answer) -> answer,
     Err(error) -> fail(_errorOf(service, error))
   }
 }
 
-BusError _errorOf[Go](String service, Go.Error error) {
+BusError _errorOf(String service, Go.Error error) {
   match error {
     Dbus.Error refusal -> match refusal.Name {
       "org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner" ->

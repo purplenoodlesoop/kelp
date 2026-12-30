@@ -1,0 +1,13 @@
+import Std.Process
+import Told
+
+/// Nothing here needs Go yet, but Told is about to.
+twice[Go](String text) {
+  Told.tell(text)
+  Told.tell(text)
+}
+
+main[Go]() {
+  twice("a")
+  Process.print("b")
+}

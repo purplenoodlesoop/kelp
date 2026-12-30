@@ -14,7 +14,7 @@
         "test": "arithmeticIsWrong",
         "pure": true,
         "status": "fail",
-        "line": 8,
+        "line": 10,
         "message": "expected: 5\n  actual:   4"
       },
       {
@@ -22,7 +22,7 @@
         "test": "assertFails",
         "pure": true,
         "status": "fail",
-        "line": 12,
+        "line": 14,
         "message": "assertion failed"
       },
       {

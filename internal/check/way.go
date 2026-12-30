@@ -57,8 +57,13 @@ const mostChecks = 400
 
 // Way completes the errors about effects that functions lack. ds are the
 // diagnostics of all modules, and mods the modules without errors in their
-// syntax or declarations, each after those it depends on. The result has the same order.
+// syntax or declarations, each after those it depends on. The result has the same order, without
+// the effects that are not needed while there is any other error.
 func Way(ds []diag.Diagnostic, mods []*Module) []diag.Diagnostic {
+	if slices.ContainsFunc(ds, func(d diag.Diagnostic) bool { return d.Severity == diag.Error && !afterOthers(d) }) {
+		// What mends another mistake may be that a function gets the effect that this one lists.
+		ds = slices.DeleteFunc(slices.Clone(ds), func(d diag.Diagnostic) bool { return d.Code == CodeUnneededEffect })
+	}
 	w := &way{mods: mods, byFile: map[string]*Module{}, base: map[string]diag.Diagnostic{}}
 	for _, m := range mods {
 		w.byFile[m.File] = m
@@ -104,6 +109,10 @@ func Way(ds []diag.Diagnostic, mods []*Module) []diag.Diagnostic {
 	}
 	for i, d := range out {
 		m := w.byFile[d.Span.File]
+		if _, ok := d.Detail.(proven); ok && m != nil && m.Fixed {
+			out[i].Fix = nil
+			tried = true
+		}
 		if m == nil || d.Fix == nil || d.Detail != nil || gone[keyOf(d)] {
 			continue
 		}
@@ -556,11 +565,12 @@ func (t *trial) check(changed map[*Module]bool) bool {
 }
 
 // news lists the errors that were not there before the edits. An import that is not
-// used is none of them: a module tells of it only once it has no other error.
+// used and an effect that is not needed are none of them: a module tells of them only once
+// it has no other error.
 func (t *trial) news() (lacks []*missing, other []diag.Diagnostic) {
 	for _, m := range t.w.mods {
 		for _, d := range t.now[m] {
-			if _, old := t.w.base[keyOf(d)]; old || d.Code == CodeUnusedImport {
+			if _, old := t.w.base[keyOf(d)]; old || afterOthers(d) {
 				continue
 			}
 			if l, ok := d.Detail.(*lack); ok {
@@ -718,6 +728,9 @@ func (w *way) tell(t *trial) diag.Diagnostic {
 		d = d.WithFix(strings.Join(words, ", and "), t.edits()...)
 		if root.here != "" {
 			d = d.WithNote("or handle it here: %s", root.here)
+		}
+		if root.instead != "" {
+			d = d.WithNote("%s", root.instead)
 		}
 		return d
 	case t.broken && len(t.ends) == 0 && len(t.other) == 0:

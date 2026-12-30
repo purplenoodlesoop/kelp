@@ -7,6 +7,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"kelp/internal/diag"
+	"kelp/internal/iface"
+	"kelp/internal/syntax"
 )
 
 // Random functions with several effects of one name, whose states and failures
@@ -153,12 +157,21 @@ func (g *effectGen) program() string {
 	return b.String()
 }
 
+// checkLoose checks a program whose functions may list more than they need.
+func checkLoose(src string) []diag.Diagnostic {
+	m, ds := syntax.Parse("Main.kelp", []byte(src))
+	if len(ds) > 0 {
+		return ds
+	}
+	return checkWay(src, func(r *iface.Reader) *Config { return &Config{Module: "Main", Deps: r, Go: fakeGo(), loose: true} }, stdIface, m)
+}
+
 func TestRandomEffectsOfOneName(t *testing.T) {
 	loadStd()
 	for seed := range int64(60) {
 		g := &effectGen{r: rand.New(rand.NewSource(seed))}
 		src := g.program()
-		if ds := checkProgram(stdIface, "random", src); len(ds) > 0 {
+		if ds := checkLoose(src); len(ds) > 0 {
 			at := ds[0].Span.Start.Offset
 			from, to := strings.LastIndex(src[:at], "\n\n"), strings.Index(src[at:], "\n\n")
 			t.Fatalf("seed %d: %v\n%s", seed, ds[0], src[from+2:at+to])
@@ -191,7 +204,7 @@ func TestRandomEffectsEnd(t *testing.T) {
 		for _, r := range inOption {
 			src = r.of.ReplaceAllString(src, r.is)
 		}
-		ds := checkProgram(stdIface, "random", src)
+		ds := checkLoose(src)
 		if len(ds) == 0 {
 			right++
 		}

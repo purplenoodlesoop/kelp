@@ -18,7 +18,7 @@
         "test": "pureHangs",
         "pure": true,
         "status": "fail",
-        "line": 9,
+        "line": 11,
         "message": "timed out after 3s"
       },
       {
@@ -32,7 +32,7 @@
         "test": "effectHangs",
         "pure": false,
         "status": "fail",
-        "line": 17,
+        "line": 19,
         "message": "timed out after 3s"
       },
       {
@@ -46,7 +46,7 @@
         "test": "secondHang",
         "pure": false,
         "status": "fail",
-        "line": 25,
+        "line": 29,
         "message": "timed out after 3s"
       },
       {

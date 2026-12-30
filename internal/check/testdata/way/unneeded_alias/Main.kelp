@@ -1,0 +1,17 @@
+import Std.Process
+
+type _Serving = [Go, State<Int>, Fail<String>]
+
+_answer[_Serving](String text) {
+  _count(text)
+  Process.print(text)
+}
+
+_count[_Serving](String text) {
+  if text == "" { fail("nothing") }
+  State.update((n) -> n + 1)
+}
+
+main[Go]() {
+  _ = try(() -> runState(0, () -> _answer("a")))
+}

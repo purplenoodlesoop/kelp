@@ -538,8 +538,8 @@ Main.kelp:2:5: error[E0123]: a binding is written with =, whatever effects the v
   |     ^~
     fix: write =
 == async
-Main.kelp:1:1: error[E0123]: "async" is a requirement in Kelp: name[Async](...)
-1 | async f() {
+Main.kelp:4:1: error[E0123]: "async" is a requirement in Kelp: name[Async](...)
+4 | async f() {
   | ^~~~~
     fix: write the requirement
 == await
@@ -2432,3 +2432,32 @@ Main.kelp:9:6: note: run may perform only [Memory, r]
 Main.kelp:12:7: note: run performs Log, too
     note: or handle it here: match action() with an arm for each operation: Log.write(_) -> ...
     fix: add Log to the requirements of run
+== an effect that nothing needs
+Main.kelp:5:7: error[E0411]: f requires Log and Fail<String>, which nothing in it needs
+5 | Int f[Log, State<Int>, Fail<String>](Int x) {
+  |       ^~~
+    fix: remove Log and Fail<String> from the requirements of f
+== an effect that two functions need only for each other
+Main.kelp:1:13: error[E0411]: isEven requires Go, which nothing in it needs
+1 | Bool isEven[Go](Int n) {
+  |             ^~
+Main.kelp:5:12: note: nor does isOdd need Go
+    fix: remove Go from the requirements of isEven, and Go from the requirements of isOdd
+== a row variable that nothing needs
+Main.kelp:3:16: error[E0411]: route requires r, which nothing in it needs
+3 | Route<r> route[r](String path, String fn[r]() answer) {
+  |                ^
+    fix: remove r from the requirements of route
+== an alias that brings Go to a function
+Main.kelp:10:8: error[E0411]: _count gets Go from _Serving, and nothing in it needs Go
+10 | _count[_Serving]() {
+   |        ^~~~~~~~
+    note: Go lets a function do anything, so an alias is not to bring it along: take it out of _Serving, and list it beside _Serving where it is needed
+    fix: take Go out of _Serving, and add it where it is needed
+== a handler that needs Go
+Main.kelp:4:3: error[E0400]: the effect Go is not handled: dice does not require it
+4 |   Random.run(() -> Random.between(1, 7))
+  |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Main.kelp:3:5: note: dice may perform nothing: it is pure
+    note: or require Random here instead, and call Random.run further out, where Go is allowed
+    fix: add Go to the requirements of dice

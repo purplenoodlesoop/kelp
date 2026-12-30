@@ -85,6 +85,6 @@ main[Go]() {
   }
 }
 
-Array<String> both[Go, Async](String first, String second) {
+Array<String> both[Async](String first, String second) {
   Task.all([first, second], 2, (name) -> loud(name))
 }

@@ -90,7 +90,7 @@ func TestCatalogue(t *testing.T) {
 	deps := copyDeps(stdIface)
 	for _, m := range catalogueLibrary {
 		ast, ds := syntax.Parse(m.name+".kelp", []byte(m.src))
-		res, more := Check(&Config{Module: m.name, Std: strings.HasPrefix(m.name, "Std."), Deps: iface.Of(copyDeps(deps))}, ast)
+		res, more := Check(&Config{Module: m.name, Std: strings.HasPrefix(m.name, "Std."), Deps: iface.Of(copyDeps(deps)), loose: true}, ast)
 		if ds = append(ds, more...); len(ds) > 0 {
 			t.Fatal(ds)
 		}

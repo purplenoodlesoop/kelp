@@ -49,7 +49,7 @@ theDatabaseKeepsOrders[Test, Go, Async]() {
   Test.assertEqual(Ok("[{\"id\":\"7\",\"size\":\"Large\",\"cups\":2}]"), kept)
 }
 
-nobodyWaitsForASlowRoaster[Test, Go, Async]() {
+nobodyWaitsForASlowRoaster[Test, Async]() {
   seen = match quotes(["fast", "slow"]) {
     Roasters.quote(roaster) -> if roaster == "slow" {
       Task.sleep(Time.minutes(5))

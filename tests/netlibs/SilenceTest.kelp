@@ -39,7 +39,7 @@ aSilentNameServerIsNotWaitedFor[Test, Go, Async]() {
   Test.assertEqual(None, ended)
 }
 
-a _sure[Go, r](a fn[Fail<Go.Error>, r]() action) {
+a _sure[r](a fn[Fail<Go.Error>, r]() action) {
   match try(action) {
     Ok(value) -> value,
     Err(error) -> unreachable(error.errorMessage())

@@ -143,6 +143,11 @@ a module of your own means `import Lines`.
 E0224, an import that nothing uses: remove it, as the fix does. What is called after a dot,
 `xs.length()`, needs none. A module tells of it when it has no other error.
 
+E0411, an effect in the brackets that nothing in the function needs: take it out, as the fix does.
+`Go` that comes with an alias of yours goes out of the alias, and beside it (`[Serving, Go]`) in
+the functions that need it. Comes a `Go` from a handler, `Random.run`, require the effect instead
+and run the handler in `main`.
+
 E0214, a name bound twice. Choose a new name.
 
 `the effect Test has no operation forAll`: add `import Std.Test`.

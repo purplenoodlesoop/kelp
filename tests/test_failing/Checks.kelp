@@ -1,5 +1,7 @@
 // Passing and failing tests; purity is reported for each.
 
+import Std.Process
+
 additionWorks[Test]() {
   Test.assertEqual(4, 2 + 2)
 }
@@ -18,5 +20,6 @@ check[Test](Bool condition) {
 }
 
 usesGo[Go, Test]() {
+  _ = Process.arguments()
   check(True)
 }

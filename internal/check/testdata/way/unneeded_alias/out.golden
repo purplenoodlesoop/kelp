@@ -1,0 +1,13 @@
+Main.kelp:10:8: error[E0411]: _count gets Go from _Serving, and nothing in it needs Go
+10 | _count[_Serving](String text) {
+   |        ^~~~~~~~
+    note: Go lets a function do anything, so an alias is not to bring it along: take it out of _Serving, and list it beside _Serving where it is needed
+    fix: take Go out of _Serving, and add it where it is needed
+
+== Main.kelp mended
+line 3:
+  want: type _Serving = [Go, State<Int>, Fail<String>]
+  got:  type _Serving = [State<Int>, Fail<String>]
+line 5:
+  want: _answer[_Serving](String text) {
+  got:  _answer[_Serving, Go](String text) {

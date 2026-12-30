@@ -13,8 +13,8 @@ line 3:
   want: main[Go]() {
   got:  main[Go, Async]() {
 line 7:
-  want: Int run[Go](Array<Int> parcels) {
-  got:  Int run[Go, Async](Array<Int> parcels) {
+  want: Int run(Array<Int> parcels) {
+  got:  Int run[Async](Array<Int> parcels) {
 line 11:
   want: sending[Test]() {
   got:  sending[Test, Async]() {

@@ -83,6 +83,10 @@ type Config struct {
 	// that Go calls: its function library is then checked (E0223), and the core
 	// gets Module.Library and the function core.LibraryStart.
 	Library bool
+
+	// loose is set where effects that are not needed are no error: in the trial of a module that
+	// this package has changed (unneeded.go), and in tests of something else.
+	loose bool
 }
 
 // Interface computes a module's interface from its AST and its
@@ -131,7 +135,10 @@ func Check(cfg *Config, m *syntax.Module) (*Result, []diag.Diagnostic) {
 		c.add(diag.Errorf(codeBug, span, "internal compiler error: a type here could not be worked out, and nothing says why").
 			WithNote("this is a bug in the compiler, not in your program; please report it with the program"))
 	}
-	c.unusedImports()
+	if !c.cfg.Reduced && !diag.HasErrors(c.diags) {
+		c.unneededEffects()
+		c.unusedImports()
+	}
 	ds := c.sortedDiags()
 	res := &Result{Interface: c.iface}
 	if !diag.HasErrors(ds) {

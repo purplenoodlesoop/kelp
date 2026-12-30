@@ -93,7 +93,7 @@ Bytes _fromBase64(String text) {
   }
 }
 
-a _orMalformed[Go, Fail<ProtobufError>, r](a fn[Fail<Go.Error>, r]() action) {
+a _orMalformed[Fail<ProtobufError>, r](a fn[Fail<Go.Error>, r]() action) {
   // The space after "proto:" is another character in some builds of a program.
   mapError(
     (error) -> ProtobufMalformed(message = error.errorMessage().replace("\u{a0}", " ")),

@@ -76,7 +76,7 @@ EOF
       printf '\nmakesThree%d[Test]() {\n  Test.assertEqual(3, make(1).parts.fold(0, (n, _) -> n + 1))\n}\n' "$i"
     fi
     if ((i % 8 == 0)); then
-      printf '\nweighs%d[Test, Go]() {\n  Test.assert(weight(make(1)) >= 0)\n}\n' "$i"
+      printf '\nweighs%d[Test, Async]() {\n  Test.assert(weight(make(1)) >= 0)\n}\n' "$i"
     fi
     # A generic function in one module of five.
     if ((i % 5 == 0)); then

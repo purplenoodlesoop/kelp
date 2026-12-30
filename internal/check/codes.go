@@ -87,16 +87,17 @@ const (
 
 // Codes added for the language of 2026-12-22.
 const (
-	CodeOpaque       diag.Code = "E0220" // building, matching or reading a field of an opaque type outside its module
-	CodeNotBuilt     diag.Code = "E0221" // a construct of SPEC.md that the compiler does not support yet
-	CodeBadLibrary   diag.Code = "E0223" // an entry function library that Go cannot use
-	CodeUnusedImport diag.Code = "E0224" // an import of which the module uses nothing
-	CodeInfiniteData diag.Code = "E0222" // a declared type that no finite value can have
-	CodeMissingField diag.Code = "E0314" // a product built or matched without one of its fields and without "..."
-	CodeFieldNaming  diag.Code = "E0315" // a named field given by position, or a name given where there is none
-	CodeAlternatives diag.Code = "E0455" // alternatives of a pattern that bind different names
-	CodeTypeTest     diag.Code = "E0456" // a type test on a value, or for a type, that cannot be tested
-	CodeMustAbort    diag.Code = "E0410" // an arm that returns where the operation has no value to return to its caller
+	CodeOpaque         diag.Code = "E0220" // building, matching or reading a field of an opaque type outside its module
+	CodeNotBuilt       diag.Code = "E0221" // a construct of SPEC.md that the compiler does not support yet
+	CodeBadLibrary     diag.Code = "E0223" // an entry function library that Go cannot use
+	CodeUnusedImport   diag.Code = "E0224" // an import of which the module uses nothing
+	CodeInfiniteData   diag.Code = "E0222" // a declared type that no finite value can have
+	CodeMissingField   diag.Code = "E0314" // a product built or matched without one of its fields and without "..."
+	CodeFieldNaming    diag.Code = "E0315" // a named field given by position, or a name given where there is none
+	CodeAlternatives   diag.Code = "E0455" // alternatives of a pattern that bind different names
+	CodeTypeTest       diag.Code = "E0456" // a type test on a value, or for a type, that cannot be tested
+	CodeMustAbort      diag.Code = "E0410" // an arm that returns where the operation has no value to return to its caller
+	CodeUnneededEffect diag.Code = "E0411" // an effect in the requirements of a function that nothing in it needs
 )
 
 // Go-import codes, reported by the checker with spans.

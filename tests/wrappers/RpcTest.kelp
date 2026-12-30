@@ -335,7 +335,7 @@ aMessageMustArriveInTime[Test, Go, Async]() {
   })
 }
 
-a sure[Go, r](a fn[Fail<Go.Error>, r]() action) {
+a sure[r](a fn[Fail<Go.Error>, r]() action) {
   match try(action) {
     Ok(value) -> value,
     Err(error) -> unreachable(error.errorMessage())

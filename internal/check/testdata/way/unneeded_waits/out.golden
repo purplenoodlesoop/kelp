@@ -1,0 +1,10 @@
+Told.kelp:4:3: error[E0400]: the effect Go is not handled: tell does not require it
+4 |   Process.print(text)
+  |   ^~~~~~~~~~~~~~~~~~~
+Told.kelp:3:1: note: tell may perform nothing: it is pure
+    fix: add Go to the requirements of tell
+
+== Told.kelp mended
+line 3:
+  want: tell(String text) {
+  got:  tell[Go](String text) {

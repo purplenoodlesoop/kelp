@@ -167,7 +167,7 @@ Go.Ptr<Http.Server> _server[Go, r](
 }
 
 // What Go says about connections that failed, as entries of the log.
-Io.Writer _problems[Go]() {
+Io.Writer _problems() {
   Io.Writer(Write = (bytes) -> {
     message = bytes.bytesToString().trim()
     Log.run(Log.LogWarning, () -> Log.warning("a connection failed", [("message", message)]))

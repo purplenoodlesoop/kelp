@@ -25,6 +25,7 @@ type effectCall struct {
 	// inside the call lies in whole.
 	span, whole diag.Span
 	row         *types.EffectRow
+	amb         *types.EffectRow // what may be performed where it stands
 	// fn is the called function and args what it is given, nil for an
 	// operation; given are the arguments as written.
 	fn    core.Expr

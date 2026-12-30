@@ -377,7 +377,7 @@ GoTime.Time _past[Go]() {
   GoTime.Unix(1, 0)
 }
 
-GoTime.Time _never[Go]() {
+GoTime.Time _never() {
   GoTime.Time()
 }
 

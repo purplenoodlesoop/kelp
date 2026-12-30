@@ -61,6 +61,8 @@ type checker struct {
 	litCalls  map[*core.Call]litInfo
 	litPats   map[*core.Lit]litInfo
 	operators []*syntax.Binary // for messages
+	// needs are what the functions checked so far need of their effects (unneeded.go).
+	needs needs
 
 	// replaced maps placeholders of deferred selections to their
 	// resolution.

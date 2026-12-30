@@ -33,8 +33,12 @@ type body struct {
 	unknownRows []types.Type
 	// calls and lambdas are for messages about effects (second.go): what the
 	// body performs and handles, and the values that have a name.
-	calls  []*effectCall
-	tuples []writtenTuple
+	calls []*effectCall
+	// refs are the functions that the body names, and callsGo is set when it uses Go
+	// itself (unneeded.go).
+	refs    []reference
+	callsGo bool
+	tuples  []writtenTuple
 	// gs are the constraints of the declaration, and given those with their
 	// superclasses (givensIn).
 	gs, given []given
@@ -487,6 +491,7 @@ func schemeArity(s *types.Scheme) int {
 func (c *checker) instantiateGlobal(x *ctx, span diag.Span, q types.QName, sc *types.Scheme) (core.Expr, types.Type) {
 	t, cs, metas := types.Instantiate(&c.supply, sc, level)
 	t = c.openRow(t)
+	c.referTo(x.b, q, t)
 	c.usesEach(x.b, span, q.Name, t)
 	c.checkGoArgs(x, q, metaTypes(metas), span)
 	c.checkCopies(x, q, sc, metaTypes(metas), span)

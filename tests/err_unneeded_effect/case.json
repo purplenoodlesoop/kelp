@@ -1,0 +1,33 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 1,
+    "stdout": "",
+    "diagnostics": [
+      {
+        "code": "E0411",
+        "file": "Main.kelp",
+        "line": 12,
+        "col": 11,
+        "message": "_left gets Go from _Selling, and nothing in it needs Go"
+      },
+      {
+        "code": "E0411",
+        "file": "Main.kelp",
+        "line": 23,
+        "col": 10,
+        "message": "down requires Go, which nothing in it needs"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "files": "steps/1",
+      "want": {
+        "exit": 0,
+        "stdout": "3 cups\n",
+        "diagnostics": []
+      }
+    }
+  ]
+}

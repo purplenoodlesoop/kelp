@@ -1,0 +1,42 @@
+// An effect in the brackets that nothing in the function needs is an error. An alias may name more
+// than a function needs, but does not bring Go along.
+
+import Std.Process
+
+effect Stock {
+  Int count(String item)
+}
+
+type _Selling = [Stock, Fail<String>]
+
+Int _left[_Selling](String item) {
+  count = Stock.count(item)
+  if count == 0 { fail("no ${item}") }
+  count
+}
+
+_offer[_Selling, Go](String item) {
+  Process.print("${_left(item)} ${item}")
+}
+
+// Only for each other.
+Int down[State<Int>](Int n) {
+  if n == 0 { State.get() } else { up(n - 1) }
+}
+
+Int up[State<Int>](Int n) {
+  [n].fold(0, (_, one) -> down(one))
+}
+
+// Async alone is a place where a cancelled task stops, and is never too much.
+Int slow[Async](Int n) {
+  if n == 0 { 0 } else { slow(n - 1) }
+}
+
+main[Go, Async]() {
+  (three, _) = runState(3, () -> down(slow(2)))
+  match _offer("cups") {
+    Stock.count(_) -> three,
+    Fail.raise(message) -> abort Process.printError(message)
+  }
+}

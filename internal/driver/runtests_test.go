@@ -45,7 +45,9 @@ func testsOf(t *testing.T, sums string) string {
 
 // The run-tests step runs the tests that are named, or with --except all others.
 func TestRunTestsStepTakesNames(t *testing.T) {
-	tests := testsOf(t, `adds[Test]() {
+	tests := testsOf(t, `import Std.Process
+
+adds[Test]() {
   Test.assertEqual(2, 1 + 1)
 }
 
@@ -54,6 +56,7 @@ subtracts[Test]() {
 }
 
 addsAgain[Go, Test]() {
+  _ = Process.arguments()
   Test.assertEqual(4, 2 + 2)
 }
 `)

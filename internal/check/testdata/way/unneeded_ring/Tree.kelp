@@ -1,0 +1,11 @@
+type Tree(String name, Array<Tree> under)
+
+/// Its Go comes from nothing but itself, by way of `_below`; `r` is needed.
+walk[Go, r](Tree tree, fn[r](String) see) {
+  see(tree.name)
+  _below(tree.under, see)
+}
+
+_below[Go, r](Array<Tree> trees, fn[r](String) see) {
+  trees.forEach((tree) -> walk(tree, see))
+}

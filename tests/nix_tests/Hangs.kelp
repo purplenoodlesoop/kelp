@@ -1,10 +1,13 @@
+import Std.Process
 import Std.Task
 import Std.Time
 
 hangs[Async, Go, Test]() {
+  _ = Process.arguments()
   Task.sleep(Time.minutes(10))
 }
 
 afterIt[Go, Test]() {
+  _ = Process.arguments()
   Test.assert(True)
 }

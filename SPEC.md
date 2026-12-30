@@ -395,7 +395,7 @@ Further rules:
   type may mention a private type,
   `opaque type Token(_Secret value)`, since they are not visible either.
 - An alias may name a set of requirements, `type App = [UsersRepository,
-  Fail<String>, Go]`, and be used inside requirement brackets:
+  Fail<String>]`, and be used inside requirement brackets:
   `[App, Show<a>]`. A requirement alias holds effects only and may take type parameters.
 
 ## 5. Types
@@ -841,6 +841,44 @@ effect of the action, name it: `a fn[State<Int>, r]() action`.
 
 `Async` has no operations of its own: the functions of `Task` and `Chan`
 require it (section 15).
+
+### Effects that are not needed
+
+A function's brackets list what it needs. An entry that nothing in the body
+needs is an error (E0411), whose fix takes it out:
+
+```
+Int count[Go, Fail<String>](Array<User> users) {   // needs neither
+  users.length()
+}
+```
+
+- The body needs an effect when it performs it, calls a function that requires
+  it, or gives an action that performs it to a function that runs the action,
+  outside every match that handles it. Whether that part of the body is ever reached
+  does not matter. Making a lambda or naming a function needs nothing: what a value
+  may do is in its own type.
+- What a function requires only to call itself, or others that require
+  it only to call this one, is not needed.
+- This holds for a row variable and for each `Fail<e>`, for a visible function
+  as for a private one, and for a test.
+- A requirement alias is one entry. It may name more than the function needs, and is
+  not needed when the function needs none of it. Only `Go`, with which a
+  function may do anything, is not brought along: where an alias has it and the
+  function does not need it, that is an error, too.
+- Some entries mean something by being there and are never an error: `Test` of a
+  test and `Bench` of a benchmark; `Async`, with which a function checks for
+  cancellation (section 15); an effect without operations; `Go` where the
+  function uses a Go package itself, since what is pure there may differ
+  between systems and versions; and what `main` and `library` list.
+- Brackets that others are bound to, or that no body stands behind, are not looked at:
+  those of a class method, a function type, a type argument, and a
+  native. An instance's method and a lambda have none.
+- Nothing is said of it while the project has another error, since mending
+  that one may give the function what it lists.
+
+A function with fewer requirements fits wherever it is used (section 5), so no use
+of it has to change. A `try` or a match around it may have nothing to handle any more.
 
 ### Handlers and tasks
 

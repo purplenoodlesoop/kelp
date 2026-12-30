@@ -4,7 +4,7 @@ main[Go]() {
   _ = run([1, 2])
 }
 
-Int run[Go](Array<Int> parcels) {
+Int run(Array<Int> parcels) {
   Send.sendAll(parcels)
 }
 

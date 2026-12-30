@@ -69,6 +69,9 @@ func N_Std_Time__knownZone(name string) bool {
 	return ok
 }
 
+// N_Std_Time__localName is what Go calls the zone of this machine.
+func N_Std_Time__localName() string { return "Local" }
+
 func N_Std_Time__dateIn(instant struct {
 	F0 int64
 	F1 int64

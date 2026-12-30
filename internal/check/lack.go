@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -28,6 +29,9 @@ type lack struct {
 	// here is the other choice where the effect can be listed: to handle it. It is
 	// "" at the operation itself, which would be there for nothing then.
 	here string
+	// instead is the way without Go, when it is a handler that needs it: to require what
+	// the handler handles.
+	instead string
 	// probe lists the effect even where it cannot be listed, to see what follows.
 	probe *diag.TextEdit
 	// handler is the edit that runs the whole of main under the handler of a library.
@@ -71,7 +75,6 @@ func (c *checker) lackOf(x *ctx, o *ambOrigin, call *effectCall, lt types.Type) 
 	}
 	l.fn, l.decl = td.name, td.fn.Name.Span()
 	q, _ := labelQName(lt)
-	isMain := td.name == "main" && len(td.fn.Params) == 0 && td.fn.Result == nil
 	handle := c.howToHandle(x, call, lt)
 	switch {
 	case o.kind != originSig:
@@ -80,10 +83,10 @@ func (c *checker) lackOf(x *ctx, o *ambOrigin, call *effectCall, lt types.Type) 
 		if runtimeEffect(lt) {
 			l.end = "nothing but the program's start gives " + l.effect + ": do this outside, or let the type of this function name it"
 		}
-	case (isMain || td.isTest || td.isBench) && !runtimeEffect(lt):
+	case (isMain(td) || td.isTest || td.isBench) && !runtimeEffect(lt):
 		l.end = handle
 		l.probe = c.addEffectFix(td.fn, l.effect)
-		if isMain && q != types.FailEffect {
+		if isMain(td) && q != types.FailEffect {
 			l.handler, l.handlerCall = c.handlerAround(td.fn, lt)
 		}
 	default:
@@ -91,9 +94,39 @@ func (c *checker) lackOf(x *ctx, o *ambOrigin, call *effectCall, lt types.Type) 
 		if !runtimeEffect(lt) && !c.isOperation(call) {
 			l.here = handle
 		}
+		if q == types.GoEffect {
+			l.instead = c.withoutHandler(call)
+		}
 	}
 	c.lackGiven(l, td, x.b, call, lt)
 	return l
+}
+
+func isMain(td *topDef) bool {
+	return td.name == "main" && td.fn != nil && len(td.fn.Params) == 0 && td.fn.Result == nil
+}
+
+// withoutHandler says how to do without the Go that a call of a handler needs, "" for any other call:
+// the effects that it handles can be required instead, and handled further out.
+func (c *checker) withoutHandler(call *effectCall) string {
+	f, _ := c.declaredFunc(call.fn)
+	if f == nil || len(f.Params) == 0 || f.Effects == nil {
+		return ""
+	}
+	action, ok := types.Resolve(f.Params[len(f.Params)-1]).(*types.Func)
+	if !ok || action.Effects == nil || len(action.Params) > 0 {
+		return ""
+	}
+	var handled []string
+	for _, l := range action.Effects.Labels {
+		if named(f.Effects, l) == 0 && !runtimeEffect(l) && !isEffect(l, types.FailEffect) {
+			handled = append(handled, c.show(l)[0])
+		}
+	}
+	if len(handled) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("or require %s here instead, and call %s further out, where Go is allowed", andJoin(handled), c.calleeText(call.fn))
 }
 
 // asker is the innermost call inside of call that asks for lt.
