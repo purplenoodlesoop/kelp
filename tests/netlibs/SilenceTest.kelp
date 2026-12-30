@@ -2,6 +2,7 @@
 // own.
 
 import Bus
+import LeavingTest
 import Lib.DBus (DBus)
 import Lib.Network (Network)
 import Std.Go
@@ -37,6 +38,9 @@ aSilentNameServerIsNotWaitedFor[Test, Go, Async]() {
   ended =
     Task.timeout(Time.milliseconds(300), () -> Network.run(() -> Network.resolve("home.example.")))
   Test.assertEqual(None, ended)
+  LeavingTest.leavesNothing(5, () -> {
+    _ = try(() -> Network.run(() -> Network.resolve("home.example.")))
+  })
 }
 
 a _sure[r](a fn[Fail<Go.Error>, r]() action) {

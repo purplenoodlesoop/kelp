@@ -1,0 +1,55 @@
+// Opening a database, changing it and waiting for another program that has it are cancelled at any
+// moment, and nothing stays.
+
+import Leaving
+import Lib.Sqlite
+import SqliteTest
+import Std.File
+import Std.Go
+import Std.Task
+import go "example.org/wrappers/peer" as Peer
+
+openingLeavesNothing[Test, Go, Async]() {
+  SqliteTest.inFolder((path) -> Leaving.nothingStays(() -> added(path)))
+}
+
+// Each has a file of its own: SQLite keeps what this program has closed for as long as this program
+// has the file locked.
+openingALockedFileLeavesNothing[Test, Go, Async]() {
+  Leaving.nothingStays(() -> {
+    _ = try(() -> File.temporary((folder) -> {
+      path = "${folder}/a.db"
+      using(
+        () -> Go.sure("nobody else has it", () -> Peer.Take(path)),
+        (lock) -> lock.Release(),
+        (_) -> added(path)
+      )
+    }))
+  })
+}
+
+added[Go, Async](String path) {
+  _ = try(() -> Sqlite.open(path, SqliteTest.members.schema(), () -> SqliteTest.ann.add()))
+  Task.forever()
+}
+
+// The database stays open, and each change in it is cancelled.
+statementsLeaveNothing[Test, Go, Async]() {
+  SqliteTest.inFolder((path) -> Sqlite.open(path, SqliteTest.members.schema(), () -> {
+    Leaving.nothingStays(() -> {
+      _ = try(() -> Sqlite.transaction(() -> {
+        SqliteTest.ann.add()
+        Task.forever()
+      }))
+    })
+    Test.assertEqual([], SqliteTest.names())
+    using(
+      () -> Go.sure("nobody else has it", () -> Peer.Take(path)),
+      (lock) -> lock.Release(),
+      (_) -> Leaving.nothingStays(() -> {
+        _ = try(() -> SqliteTest.ann.add())
+        Task.forever()
+      })
+    )
+  }))
+}

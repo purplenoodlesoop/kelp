@@ -202,7 +202,7 @@ fd3bf7fbb17a62e4 lib/Lib/Internal/Names.kelp
 9baad6981ec1a7e5 lib/Lib/Internal/Rpc.kelp
 e4b5c99f9122dd68 lib/Lib/Internal/Server.kelp
 4e19ec015fe2fdab lib/Lib/Internal/Sql.kelp
-cda42b9957f5c656 lib/Lib/Internal/SqliteFile.kelp
+047782f217e4ebe4 lib/Lib/Internal/SqliteFile.kelp
 fe566934b19200f5 lib/Lib/Internal/Stream.kelp
 e2fe397963e039e0 lib/Lib/Internal/Trust.kelp
 7e2693b2bf1fa910 lib/Lib/Internal/Waiting.kelp
@@ -237,7 +237,7 @@ d1f6019a9d943df2 lib/Lib/Regex.kelp
 663b5172b365941e lib/Lib/Rpc/Client.kelp
 f4adffe37e6f53f4 lib/Lib/Rpc/Server.kelp
 798839c4e910aafd lib/Lib/Sealing.kelp
-fc7fea814a542e8c lib/Lib/Sqlite.kelp
+1206486836c2a28a lib/Lib/Sqlite.kelp
 fa6f69aea0b0f174 lib/Lib/Ssh.kelp
 bca434556155b023 lib/Lib/Tcp.kelp
 f6629975c758e8f9 lib/Lib/Terminal.kelp
@@ -477,11 +477,11 @@ d6933d82394bad1b tests/netlibs-refused/Kernel.kelp
 494dc09e5ecebefc tests/netlibs/Bus.kelp
 a2652e582aae9d79 tests/netlibs/DBusTest.kelp
 a393a3269f089289 tests/netlibs/FirewallTest.kelp
-b700215b11fe0cdf tests/netlibs/LeavingTest.kelp
+ccc7518cf5b4699d tests/netlibs/LeavingTest.kelp
 63680bd1e174cf1f tests/netlibs/Names.kelp
 c1f901ad9f85159c tests/netlibs/NetworkTest.kelp
 8c7d492e7fa128ad tests/netlibs/Probe.kelp
-5a782ff550d04344 tests/netlibs/SilenceTest.kelp
+a952e7bf7f2e86de tests/netlibs/SilenceTest.kelp
 fa36d21dbf7bc157 tests/netlibs/UnprivilegedTest.kelp
 d615951fefd77f5a tests/netlibs/WireGuardTest.kelp
 7704ac15853e4662 tests/nix_cgo/Main.kelp
@@ -597,10 +597,11 @@ c9a3a3e6cd680396 tests/wrappers/DocumentsTest.kelp
 2149c9bb1ef5e98a tests/wrappers/HandingOnTest.kelp
 6887b636bb3a3880 tests/wrappers/HttpTest.kelp
 710f4dbf149b1063 tests/wrappers/Known.kelp
-722e6fd4acc50cc7 tests/wrappers/Leaving.kelp
-64d7b20b1d3cabb3 tests/wrappers/LeavingProgramTest.kelp
+366dbb67d1c49c5b tests/wrappers/Leaving.kelp
+8ef433ed49992b25 tests/wrappers/LeavingDatabaseTest.kelp
+3469b7c0b0c8390c tests/wrappers/LeavingProgramTest.kelp
 42624048acde81d4 tests/wrappers/LeavingTest.kelp
-72c7646b91807e11 tests/wrappers/LeavingWebTest.kelp
+eb991bffd94405d0 tests/wrappers/LeavingWebTest.kelp
 08b89ab23fe5bbfc tests/wrappers/LocalSocketTest.kelp
 aab15dddad7088e1 tests/wrappers/Other/Shared.kelp
 5a1899315f023617 tests/wrappers/ProgramTest.kelp

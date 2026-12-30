@@ -1,23 +1,52 @@
-// Watching the network is cancelled at any moment, and no goroutine and no socket of the kernel's
-// stays. The other wrappers that wait have such tests in tests/wrappers.
+// Watching the network and the bus is cancelled at any moment, and no goroutine and no socket stays.
+// The other wrappers that wait have such tests in tests/wrappers.
 
+import DBusTest
 import Lib.Network
 import Std.Array
+import Std.Chan
 import Std.File
+import Std.Go
 import Std.Random (Random)
 import Std.Task
 import Std.Time
+import go "github.com/godbus/dbus/v5" as Dbus
 import go "runtime" as Runtime
 
 watchingLeavesNothing[Test, Go, Async]() {
   settle = Time.milliseconds(1)
-  _leavesNothing(() -> { _ = try(() -> Network.watch(settle, (_) -> ())) })
-  _leavesNothing(() -> { _ = try(() -> Network.watchRoutes(settle, () -> ())) })
+  leavesNothing(5, () -> { _ = try(() -> Network.watch(settle, (_) -> ())) })
+  leavesNothing(5, () -> { _ = try(() -> Network.watchRoutes(settle, () -> ())) })
 }
 
-_leavesNothing[Test, Go, Async](fn[Go, Async]() action) {
+watchingTheBusLeavesNothing[Test, Go, Async]() {
+  heard = Chan.make(1)
+  watching = () -> {
+    _ = try(() -> DBusTest.bell.rang.watch((_) ->
+      Chan.select([heard.onSend((), (_) -> ()), Chan.onTimeout(Time.milliseconds(1), () -> ())])
+    ))
+  }
+  leavesNothing(100, watching)
+  // More signals than anybody takes. To connect and to ask for them takes some milliseconds.
+  DBusTest.withService((service) ->
+    Task.race(() -> ring(service), () -> leavesNothing(100, watching))
+  )
+  Test.assertEqual(
+    Some(()),
+    Chan.select([heard.onReceive((one) -> one), Chan.onTimeout(Time.milliseconds(0), () -> None)])
+  )
+}
+
+ring[Go, Async](Go.Ptr<Dbus.Conn> service) {
+  DBusTest.sure(() -> service.Emit(DBusTest.place, "org.example.Bell.Rang", "the bell"))
+  Task.sleep(Time.nanoseconds(100_000))
+  ring(service)
+}
+
+// Cancels the action 200 times, each within so many milliseconds.
+leavesNothing[Test, Go, Async](Int most, fn[Go, Async]() action) {
   cancelled = () -> {
-    moment = Random.run(() -> Random.between(0, 5_000_000))
+    moment = Random.run(() -> Random.between(0, most * 1_000_000))
     _ = Task.timeout(Time.nanoseconds(moment), action)
   }
   cancelled()

@@ -24,8 +24,9 @@ type FileError =
   | Referred
   | Failed(String message)
 
-/// Opens the file, creating it with mode 0600 when it is missing.
-File open[Go, Async, Fail<FileError>](String path) {
+/// Opens the file, creating it with mode 0600 when it is missing. The first statement connects, so
+/// this never waits, and what it opened is always there to be closed.
+File open[Go, Fail<FileError>](String path) {
   _failing(() -> {
     file = Os.OpenFile(path, Os.O_RDWR + Os.O_CREATE, 0o600)
     file.Close()
@@ -34,7 +35,7 @@ File open[Go, Async, Fail<FileError>](String path) {
 }
 
 /// The same with a database in memory.
-File inMemory[Go, Async, Fail<FileError>]() {
+File inMemory[Go, Fail<FileError>]() {
   _opened("file::memory:")
 }
 
@@ -91,7 +92,7 @@ String _escaped(String path) {
   String.join(path.split("/").map(Url.PathEscape), "/")
 }
 
-File _opened[Go, Async, Fail<FileError>](String address) {
+File _opened[Go, Fail<FileError>](String address) {
   options = [
     "_pragma=busy_timeout(5000)",
     "_pragma=foreign_keys(1)",
@@ -103,7 +104,6 @@ File _opened[Go, Async, Fail<FileError>](String address) {
     // One connection: a database in memory is its connection's, and a
     // transaction keeps the others waiting.
     database.SetMaxOpenConns(1)
-    database.PingContext()
     File(database)
   })
 }
