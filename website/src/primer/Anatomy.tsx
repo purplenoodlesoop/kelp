@@ -69,15 +69,15 @@ const plant: readonly Cell[] = [
 const parts = [
   {
     name: "Blades",
-    says: "Where the work happens. In Kelp: functions that only calculate.",
+    says: "The blades are where the work happens, and in Kelp those are the functions that only calculate.",
   },
   {
     name: "Stipe",
-    says: "The stem that connects them. In Kelp: the first lines, which carry what each function needs.",
+    says: "This is the stem that connects the blades. In Kelp, the first lines are the stem, carrying what each function needs.",
   },
   {
     name: "Holdfast",
-    says: "Not a root: a grip. It holds on to rock that was there before. Kelp’s rock is Go, a language many of the world’s servers run on.",
+    says: "A holdfast is a grip, not a root, and holds on to rock that was there before. Kelp’s rock is Go, a language many of the world’s servers run on.",
   },
 ] as const;
 

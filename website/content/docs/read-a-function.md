@@ -19,7 +19,7 @@ Read it from left to right:
 1. `Int` is what you get back: a whole number.
 2. `double` is the name.
 3. `(Int number)` is what you have to give it.
-4. Between the braces is how it’s done. **The last line is the answer.** There is no `return`.
+4. Between the braces is how it’s done. **The last line is the answer**, and there is no `return`.
 
 To use it, somebody writes `double(21)` and gets 42.
 

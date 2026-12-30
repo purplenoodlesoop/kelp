@@ -15,7 +15,7 @@ Keep this open next to the code.
 | `{ ... }`                | the steps; the last one is the answer               |
 | `=`                      | is, from here on                                    |
 | `==` `!=`                | is the same as, is not                              |
-| `->`                     | then; in a small function: gives                    |
+| `->`                     | then; in a small function, gives                    |
 | `(order) -> ...`         | a function without a name                           |
 | `orders.map(price)`      | do this with orders; the same as map(orders, price) |
 | `++`                     | glued to                                            |
@@ -28,13 +28,11 @@ Keep this open next to the code.
 | `...order`               | everything else as it was                           |
 | `with ...`               | from here to the closing brace                      |
 | `_`                      | I don’t need this                                   |
-| `_ = ...`                | do it, and ignore on purpose what comes back        |
+| `_ = ...`                | do it, and deliberately ignore what comes back      |
 | `()`                     | nothing                                             |
 | `//`                     | a note for people                                   |
 | `///`                    | a note that explains what follows                   |
 
 ## The thirteen words
 
-`import`, `as` and `export` deal with other files. `type` and `opaque` make new kinds of things; an opaque one can only be made where it was defined. `effect` lists what can be asked of the world. `class` and `instance` say what several types have in common. `fn` is the type of a function. `match`, `if` and `else` choose. `abort` stops early.
-
-That’s all of them.
+`import`, `as` and `export` deal with other files. `type` and `opaque` make new kinds of things, though an opaque one can only be made where it was defined. `effect` lists what can be asked of the world, and `class` and `instance` say what several types have in common. `fn` is the type of a function; `match`, `if` and `else` choose, and `abort` stops early. That’s all of them.

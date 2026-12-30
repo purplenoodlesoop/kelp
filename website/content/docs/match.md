@@ -19,13 +19,13 @@ Int price(Order order) {
 }
 ```
 
-Read `->` as “then”. If the shop adds an `ExtraLarge`, this stops building until somebody says what it costs. A forgotten case is an error, not a surprise in production.
+Read `->` as “then”. If the shop adds an `ExtraLarge`, this stops building until somebody says what it costs, so a forgotten case is an error rather than a surprise in production.
 
 There is `if` as well, for plain yes or no: `if wanted == only.id { Some(only) } else { None }`.
 
 ## When there may be nothing
 
-Many programs break because something was expected and wasn’t there. In Kelp a value that can be missing says so in its type:
+Many programs break because something was expected and wasn’t there. In Kelp, a value that can be missing says so in its type:
 
 ```kelp
 String receipt(Option<String> name) {
@@ -38,7 +38,7 @@ String receipt(Option<String> name) {
 
 An `Option<String>` is either `Some` text or `None`. You can’t use the text before you’ve looked, so nobody forgets to.
 
-Its sibling is `Result`: either `Ok` with the answer, or `Err` with what went wrong.
+Its sibling is `Result`, which is either `Ok` with the answer or `Err` with what went wrong.
 
 ## One step after another
 
@@ -50,4 +50,4 @@ Array<Int> prices(Array<Order> orders) {
 }
 ```
 
-Take the orders, keep those with at least one cup, work out the price of each. `(order) -> order.cups > 0` is a small function without a name: “given an order, is there more than zero cups?”
+Take the orders, keep those with at least one cup, and work out the price of each. Here `(order) -> order.cups > 0` is a small function without a name, meaning “given an order, are there more than zero cups?”

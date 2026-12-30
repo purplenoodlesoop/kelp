@@ -12,7 +12,7 @@ Kelp is turned into Go, a widely used language from Google, and it uses Go’s l
 import go "strings" as Strings
 ```
 
-From then on its functions can be called like any other:
+From then on, its functions can be called like any other:
 
 ```kelp
 String loud(String text) {
@@ -20,7 +20,7 @@ String loud(String text) {
 }
 ```
 
-`loud` has no brackets, although it calls Go. Kelp reads the Go code, and when it can show that a function only calculates, it says so. Everything else needs `Go` in the brackets:
+`loud` has no brackets, even though it calls Go. Kelp reads the Go code, and when it can show that a function only calculates, it says so. Everything else needs `Go` in the brackets:
 
 ```kelp
 String firstLine[Go, Fail<FileError>](String path) {
@@ -33,4 +33,4 @@ This one opens a file, and that can go wrong. Both facts are in the first line.
 
 ## What this doesn’t buy you
 
-Kelp shows that you’re calling Go. It can’t make a Go library careful. If a library crashes in something it started by itself, the program goes down with it, as it would in Go.
+Kelp shows that you’re calling Go, but it can’t make a Go library careful. If a library crashes in something it started by itself, the program goes down with it, as it would in Go.

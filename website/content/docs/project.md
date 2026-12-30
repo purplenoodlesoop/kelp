@@ -6,32 +6,32 @@ order: 9
 
 # Your project
 
-A project is a folder with a `flake.nix`, and everything you do with it goes through Nix. These work in every project:
+A project is a folder with a `flake.nix`, and everything you do with it goes through Nix. These commands work in every project:
 
 | Command                          | What it does                                                                                                |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `nix run . -- a b`               | runs the program with the arguments `a` and `b`                                                             |
-| `nix build`                      | builds it into `result/bin`                                                                                 |
-| `nix build .#check`              | shows every error of the project                                                                            |
-| `nix build .#test.Shop`          | runs the tests of the module `Shop`                                                                         |
-| `nix build .#test.Shop.sellsTea` | runs one of them                                                                                            |
-| `nix build .#test`               | runs the tests of all modules                                                                               |
-| `nix build .#check.results`      | writes the errors as JSON lines into `result/errors.jsonl`, for programs; `.#test.results.Shop` does so too |
-| `nix run .#bench.Speed`          | measures the benchmarks of the module `Speed`                                                               |
-| `nix build .#doc`                | writes down what each module offers, `result/Shop.txt`; Kelp’s own modules are there too                    |
-| `nix fmt`                        | lays the code out                                                                                           |
-| `nix run .#deps`                 | brings `go.mod` up to date after you import a new Go package                                                |
+| `nix build`                      | builds the program into `result/bin`                                                                        |
+| `nix build .#check`              | shows every error in the project                                                                            |
+| `nix build .#test.Shop`          | runs the tests in the module `Shop`                                                                         |
+| `nix build .#test.Shop.sellsTea` | runs a single test                                                                                          |
+| `nix build .#test`               | runs the tests in all modules                                                                               |
+| `nix build .#check.results`      | writes the errors as JSON lines to `result/errors.jsonl`, for programs; `.#test.results.Shop` does the same |
+| `nix run .#bench.Speed`          | runs the benchmarks in the module `Speed`                                                                   |
+| `nix build .#doc`                | writes out what each module offers, such as `result/Shop.txt`; Kelp’s own modules are there too             |
+| `nix fmt`                        | formats the code                                                                                            |
+| `nix run .#deps`                 | updates `go.mod` after you import a new Go package                                                          |
 | `nix flake check`                | runs all the checks                                                                                         |
 
-Nix builds for the kind of machine it runs on. A program can also be made for another, `nix build .#cross.aarch64-darwin.shop` for a Mac with an Apple processor, unless one of its Go packages needs C. Tests and all else need a machine of that kind.
+Nix builds for the kind of machine it runs on. You can also build a program for another kind, such as `nix build .#cross.aarch64-darwin.shop` for a Mac with an Apple processor, unless one of its Go packages needs C. Tests and everything else need a machine of that kind.
 
-Nix sees only the files that git knows, so run `git add` on a new one.
+Nix sees only the files that git knows about, so run `git add` on any new file.
 
-When something is wrong, Nix shows the last 25 lines of what was said, and with `nix build -L` all of them. Where a build says nothing, nothing is wrong. What has not changed since the last time isn’t built or tested again.
+When something goes wrong, Nix shows the last 25 lines of output, while `nix build -L` shows all of it. If a build prints nothing, nothing is wrong. Anything that hasn’t changed since the last run isn’t built or tested again.
 
 ## When the flake is more than Kelp
 
-`kelp.lib.project` gives a whole flake. If yours has other things in it, hand the project’s parts on.
+`kelp.lib.project` returns a complete flake, so if yours has other things in it, pass the project’s parts on.
 
 With [flake-parts](https://flake.parts), one line does it:
 
@@ -53,7 +53,7 @@ outputs =
   };
 ```
 
-Anywhere else, name the parts for each system. This is [flake-utils](https://github.com/numtide/flake-utils):
+Without flake-parts, list the parts for each system. Here it is with [flake-utils](https://github.com/numtide/flake-utils):
 
 ```nix
 flake-utils.lib.eachSystem (builtins.attrNames project.packages) (system: {
@@ -68,4 +68,4 @@ flake-utils.lib.eachSystem (builtins.attrNames project.packages) (system: {
 
 The last line is easy to forget: `.#check`, `.#test`, `.#doc` and `.#bench` are in `legacyPackages`, since they’re made only when you ask for them.
 
-If other projects use yours as a package, add `// { inherit (project) lib; }` after the closing bracket. With flake-parts it’s there already.
+If other projects use yours as a package, add `// { inherit (project) lib; }` after the closing bracket. With flake-parts, it’s already there.
