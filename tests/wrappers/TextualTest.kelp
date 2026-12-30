@@ -16,6 +16,7 @@ import Std.Array
 import Std.Bytes (Binary, Bytes)
 import Std.Float
 import Std.Int
+import Std.Random
 import Std.Test
 import Std.Time
 import Std.UInt64
@@ -61,6 +62,7 @@ isBinary[Test, Binary<a>, Eq<a>](
 }
 
 typesThatAreBytes[Test, Go]() {
+  with Random.run()
   isBinary("Ip.Ip", valuesOf(["10.20.0.1", "2001:db8::1"]), Ip.fromBytes, Ip.toBytes)
   own = X25519.random().publicOf()
   isBinary("X25519.PublicKey", [own], X25519.fromBytes, X25519.toBytes)
@@ -160,6 +162,7 @@ addresses[Test]() {
 }
 
 keys[Test, Go]() {
+  with Random.run()
   own = X25519.random().publicOf()
   holds("X25519.PublicKey", [own])
   readsAlike("X25519.PublicKey", [own.format(), "AAAA"], X25519.parse)

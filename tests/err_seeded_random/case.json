@@ -1,0 +1,26 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 1,
+    "stdout": "",
+    "diagnostics": [
+      {
+        "code": "E0400",
+        "file": "Main.kelp",
+        "line": 12,
+        "col": 3,
+        "message": "the effect Test is not handled: issued does not require it"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "files": "steps/1",
+      "want": {
+        "exit": 0,
+        "stdout": "16 bytes\n",
+        "diagnostics": []
+      }
+    }
+  ]
+}

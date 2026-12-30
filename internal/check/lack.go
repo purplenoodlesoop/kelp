@@ -32,6 +32,8 @@ type lack struct {
 	// instead is the way without Go, when it is a handler that needs it: to require what
 	// the handler handles.
 	instead string
+	// isTest is set for the effect Test, which no program handles.
+	isTest bool
 	// probe lists the effect even where it cannot be listed, to see what follows.
 	probe *diag.TextEdit
 	// handler is the edit that runs the whole of main under the handler of a library.
@@ -75,6 +77,7 @@ func (c *checker) lackOf(x *ctx, o *ambOrigin, call *effectCall, lt types.Type) 
 	}
 	l.fn, l.decl = td.name, td.fn.Name.Span()
 	q, _ := labelQName(lt)
+	l.isTest = q == types.TestEffect
 	handle := c.howToHandle(x, call, lt)
 	switch {
 	case o.kind != originSig:
@@ -91,7 +94,7 @@ func (c *checker) lackOf(x *ctx, o *ambOrigin, call *effectCall, lt types.Type) 
 		}
 	default:
 		l.add = c.addEffectFix(td.fn, l.effect)
-		if !runtimeEffect(lt) && !c.isOperation(call) {
+		if !runtimeEffect(lt) && q != types.TestEffect && !c.isOperation(call) {
 			l.here = handle
 		}
 		if q == types.GoEffect {

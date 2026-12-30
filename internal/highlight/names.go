@@ -47,7 +47,7 @@ var members = map[string][]string{
 	"Log":       {"write"},
 	"Network":   {"interfaces", "addWireGuard", "remove", "bringUp", "setAddresses", "setRoutes", "addRoute", "resolve"},
 	"Packed":    {"width", "write", "read", "writeAll", "readAll"},
-	"Random":    {"between", "fraction"},
+	"Random":    {"between", "fraction", "bytes"},
 	"Sqlite":    {"read", "write", "begin", "commit", "rollback"},
 	"Test":      {"assert", "assertEqual", "assertNotEqual"},
 	"WireGuard": {"read", "change"},

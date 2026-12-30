@@ -1,12 +1,14 @@
 /// ML-KEM-768: agreeing a secret that a quantum computer cannot work out later. One side makes a
 /// key and sends its public half, the other answers with a ciphertext, and both hold the secret.
 ///
-/// Keys used once and answers go through Go's `crypto/mlkem`. Keys kept on disk go through
-/// `github.com/cloudflare/circl`, which has the 2,400-byte form that OpenSSL writes.
+/// Keys used once and answers go through Go's `crypto/mlkem`. New secrets go through
+/// `github.com/cloudflare/circl`, which takes the random bytes that a secret is made of, and so do
+/// keys kept on disk, for which it has the 2,400-byte form that OpenSSL writes.
 
 import Lib.Key (Key)
 import Std.Bytes (Binary, Bytes)
 import Std.Go
+import Std.Random (Random)
 import go "crypto/mlkem" as Mlkem
 import go "github.com/cloudflare/circl/kem" as Kem
 import go "github.com/cloudflare/circl/kem/mlkem/mlkem768" as Mlkem768
@@ -36,18 +38,28 @@ Bytes toBytes(PublicKey key) {
 }
 
 /// A new secret for the owner of the key.
-Encapsulated encapsulate[Go](PublicKey key) {
-  (shared, ciphertext) = Go.sure("the key was checked when parsed", () ->
-    Mlkem.NewEncapsulationKey768(Go.fromBytes(key.bytes)).Encapsulate()
+Encapsulated encapsulate[Random](PublicKey key) {
+  chosen = Random.bytes(Mlkem768.EncapsulationSeedSize)
+  (ciphertext, shared) = Go.sure("the key was checked when parsed", () ->
+    Go.pure("computed from copies of the key and the random bytes", () -> {
+      theirs = Mlkem768.Scheme().UnmarshalBinaryPublicKey(Go.fromBytes(key.bytes))
+      (ciphertext, shared) =
+        Mlkem768.Scheme().EncapsulateDeterministically(theirs, Go.fromBytes(chosen))
+      (ciphertext.toBytes(), shared.toBytes())
+    })
   )
-  Encapsulated(secret = _secret(shared.toBytes()), ciphertext = ciphertext.toBytes())
+  Encapsulated(secret = _secret(shared), ciphertext)
 }
 
 /// A new key for one exchange, and its public half.
-(OneTimeKey, PublicKey) oneTime[Go]() {
-  key = Go.sure("the system always has random bytes", () -> Mlkem.GenerateKey768())
-  public = PublicKey(bytes = key.EncapsulationKey().Bytes().toBytes())
-  (OneTimeKey(seed = secret(key.Bytes().toBytes())), public)
+(OneTimeKey, PublicKey) oneTime[Random]() {
+  seed = Random.bytes(Mlkem.SeedSize)
+  public = Go.sure("any 64 bytes are a seed", () ->
+    Go.pure("computed from a copy of the seed", () ->
+      Mlkem.NewDecapsulationKey768(Go.fromBytes(seed)).EncapsulationKey().Bytes().toBytes()
+    )
+  )
+  (OneTimeKey(seed = secret(seed)), PublicKey(bytes = public))
 }
 
 /// The secret in an answer, `None` when it does not have the length of one. An answer to another
@@ -61,11 +73,14 @@ Option<Key> open(OneTimeKey key, Bytes ciphertext) {
 }
 
 /// A new key to keep.
-StoredKey stored[Go]() {
-  bytes = Go.sure("the system always has random bytes", () -> {
-    (_, key) = Mlkem768.Scheme().GenerateKeyPair()
-    key.MarshalBinary().toBytes()
-  })
+StoredKey stored[Random]() {
+  seed = Random.bytes(Mlkem768.KeySeedSize)
+  bytes = Go.sure("a key can always be written", () ->
+    Go.pure("computed from a copy of the seed", () -> {
+      (_, key) = Mlkem768.Scheme().DeriveKeyPair(Go.fromBytes(seed))
+      key.MarshalBinary().toBytes()
+    })
+  )
   StoredKey(bytes = secret(bytes))
 }
 

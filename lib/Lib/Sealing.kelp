@@ -2,21 +2,18 @@
 /// ChaCha20-Poly1305, over `golang.org/x/crypto`.
 
 import Lib.Key (Key)
-import Std.Array
 import Std.Bytes (Bytes)
 import Std.Go
+import Std.Random (Random)
 import go "crypto/cipher" as Cipher
-import go "crypto/rand" as Rand
 import go "golang.org/x/crypto/chacha20poly1305" as Chacha
 
 /// Twelve bytes that are used once with a key.
 opaque type Nonce(Bytes bytes)
 
 /// A new random nonce.
-Nonce random[Go]() {
-  buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, Chacha.NonceSize)))
-  _ = Go.sure("the system always has random bytes", () -> Rand.Read(buffer))
-  Nonce(bytes = buffer.toBytes())
+Nonce random[Random]() {
+  Nonce(bytes = Random.bytes(Chacha.NonceSize))
 }
 
 /// `None` unless there are twelve bytes.

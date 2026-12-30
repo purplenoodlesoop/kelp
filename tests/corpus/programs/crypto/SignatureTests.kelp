@@ -7,8 +7,13 @@ import Lib.Hash
 import Lib.Hex
 import Lib.MlDsa
 import Lib.MlKem
+import Std.Array
 import Std.Bytes (Bytes)
+import Std.Go
+import Std.Random (Random)
 import Std.Test
+import go "crypto/mlkem" as GoMlkem
+import go "crypto/mlkem/mlkemtest" as GoMlkemTest
 
 ed25519MatchesItsStandard[Test]() {
   seed = bytes("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
@@ -41,6 +46,7 @@ mlDsaKeysAreWrittenAsOpenSslWritesThem[Test]() {
 }
 
 mlDsaSignsForItsKeyAndMessageAlone[Test, Go]() {
+  with Random.runSeeded(1)
   (private, public) = MlDsa.random()
   (_, another) = MlDsa.random()
   signature = MlDsa.sign(private, message)
@@ -53,7 +59,8 @@ mlDsaSignsForItsKeyAndMessageAlone[Test, Go]() {
   Test.assertEqual((None, None), (MlDsa.parsePrivate(secret(message)), MlDsa.parse(message)))
 }
 
-mlKemGivesBothEndsOneSecret[Test, Go]() {
+mlKemGivesBothEndsOneSecret[Test]() {
+  with Random.runSeeded(1)
   (own, public) = MlKem.oneTime()
   sent = MlKem.encapsulate(public)
   Test.assertEqual(1184, Bytes.length(MlKem.toBytes(public)))
@@ -64,7 +71,23 @@ mlKemGivesBothEndsOneSecret[Test, Go]() {
   Test.assertEqual(None, MlKem.open(own, message))
 }
 
-aStoredMlKemKeyReadsBack[Test, Go]() {
+// The library that takes the random bytes makes of them what Go makes in the tests of its own.
+aSecretIsWhatTheStandardMakesOfTheBytes[Test, Go]() {
+  Array.range(0, 20).forEach((seed) -> {
+    (_, public) = Random.runSeeded(seed, () -> MlKem.oneTime())
+    sent = Random.runSeeded(1000 + seed, () -> MlKem.encapsulate(public))
+    chosen = Random.runSeeded(1000 + seed, () -> Random.bytes(32))
+    expected = try(() -> {
+      key = GoMlkem.NewEncapsulationKey768(Go.fromBytes(MlKem.toBytes(public)))
+      (shared, ciphertext) = GoMlkemTest.Encapsulate768(key, Go.fromBytes(chosen))
+      (shared.toBytes(), ciphertext.toBytes())
+    })
+    Test.assertEqual(expected, Ok((sent.secret.toBytes().expose(), sent.ciphertext)))
+  })
+}
+
+aStoredMlKemKeyReadsBack[Test]() {
+  with Random.runSeeded(1)
   key = MlKem.stored()
   bytes = MlKem.storedToBytes(key)
   sent = MlKem.encapsulate(MlKem.publicOf(key))
@@ -74,7 +97,8 @@ aStoredMlKemKeyReadsBack[Test, Go]() {
   Test.assertEqual((None, None), (MlKem.parseStored(secret(message)), MlKem.parse(message)))
 }
 
-pureFunctionsRepeatThemselves[Test, Go]() {
+pureFunctionsRepeatThemselves[Test]() {
+  with Random.runSeeded(1)
   ed25519 = Ed25519.fromSeed(Known.key(Known.counting(0, 32)))
   (stored, sent) = {
     key = MlKem.stored()

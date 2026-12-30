@@ -1,6 +1,8 @@
 // The two handlers of Random, pick and shuffle, and a handler of one's own.
 
 import Std.Array
+import Std.Bytes (Bytes)
+import Std.Int
 import Std.Random (Random)
 
 // Numbers from a seed, the first ones written down: they must never change.
@@ -96,6 +98,32 @@ theActionKeepsItsState[Test]() {
   Test.assertEqual((6, 6), cell)
 }
 
+theFirstBytes[Test]() {
+  drawn = (Int seed, Int count) -> Random.runSeeded(seed, () -> Random.bytes(count))
+  Test.assertEqual(
+    Bytes.fromArray([3, 41, 237, 171, 41, 161, 39, 153, 86, 83, 96, 74]),
+    drawn(1, 12)
+  )
+  Test.assertEqual(drawn(1, 12), drawn(1, 24).slice(0, 12))
+  Test.assertNotEqual(drawn(1, 12), drawn(2, 12))
+  Test.assertEqual([0, 0, 1, 7, 8, 9], [-1, 0, 1, 7, 8, 9].map((count) -> drawn(1, count).length()))
+}
+
+everyByteIsAsLikely[Test]() {
+  drawn = Random.runSeeded(5, () -> Random.bytes(51200)).toArray()
+  Array.range(0, 256).forEach((value) -> {
+    times = drawn.filter((byte) -> Int.fromUInt8(byte) == value).length()
+    Test.assert(times > 120 && times < 290)
+  })
+}
+
+secureBytes[Test, Go]() {
+  Random.run(() -> {
+    Test.assertEqual([0, 0, 1, 33], [-1, 0, 1, 33].map((count) -> Random.bytes(count).length()))
+    Test.assertNotEqual(Random.bytes(16), Random.bytes(16))
+  })
+}
+
 theSecureSource[Test, Go]() {
   Random.run(() -> {
     first = Random.between(0, Bounded.maximum())
@@ -115,7 +143,8 @@ theSecureSource[Test, Go]() {
 aHandlerOfOnesOwn[Test]() {
   highest = match Random.pick(["a", "b", "c"]) {
     Random.between(_, end) -> end - 1,
-    Random.fraction() -> 0.5
+    Random.fraction() -> 0.5,
+    Random.bytes(count) -> Bytes.fromArray(Array.repeat(0, count))
   }
   Test.assertEqual(Some("c"), highest)
 }

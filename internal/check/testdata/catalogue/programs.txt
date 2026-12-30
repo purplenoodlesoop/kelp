@@ -3236,3 +3236,9 @@ import Std.Random (Random)
 Int dice() {
   Random.run(() -> Random.between(1, 7))
 }
+
+== what only a test may do
+Int checked(Int n) {
+  Test.assert(n > 0)
+  n
+}

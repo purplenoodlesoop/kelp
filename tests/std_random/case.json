@@ -59,6 +59,24 @@
       },
       {
         "module": "Main",
+        "test": "theFirstBytes",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "everyByteIsAsLikely",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "secureBytes",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "theSecureSource",
         "pure": false,
         "status": "pass"

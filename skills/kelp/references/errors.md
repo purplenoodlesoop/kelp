@@ -145,8 +145,8 @@ E0224, an import that nothing uses: remove it, as the fix does. What is called a
 
 E0411, an effect in the brackets that nothing in the function needs: take it out, as the fix does.
 `Go` that comes with an alias of yours goes out of the alias, and beside it (`[Serving, Go]`) in
-the functions that need it. Comes a `Go` from a handler, `Random.run`, require the effect instead
-and run the handler in `main`.
+the functions that need it. When a handler needs the `Go`, as `Random.run` does, require its effect
+instead and run the handler in `main`.
 
 E0214, a name bound twice. Choose a new name.
 

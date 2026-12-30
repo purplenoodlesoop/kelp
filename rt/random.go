@@ -87,6 +87,29 @@ func N_Std_Random__seededFraction(s pcgState) struct {
 	}{v, stateOf(p)}
 }
 
+func N_Std_Random__secureBytes(count int64) []uint8 {
+	b := make([]uint8, max(count, 0))
+	crand.Read(b)
+	return b
+}
+
+// Eight bytes come of one draw, the lowest first, and the rest of the last one is
+// thrown away.
+func N_Std_Random__seededBytes(s pcgState, count int64) struct {
+	F0 []uint8
+	F1 pcgState
+} {
+	p := resume(s)
+	b := make([]uint8, 0, max(count, 0)+7)
+	for int64(len(b)) < count {
+		b = binary.LittleEndian.AppendUint64(b, p.Uint64())
+	}
+	return struct {
+		F0 []uint8
+		F1 pcgState
+	}{b[:max(count, 0):max(count, 0)], stateOf(p)}
+}
+
 func N_Std_Random__swapped[A any](xs []A, positions []int64) []A {
 	out := slices.Clone(xs)
 	for i, j := range positions {

@@ -110,9 +110,8 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
   `instant.dateIn(zone)`, `instant.formatIn(zone)`
   (`2026-12-22T18:30:00+02:00`), `date.at(hour, minute, zone)`, with
   `Time.utc`, `Time.zone("Europe/Kyiv")` (an `Option`) and `Time.localZone()`.
-- `Std.Random`, after `import Std.Random (Random)`: `Random.between(1, 7)`
-  (end left out) and `Random.fraction()`, handled by `Random.run` or
-  `Random.runSeeded`; `Random.pick`, `Random.shuffle`.
+- `Std.Random`: `Random.between(1, 7)` (end left out), `Random.fraction()`, `Random.bytes(16)`,
+  `Random.pick`, `Random.shuffle`; handled by `Random.run`, in a test by `Random.runSeeded`.
 - `Std.Debug`: `Debug.log(value)` prints a value and returns it. `nix flake check` refuses it.
 - `Std.Test`: `Test.forAll`, `Test.forAllWith`,
   `Test.forAllOf` (values of a generator), `Test.between`, `Test.oneOf`,

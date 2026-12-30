@@ -61,7 +61,7 @@ rewritten part a library that Go calls (`references/go.md` of the `kelp` skill).
 | `time.Now()`; a day | the effect `Clock`; `Date` (`Std.Time`) |
 | write to a temporary file, then `os.Rename` | `File.replace` |
 | `bufio.Scanner` on standard input | `Process.readLine`, needs `Async` |
-| `math/rand` | the effect `Random` |
+| `math/rand`, `crypto/rand` | the effect `Random` |
 | `os.Args`, `os.Getenv` | `Process.arguments()`, `Process.variable` |
 | exported / unexported | everything visible; `_name` private |
 | `TestX(t *testing.T)` | `x[Test]()` |

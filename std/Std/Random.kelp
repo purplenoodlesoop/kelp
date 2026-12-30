@@ -1,27 +1,36 @@
 /// Random numbers: `import Std.Random (Random)`, then `Random.between(1, 7)`.
 
 import Std.Array
+import Std.Bytes (Bytes)
 
-/// Choosing at random. Handle it with `run`, or with `runSeeded` in a test.
+/// Choosing at random. `run` handles it in a program, with what nobody can guess, and `runSeeded`
+/// in a test, with what comes back every time. What is made of it, a key or a token, is only as
+/// good as the handler, so a program has `run` once, in `main`, and no `match` of its own for
+/// these.
 effect Random {
   /// A number from `start` up to but not including `end`, each as likely; always `start` when `end`
   /// is not larger.
   Int between(Int start, Int end),
   /// A number from 0 up to but not including 1.
-  Float fraction()
+  Float fraction(),
+  /// This many bytes, for tokens and for keys, each of the 256 as likely; none for 0 and less.
+  Bytes bytes(Int count)
 }
 
-/// Runs the action with the system's secure random numbers, which are fit for tokens and passwords.
+/// Runs the action with the system's secure random numbers, which are fit for keys, tokens and
+/// passwords. There is no weaker source behind it: the program ends when the system has none.
 a run[Go, r](a fn[Random, r]() action) {
   match action() {
     Random.between(start, end) -> _secureBetween(start, end),
-    Random.fraction() -> _secureFraction()
+    Random.fraction() -> _secureFraction(),
+    Random.bytes(count) -> Bytes.fromArray(_secureBytes(count))
   }
 }
 
 /// Runs the action with numbers that follow from the seed: the same seed gives the same numbers in
-/// every version. Not for tokens and passwords.
-a runSeeded[r](Int seed, a fn[Random, r]() action) {
+/// every version. Whoever knows the seed knows them, and the keys made of them, so it requires
+/// `Test`: what a program reaches from `main` cannot use it.
+a runSeeded[Test, r](Int seed, a fn[Random, Test, r]() action) {
   (result, _) = runState(_Seeded((seed, 0)), () -> match action() {
     Random.between(start, end) -> State.modify((generator) -> {
       _Seeded(state) = generator
@@ -32,6 +41,11 @@ a runSeeded[r](Int seed, a fn[Random, r]() action) {
       _Seeded(state) = generator
       (number, next) = _seededFraction(state)
       (number, _Seeded(next))
+    }),
+    Random.bytes(count) -> State.modify((generator) -> {
+      _Seeded(state) = generator
+      (bytes, next) = _seededBytes(state, count)
+      (Bytes.fromArray(bytes), _Seeded(next))
     })
   })
   result
@@ -61,9 +75,13 @@ Int _secureBetween[Go](Int start, Int end)
 
 Float _secureFraction[Go]()
 
+Array<Byte> _secureBytes[Go](Int count)
+
 (Int, (Int, Int)) _seededBetween((Int, Int) state, Int start, Int end)
 
 (Float, (Int, Int)) _seededFraction((Int, Int) state)
+
+(Array<Byte>, (Int, Int)) _seededBytes((Int, Int) state, Int count)
 
 // The items with the one at each position i swapped with the one at
 // positions[i], for i from the first.

@@ -7,8 +7,8 @@ import Lib.Base64
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Go
+import Std.Random (Random)
 import go "crypto/hmac" as Hmac
-import go "crypto/rand" as Rand
 import go "crypto/sha256" as Sha256
 import go "crypto/subtle" as Subtle
 import go "golang.org/x/crypto/hkdf" as Hkdf
@@ -19,11 +19,10 @@ opaque type Key(Secret<Bytes> bytes)
 /// What a derivation is salted with.
 type Salt = NoSalt | SaltText(String) | SaltKey(Key)
 
-/// A new random key.
-Key random[Go]() {
-  buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, _length)))
-  _ = Go.sure("crypto/rand ends the program rather than fail", () -> Rand.Read(buffer))
-  Key(bytes = secret(buffer.toBytes()))
+/// A new random key, which nobody can guess under `Random.run`, the only handler that a program gets.
+/// A test under `Random.runSeeded` has the same keys every time.
+Key random[Random]() {
+  Key(bytes = secret(Random.bytes(_length)))
 }
 
 /// `None` unless there are 32 bytes.

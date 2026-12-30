@@ -7,6 +7,7 @@ import Lib.Key (Key)
 import Std.Array
 import Std.Bytes (Binary, Bytes)
 import Std.Go
+import Std.Random (Random)
 import go "crypto/mldsa" as Mldsa
 import go "github.com/cloudflare/circl/sign/mldsa/mldsa65" as Mldsa65
 
@@ -17,7 +18,7 @@ opaque type PrivateKey(Secret<Bytes> bytes)
 opaque type PublicKey(Bytes bytes)
 
 /// A new key and its public half.
-(PrivateKey, PublicKey) random[Go]() {
+(PrivateKey, PublicKey) random[Random]() {
   fromSeed(Key.random())
 }
 
@@ -53,7 +54,8 @@ Bytes toBytes(PublicKey key) {
   key.bytes
 }
 
-/// A signature of the message, 3,309 bytes, different every time.
+/// A signature of the message, 3,309 bytes, different every time. The library mixes in random bytes of the
+/// system by itself, against attacks on the hardware, and takes none from here: hence `Go`.
 Bytes sign[Go](PrivateKey key, Bytes message) {
   signature = Go.fromBytes(Bytes.fromArray(Array.repeat(0, Mldsa.MLDSA65SignatureSize)))
   Go.sure("the key was checked when parsed", () ->

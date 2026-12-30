@@ -4,6 +4,7 @@ import Lib.Base64
 import Lib.Key (Key)
 import Std.Bytes (Binary, Bytes)
 import Std.Go
+import Std.Random (Random)
 import go "crypto/ecdh" as Ecdh
 
 /// It has no `Show`.
@@ -13,7 +14,7 @@ opaque type PrivateKey(Secret<Bytes> bytes)
 opaque type PublicKey(Bytes bytes)
 
 /// A new random key.
-PrivateKey random[Go]() {
+PrivateKey random[Random]() {
   PrivateKey(bytes = Key.random().toBytes())
 }
 

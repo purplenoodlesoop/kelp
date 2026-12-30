@@ -7,6 +7,7 @@ import Lib.Network (Network)
 import Lib.WireGuard (Change, Device, Peer, PeerChange, PeerSetting, WireGuard, WireGuardError)
 import Lib.X25519 (PrivateKey, PublicKey)
 import Names
+import Std.Random
 import Std.Task
 import Std.Time
 
@@ -55,6 +56,7 @@ aNewInterfaceIsEmpty[Test, Go, Async]() {
 }
 
 whatIsSetIsRead[Test, Go, Async]() {
+  with Random.run()
   own = X25519.random()
   (first, second) = (X25519.random().publicOf(), X25519.random().publicOf())
   presharedKey = Key.random()
@@ -106,6 +108,7 @@ Peer peerOf(Device device, PublicKey publicKey) {
 }
 
 aChangeLeavesWhatItDoesNotName[Test, Go, Async]() {
+  with Random.run()
   own = X25519.random()
   publicKey = X25519.random().publicOf()
   allowed = [found(Ip.parsePrefix("10.20.0.3/32"))]
@@ -136,6 +139,7 @@ aChangeLeavesWhatItDoesNotName[Test, Go, Async]() {
 }
 
 aHandshakeIsSeenAndCounted[Test, Go, Async]() {
+  with Random.run()
   (one, other) = (X25519.random(), X25519.random())
   presharedKey = Key.random()
   // Each sends to the other by itself, because of the keepalive.

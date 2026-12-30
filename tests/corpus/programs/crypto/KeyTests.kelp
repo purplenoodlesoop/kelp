@@ -8,6 +8,7 @@ import Lib.Sealing
 import Lib.X25519 (PrivateKey)
 import Std.Array
 import Std.Bytes (Bytes)
+import Std.Random
 import Std.Test
 
 derivesTheKnownKeys[Test]() {
@@ -60,9 +61,19 @@ aPeerThatGivesEverybodyTheSameSecretIsRefused[Test]() {
 }
 
 randomKeysDiffer[Test, Go]() {
+  with Random.run()
   Test.assertNotEqual(Key.random(), Key.random())
   Test.assertNotEqual(X25519.publicOf(X25519.random()), X25519.publicOf(X25519.random()))
   Test.assertNotEqual(Sealing.random(), Sealing.random())
+}
+
+// A key is the bytes that the handler gives, and no two are made of the same ones.
+aTestHasTheSameKeysEveryTime[Test]() {
+  made = () -> Random.runSeeded(1, () -> (Key.random(), Key.random()))
+  (first, second) = made()
+  Test.assertEqual((first, second), made())
+  Test.assertNotEqual(first, second)
+  Test.assertEqual(32, first.toBytes().expose().length())
 }
 
 whatIsSealedOpens[Test]() {

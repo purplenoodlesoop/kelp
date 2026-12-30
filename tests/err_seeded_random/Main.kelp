@@ -1,0 +1,17 @@
+// Numbers that follow from a seed are for tests: what main reaches cannot have them.
+
+import Std.Bytes (Bytes)
+import Std.Process
+import Std.Random (Random)
+
+Bytes token[Random]() {
+  Random.bytes(16)
+}
+
+Bytes issued() {
+  Random.runSeeded(1, token)
+}
+
+main[Go]() {
+  Process.print("${issued().length()} bytes")
+}

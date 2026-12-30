@@ -48,6 +48,12 @@ controlled[Test]() {
 }
 ```
 
+`Random` is for keys and tokens too: `Random.bytes(16)`, `Key.random()`, `MlKem.encapsulate(key)`
+require it and not `Go`, so their tests are pure. In a program `Random.run` handles it, once in
+`main`, with the system's secure source. `runSeeded` requires `Test`, so a program cannot
+have keys that follow from a seed; a function that calls it names `Test` as well, and in both
+places when it takes an action: `a world[Test, r](a fn[Random, Test, r]() action)`.
+
 A function that waits with `Clock.sleep` takes no time in a test: `concurrency.md`, "Waiting and
 trying again". Rules about deadlines are best kept in pure functions that take the time as
 an argument (`programs.md`).

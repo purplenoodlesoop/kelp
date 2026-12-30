@@ -60,7 +60,8 @@ a small runtime function where neither Kelp nor a wrapper can do it.
   time, so `mapError` and `File.temporary` name it in both places.
 - The handler that runs an effect for real is `run` in its module, `Random.run`, `Log.run`, and
   `Time.runClock` for `Clock`. A test handles the effect with a `match`, or with
-  `Random.runSeeded` and `Time.runClockFrom`.
+  `Random.runSeeded` and `Time.runClockFrom`. `Random.runSeeded` requires `Test`: what it gives can be
+  worked out from the seed, and must not become the key of a program.
 - Instance methods cannot be written without bodies, so instances are listed in a comment at the end
   of a file. Derived ones are not listed.
 

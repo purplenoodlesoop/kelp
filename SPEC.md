@@ -2119,7 +2119,11 @@ underneath where the Go function is pure.
   waits. One handler is the system's clock; the other is for tests, where a
   sleep moves the time on and nobody waits. `Time.timeout` is a limit that goes by the clock that
   is handled, where `Task.timeout` goes by the time outside. `Random` is an effect
-  with a handler from the system and one from a seed; `Log` is an effect with
+  for numbers and bytes that nobody can guess, which keys, tokens and nonces are made of
+  (`Lib.Key.random`). A program gets them from `Random.run`, the system's secure
+  source, and there is no weaker one to fall back to. `Random.runSeeded` gives the same ones
+  for the same seed; it requires `Test`, which nothing but a test has, so no program
+  can use it by accident. `Log` is an effect with
   levels and named values, usually handled by writing JSON lines to standard
   error; `File` reads, writes, lists and removes files and fails with a
   `FileError`, and `File.writePrivate` and `File.createPrivateFolder` make what

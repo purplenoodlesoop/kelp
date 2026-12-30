@@ -777,6 +777,9 @@ func (w *way) tell(t *trial) diag.Diagnostic {
 	}
 	if stuck {
 		how := root.here
+		if root.isTest {
+			how = "only a test has Test, so this is not for a program"
+		}
 		if how == "" && strings.HasPrefix(root.key, "Fail<") {
 			how = "a failure can also be a value, a Result with Ok(value) and Err(error)"
 		}

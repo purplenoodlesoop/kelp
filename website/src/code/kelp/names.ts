@@ -113,7 +113,7 @@ const members: ReadonlyMap<string, readonly string[]> = new Map([
       "resolve",
     ],
   ],
-  ["Random", ["between", "fraction"]],
+  ["Random", ["between", "fraction", "bytes"]],
   ["Sqlite", ["read", "write", "begin", "commit", "rollback"]],
   ["Test", ["assert", "assertEqual", "assertNotEqual"]],
   ["WireGuard", ["read", "change"]],

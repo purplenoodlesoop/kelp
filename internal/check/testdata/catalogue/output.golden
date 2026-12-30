@@ -2461,3 +2461,9 @@ Main.kelp:4:3: error[E0400]: the effect Go is not handled: dice does not require
 Main.kelp:3:5: note: dice may perform nothing: it is pure
     note: or require Random here instead, and call Random.run further out, where Go is allowed
     fix: add Go to the requirements of dice
+== what only a test may do
+Main.kelp:2:3: error[E0400]: the effect Test is not handled: checked does not require it
+2 |   Test.assert(n > 0)
+  |   ^~~~~~~~~~~~~~~~~~
+Main.kelp:1:5: note: checked may perform nothing: it is pure
+    fix: add Test to the requirements of checked
