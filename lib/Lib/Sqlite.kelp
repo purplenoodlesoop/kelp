@@ -1581,7 +1581,7 @@ a _within[Sqlite, r](Transaction own, a fn[Sqlite, r]() action) {
 }
 
 a _run[Go, Async, Fail<SqliteError>, r](
-  File fn[Go, Async, Fail<FileError>]() open,
+  File fn[Go, Fail<FileError>]() open,
   Schema schema,
   a fn[Sqlite, Fail<SqliteError>, r]() action
 ) {
