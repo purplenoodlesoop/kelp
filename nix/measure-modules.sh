@@ -1,9 +1,9 @@
 # Measures per-module builds on a synthetic codebase (SPEC.md section 12,
 # stage 7) and prints a section for doc/measurements.md. Run through
 # "nix run .#measure-modules -- [modules]"; JOBS sets --max-jobs, which is one
-# for each processor otherwise. With SHAPE=island it builds the programs of
-# kelp-island (the tag kelp-island-history of island) and edits declarations there. REVISION names a commit whose
-# library and compiler are measured instead of the checkout's.
+# for each processor otherwise. With SHAPE=island it builds two programs
+# of island and edits declarations there. REVISION names a commit whose library and compiler are
+# measured instead of the checkout's; island has to build with it.
 set -euo pipefail
 count=${1:-2000}
 jobs=${JOBS:-$(nproc)}
@@ -54,17 +54,16 @@ row() {
 }
 
 if [ "${SHAPE:-}" = island ]; then
-  git clone --quiet https://github.com/purplenoodlesoop/island "$work/src"
-  git -C "$work/src" checkout --quiet cb92331
+  git clone --quiet https://github.com/purplenoodlesoop/island "$work/island"
+  # A commit of its main branch. When Kelp changes so that it no longer builds, a newer one takes its place.
+  git -C "$work/island" checkout --quiet dbe1fe86eab607adc405a17f860f15930924b71a
+  mv "$work/island/backend" "$work/src"
   cd "$work/src"
-  # This commit was written against a name of Lib.Http that changed before both
-  # revisions in doc/measurements.md, bfd7aa5 and 34b0cec.
-  sed -i 's/ClientLimits(body/ClientOptions(...Http.clientDefaults, body/; s/ClientLimits/ClientOptions/g' HomeAgent.kelp
   # Which Go modules there are depends on the wrapper libraries that are measured.
   nix run --impure --expr "$(project "$work/src" "$main").deps" >&2
   # renamed <name>: a declaration of all modules gets another name, with its uses.
   renamed() { grep -rlw --include='*.kelp' "$1" . | xargs sed -i "s/\b$1\b/$1Again/g"; }
-  echo "| kelp-island | Time | Processor time | Derivations built |"
+  echo "| island | Time | Processor time | Derivations built |"
   echo "|---|---|---|---|"
   row "What all programs share, with a program of one module" "$shared" ""
   row "Evaluation" "$(seconds evaluate)" ""
@@ -107,8 +106,8 @@ printf '\nInt more = 1\n' >>"$work/src/L$(((count - 1) / 50))/M$((count - 1)).ke
 row "A new constant in a module of the highest layer" "$(seconds build)" "$(built)"
 mid=$((count / 2))
 midfile=$work/src/L$((mid / 50))/M$mid.kelp
-# Only the module itself uses the function whose signature changes.
-sed -i.bak "s/^Int weight(Item$mid item)/Int weight(Item$mid item, Int extra)/; s/weight(make(n))/weight(make(n), 0)/g" "$midfile"
+# Only the module itself uses the function whose signature changes, its test included.
+sed -i.bak "s/^Int weight(Item$mid item)/Int weight(Item$mid item, Int extra)/; s/weight(make(\([a-z0-9]*\)))/weight(make(\1), 0)/g" "$midfile"
 rm "$midfile.bak"
 row "A changed signature in a module of the middle layer" "$(seconds build)" "$(built)"
 echo

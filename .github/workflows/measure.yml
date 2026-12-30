@@ -10,7 +10,7 @@ on:
         type: number
         default: 2000
       shape:
-        description: Whether the modules lie in layers or are flat (nix/synthetic.sh), or kelp-island instead
+        description: Whether the modules lie in layers or are flat (nix/synthetic.sh), or two programs of island instead
         type: choice
         options: [layers, flat, island]
       revision:
