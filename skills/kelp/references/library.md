@@ -113,7 +113,7 @@ There are no `Option` or `Result` modules: use `match`, `option.getOr(other)`,
 - `Std.Random`, after `import Std.Random (Random)`: `Random.between(1, 7)`
   (end left out) and `Random.fraction()`, handled by `Random.run` or
   `Random.runSeeded`; `Random.pick`, `Random.shuffle`.
-- `Std.Debug`: `Debug.log(value)` prints a value and returns it.
+- `Std.Debug`: `Debug.log(value)` prints a value and returns it. `nix flake check` refuses it.
 - `Std.Test`: `Test.forAll`, `Test.forAllWith`,
   `Test.forAllOf` (values of a generator), `Test.between`, `Test.oneOf`,
   `Test.arrayOf`, the class `Arbitrary`.

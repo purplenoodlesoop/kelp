@@ -1,0 +1,8 @@
+/// Looks into itself while it runs.
+
+import Std.Debug
+import Std.Process
+
+main[Go]() {
+  Process.print("${Debug.log(1 + 2)}")
+}

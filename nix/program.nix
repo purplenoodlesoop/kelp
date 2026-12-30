@@ -768,6 +768,33 @@ let
     ++ lib.naturalSort (filter shipped (map (m: m.module) reached))
   ) ownStep;
 
+  # Debug.log prints although no type says so, so a finished program has none.
+  # A project that uses it still builds and runs, and fails here.
+  debug =
+    let
+      linesOf =
+        module:
+        lib.concatLists (
+          lib.imap1 (
+            number: line:
+            lib.optional (
+              lib.hasInfix "Debug.log" line || line == "import Std.Debug"
+            ) "${fileOf module}:${toString number}: ${lib.trim line}"
+          ) (lib.splitString "\n" modules.${module}.text)
+        );
+      found = lib.concatMap linesOf (
+        filter (module: elem "Std.Debug" modules.${module}.deps) (attrNames modules)
+      );
+    in
+    pkgs.runCommandLocal "${name}-debug" { found = concatStringsSep "\n" found; } ''
+      if [ -n "$found" ]; then
+        echo "$found"
+        echo "Debug.log is for looking into a program while you write it. Take it out before you finish."
+        exit 1
+      fi >&2
+      touch "$out"
+    '';
+
   kelpSources = toFile "kelp-sources" (import ./sources.nix { inherit lib; } src);
   packageEnv = lib.optionalAttrs (used != [ ]) { KELP_PACKAGES = packagePath; };
 
@@ -939,6 +966,7 @@ else
     # What is asked for by name while working on the project.
     inherit
       check
+      debug
       test
       doc
       bench

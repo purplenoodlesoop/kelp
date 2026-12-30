@@ -2110,8 +2110,9 @@ underneath where the Go function is pure.
 - Strings: length and indexing count characters, ordering is by character,
   and there is no normalization. Invalid bytes arriving from Go are replaced
   with U+FFFD at the boundary.
-- `Debug.log(value)` prints a value and returns it. It is a compile error in
-  a release build.
+- `Debug.log(value)` prints a value and returns it. A program that uses it builds,
+  runs and is tested, and the project's checks refuse it (section 17), so that it
+  stays out of what is finished although no type shows it.
 - Integer division helpers are in section 6 ("Numbers"), `using`
   in section 15 ("Cleanup"), `Process` in section 3, `Secret<a>` in
   section 8, `Std.Go` in section 9.
@@ -2277,7 +2278,8 @@ The result's `checks` has a name for each pure test, `Module.test`, and one for 
 other tests of each module, `Module-other`. Those of a module are one derivation, which
 links its tests, runs them all and keeps the results: they share the program they are
 in, so whatever reaches one of them reaches all. A test that fails fails every check of
-its module, and the log names it. When a file of the project changes that is no module,
+its module, and the log names it. `debug` fails while a module of the project imports
+`Std.Debug`, and says where it is used. When a file of the project changes that is no module,
 the modules that have tests with effects run all of theirs again. Go dependencies are vendored and compiled once,
 `cgoInputs` gives the C libraries. A library that Go calls, the benchmarks of a module
 and a program for another system are one derivation each. There is no import-from-derivation and no generated

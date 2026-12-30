@@ -3,7 +3,7 @@ f94df849e2102455 doc/std-api/Array.kelp
 824081651a2a3f09 doc/std-api/Bytes.kelp
 ecb3b692a2419024 doc/std-api/Chan.kelp
 b0f932fb054b812e doc/std-api/Char.kelp
-c9566e72481fa5bf doc/std-api/Debug.kelp
+adefcc7fec5fe30d doc/std-api/Debug.kelp
 b6e80cf8e9e50d3d doc/std-api/File.kelp
 ec4ef2924c82679d doc/std-api/Float.kelp
 2ea86c95ab739b6e doc/std-api/Float32.kelp
@@ -250,7 +250,7 @@ cfbc998079b53567 std/Std/Bits.kelp
 8476efc42fad1d07 std/Std/Bytes.kelp
 29c48edcb3970f75 std/Std/Chan.kelp
 65c902047c2132e1 std/Std/Char.kelp
-dde6f0b4d1fcc137 std/Std/Debug.kelp
+a3ea44836cb931f3 std/Std/Debug.kelp
 7d6fcc53d210e4c3 std/Std/File.kelp
 bef633e205bbf18a std/Std/Float.kelp
 aa79cbf38dcc19ae std/Std/Float32.kelp
@@ -475,6 +475,7 @@ c1f901ad9f85159c tests/netlibs/NetworkTest.kelp
 fa36d21dbf7bc157 tests/netlibs/UnprivilegedTest.kelp
 36d5b81e0a7c9a85 tests/netlibs/WireGuardTest.kelp
 7704ac15853e4662 tests/nix_cgo/Main.kelp
+234a9302cd5ba80d tests/nix_debug/Main.kelp
 dbbf63bbc394bf91 tests/nix_deps/Main.kelp
 21058c2bb46fdb43 tests/nix_deps/package/Greeting.kelp
 0e468f11c64aa246 tests/nix_goerrors/Count.kelp

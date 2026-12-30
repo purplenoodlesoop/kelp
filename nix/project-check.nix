@@ -52,6 +52,12 @@ let
         touch "$out"
       '';
 
+  # It builds and runs with Debug.log in it, and its checks refuse it.
+  debugging = input.lib.project {
+    src = ../tests/nix_debug;
+    main = "Main";
+  };
+
   # Go modules for "nix run .#deps" to fetch, in the layout of a module proxy.
   goProxy = pkgs.runCommandLocal "go-proxy" { nativeBuildInputs = [ pkgs.zip ]; } ''
     module() {
@@ -160,6 +166,11 @@ pkgs.runCommand "projects"
     grep -q "buy milk" tasks
 
     equal "$(${lib.getExe cgo.packages.${system}.default})" 300286872
+
+    equal "$(${lib.getExe debugging.packages.${system}.default} 2>seen)" 3
+    grep -q "^Main.kelp:7: 3$" seen
+    grep -qF 'Main.kelp:7: Process.print("''${Debug.log(1 + 2)}")' \
+      ${pkgs.testers.testBuildFailure debugging.checks.${system}.debug}/testBuildFailure.log
 
     # A project's documentation has that of its packages.
     grep -q '^String greeting(' ${greeter.legacyPackages.${system}.doc}/Greeting.txt

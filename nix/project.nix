@@ -157,7 +157,7 @@ let
       checks =
         project.checks
         // {
-          inherit (project) types check;
+          inherit (project) types check debug;
           format = pkgs.runCommandLocal "${name}-format" { } ''
             cd ${sources}
             ${lib.getExe kelp} fmt --check .

@@ -1,5 +1,5 @@
-/// Looking into a program while writing it. Using this module is a compile error in a release
-/// build.
+/// Looking into a program while writing it. A program that uses this module builds and runs, but
+/// the check of its project fails until it is taken out.
 
 /// Prints the value and the place of the call to standard error, and returns the value.
 a log[Show<a>](a value)

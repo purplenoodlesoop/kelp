@@ -27,7 +27,7 @@ nix build --out-link jobs         # only build: jobs/bin/<name>, to run as a pro
 nix build .#cross.aarch64-darwin.jobs   # the program for another system; not with Go packages that need C
 nix fmt                           # the one layout
 nix run .#deps                    # after importing a new Go package, or a wrapper that needs one
-nix flake check                   # every test, the types and the layout: before you finish
+nix flake check                   # every test, types, layout, no Debug.log left: before you finish
 ```
 
 A project may have a `nix fmt` of its own that leaves Kelp alone. After it,
