@@ -106,7 +106,7 @@ const Signature = () => (
 
 const Pure = () => (
   <section class={s.panel}>
-    <h2 class={s.heading}>Without brackets, it only calculates</h2>
+    <h2 class={s.heading}>No brackets? Then it only thinks</h2>
     <p>
       This one works out a price. It has no brackets, so it can’t save, send, delete or look
       anything up. Give it the same order twice and you get the same price twice, always.
@@ -257,10 +257,11 @@ const Built = () => (
       ))}
     </ul>
     <p>
-      <a href="https://github.com/purplenoodlesoop/island">That network</a> isn’t a demo. Rewritten
-      from another language, it connects real machines right now, and its tests run it on virtual
-      ones that sleep, wake up and lose their connection. You can read all of it, starting with the
-      first lines. And here is <a href={`${repository}/milestones`}>what comes next for Kelp</a>.
+      <a href="https://github.com/purplenoodlesoop/island">That network</a> isn’t a demo. It was
+      rewritten from another language, it connects real machines right now, and its tests put it on
+      virtual ones that sleep, wake up and lose their connection. You can read all of it, starting
+      with the first lines. And here is{" "}
+      <a href={`${repository}/milestones`}>what comes next for Kelp</a>.
     </p>
   </section>
 );

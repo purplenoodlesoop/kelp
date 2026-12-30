@@ -10,7 +10,7 @@ const inWords = [
   { code: "Small -> 3", words: "If it’s small, a cup costs 3." },
   {
     code: "each * order.cups",
-    words: "The last line is the answer, which is that price times the cups.",
+    words: "The last line is the answer: that price times the cups.",
   },
 ] as const;
 
@@ -34,8 +34,8 @@ export const Primer = () => (
         unsettling part is that the code looks fine.
       </p>
       <p>
-        So the slow part has moved. Writing used to be the work; now the work is trusting what the
-        machine wrote, because somebody has to read it and say yes. Nobody reads ten thousand lines
+        So the slow part has moved. Writing used to be the work, and now the work is trusting:
+        somebody has to read what the machine wrote and say yes. Nobody reads ten thousand lines
         carefully on a Tuesday afternoon.
       </p>
       <h2>Your phone already does this</h2>
