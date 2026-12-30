@@ -6,7 +6,7 @@ order: 2
 
 # Values and types
 
-Names that start with a capital letter are kinds of things. Names that start with a small letter are the things themselves.
+Names that start with a capital letter are kinds of things, while those that start with a small letter are the things themselves.
 
 | You see         | It is                                    |
 | --------------- | ---------------------------------------- |
@@ -17,9 +17,9 @@ Names that start with a capital letter are kinds of things. Names that start wit
 | `[1, 2, 3]`     | an `Array<Int>`, a list of whole numbers |
 | `()`            | nothing worth mentioning                 |
 
-A name gets its value with `=`, once. There is no way to change it later, so when you’ve read what `each` is, it stays that.
+A name gets its value once, with `=`. There’s no way to change it later, so when you’ve read what `each` is, it stays that way.
 
-Text can have holes in it. Whatever stands in `${...}` is put there:
+Text can have holes in it, filled with whatever stands in `${...}`:
 
 ```kelp
 String shout(String text) {

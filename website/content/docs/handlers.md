@@ -6,7 +6,7 @@ order: 5
 
 # Pretending, for tests
 
-An effect says what can be asked for. A handler answers. It’s a `match` whose arms are the questions:
+An effect says what can be asked for, while a handler answers. It’s a `match` whose arms are the questions:
 
 ```kelp
 Result<String, Order> withOneOrder(Order only, String id) {
@@ -21,12 +21,12 @@ Result<String, Order> withOneOrder(Order only, String id) {
 
 Read it as a script for somebody playing the order book:
 
-- Asked to find an order? You have exactly one. Hand it over if the number fits.
-- Asked to save? Nod, and do nothing. `_` means “whatever it is, I don’t need it”.
-- It gives up? Stop everything (`abort`) and answer with the message.
-- It finished? Then this is the order.
+- When asked to find an order, you have exactly one, so hand it over if the number fits.
+- When asked to save, nod and do nothing; `_` means “whatever it is, I don’t need it”.
+- If the function gives up, stop everything (`abort`) and answer with the message.
+- Once it finishes, that’s the order.
 
-The brackets are gone from the first line, because every question is answered inside. The whole thing only calculates now, and so it’s easy to test:
+The brackets are gone from the first line because every question is answered inside. The whole thing only calculates now, so it’s easy to test:
 
 ```kelp
 aCupIsAdded[Test]() {
@@ -40,7 +40,7 @@ aCupIsAdded[Test]() {
 
 ## Setting up a program
 
-A real program needs several answers at once: a database, a clock, a log. `with` sets one up for everything below it:
+A real program needs several answers at once, such as a database, a clock and a log. `with` sets one up for everything below it:
 
 ```kelp
 Array<Option<Int>> quotes[Roasters, Async](Array<String> roasters) {

@@ -366,26 +366,29 @@ Misses against the release target (within 1.5x of Go):
 
 ## Go coverage: the corpus
 
-Produced by `nix develop -c go test ./tests/corpus -v` on darwin/arm64 with Go
-1.27.4: every exported member of the importable packages of the standard
-library and of the packages of widely used modules listed in
+Produced on 2026-12-31 on darwin/arm64 with Go 1.27.4 by
+`nix develop -c go test ./tests/corpus -v -run '^TestCorpus$'`, after
+`nix develop -c go -C tests/corpus/modules mod download`: every exported member
+of the importable packages of the standard library and of the packages of widely used modules listed in
 `tests/corpus/modules/corpus.go`, with the fields and methods of their types,
 that Kelp cannot use, by reason. `nix flake check` runs the same with the
 modules vendored by hash.
 
-| | Packages | Members, fields, methods | Unavailable before | Unavailable now |
+| | Packages | Members, fields, methods | Unavailable at first | Unavailable now |
 |---|---|---|---|---|
-| Standard library | 180 | 14510, now 14525 | 1544 | 14 |
-| Modules | 61 | 31431, now 31845 | 2159 | 92 |
+| Standard library | 180 | 14525 | 1544 | 2 |
+| Modules | 66 | 31965 | 2159 | 7 |
+| Together | 246 | 46490 | 3703 | 9 |
 
-There are more members now because the methods and fields of generic types are
-counted too. On Linux the standard library has 14862.
+On Linux (x86-64) the standard library has 14862 members, which makes 46827, and the
+same nine are unavailable. The first count was of 61 packages of modules, and left out
+the methods and fields of generic types.
 
-What is left, standard library and modules: members with channels, 12 and 85,
-which come with concurrency; `unsafe.Offsetof`, 1. The report also lists 1 and
-7 constraints such as `cmp.Ordered`, of which Go has no values either.
+The nine are nothing that a program could use as a value: eight constraints, which only
+limit type arguments (`cmp.Ordered`, zap's `ObjectMarshalerPtr` and the six of
+`golang.org/x/exp/constraints`), and `unsafe.Offsetof`, which takes a selector.
 
-Before: number types 1226 and 1469, generic functions 78 and 409, fixed-size
+At first, by reason: number types 1226 and 1469, generic functions 78 and 409, fixed-size
 arrays 87 and 17, types of internal packages 55 and 57, generic types 46 and
 50, unexported types 15 and 55, channels 12 and 64, function types inside a
 container 2 and 13, variadic callbacks 1 and 10, `unsafe.Pointer` 10, builtins
@@ -507,6 +510,23 @@ the generic functions that the code it takes of others leads to, which adds 0.1 
 the 21.6 of a program of 444 modules. A test module that holds
 that whole program compiles in 14 s with 2 GB at the peak; the release build of it took
 112 s and 3.4 GB.
+
+### A project of 8,000 lines
+
+Produced on 2026-12-31 by `nix run .#measure-modules -- 155`: the synthetic program
+with 155 modules, 156 files and 7,832 lines, tests included. Medians of seven runs, with the
+fastest and the slowest, on an Apple M1 Pro with 10 logical CPUs and Nix 2.35.6, while other
+work ran on the machine. Times include evaluation.
+
+| Step | Median | Fastest and slowest | Derivations |
+|---|---|---|---|
+| Cold build | 4.7 s | 4.2 to 5.0 s | 111 |
+| Build, nothing changed | 0.8 s | 0.7 to 0.9 s | 0 |
+| The errors of all modules after a one-line edit of a body in a module of the lowest layer | 0.8 s | 0.7 to 1.0 s | 1 |
+| The program after it | 1.4 s | 1.4 to 1.5 s | 8 |
+| A changed signature in a module of the middle layer | 1.4 s | 1.3 to 1.6 s | 5 |
+
+Nearly all of the 0.8 s is evaluation.
 
 ## A library that Go calls
 

@@ -6,7 +6,7 @@ order: 8
 
 # Try it
 
-Kelp comes through [Nix](https://nixos.org), which fetches exactly the right version of everything. With Nix installed, in an empty folder:
+Kelp comes through [Nix](https://nixos.org), which fetches exactly the right version of everything. With Nix installed, run these in an empty folder:
 
 ```
 nix flake init -t github:purplenoodlesoop/kelp
