@@ -1,0 +1,8 @@
+// The code of Middle becomes that of this module, and leads to modules that are not mentioned here.
+
+import Middle
+import Std.Process
+
+main[Go]() {
+  Process.print("${Middle.inside((n) -> n * 2)}")
+}

@@ -1,0 +1,9 @@
+import Deep (Ask)
+
+Int three() {
+  Deep.deeper(True, 3)
+}
+
+Int through[r](Int fn[r](Int) change) {
+  Deep.asking("a", 2, (n) -> change(n) + Ask.ask())
+}

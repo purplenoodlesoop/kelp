@@ -1,0 +1,15 @@
+import Deep
+import Lower
+
+/// Whoever calls it makes a copy, and calls with it what lies below.
+Int inside[r](Int fn[r](Int) change) {
+  Lower.through(change) + change(Lower.three()) + change(_helped(4))
+}
+
+Int _helped(Int n) {
+  Deep.deeper((n, n), n) + _own(n, 2)
+}
+
+Int _own(a value, Int depth) {
+  if depth == 0 { 0 } else { 10 + _own((value, value), depth - 1) }
+}

@@ -2,6 +2,7 @@ package driver
 
 import (
 	"context"
+	"maps"
 	"os"
 	"os/exec"
 	"regexp"
@@ -152,10 +153,9 @@ func TestDotStepsKnowTheTypeModules(t *testing.T) {
 
 // The steps that Nix runs build what a build as a whole does.
 func TestDotStepsAreGivenEnough(t *testing.T) {
-	names := make([]string, 0, len(dotProjects))
-	for name := range dotProjects {
-		names = append(names, name)
-	}
+	projects := maps.Clone(dotProjects)
+	maps.Copy(projects, takenProjects)
+	names := slices.Sorted(maps.Keys(projects))
 	prints := func(t *testing.T, bin string) string {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
@@ -167,7 +167,7 @@ func TestDotStepsAreGivenEnough(t *testing.T) {
 	}
 	wants := map[string]string{}
 	for _, name := range names {
-		files := dotProjects[name]
+		files := projects[name]
 		formatted := map[string]string{}
 		for n, src := range files {
 			formatted[n] = src
@@ -185,7 +185,7 @@ func TestDotStepsAreGivenEnough(t *testing.T) {
 	needNix(t)
 	var versions []map[string]string
 	for _, name := range names {
-		versions = append(versions, dotProjects[name])
+		versions = append(versions, projects[name])
 	}
 	for i, p := range plans(t, versions) {
 		t.Run(names[i], func(t *testing.T) {

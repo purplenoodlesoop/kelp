@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -47,6 +48,8 @@ func (l *layered) call(g *gen, t gtype) (string, any, bool) {
 	for i, p := range f.params {
 		if args[i] = lit(p.t, p.v); g.r.Intn(3) == 0 {
 			args[i] = "Worlds.same(" + args[i] + ")"
+		} else if l.module != "Main" && g.r.Intn(4) == 0 {
+			args[i] = "Depths.grown(" + args[i] + ", " + l.depth(g) + ")"
 		}
 	}
 	name := f.name
@@ -72,16 +75,31 @@ func (l *layered) call(g *gen, t gtype) (string, any, bool) {
 	}
 	if f.ask != nil {
 		k := lit(gtInt, *f.ask)
-		switch g.r.Intn(4) {
+		ways := 4
+		if l.module != "Main" {
+			ways++
+		}
+		switch g.r.Intn(ways) {
 		case 0:
 			x = "match " + x + " {\n  Ask.ask() -> " + k + "\n}"
 		case 1:
 			x = "Worlds.asked(" + k + ", () -> " + x + ")"
+		case 4:
+			x = "Depths.deeply(True, " + l.depth(g) + ", " + k + ", () -> " + x + ")"
 		default:
 			x = "Worlds.asking(" + k + ", () -> " + x + ")"
 		}
 	}
 	return x, v, true
+}
+
+// depth is a number of calls that a compiler may know, or not.
+func (l *layered) depth(g *gen) string {
+	if n := strconv.Itoa(1 + g.r.Intn(4)); g.r.Intn(2) == 0 {
+		return n
+	} else {
+		return "Worlds.same(" + n + ")"
+	}
 }
 
 // function writes a function of the current module, and adds it to those that can
@@ -101,6 +119,10 @@ func (l *layered) function(g *gen, name string) string {
 	g.ask = f.ask
 	body, v := g.expr(f.t, 3)
 	f.v = v
+	if g.r.Intn(3) == 0 {
+		r := g.fresh("r")
+		body = "{\n  " + r + " = " + body + "\n  Depths.grown(" + r + ", " + l.depth(g) + ")\n}"
+	}
 	other := func() string { return lit(f.t, g.randValue(f.t)) }
 	if f.ask != nil {
 		body = "if Ask.ask() == " + lit(gtInt, *f.ask) + " { " + body + " } else { " + other() + " }"
@@ -169,6 +191,29 @@ a orElse[r](a other, a fn[Exc, r]() action) {
 
 `
 
+// depths are functions that call themselves at larger types, of which the optimizer makes no copies.
+// Main mentions none of them: it comes to call them with the code that it takes of others.
+const depths = `a grown(a x, Int depth) {
+  if depth == 0 {
+    x
+  } else {
+    (same, _) = grown((x, depth), depth - 1)
+    same
+  }
+}
+
+a deeply[r](b around, Int depth, Int number, a fn[Ask, r]() action) {
+  if depth == 0 {
+    match action() {
+      Ask.ask() -> number
+    }
+  } else {
+    deeply((around, depth), depth - 1, number, action)
+  }
+}
+
+`
+
 var (
 	toolCall = regexp.MustCompile(`\b(area|sumList|dbl|noInt|noInts|toSmall|toInt8|toByte|toUInt64|divided|left|later|fromPlain|mapAny|mapTwice|mapNested|flatten|even|sizeOf)\(`)
 	kindsOf  = map[string]*regexp.Regexp{
@@ -179,9 +224,9 @@ var (
 )
 
 // Modules generates a program of several modules whose Main has n tests: the types
-// and effects, the functions that Tests has too, handlers, and three modules of
-// random functions, one above the other. What a function requires is handled in
-// another module, there or in the handlers.
+// and effects, the functions that Tests has too, handlers, functions that stay
+// generic, and three modules of random functions, one above the other. What a
+// function requires is handled in another module, there or in the handlers.
 func Modules(seed int64, n int) map[string]string {
 	g := &gen{r: rand.New(rand.NewSource(seed))}
 	at := strings.Index(fuzzPrelude, "Int area(")
@@ -210,9 +255,10 @@ func Modules(seed int64, n int) map[string]string {
 	}
 	use("Tools", fuzzPrelude[at:])
 	use("Worlds", worlds)
+	use("Depths", depths)
 	l := &layered{}
 	g.layered = l
-	below := []string{"Tools", "Worlds"}
+	below := []string{"Tools", "Worlds", "Depths"}
 	for i := range 3 {
 		l.module = fmt.Sprintf("Layer%d", i)
 		var b strings.Builder

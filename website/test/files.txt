@@ -515,6 +515,10 @@ fe5fdb58d620de1b tests/run_patterns/Main.kelp
 45bbcafd0a391209 tests/run_same_go_type/Attempts.kelp
 c1a7bdbb1ea6dc68 tests/run_same_go_type/Main.kelp
 61ce3c7df2de5319 tests/run_tail_calls/Main.kelp
+f3bb62093b191cde tests/run_taken_code/Deep.kelp
+699d89ba346f6689 tests/run_taken_code/Lower.kelp
+25b3bf6688a7baf8 tests/run_taken_code/Main.kelp
+c0a89b8540d972f5 tests/run_taken_code/Middle.kelp
 413bfd2fd351eacc tests/run_typed/Api.kelp
 a58922aef88b9a6b tests/run_typed/Main.kelp
 7d9a31424ae59993 tests/run_typed/Types.kelp

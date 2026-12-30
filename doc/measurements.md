@@ -502,7 +502,9 @@ times as long.
 An implementation step takes 100 ms where it took 77, a step that publishes 14 ms.
 Counted by evaluation over a network program of 242 modules and 1,639 functions, an
 edited function makes 11 modules again on average, of the 17 above it, and 1 before;
-its evaluation takes 1.2 s instead of 0.7 on an Apple laptop. A test module that holds
+its evaluation takes 1.2 s instead of 0.7 on an Apple laptop. A module is also given
+the generic functions that the code it takes of others leads to, which adds 0.1 to those 11, and 0.2 to
+the 21.6 of a program of 444 modules. A test module that holds
 that whole program compiles in 14 s with 2 GB at the peak; the release build of it took
 112 s and 3.4 GB.
 

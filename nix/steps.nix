@@ -271,6 +271,11 @@ in
           else
             named.${from}.${name} or (lib.optionals (known.${from}.exports or [ ] != [ ]) everywhere)
         ) (attrNames mentioned.qualified);
+      # The generic functions that the code of each can lead to, which whoever takes it calls where it makes
+      # no copy of its own: they need not be mentioned there.
+      leading = mapAttrs (
+        name: p: lib.optional (reduced.${name}.without != [ ]) name ++ genericsIn name p.reduced
+      ) published;
       takes = mapAttrs (
         module: ps: lib.listToAttrs (map (p: lib.nameValuePair p.key (taken module p.piece.mentioned)) ps)
       ) pieces;
@@ -337,8 +342,8 @@ in
       implementation = mapAttrs (
         name: m:
         step name m
-        // lib.optionalAttrs (!whole name) {
-          generics = genericsIn name m.text;
+        // lib.optionalAttrs (!whole name) rec {
+          generics = lib.unique (genericsIn name m.text ++ concatMap (from: leading.${from}) published);
           published = takenBy name;
         }
       ) known;

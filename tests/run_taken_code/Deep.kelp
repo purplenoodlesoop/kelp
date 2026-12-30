@@ -1,0 +1,19 @@
+/// Functions that call themselves at larger types, so that no copy of them is made for a type.
+
+effect Ask {
+  Int ask()
+}
+
+Int deeper(a value, Int depth) {
+  if depth == 0 { 0 } else { 1 + deeper((value, value), depth - 1) }
+}
+
+Int asking[r](a value, Int depth, Int fn[Ask, r](Int) action) {
+  if depth == 0 {
+    match action(depth) {
+      Ask.ask() -> 100
+    }
+  } else {
+    asking((value, value), depth - 1, action)
+  }
+}
