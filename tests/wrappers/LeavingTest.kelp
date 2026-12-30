@@ -68,7 +68,7 @@ joinedConnectionsLeaveNothing[Test, Go, Async]() {
     ConnectionTest.anyPort,
     100,
     (one, _) -> flood(one),
-    (bound) -> Leaving.nothingStays(() -> {
+    (bound) -> Leaving.nothingButPipesStays(() -> {
       _ = try(() ->
         Tcp.connect(At(bound), (one) -> Tcp.connect(At(bound), (other) -> one.join(other)))
       )

@@ -6,11 +6,25 @@ import Std.File
 import Std.Random (Random)
 import Std.Task
 import Std.Time
+import go "os" as Os
 import go "runtime" as Runtime
 
 /// Runs the action 300 times, 10 at once, and cancels each run at another moment: at once, while it
 /// begins, or when it waits. Nothing may be left of them in the end.
-nothingStays[Test, Go, Async](fn[Go, Async]() action) {
+nothingStays[Test, Go, Async, r](fn[Go, Async, r]() action) {
+  _nothingOf(() -> _openFiles().length(), action)
+}
+
+/// The same for what passes bytes from one connection to another. On Linux Go lets the system do that
+/// through pipes, and keeps those for the next time until it collects its garbage, so pipes are not
+/// counted here.
+nothingButPipesStays[Test, Go, Async, r](fn[Go, Async, r]() action) {
+  isPipe = (String file) ->
+    try(() -> Os.Readlink("/proc/self/fd/${file}")).toOption().any((to) -> to.startsWith("pipe:"))
+  _nothingOf(() -> _openFiles().filter((file) -> !isPipe(file)).length(), action)
+}
+
+_nothingOf[Test, Go, Async, r](Int fn[Go]() files, fn[Go, Async, r]() action) {
   cancelled = () -> {
     // From a microsecond to 33 milliseconds, short ones as often as long ones.
     most = Random.run(() -> [1, 8, 64, 512, 4096, 32_768].get(Random.between(0, 6)).getOr(1))
@@ -19,10 +33,10 @@ nothingStays[Test, Go, Async](fn[Go, Async]() action) {
   }
   // What the first ones open stays for the others, such as threads that wait for the network.
   Array.range(0, 10).forEach((_) -> cancelled())
-  before = settled(0, 10)
+  before = _settled(files, 0, 10)
   _ = Task.all(Array.range(0, 300), 10, (_) -> cancelled())
   // Go's own threads and timers come and go.
-  after = settled(before + 6, 1500)
+  after = _settled(files, before + 6, 1500)
   Test.assertEqual("nothing stays", if after <= before + 6 {
     "nothing stays"
   } else {
@@ -33,12 +47,19 @@ nothingStays[Test, Go, Async](fn[Go, Async]() action) {
 /// How many goroutines and open files there are, once there are no more than these, or after so many
 /// looks.
 Int settled[Go, Async](Int most, Int looks) {
-  files = try(() -> File.list("/dev/fd")).toOption().map(Array.length).getOr(0)
-  now = Runtime.NumGoroutine() + files
+  _settled(() -> _openFiles().length(), most, looks)
+}
+
+Int _settled[Go, Async](Int fn[Go]() files, Int most, Int looks) {
+  now = Runtime.NumGoroutine() + files()
   if now <= most || looks == 0 {
     now
   } else {
     Task.sleep(Time.milliseconds(20))
-    settled(most, looks - 1)
+    _settled(files, most, looks - 1)
   }
+}
+
+Array<String> _openFiles[Go]() {
+  try(() -> File.list("/dev/fd")).toOption().getOr([])
 }
